@@ -16,7 +16,9 @@ import { EmailOffer } from "./Email.tsx";
 import { Tonight } from "./Houses.tsx";
 
 export function Home() {
-  const { trip, today } = useTrip();
+  const { trip, there } = useTrip();
+  // Before, during and after go by the day where the trip is.
+  const today = there.day;
   const { startsOn, endsOn } = trip;
   const before = startsOn ? daysBetween(today, startsOn).length - 1 : 0;
   const during = !!startsOn && !!endsOn && today >= startsOn && today <= endsOn;
@@ -33,7 +35,7 @@ export function Home() {
             </div>
             {before > 0 && <p className="count"><b>{before}</b> {before === 1 ? "day" : "days"} to go</p>}
           </div>
-          {during && <><DayPlan day={today} title="Today" /><Tonight night={today} /></>}
+          {during && <><DayPlan day={today} title="Today" moves now={there.time} /><Tonight night={today} /></>}
           <ForYou />
           <NewComments />
           <Problems />
@@ -41,7 +43,7 @@ export function Home() {
         </div>
         <div className="stack"><Coming /></div>
         <div className="stack">
-          {during && tomorrow <= endsOn && <DayPlan day={tomorrow} title="Tomorrow" />}
+          {during && tomorrow <= endsOn && <DayPlan day={tomorrow} title="Tomorrow" moves />}
           {(before > 0 || !startsOn) && <><StillToBook /><Planning /></>}
           {isOver(trip, today) && <p>Home again. <a href={`#/t/${trip.id}/costs`}>See who owes whom</a>, and thank whoever planned it.</p>}
         </div>

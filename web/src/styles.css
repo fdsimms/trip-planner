@@ -142,6 +142,10 @@ section > h2 { margin-bottom: var(--s2); } section > h2 + p { margin-bottom: var
 .rows > li { border-bottom: 1px solid var(--line); padding-inline: var(--s4); } .rows > li:last-child { border-bottom: 0; } .rows > li.stack { padding-block: var(--s3); }
 /* What others are doing while you're doing something else. */
 .rows > li.others { background: var(--gray); } .rows > li.others:first-child { border-radius: var(--box) var(--box) 0 0; } .rows > li.others:last-child { border-radius: 0 0 var(--box) var(--box); } .rows > li.others:only-child { border-radius: var(--box); }
+/* Today on Home: what's passed fades, and what's next is on gray. */
+.rows > li.gone { opacity: .45; }
+.day time.edge { text-align: right; } time.edge > span { display: block; font-size: var(--small); }
+.rows > li.next { background: var(--gray); } .rows > li.next:first-child { border-radius: var(--box) var(--box) 0 0; } .rows > li.next:last-child { border-radius: 0 0 var(--box) var(--box); } .rows > li.next:only-child { border-radius: var(--box); }
 .see { flex: none; color: var(--sea); text-decoration: underline; text-underline-offset: 3px; }
 .line { width: 100%; min-height: 60px; padding: var(--s2) 0; display: flex; align-items: center; gap: var(--s3); color: var(--ink); text-decoration: none; } .line > .icon { color: var(--soft); }
 /* With large text on a small phone, a row's button moves under its words. */
@@ -161,7 +165,7 @@ div.line, li.line { flex-wrap: wrap; } div.line > .grow, li.line > .grow { min-w
 .call { background: var(--sun); color: var(--on-sun); border-radius: 20px; padding: var(--s4) var(--s4) var(--s4); display: grid; gap: var(--s2); justify-items: start; } .call .btn { margin-top: var(--s2); } .call .btn.dark { background: var(--navy); color: #fff; }
 .call.calm { background: var(--good); color: var(--ink); } .call.calm .btn.dark { background: var(--ink); color: var(--ground); }
 .nothing { display: grid; gap: var(--s3); justify-items: start; max-width: 480px; }
-.tag { flex: none; font-size: var(--small); font-weight: 700; padding: 2px 10px; border-radius: 99px; background: var(--gray); justify-self: start; } .tag.works { background: var(--good); } .tag.unsure, .tag.no, .tag.you { background: var(--flag); }
+.tag { flex: none; font-size: var(--small); font-weight: 700; padding: 2px 10px; border-radius: 99px; background: var(--gray); justify-self: start; } .tag.works { background: var(--good); } .tag.next { display: inline-block; background: var(--sun); color: var(--on-sun); } .tag.unsure, .tag.no, .tag.you { background: var(--flag); }
 
 /* Days */
 .days { display: grid; gap: var(--s8) var(--s8); grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr)); }

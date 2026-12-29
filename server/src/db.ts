@@ -273,6 +273,8 @@ export const MIGRATIONS: string[] = [
   `ALTER TABLE items ADD COLUMN status TEXT NOT NULL DEFAULT 'firm';`,
   // How to pay someone back (shared/pay.ts), as they typed it about themselves.
   `ALTER TABLE people ADD COLUMN pay TEXT;`,
+  // Where the trip's clock is, such as America/Halifax. '' uses each phone's own.
+  `ALTER TABLE trips ADD COLUMN time_zone TEXT NOT NULL DEFAULT '';`,
 ];
 
 export function openDb(path: string): DB {
