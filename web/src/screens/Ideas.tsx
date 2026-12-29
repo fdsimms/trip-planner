@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { nameOf, useTrip } from "../ctx.ts";
 import { Btn, Head, Icon, Nothing } from "../ui.tsx";
+import { bookText } from "../Booking.tsx";
 import { Coming, ItemForm, ItemSheet } from "./Days.tsx";
 
 /** What people would like to do. The ones most people are in for come first. */
 export function Ideas() {
-  const { trip, planner } = useTrip();
+  const { trip, planner, today } = useTrip();
   const [adding, setAdding] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const ideas = trip.items.filter((i) => !i.day).sort((a, b) => b.in.length - b.out.length - (a.in.length - a.out.length));
@@ -18,6 +19,7 @@ export function Ideas() {
         {ideas.map((i) => (
           <li key={i.id} className="card">
             <button type="button" className="line" onClick={() => setOpen(i.id)}><span className={`dot ${i.kind}`}><Icon name={i.kind} size={20} /></span><span className="grow"><b>{i.title}</b>{i.place && <span className="soft">{i.place}</span>}<span className="soft">{nameOf(trip, i.addedBy)}'s idea</span></span><Icon name="next" /></button>
+            {i.book && <p><span className="tag no">{bookText(i, today)}</span></p>}
             <Coming item={i} />
           </li>
         ))}

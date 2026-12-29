@@ -1,0 +1,254 @@
+import { createHash } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import { MAX_WAITING } from "../src/oauth.ts";
+import { type Browser, HOST, setup, trip } from "./helpers.ts";
+
+const VERIFIER = "a-verifier-that-is-long-enough-to-be-one-0123456789";
+const CALLBACK = "https://claude.example/callback";
+type App = ReturnType<typeof setup>;
+const post = async (s: App, path: string, body: string, type: string, headers: Record<string, string> = {}) => {
+  const res = await s.app.request(`${HOST}${path}`, { method: "POST", headers: { Host: "trips.example.com", "Content-Type": type, Accept: "application/json, text/event-stream", ...headers }, body });
+  return { status: res.status, json: (await res.json()) as any, res };
+};
+const token = (s: App, form: Record<string, string>) => post(s, "/oauth/token", new URLSearchParams(form).toString(), "application/x-www-form-urlencoded");
+const register = (s: App, more: object = {}) => post(s, "/oauth/register", JSON.stringify({ client_name: "Claude", redirect_uris: [CALLBACK], ...more }), "application/json");
+const rpc = (s: App, access: string, method: string, params: object = {}) => post(s, "/mcp", JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), "application/json", { Authorization: `Bearer ${access}` });
+
+async function connect(s: App, who: Browser) {
+  const clientId = (await register(s)).json.client_id as string;
+  const query = { response_type: "code", client_id: clientId, redirect_uri: CALLBACK, code_challenge: createHash("sha256").update(VERIFIER).digest("base64url"), code_challenge_method: "S256", state: "st8" };
+  const allow = async () => new URL((await who.ok("POST", "/connect/answer", { query, allow: true })).redirect).searchParams.get("code")!;
+  const trade = async (code: string, verifier = VERIFIER) => token(s, { grant_type: "authorization_code", code, code_verifier: verifier, client_id: clientId, redirect_uri: CALLBACK });
+  const tokens = (await trade(await allow())).json as { access_token: string; refresh_token: string };
+  /** A tool's answer: parsed when there's JSON in it, and `error` when it refused. */
+  const tool = async (name: string, args: object = {}) => {
+    const { json } = await rpc(s, tokens.access_token, "tools/call", { name, arguments: args });
+    const text = json.result.content[0].text as string;
+    let data: any = null;
+    try { data = JSON.parse(text.slice(text.indexOf("{"))); } catch { /* Only words. */ }
+    return { text, data, error: !!json.result.isError };
+  };
+  return { clientId, query, tokens, allow, trade, tool };
+}
+
+describe("connecting Claude", () => {
+  it("says where to sign in when there's no token", async () => {
+    const s = setup();
+    const r = await post(s, "/mcp", "{}", "application/json");
+    expect(r.status).toBe(401);
+    expect(r.res.headers.get("WWW-Authenticate")).toContain(`${HOST}/.well-known/oauth-protected-resource/mcp`);
+    const about = async (path: string) => (await s.app.request(`${HOST}${path}`, { headers: { Host: "trips.example.com" } })).json();
+    expect(await about("/.well-known/oauth-protected-resource/mcp")).toMatchObject({ resource: `${HOST}/mcp`, authorization_servers: [HOST] });
+    expect(await about("/.well-known/oauth-authorization-server")).toMatchObject({ issuer: HOST, registration_endpoint: `${HOST}/oauth/register`, code_challenge_methods_supported: ["S256"] });
+  });
+
+  it("sends the person to the Connect page, and never to an address the app didn't register", async () => {
+    const s = await trip();
+    const { query } = await connect(s, s.robin);
+    const ask = (q: object) => s.app.request(`${HOST}/oauth/authorize?${new URLSearchParams({ ...query, ...q })}`);
+    expect((await ask({})).headers.get("Location")).toMatch(/^\/#\/connect\?/);
+    const bad = await ask({ redirect_uri: "https://evil.example/cb" });
+    expect([bad.status, bad.headers.get("Location")]).toEqual([400, null]);
+    expect(new URL((await ask({ code_challenge_method: "plain" })).headers.get("Location")!).searchParams.get("error")).toBe("invalid_request");
+    expect((await s.robin.call("POST", "/connect/answer", { query: { ...query, redirect_uri: "https://evil.example/cb" }, allow: true })).status).toBe(400);
+  });
+
+  it("says who's asking, and lets nobody in who hasn't opened their link, or who says no", async () => {
+    const s = await trip();
+    const { query } = await connect(s, s.robin);
+    expect(await s.pat.ok("POST", "/connect", { query })).toMatchObject({ name: "Claude", host: "claude.example", trips: [{ title: "The coast", name: "Pat" }] });
+    const stranger = s.browser();
+    expect((await stranger.ok("POST", "/connect", { query })).trips).toEqual([]);
+    expect((await stranger.call("POST", "/connect/answer", { query, allow: true })).status).toBe(401);
+    const no = new URL((await s.pat.ok("POST", "/connect/answer", { query, allow: false })).redirect).searchParams;
+    expect([no.get("error"), no.get("code"), no.get("state")]).toEqual(["access_denied", null, "st8"]);
+    // From another site, with the browser's cookie.
+    expect((await s.pat.raw("POST", "/connect/answer", { query, allow: true }, { Origin: "https://evil.example" })).status).toBe(403);
+  });
+
+  it("needs the right verifier, and each code and refresh token works once", async () => {
+    const s = await trip();
+    const c = await connect(s, s.robin);
+    const code = await c.allow();
+    expect((await c.trade(code, "x".repeat(50))).json.error).toBe("invalid_grant");
+    expect((await c.trade(code)).json.error).toBe("invalid_grant");
+    const again = () => token(s, { grant_type: "refresh_token", refresh_token: c.tokens.refresh_token, client_id: c.clientId });
+    expect((await again()).status).toBe(200);
+    expect((await again()).json.error).toBe("invalid_grant");
+    s.clock.now = new Date(s.clock.now.getTime() + 61 * 60_000);
+    expect((await rpc(s, c.tokens.access_token, "tools/list")).status).toBe(401);
+  });
+
+  it("is listed for the person who let it in and nobody else, once, and stops when they disconnect it", async () => {
+    const s = await trip();
+    const c = await connect(s, s.robin);
+    await c.tool("get_trips");
+    const list = (b: Browser) => b.ok("GET", `${s.T}/connections`);
+    const [mine] = await list(s.robin);
+    expect(mine).toMatchObject({ name: "Claude", lastUsedAt: s.clock.now.toISOString() });
+    expect(await list(s.pat)).toEqual([]);
+    await s.pat.ok("DELETE", `${s.T}/connections/${mine.id}`);
+    expect((await rpc(s, c.tokens.access_token, "tools/list")).status).toBe(200);
+    // Connecting the same app again replaces it.
+    const { access_token } = (await c.trade(await c.allow())).json;
+    expect((await rpc(s, c.tokens.access_token, "tools/list")).status).toBe(401);
+    const [now, ...more] = await list(s.robin);
+    expect(more).toEqual([]);
+    expect(await s.robin.ok("DELETE", `${s.T}/connections/${now.id}`)).toEqual([]);
+    expect((await rpc(s, access_token, "tools/list")).status).toBe(401);
+    expect((s.db.prepare("SELECT COUNT(*) AS n FROM devices WHERE key_hash LIKE 'app:%'").get() as { n: number }).n).toBe(0);
+  });
+
+  it("is cut off by a new link and by being taken off the trip, like any other device", async () => {
+    const s = await trip();
+    const [mine, pats] = [await connect(s, s.robin), await connect(s, s.pat)];
+    const works = async (c: typeof mine) => (await rpc(s, c.tokens.access_token, "tools/list")).status;
+    // One allowed and not traded yet goes too.
+    const waiting = await mine.allow();
+    await s.robin.ok("POST", `${s.T}/people/${s.ids.robin}/link`, {});
+    expect([await works(mine), await works(pats)]).toEqual([401, 200]);
+    const late = (await mine.trade(waiting)).json.access_token;
+    expect((await rpc(s, late, "tools/list")).status).toBe(401);
+    await s.robin.ok("DELETE", `${s.T}/people/${s.ids.pat}`);
+    expect(await works(pats)).toBe(401);
+  });
+
+  it("keeps to a number of apps nobody has let in", async () => {
+    const s = setup();
+    for (let i = 0; i < MAX_WAITING; i++) expect((await register(s)).status).toBe(201);
+    expect((await register(s)).status).toBe(429);
+    s.clock.now = new Date(s.clock.now.getTime() + 25 * 3600_000);
+    expect((await register(s)).status).toBe(201);
+    expect((await register(s, { client_name: "x".repeat(30_000) })).status).toBe(413);
+  });
+});
+
+describe("what Claude sees", () => {
+  it("never includes anyone's link, whoever connected it", async () => {
+    const s = await trip();
+    const id = await s.house({ checkIn: "2027-07-10", checkOut: "2027-07-13" });
+    const secrets = [s.token, ...s.people.map((p) => p.token!)];
+    for (const b of [s.robin, s.pat]) {
+      const c = await connect(s, b);
+      const all = await Promise.all([c.tool("get_trips"), c.tool("get_trip", { trip_id: s.id }), c.tool("get_house", { trip_id: s.id, house_id: id }), c.tool("whats_left", { trip_id: s.id, today: "2027-03-01" }), c.tool("get_lists_and_costs", { trip_id: s.id })]);
+      expect(all.map((x) => x.error)).toEqual([false, false, false, false, false]);
+      for (const x of secrets) expect(all.map((r) => r.text).join()).not.toContain(x);
+    }
+  });
+
+  it("is only what that person sees", async () => {
+    const s = await trip();
+    const id = await s.house();
+    const hidden = await s.house({ title: "Secret cabin", shown: false });
+    await s.pat.ok("PATCH", `${s.T}/people/${s.ids.pat}`, { wants: { around: "nature", neighbors: "far", stairs: "few", shower: "own", more: "Somewhere wild" } });
+    await s.answer(s.pat, id, "around", "no", "Too close to the road");
+    await s.pat.ok("POST", `${s.T}/packing`, { title: "Sleeping pills", mine: true });
+    const [robin, lee, pat] = [await connect(s, s.robin), await connect(s, s.lee), await connect(s, s.pat)];
+    const everything = async (c: typeof lee) => (await Promise.all([c.tool("get_trip", { trip_id: s.id }), c.tool("get_house", { trip_id: s.id, house_id: id }), c.tool("whats_left", { trip_id: s.id, today: "2027-03-01" }), c.tool("get_lists_and_costs", { trip_id: s.id })])).map((r) => r.text).join();
+    const [leeSees, robinSees, patSees] = [await everything(lee), await everything(robin), await everything(pat)];
+    for (const x of ["Too close to the road", "Somewhere wild", "Secret cabin", "Sleeping pills", "waitingForOthers"]) expect(leeSees).not.toContain(x);
+    for (const x of ["Too close to the road", "Somewhere wild", "Secret cabin", "waitingForOthers"]) expect(robinSees).toContain(x);
+    expect(robinSees).not.toContain("Sleeping pills");
+    expect(patSees).toContain("Sleeping pills");
+    expect((await lee.tool("get_house", { trip_id: s.id, house_id: hidden })).error).toBe(true);
+    // Another trip on the same server.
+    const other = await s.browser().ok("POST", "/trips", { title: "Elsewhere", startsOn: "2027-08-01", endsOn: "2027-08-03", name: "Kim" });
+    expect((await robin.tool("get_trip", { trip_id: other.id })).error).toBe(true);
+    expect((await robin.tool("get_trips")).data.trips).toHaveLength(1);
+  });
+
+  it("says what's left, with a reminder to send each person", async () => {
+    const s = await trip();
+    const c = await connect(s, s.robin);
+    await s.house({ checkIn: "2027-07-10", checkOut: "2027-07-13", booked: true, cancelBy: "2027-05-01" });
+    await c.tool("save_plan_item", { trip_id: s.id, title: "Boat tour", day: "2027-07-11", still_to_book: true, book_by: "2027-02-20" });
+    const { data } = await c.tool("whats_left", { trip_id: s.id, today: "2027-03-01" });
+    expect(data.stillToBook).toMatchObject([{ title: "Boat tour", bookBy: "2027-02-20", late: true }]);
+    expect(data.nightsWithNothingBooked).toEqual(["2027-07-13", "2027-07-14", "2027-07-15", "2027-07-16"]);
+    expect(data.cancelBy).toEqual([{ house: "Blue house", booked: true, lastDayToCancelForFree: "2027-05-01" }]);
+    expect(data.daysWithNothingPlanned).toHaveLength(7);
+    expect(data.waitingForOthers.map((w: { person: string }) => w.person)).toEqual(["Pat", "Lee"]);
+    expect(data.waitingForOthers[0].reminder).toBe("Hi Pat! When you get a chance, could you open our trip and say what you'd like in a house and look at Blue house?");
+  });
+});
+
+describe("what Claude changes", () => {
+  it("fills in a house, but can't say what's around it or show it to everyone", async () => {
+    const s = await trip();
+    const c = await connect(s, s.robin);
+    const made = await c.tool("save_house", { trip_id: s.id, title: "Red cottage", url: "https://stays.example/1", total: 812.5, currency: "CAD", rooms: [{ name: "Loft", bed: "Queen" }] });
+    const id = made.data.id;
+    expect(made.data.next).toContain("look at the street");
+    expect(made.data.notKnownYet).toContain("We don't know what's around it yet");
+    expect(await s.stay(s.robin, id)).toMatchObject({ around: "unknown", neighbors: "unknown", spot: "rough", shown: false, booked: false, totalCents: 81250, rooms: [{ name: "Loft", bed: "Queen", shower: "unknown", steps: null }] });
+    for (const more of [{ around: "alone" }, { shown: true }, { neighbors: "far" }]) {
+      const r = await rpc(s, c.tokens.access_token, "tools/call", { name: "save_house", arguments: { trip_id: s.id, house_id: id, ...more } });
+      expect(JSON.stringify(r.json)).toContain(Object.keys(more)[0]);
+      expect(r.json.result?.isError ?? !!r.json.error).toBe(true);
+    }
+    expect(await s.stay(s.robin, id)).toMatchObject({ around: "unknown", neighbors: "unknown", shown: false });
+  });
+
+  it("leaves what it wasn't sent, keeps who's in each room, and says whose answers no longer count", async () => {
+    const s = await trip();
+    const c = await connect(s, s.robin);
+    const id = await s.house({ totalCents: 90000, rooms: [{ name: "Loft", bed: "Queen", steps: 12, shower: "own", note: "", people: [s.ids.pat] }] });
+    await s.answer(s.pat, id, "room");
+    await s.answer(s.pat, id, "cost");
+    const r = await c.tool("save_house", { trip_id: s.id, house_id: id, rooms: [{ name: "loft", bed: "Two singles" }, { name: "Den" }] });
+    expect(r.data.answersThatNoLongerCount).toBe(1);
+    expect((await s.stay(s.robin, id))).toMatchObject({ title: "Blue house", around: "town", shown: true, totalCents: 90000, rooms: [{ name: "loft", bed: "Two singles", steps: 12, shower: "own", people: [s.ids.pat] }, { name: "Den", people: [] }] });
+    expect((await c.tool("save_house", { trip_id: s.id, house_id: id, total: 100 })).text).toContain("CAD or USD");
+  });
+
+  it("follows the same rules as the app for someone who isn't planning", async () => {
+    const s = await trip();
+    const c = await connect(s, s.pat);
+    const refused = async (name: string, args: object) => expect((await c.tool(name, { trip_id: s.id, ...args })).error, name).toBe(true);
+    await refused("save_house", { title: "Mine" });
+    await refused("save_plan_item", { title: "Whales", day: "2027-07-11" });
+    await refused("save_plan_item", { title: "Whales", still_to_book: true });
+    await refused("ask_question", { title: "Which?", options: ["A", "B"] });
+    await refused("add_good_to_know", { line: "Hello" });
+    const idea = (await c.tool("save_plan_item", { trip_id: s.id, title: "Whales" })).data;
+    expect(idea).toMatchObject({ title: "Whales", in: ["Pat"] });
+    await s.robin.ok("PATCH", `${s.T}/items/${idea.id}`, { day: "2027-07-11" });
+    await refused("remove_plan_item", { item_id: idea.id });
+  });
+
+  it("says so instead of dropping what doesn't fit", async () => {
+    const s = await trip();
+    const c = await connect(s, s.robin);
+    const say = async (name: string, args: object) => { const r = await c.tool(name, { trip_id: s.id, ...args }); expect(r.error, r.text).toBe(true); return r.text; };
+    expect(await say("save_plan_item", { title: "Dinner", at: "18:00" })).toContain("needs a day");
+    expect(await say("save_plan_item", { title: "Dinner", book_by: "2027-05-01" })).toContain("still_to_book");
+    expect(await say("save_plan_item", { title: "Dinner", day: "2027-09-01" })).toContain("isn't part of the trip");
+    expect(await say("add_cost", { title: "Gas", amount: 60, currency: "CAD", paid_by: "Zed" })).toContain("Robin, Pat, Lee");
+  });
+
+  it("adds a flight, then books it, a cost, a list and a note", async () => {
+    const s = await trip();
+    const c = await connect(s, s.robin);
+    const { id } = (await c.tool("save_plan_item", { trip_id: s.id, kind: "flight", title: "Fly home", day: "2027-07-17", at: "16:20", still_to_book: true, book_by: "2027-04-01" })).data;
+    const booked = (await c.tool("save_plan_item", { trip_id: s.id, item_id: id, still_to_book: false, confirmation: "QX9M4B" })).data;
+    expect(booked).toMatchObject({ title: "Fly home", at: "16:20", confirmation: "QX9M4B" });
+    expect(booked.stillToBook ?? booked.bookBy).toBeUndefined();
+    await c.tool("add_cost", { trip_id: s.id, title: "Gas", amount: 43.1, currency: "CAD", paid_by: "me", for: ["robin", "Pat"] });
+    expect((await c.tool("add_to_list", { trip_id: s.id, list: "buy", things: ["Coffee", "Bread", "coffee"] })).text).toContain("Added 2. 1 already");
+    await c.tool("add_good_to_know", { trip_id: s.id, line: "Car help: 555-0100" });
+    await c.tool("add_good_to_know", { trip_id: s.id, line: "Ferry: 555-0101" });
+    const v = await s.view(s.pat);
+    expect(v.costs).toMatchObject([{ title: "Gas", cents: 4310, paidBy: s.ids.robin, split: [s.ids.robin, s.ids.pat] }]);
+    expect(v.packing.map((p) => [p.title, p.buy])).toEqual([["Coffee", true], ["Bread", true]]);
+    expect(v.notes).toBe("Car help: 555-0100\nFerry: 555-0101");
+  });
+
+  it("has no tool for answering about a house or a question, or for links", async () => {
+    const s = await trip();
+    const c = await connect(s, s.robin);
+    const { json } = await rpc(s, c.tokens.access_token, "tools/list");
+    expect(json.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(["add_cost", "add_good_to_know", "add_to_list", "ask_question", "check_off", "get_house", "get_lists_and_costs", "get_trip", "get_trips", "remove_plan_item", "save_house", "save_plan_item", "set_coming", "whats_left"]);
+    const fields = Object.keys(json.result.tools.find((t: { name: string }) => t.name === "save_house").inputSchema.properties);
+    for (const f of ["around", "neighbors", "around_note", "shown"]) expect(fields).not.toContain(f);
+  });
+});

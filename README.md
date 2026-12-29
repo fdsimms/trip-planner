@@ -14,10 +14,16 @@ Everyone else opens a link: no account, no password, nothing to install.
 - **Days** is the plan: flights, the car, drives, meals and things to do, with times, directions and confirmation numbers. It goes into any
   calendar app as a file.
 - **Ideas** come from anyone, and people say which ones they're in for. A planner puts them on a day.
+- **Still to book**, on a planner's Home, is whatever on the plan or in Ideas isn't booked yet, soonest first.
+- **Remind** (More, Who's coming) writes one text with everything someone still has to do. The planner sends it from their own phone.
 - **More** has questions with a few choices, good-to-know notes, lists (to bring, to buy, and your own), who paid for what and who owes whom,
   and who's coming.
+- **Use it from Claude** (More) gives an address to add to Claude as a connector. Then Claude can add a flight from its confirmation email, fill in a
+  house from its listing, say what's left to do and draft reminders, as whoever connected it. It can't answer about a house, say what's around one,
+  show one to everyone or see anyone's link.
 
-With no signal, the last copy of the trip and the pictures you've seen still open. Changes need a connection.
+With no signal, the last copy of the trip and the pictures you've seen still open. You can check off the lists, add to them, add a cost and say
+you're in for something, and it's sent once there's a connection. Other changes need one.
 
 People see their own answers and wishes, and planners see everyone's.
 
@@ -69,3 +75,6 @@ fly ssh sftp get /data/trips-copy.db
 **Links are the way in.** Everyone has their own, which signs in any phone or computer that opens it. The group's link asks which name is
 yours, and never offers a planner's. A link's secret is after the `#`, so browsers don't send it in an address or tell other sites, and it's taken out of the address
 once it's used. "Make a new link" (More, Who's coming) stops an old one and signs out whoever used it.
+
+**Claude connects over MCP** at `/mcp`, with OAuth (`server/src/connect.ts`, `oauth.ts`; the tools are `mcp.ts`). A connection is one more device that has
+opened someone's link, with a key of its own, so it sees and changes what they can, and a new link cuts it off too.

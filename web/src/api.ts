@@ -8,16 +8,17 @@ export class ApiError extends Error {
 /** Whether the last answer was one kept on this device, because the server couldn't be reached. */
 export let fromKept = false;
 
-export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+export async function api<T>(method: string, path: string, body?: unknown, wait?: number): Promise<T> {
   const picture = body instanceof Blob;
   let res: Response;
   try {
-    res = await fetch(`/api${path}`, { method, headers: body === undefined || picture ? {} : { "Content-Type": "application/json" }, body: body === undefined ? undefined : picture ? body : JSON.stringify(body) });
+    res = await fetch(`/api${path}`, { method, signal: wait ? AbortSignal.timeout(wait) : undefined, headers: body === undefined || picture ? {} : { "Content-Type": "application/json" }, body: body === undefined ? undefined : picture ? body : JSON.stringify(body) });
   } catch {
     throw new ApiError(0, method === "GET" ? "Couldn't connect. Check your internet and try again." : "You're offline, so that wasn't saved. Try again when you have a signal.");
   }
   const json = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
-  if (!res.ok || !json) throw new ApiError(res.status, json?.error ?? "Couldn't reach the trip. Try again in a minute.");
+  // An answer that isn't the trip's own comes from in front of it (a restart, a hotel's sign-in page), so nothing got through.
+  if (!res.ok || !json) throw new ApiError(json?.error ? res.status : 0, json?.error ?? "Couldn't reach the trip. Try again in a minute.");
   if (method === "GET") fromKept = res.headers.get("X-Kept") === "1";
   return json;
 }

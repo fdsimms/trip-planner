@@ -47,7 +47,7 @@ async function once(req, name) {
 }
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== "GET" || url.origin !== location.origin || url.pathname.endsWith(".ics")) return;
+  if (e.request.method !== "GET" || url.origin !== location.origin || url.pathname.endsWith(".ics") || url.pathname.startsWith("/oauth/")) return;
   if (e.request.mode === "navigate") e.respondWith(newest(e.request, SHELL, "/"));
   else if (/^\/api\/trips\/[^/]+\/photos\//.test(url.pathname)) e.respondWith(once(e.request, DATA));
   else if (url.pathname.startsWith("/api/")) e.respondWith(newest(e.request, DATA));

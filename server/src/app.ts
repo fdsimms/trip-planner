@@ -8,6 +8,8 @@ import { HttpError } from "./errors.ts";
 import type { Body } from "./check.ts";
 import { addPhoto, MAX_PHOTO, saveAnswer, saveStay, stayIn } from "./stays.ts";
 import * as T from "./trips.ts";
+import { mountConnect } from "./connect.ts";
+import { checkAuthorize, connectionsOf, denyRedirect, disconnect, issueCode, OAuthError } from "./oauth.ts";
 import { calendarFile } from "./calendar.ts";
 
 export interface Config {
@@ -27,6 +29,7 @@ export function createApp(db: DB, cfg: Config) {
   }));
   app.onError((e, c) => {
     if (e instanceof HttpError) return c.json({ error: e.message }, e.status);
+    if (e instanceof OAuthError) return c.json({ error: e.message }, 400);
     console.error(e);
     return c.json({ error: "Something went wrong here. Try again in a minute." }, 500);
   });
@@ -130,9 +133,23 @@ export function createApp(db: DB, cfg: Config) {
   api.post("/trips/:trip/costs", change((o, b) => T.saveCost(db, o, null, b)));
   api.patch("/trips/:trip/costs/:id", change((o, b, c) => T.saveCost(db, o, id(c), b)));
   api.delete("/trips/:trip/costs/:id", change((o, _, c) => T.removeCost(db, o, id(c))));
+
+  // Letting an app in (oauth.ts): what it's asking for, then Allow or Cancel, which both answer with where to go next.
+  const asked = (b: Body) => checkAuthorize(db, b.query && typeof b.query === "object" ? (b.query as Body) : {});
+  api.post("/connect", async (c) => { const r = asked(await body(c)); return c.json({ name: r.clientName, host: new URL(r.redirectUri).host, trips: T.tripsFor(db, key(c)) }); });
+  api.post("/connect/answer", async (c) => {
+    const b = await body(c);
+    const r = asked(b);
+    if (b.allow !== true) return c.json({ redirect: denyRedirect(r) });
+    if (!T.tripsFor(db, key(c)).length) throw new HttpError(401, "Open the link you were sent first, so it's clear who you are.");
+    return c.json({ redirect: issueCode(db, sha256(key(c)!), r, cfg.now()) });
+  });
+  api.get("/trips/:trip/connections", (c) => c.json(connectionsOf(db, on(c).me.id)));
+  api.delete("/trips/:trip/connections/:id", (c) => { const me = on(c).me.id; disconnect(db, me, id(c)); return c.json(connectionsOf(db, me)); });
   api.all("*", () => { throw new HttpError(404, "There's nothing here."); });
 
   app.route("/api", api);
+  mountConnect(app, db, { https: cfg.secureCookies, now: cfg.now });
   app.get("/health", (c) => c.text("ok"));
   return app;
 }
