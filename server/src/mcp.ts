@@ -8,6 +8,7 @@ import type { Body } from "./check.ts";
 import { addPhoto, removePhoto, removeStay, saveStay } from "./stays.ts";
 import { fetchPicture } from "./fetchPicture.ts";
 import { accountOf } from "./accounts.ts";
+import { addTodo, checkTodo, mineOf, removeTodo } from "./todos.ts";
 import { removeSent } from "./inbox.ts";
 import * as T from "./trips.ts";
 import { removeCar, saveCar, setRiding, setTravel } from "./travel.ts";
@@ -195,12 +196,13 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     }));
   });
 
-  tool("get_lists_and_costs", "Lists and costs", "What to bring, what to buy, your own list, what was spent and who owes whom, and what the trip is expected to cost. The expected costs include each booked house everyone can see, and nobody owes anything for them.", read, { trip_id: TRIP }, ({ trip_id }) => {
+  tool("get_lists_and_costs", "Lists and costs", "What to bring, what to buy, your own list and to-dos, what was spent and who owes whom, and what the trip is expected to cost. The expected costs include each booked house everyone can see, and nobody owes anything for them.", read, { trip_id: TRIP }, ({ trip_id }) => {
     const t = see(trip_id);
     const n = names(t);
     const list = (f: (p: TripView["packing"][number]) => boolean) => t.packing.filter(f).map((p) => trim({ id: p.id, title: p.title, done: p.packed, broughtBy: p.broughtBy && n(p.broughtBy) }));
     return json({
       toBring: list((p) => !p.mine && !p.buy), toBuy: list((p) => p.buy), justYours: list((p) => p.mine),
+      yourToDos: (t.mine?.todos ?? []).map((x) => trim({ id: x.id, title: x.title, due: x.due, done: x.done })),
       costs: t.costs.map((c) => trim({ id: c.id, title: c.title, amount: c.cents / 100, currency: c.currency, paidBy: n(c.paidBy), for: c.split.map(n), amounts: Object.keys(c.amounts).length ? Object.fromEntries([...shares(c)].map(([p, cents]) => [n(p), cents / 100])) : null, paidBack: c.payback || null })),
       toBeEven: settleUp(t.costs).map((o) => ({ from: n(o.from), to: n(o.to), amount: o.cents / 100, currency: o.currency })),
       planned: plannedLines(t).map((p) => trim({ id: p.house ? null : p.id, title: p.title, amount: p.cents / 100, each: dollars(p.each), currency: p.currency, for: p.people.map(n), fromAHousesPrice: p.house || null })),
@@ -585,22 +587,28 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     return done("Saved.");
   });
 
-  tool("add_to_list", "Add to a list", 'Adds things to a list: "bring" (say_bringing says who), "buy" (groceries and anything else to buy there) or "mine" (only the person you act for sees it). What\'s already on the list is skipped.', write, { trip_id: TRIP, list: z.enum(["bring", "buy", "mine"]), things: z.array(z.string()).min(1).max(60) }, ({ trip_id, list, things }) => {
+  tool("add_to_list", "Add to a list", 'Adds things to a list: "bring" (say_bringing says who), "buy" (groceries and anything else to buy there) or "mine" (only the person you act for sees it) or "todo" (their own to-dos, also only theirs). What\'s already on the list is skipped.', write, { trip_id: TRIP, list: z.enum(["bring", "buy", "mine", "todo"]), things: z.array(z.string()).min(1).max(60) }, ({ trip_id, list, things }) => {
     const o = on(trip_id);
-    const have = new Set(T.tripView(db, o).packing.filter((p) => (list === "mine" ? p.mine : list === "buy" ? p.buy : !p.mine && !p.buy)).map((p) => p.title.toLowerCase()));
+    const view = T.tripView(db, o);
+    const there = list === "todo" ? (view.mine?.todos ?? []).filter((x) => !x.done) : view.packing.filter((p) => (list === "mine" ? p.mine : list === "buy" ? p.buy : !p.mine && !p.buy));
+    const have = new Set(there.map((p) => p.title.toLowerCase()));
     const fresh = things.filter((x) => { const k = x.trim().toLowerCase(); return !have.has(k) && have.add(k); });
     const added: { thing_id: string | null; title: string }[] = [];
-    tx(db, () => fresh.forEach((title) => added.push({ thing_id: T.addPacking(db, o, { title, mine: list === "mine", buy: list === "buy" }), title: title.trim() })));
+    tx(db, () => fresh.forEach((title) => added.push({ thing_id: list === "todo" ? addTodo(db, o, { title }) : T.addPacking(db, o, { title, mine: list === "mine", buy: list === "buy" }), title: title.trim() })));
     return done(`Added ${fresh.length}.${fresh.length < things.length ? ` ${things.length - fresh.length} already on the list.` : ""}`, added);
   });
 
   tool("check_off", "Check something off a list", "Checks something off, or back on. For something to bring, only the person bringing it can.", write, { trip_id: TRIP, thing_id: z.string().describe("From get_lists_and_costs"), done: z.boolean() }, ({ trip_id, thing_id, done: packed }) => {
-    T.changePacking(db, on(trip_id), thing_id, { packed });
+    const o = on(trip_id);
+    if (mineOf(db, o.me.id).todos.some((x) => x.id === thing_id)) checkTodo(db, o, thing_id, { done: packed });
+    else T.changePacking(db, o, thing_id, { packed });
     return done("Saved.");
   });
 
   tool("remove_from_list", "Delete from a list", "Deletes something from a list, for everyone who sees it. It can't be brought back.", destructive, { trip_id: TRIP, thing_id: z.string().describe("From get_lists_and_costs") }, ({ trip_id, thing_id }) => {
-    T.removePacking(db, on(trip_id), thing_id);
+    const o = on(trip_id);
+    if (mineOf(db, o.me.id).todos.some((x) => x.id === thing_id)) removeTodo(db, o, thing_id);
+    else T.removePacking(db, o, thing_id);
     return done("Deleted.");
   });
 

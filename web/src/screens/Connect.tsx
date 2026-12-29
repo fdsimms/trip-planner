@@ -9,7 +9,7 @@ import { Btn, Field, Head, Nothing, Remove } from "../ui.tsx";
 import { SignInSteps } from "../SignIn.tsx";
 import { Loading } from "../App.tsx";
 
-interface Asking { name: string; host: string; trips: TripCard[]; /** Signed in, so it gets trips they join later. */ later: boolean }
+interface Asking { name: string; host: string; /** dundundun, which only reads and writes what you have to do. */ tasks: boolean; trips: TripCard[]; /** Signed in, so it gets trips they join later. */ later: boolean }
 
 /** Where Claude sends someone who's connecting it. Allow or Cancel goes back to Claude, which hears the answer. */
 export function Connect({ search }: { search: string }) {
@@ -44,14 +44,18 @@ export function Connect({ search }: { search: string }) {
         <Btn disabled={!link.trim()} onClick={enter}>Use this link</Btn>
       </> : <>
         <ul className="rows">{trips.map((t) => <li key={t.id} className="line"><span className="grow"><b>{t.title}</b><span className="soft">You're {t.name}</span></span></li>)}</ul>
-        <ul className="plain">
+        {asking.tasks ? <ul className="plain">
+          <li>It gets what you have to do on a trip, such as things to book, and checks them off.</li>
+          <li>The tasks you keep in that trip's project show up here, where only you can see them.</li>
+          <li>{asking.later ? "It can use trips you join later, too." : "You aren't signed in, so it won't get trips you start later. To change that, sign in with your email under More, then connect again."}</li>
+        </ul> : <ul className="plain">
           {asking.later && <li>It can use trips you join later, too.</li>}
           <li>It can see what you can, addresses and door codes too.</li>
           <li>It can change what you can: the plan, places to stay, lists and costs.</li>
           <li>It can't answer about a place to stay for anyone, or show one to everyone.</li>
           <li>It never gets anyone's link.</li>
-        </ul>
-        <p className="soft">You'll go back to {asking.host}. To disconnect it later, open More, then Use it from Claude.</p>
+        </ul>}
+        <p className="soft">You'll go back to {asking.tasks ? "dundundun" : asking.host}. To disconnect it later, open More, then Use it from Claude.</p>
         {error && <p className="note off" role="alert">{error}</p>}
         <Btn kind="main" onClick={() => answer(true)}>Allow</Btn>
       </>}
