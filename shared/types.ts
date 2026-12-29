@@ -294,6 +294,7 @@ export type DateAnswer = "works" | "maybe" | "no";
 /** One set of dates the trip could be. Everyone sees everyone's answers: that's how a group settles on one. */
 export interface DateChoice { id: string; from: string; to: string; answers: { personId: string; answer: DateAnswer }[] }
 
+export interface TimeChange { from: string; zone: string }
 export interface TripView {
   /** Things can be sent in by email here. */
   sendsIn?: boolean;
@@ -323,6 +324,8 @@ export interface TripView {
   stays: Stay[];
   /** The time zone where the trip is, such as "America/Halifax". "" uses each phone's own. */
   timeZone: string;
+  /** Where the clock changes partway: from this day on it's that zone's. In order of day. */
+  timeChanges: TimeChange[];
   /** Which currencies the planners picked for the trip (offeredCurrencies, shared/costs.ts). */
   currencies?: Currency[];
   /** Good to know: what everyone may need to look up. */
