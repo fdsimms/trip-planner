@@ -135,6 +135,10 @@ export const MIGRATIONS: string[] = [
     added_by TEXT REFERENCES people(id) ON DELETE SET NULL
   );
   `,
+  `
+  ALTER TABLE items ADD COLUMN book INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE items ADD COLUMN book_by TEXT;
+  `,
 ];
 
 export function openDb(path: string): DB {

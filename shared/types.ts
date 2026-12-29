@@ -104,6 +104,8 @@ export interface Person {
   ready: boolean;
   /** Only the planner is sent anyone else's. */
   wants: Wants | null;
+  /** How many open questions they haven't answered. Only the planner is sent it, and never what anyone picked. */
+  unanswered?: number;
   /** Their own link, which signs them in. Only the planner is sent it. */
   token?: string;
 }
@@ -124,6 +126,9 @@ export interface Item {
   url: string;
   confirmation: string;
   driveMinutes: number | null;
+  /** It still has to be booked, and by when. */
+  book: boolean;
+  bookBy: string | null;
   addedBy: string | null;
   /** Who's in, and who'd rather not. Anyone not here hasn't said. */
   in: string[];

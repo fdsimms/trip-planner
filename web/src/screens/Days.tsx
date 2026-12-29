@@ -3,6 +3,7 @@ import type { Item, ItemKind } from "../../../shared/types.ts";
 import { daysBetween, weekdayText } from "../../../shared/dates.ts";
 import { stayOn } from "../../../shared/rules.ts";
 import { directions, driveText, mapOf, names, nameOf, site, timeText, useTrip } from "../ctx.ts";
+import { BookIt, bookText } from "../Booking.tsx";
 import { Btn, Choice, Field, Head, Icon, Remove, Sheet } from "../ui.tsx";
 
 export const KINDS: [ItemKind, string][] = [["do", "Something to do"], ["eat", "A meal"], ["drive", "A drive"], ["flight", "A flight"], ["car", "A rental car"], ["other", "Something else"]];
@@ -20,7 +21,7 @@ export function Days() {
 }
 
 export function DayPlan({ day, title, past, sleep }: { day: string; title: string; past?: boolean; sleep?: boolean }) {
-  const { trip, planner } = useTrip();
+  const { trip, planner, today } = useTrip();
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const items = trip.items.filter((i) => i.day === day);
@@ -34,7 +35,7 @@ export function DayPlan({ day, title, past, sleep }: { day: string; title: strin
         {items.map((i) => (
           <li key={i.id}><button type="button" className="line" onClick={() => setOpen(i.id)}>
             <span className={`dot ${i.kind}`}><Icon name={i.kind} size={20} /></span>
-            <span className="grow"><b>{i.title}</b>{i.place && <span className="soft">{i.place}</span>}</span>
+            <span className="grow"><b>{i.title}</b>{i.place && <span className="soft">{i.place}</span>}{i.book && <span className="tag no">{bookText(i, today)}</span>}</span>
             {i.at && <time>{timeText(i.at)}</time>}
           </button></li>
         ))}
@@ -57,6 +58,7 @@ export function ItemSheet({ item, onClose }: { item: Item; onClose: () => void }
   return (
     <Sheet title={item.title} onClose={onClose}>
       <div>{item.day && <p><b>{weekdayText(item.day)}</b></p>}{item.at && <p>{timeText(item.at)}{item.until ? ` to ${timeText(item.until)}` : ""}</p>}{item.driveMinutes ? <p>{driveText(item.driveMinutes)} of driving</p> : null}</div>
+      {item.book && <BookIt item={item} />}
       {item.note && <p className="pre">{item.note}</p>}
       {item.confirmation && <p>Confirmation number<br /><b className="code">{item.confirmation}</b></p>}
       {item.place && <div className="row"><a className="btn" href={mapOf(item.place)} target="_blank" rel="noreferrer">See it on a map</a><a className="btn" href={directions(item.place)} target="_blank" rel="noreferrer">Directions</a></div>}
@@ -83,13 +85,13 @@ export function Coming({ item }: { item: Item }) {
 /** Adds something, or changes it. With no day it's an idea. */
 export function ItemForm({ item, day, onClose }: { item?: Item; day: string | null; onClose: () => void }) {
   const { trip, planner, act } = useTrip();
-  const [f, setF] = useState({ kind: item?.kind ?? ("do" as ItemKind), title: item?.title ?? "", day: day ?? "", at: item?.at ?? "", until: item?.until ?? "", place: item?.place ?? "", note: item?.note ?? "", url: item?.url ?? "", confirmation: item?.confirmation ?? "", drive: item?.driveMinutes == null ? "" : String(item.driveMinutes) });
+  const [f, setF] = useState({ kind: item?.kind ?? ("do" as ItemKind), title: item?.title ?? "", day: day ?? "", at: item?.at ?? "", until: item?.until ?? "", place: item?.place ?? "", note: item?.note ?? "", url: item?.url ?? "", confirmation: item?.confirmation ?? "", book: item?.book ?? false, bookBy: item?.bookBy ?? "", drive: item?.driveMinutes == null ? "" : String(item.driveMinutes) });
   const [more, setMore] = useState(!!(item?.url || item?.confirmation || item?.driveMinutes || item?.until));
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const idea = !f.day;
   const save = async () => {
     const { drive, ...rest } = f;
-    if (await act(item ? "PATCH" : "POST", item ? `/items/${item.id}` : "/items", { ...rest, driveMinutes: drive ? Number(drive) : null }, item ? "Saved" : "Added")) onClose();
+    if (await act(item ? "PATCH" : "POST", item ? `/items/${item.id}` : "/items", { ...rest, book: f.book && f.kind !== "drive", driveMinutes: drive ? Number(drive) : null }, item ? "Saved" : "Added")) onClose();
   };
   const booked = f.kind === "flight" || f.kind === "car";
   return (
@@ -99,6 +101,8 @@ export function ItemForm({ item, day, onClose }: { item?: Item; day: string | nu
       <Field label={f.kind === "flight" ? "Which flight?" : "What is it?"} value={f.title} onChange={set("title")} placeholder={{ do: "e.g. Boat tour of the fjord", eat: "e.g. Fish and chips by the harbor", drive: "e.g. Drive up the coast", flight: "e.g. Fly to Gull Cove, AC 123", car: "e.g. Pick up the car", other: "e.g. Laundry" }[f.kind]} />
       {planner && <Field label="Day" type="date" optional min={trip.startsOn} max={trip.endsOn} value={f.day} onChange={set("day")} hint={idea ? "Without a day it stays an idea." : undefined} />}
       {!idea && <div className="two"><Field label="Starts" optional type="time" value={f.at} onChange={set("at")} />{(more || booked) && <Field label="Ends" optional type="time" value={f.until} onChange={set("until")} />}</div>}
+      {planner && f.kind !== "drive" && <Choice label="Does it need booking?" value={f.book ? "yes" : "no"} options={[["no", "No, or it's booked"], ["yes", "Still to book"]]} onChange={(v) => setF({ ...f, book: v === "yes" })} />}
+      {planner && f.book && f.kind !== "drive" && <Field label="Book it by" type="date" optional value={f.bookBy} onChange={set("bookBy")} />}
       <Field label="Where" optional value={f.place} onChange={set("place")} placeholder="e.g. 5 Main Street, Gull Cove" />
       <Field label="Note" area optional value={f.note} onChange={set("note")} placeholder="e.g. Bring a warm coat" />
       {more || booked ? <>

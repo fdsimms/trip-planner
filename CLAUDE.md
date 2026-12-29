@@ -37,6 +37,9 @@ without asking the owner:
 - **Days are "2027-07-10"** and go through `shared/dates.ts`. Never cut one out of `toISOString()` (UTC). Times on the plan have no zone: 9:00 is
   9:00 wherever they are.
 - **Money is whole cents**, and the two currencies are never added together.
+- **What can be changed with no signal is `canHold`** (`shared/held.ts`), and `withHeld` shows it until it's sent. Add only what can't be wrong by the
+  time it arrives, never an answer about a house, and make sending it twice harmless. `server/test/held.test.ts` checks both against the server.
+- **What someone still has to do is `waitingOn`** (`shared/remind.ts`), for the list, the text and Home.
 - **Links to a person's own place go in a request's body, never its address**, so they don't end up in a log.
 - **Migrations** (`server/src/db.ts`) are append-only once the app is online: add yours at the end and its hash at the end of `SHIPPED` in
   `server/test/migrations.test.ts`.

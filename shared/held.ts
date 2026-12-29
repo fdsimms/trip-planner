@@ -1,0 +1,26 @@
+import type { Cost, PackItem, TripView } from "./types.ts";
+
+/** A change made with no signal. It shows at once on this device, and is sent when there's a connection. */
+export interface Held { method: string; path: string; body: Record<string, unknown> }
+
+/** Only what can't be wrong by the time it arrives: a list, a cost, saying "I'm in". Answers about a house need its latest pictures. */
+export const canHold = (method: string, path: string): boolean => /^(POST \/packing|PATCH \/packing\/[\w-]+|POST \/costs|PUT \/items\/[\w-]+\/coming)$/.test(`${method} ${path}`);
+
+/** The trip as it will be once these are sent. */
+export function withHeld(trip: TripView, held: Held[]): TripView {
+  return held.reduce((t, { method, path, body }) => {
+    const [, what, id] = path.split("/");
+    if (what === "packing" && method === "POST") {
+      if (t.packing.some((p) => p.id === body.id)) return t;
+      const one: PackItem = { id: body.id as string, title: (body.title as string).trim(), mine: !!body.mine, buy: !!body.buy, broughtBy: null, packed: false };
+      return { ...t, packing: [...t.packing, one] };
+    }
+    if (what === "packing") return { ...t, packing: t.packing.map((p) => (p.id !== id ? p : "bring" in body ? { ...p, broughtBy: body.bring ? t.me : null, packed: false } : { ...p, packed: !!body.packed })) };
+    if (what === "costs") return t.costs.some((c) => c.id === body.id) ? t : { ...t, costs: [...t.costs, { payback: false, addedBy: t.me, ...body } as unknown as Cost] };
+    return { ...t, items: t.items.map((i) => {
+      if (i.id !== id) return i;
+      const [yes, no] = [i.in.filter((p) => p !== t.me), i.out.filter((p) => p !== t.me)];
+      return { ...i, in: body.coming === true ? [...yes, t.me] : yes, out: body.coming === false ? [...no, t.me] : no };
+    }) };
+  }, trip);
+}

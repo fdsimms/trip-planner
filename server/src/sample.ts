@@ -74,10 +74,14 @@ await item(robin, { kind: "do", title: "Lighthouse walk", day: d(1), at: "10:00"
 await item(robin, { kind: "do", title: "Whale boat", day: d(2), at: "09:30", until: "12:00", place: "Gull Cove Wharf", confirmation: "WB-331", driveMinutes: 25 });
 await item(robin, { kind: "eat", title: "Fish and chips on the wharf", day: d(2), at: "18:00", place: "Gull Cove Wharf" });
 await item(robin, { kind: "drive", title: "Drive to the cabin", day: d(3), at: "11:00", driveMinutes: 190, note: "Get gas and groceries before leaving. There's nothing for the last hour." });
+if (from > today) {
+  await item(robin, { kind: "flight", title: "Fly home", day: d(7), at: "16:20", until: "19:45", book: true, bookBy: d(-30) });
+  await item(robin, { kind: "do", title: "Puffin boat tour", place: "Gull Cove Wharf", book: true, bookBy: d(-37), note: "It fills up early in the summer." });
+} else await item(robin, { kind: "flight", title: "Fly home", day: d(7), at: "16:20", until: "19:45", confirmation: "QX9M4B" });
 await item(lee, { title: "Hike to the falls", place: "Birch Pond", note: "An easy hour each way." });
 await item(sam, { title: "Kayak on the pond" });
 await item(pat, { kind: "eat", title: "The bakery with the blue door", place: "Gull Cove" });
-const ideas = ((await robin("GET", T)) as TripView).items.filter((i) => !i.day);
+const ideas = ((await robin("GET", T)) as TripView).items.filter((i) => !i.day && !i.book);
 await robin("PUT", `${T}/items/${ideas[0].id}/coming`, { coming: true });
 await sam("PUT", `${T}/items/${ideas[0].id}/coming`, { coming: true });
 await lee("PUT", `${T}/items/${ideas[1].id}/coming`, { coming: false });

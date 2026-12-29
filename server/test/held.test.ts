@@ -1,0 +1,53 @@
+import { expect, it } from "vitest";
+import { trip } from "./helpers.ts";
+import { canHold, withHeld } from "../../shared/held.ts";
+import { reminder, toBook, waitingOn } from "../../shared/remind.ts";
+
+const ID = "abcDEF123_-9";
+
+it("shows what's waiting to be sent the way the server will save it", async () => {
+  const t = await trip();
+  await t.robin.ok("POST", `${t.T}/packing`, { title: "Bug spray" });
+  await t.robin.ok("POST", `${t.T}/items`, { title: "Kayak" });
+  const before = await t.view(t.pat);
+  const held = [
+    { method: "POST", path: "/packing", body: { id: ID, title: "Bread", buy: true, mine: false } },
+    { method: "PATCH", path: `/packing/${ID}`, body: { packed: true } },
+    { method: "PATCH", path: `/packing/${before.packing[0].id}`, body: { bring: true } },
+    { method: "POST", path: "/costs", body: { id: ID, title: "Gas", cents: 5000, currency: "CAD", paidBy: before.me, split: [before.me, t.ids.lee] } },
+    { method: "PUT", path: `/items/${before.items[0].id}/coming`, body: { coming: true } },
+  ];
+  for (const h of held) expect(canHold(h.method, h.path)).toBe(true);
+  const guess = withHeld(before, held);
+  for (const h of held) await t.pat.ok(h.method, t.T + h.path, h.body);
+  expect(guess).toEqual(await t.view(t.pat));
+});
+it("adds something once, however many times a bad signal sends it", async () => {
+  const t = await trip();
+  const cost = { id: ID, title: "Gas", cents: 5000, currency: "CAD", paidBy: t.ids.pat, split: [t.ids.lee] };
+  for (let i = 0; i < 2; i++) { await t.pat.ok("POST", `${t.T}/costs`, cost); await t.pat.ok("POST", `${t.T}/packing`, { id: ID, title: "Bread", buy: true }); }
+  const v = await t.view(t.pat);
+  expect([v.costs.length, v.packing.length]).toEqual([1, 1]);
+});
+it("doesn't hold an answer about a house, or a change to the plan", () => {
+  for (const [m, p] of [["PUT", "/stays/x/answers"], ["POST", "/items"], ["PATCH", "/items/x"], ["DELETE", "/packing/x"], ["PATCH", ""]]) expect(canHold(m, p)).toBe(false);
+});
+it("lets only a planner say what needs booking, and forgets the day once it's booked", async () => {
+  const t = await trip();
+  expect((await t.pat.call("POST", `${t.T}/items`, { title: "Boat", book: true })).status).toBe(403);
+  for (const [title, bookBy] of [["Car", "2027-06-01"], ["Boat", "2027-05-01"]]) await t.robin.ok("POST", `${t.T}/items`, { title, book: true, bookBy });
+  const list = toBook((await t.view(t.robin)).items);
+  expect(list.map((i) => i.title)).toEqual(["Boat", "Car"]);
+  await t.robin.ok("PATCH", `${t.T}/items/${list[0].id}`, { book: false });
+  expect((await t.view(t.robin)).items.find((i) => i.title === "Boat")).toMatchObject({ book: false, bookBy: null });
+});
+it("tells only a planner who hasn't answered a question, and never what anyone picked", async () => {
+  const t = await trip();
+  await t.robin.ok("POST", `${t.T}/questions`, { title: "Last night?", options: ["Airport", "Cabin"] });
+  const seen = await t.view(t.robin);
+  const pat = seen.people.find((p) => p.name === "Pat")!;
+  expect([pat.unanswered, seen.questions[0].votes]).toEqual([1, null]);
+  expect((await t.view(t.pat)).people.some((p) => "unanswered" in p)).toBe(false);
+  expect(reminder(seen, pat, "2027-03-01", "LINK")).toBe("Hi Pat! When you get a chance, could you open our trip and say what you'd like in a house and answer a quick question? This is your link: LINK");
+  expect(waitingOn(seen, pat, "2027-07-18")).toEqual({ wants: false, stays: [], questions: 0 });
+});

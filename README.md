@@ -14,10 +14,13 @@ Everyone else opens a link: no account, no password, nothing to install.
 - **Days** is the plan: flights, the car, drives, meals and things to do, with times, directions and confirmation numbers. It goes into any
   calendar app as a file.
 - **Ideas** come from anyone, and people say which ones they're in for. A planner puts them on a day.
+- **Still to book**, on a planner's Home, is whatever on the plan or in Ideas isn't booked yet, soonest first.
+- **Remind** (More, Who's coming) writes one text with everything someone still has to do. The planner sends it from their own phone.
 - **More** has questions with a few choices, good-to-know notes, lists (to bring, to buy, and your own), who paid for what and who owes whom,
   and who's coming.
 
-With no signal, the last copy of the trip and the pictures you've seen still open. Changes need a connection.
+With no signal, the last copy of the trip and the pictures you've seen still open. You can check off the lists, add to them, add a cost and say
+you're in for something, and it's sent once there's a connection. Other changes need one.
 
 People see their own answers and wishes, and planners see everyone's.
 

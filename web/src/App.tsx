@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TripView } from "../../shared/types.ts";
 import { dayKey } from "../../shared/dates.ts";
 import { waitingFor } from "../../shared/rules.ts";
 import { api, ApiError, fromKept } from "./api.ts";
+import { canHold, withHeld } from "../../shared/held.ts";
+import { madeId, useHeld } from "./held.ts";
 import { TripContext, type Ctx } from "./ctx.ts";
 import { Btn, Icon, type IconName, Nothing } from "./ui.tsx";
 import { Front, Personal, Group } from "./screens/Front.tsx";
@@ -39,7 +41,7 @@ const TABS: [string, IconName, string][] = [["", "home", "Home"], ["days", "days
 const UNDER: Record<string, string> = { packing: "more", costs: "more", people: "more", questions: "more", wants: "more", notes: "more", house: "houses", look: "houses", edit: "houses" };
 
 function Trip({ id, path }: { id: string; path: string[] }) {
-  const [trip, setTrip] = useState<TripView | null>(null);
+  const [saved, setTrip] = useState<TripView | null>(null);
   const [failed, setFailed] = useState<ApiError | null>(null);
   const [kept, setKept] = useState(false);
   const [today, setToday] = useState(() => dayKey(new Date()));
@@ -65,7 +67,6 @@ function Trip({ id, path }: { id: string; path: string[] }) {
     const every = setInterval(back, 60_000);
     return () => { document.removeEventListener("visibilitychange", back); removeEventListener("online", back); clearInterval(every); };
   }, [load]);
-  useEffect(() => { if (trip) document.title = trip.title; }, [trip?.title]);
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(null), toast.bad ? 7000 : 3000);
@@ -74,21 +75,31 @@ function Trip({ id, path }: { id: string; path: string[] }) {
 
   const say = useCallback((text: string, bad = false) => setToast((t) => ({ text, bad, n: (t?.n ?? 0) + 1 })), []);
   const take = useCallback((t: TripView) => { turn.current++; setTrip(t); setKept(false); }, []);
+  const { held, hold, flush } = useHeld(id, saved?.me, take, say);
+  const trip = useMemo(() => saved && withHeld(saved, held), [saved, held]);
+  useEffect(() => { if (saved && !kept) void flush(); }, [saved, kept, flush]);
+  useEffect(() => { if (trip) document.title = trip.title; }, [trip?.title]);
   // Read again soon after a change, so the copy kept for when there's no signal has it too.
   const soon = useRef(0);
   const act: Ctx["act"] = useCallback(async (method, p, body, done) => {
+    const can = canHold(method, p);
+    const sent = can && method === "POST" ? { ...(body as object), id: madeId() } : body;
+    const later = () => { hold({ method, path: p, body: sent as Record<string, unknown> }); if (done) say(`${done}. It'll be sent when you have a signal.`); return true; };
+    // What's already waiting goes first.
+    if (can && held.length) { later(); void flush(); return true; }
     try {
-      take(await api<TripView>(method, `/trips/${id}${p}`, body));
+      take(await api<TripView>(method, `/trips/${id}${p}`, sent, can ? 10_000 : undefined));
       if (done) say(done);
       clearTimeout(soon.current);
       soon.current = window.setTimeout(load, 1500);
       return true;
     } catch (e) {
+      if (can && (e as ApiError).status === 0) { setKept(true); return later(); }
       say((e as Error).message, true);
       if ((e as ApiError).status === 409 || (e as ApiError).status === 404) void load();
       return false;
     }
-  }, [id, take, say, load]);
+  }, [id, take, say, load, hold, flush, held.length]);
 
   if (failed?.status === 401) return <main className="page"><Nothing title="You're not signed in here"><p>{failed.message}</p><a className="btn" href="#/">Go to the start</a></Nothing></main>;
   if (!trip) return failed ? <main className="page"><Nothing title="Couldn't open the trip"><p>{failed.message}</p><Btn onClick={load}>Try again</Btn></Nothing></main> : <Loading />;
@@ -103,7 +114,7 @@ function Trip({ id, path }: { id: string; path: string[] }) {
   }[page] ?? <Home />;
   return (
     <TripContext.Provider value={ctx}>
-      {kept && <p className="offline" role="status">No connection. This is the last copy on this device.</p>}
+      {kept && <p className="offline" role="status">No connection. {held.length ? `${held.length} ${held.length === 1 ? "change" : "changes"} will be sent when you have a signal.` : "This is the last copy on this device."}</p>}
       <main className={`page ${page === "" ? "front" : ""}`}>{screen}</main>
       <nav className="tabs" aria-label="Trip">
         <strong>{trip.title}</strong>
