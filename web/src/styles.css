@@ -152,3 +152,4 @@ dl > div { display: flex; justify-content: space-between; gap: var(--s3); paddin
 .ghosts { display: grid; gap: var(--s4); } .ghosts i { display: block; height: 24px; border-radius: 8px; background: var(--gray); } .ghosts i:first-child { height: 180px; } .ghosts i:last-child { width: 60%; }
 @media print { .tabs, .btn, .offline, .toasts { display: none; } .page { padding: 0; } .day { break-inside: avoid; } }
 .rows .tag { display: inline-block; margin-top: var(--s1); } .message textarea { min-height: 13rem; }
+.plain { padding-left: 1.4em; display: grid; gap: var(--s2); } ul.plain { list-style: disc; } ol.plain { list-style: decimal; } .address { overflow-wrap: anywhere; font-weight: 700; }

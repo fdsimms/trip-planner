@@ -15,7 +15,7 @@ export const waitingLines = (w: ReturnType<typeof waitingOn>): string[] => [
 ].filter(Boolean);
 
 /** A text from the planner, to change or send as it is. */
-export function reminder(trip: Pick<TripView, "stays" | "endsOn">, p: Person, today: string, link: string): string {
+export function reminder(trip: Pick<TripView, "stays" | "endsOn">, p: Person, today: string, link?: string): string {
   const w = waitingOn(trip, p, today);
   const what = [
     w.wants ? "say what you'd like in a house" : "",
@@ -24,7 +24,7 @@ export function reminder(trip: Pick<TripView, "stays" | "endsOn">, p: Person, to
   ].filter(Boolean);
   const list = what.length < 3 ? what.join(" and ") : `${what.slice(0, -1).join(", ")} and ${what.at(-1)}`;
   const by = w.stays.map((s) => s.answerBy).filter((d): d is string => !!d && d >= today).sort()[0];
-  return `Hi ${p.name}! When you get a chance, could you open our trip and ${list}?${by ? ` I'm hoping to have everyone's answers by ${dayText(by)}.` : ""} This is your link: ${link}`;
+  return `Hi ${p.name}! When you get a chance, could you open our trip and ${list}?${by ? ` I'm hoping to have everyone's answers by ${dayText(by)}.` : ""}${link ? ` This is your link: ${link}` : ""}`;
 }
 
 /** Everything still to book, soonest first. */

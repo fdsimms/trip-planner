@@ -19,6 +19,7 @@ import { Packing } from "./screens/Packing.tsx";
 import { Costs } from "./screens/Costs.tsx";
 import { People } from "./screens/People.tsx";
 import { WantsPage } from "./screens/WantsPage.tsx";
+import { Claude, Connect } from "./screens/Connect.tsx";
 import { Questions } from "./screens/Questions.tsx";
 
 const read = () => location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
@@ -30,6 +31,7 @@ export function App() {
     addEventListener("hashchange", on);
     return () => removeEventListener("hashchange", on);
   }, []);
+  if (location.hash.startsWith("#/connect?")) return <Connect search={location.hash.slice("#/connect?".length)} />;
   const [a, b, ...rest] = path;
   if (a === "p" && b) return <Personal token={b} />;
   if (a === "g" && b) return <Group token={b} />;
@@ -38,7 +40,7 @@ export function App() {
 }
 
 const TABS: [string, IconName, string][] = [["", "home", "Home"], ["days", "days", "Days"], ["houses", "houses", "Houses"], ["ideas", "ideas", "Ideas"], ["more", "more", "More"]];
-const UNDER: Record<string, string> = { packing: "more", costs: "more", people: "more", questions: "more", wants: "more", notes: "more", house: "houses", look: "houses", edit: "houses" };
+const UNDER: Record<string, string> = { packing: "more", costs: "more", people: "more", questions: "more", wants: "more", notes: "more", claude: "more", house: "houses", look: "houses", edit: "houses" };
 
 function Trip({ id, path }: { id: string; path: string[] }) {
   const [saved, setTrip] = useState<TripView | null>(null);
@@ -110,7 +112,7 @@ function Trip({ id, path }: { id: string; path: string[] }) {
   const waiting: Record<string, boolean> = { houses: waitingFor(trip.stays, me).length > 0, more: trip.questions.some((q) => q.mine == null && q.settled == null) };
   const screen = {
     "": <Home />, days: <Days />, houses: <Houses />, house: <HousePage id={arg} />, look: <Look key={arg} id={arg} />, edit: <EditHouse key={arg} id={arg} />, ideas: <Ideas />,
-    more: <More />, notes: <Notes />, packing: <Packing />, costs: <Costs />, people: <People />, wants: <WantsPage />, questions: <Questions />,
+    more: <More />, notes: <Notes />, packing: <Packing />, costs: <Costs />, people: <People />, wants: <WantsPage />, questions: <Questions />, claude: <Claude />,
   }[page] ?? <Home />;
   return (
     <TripContext.Provider value={ctx}>

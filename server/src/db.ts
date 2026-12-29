@@ -139,6 +139,37 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE items ADD COLUMN book INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE items ADD COLUMN book_by TEXT;
   `,
+  // Claude (or another MCP client) let in by someone (oauth.ts). key_hash is its own row in devices. Codes and tokens are only kept as hashes.
+  `
+  CREATE TABLE oauth_clients (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    redirect_uris TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE oauth_codes (
+    code_hash TEXT PRIMARY KEY,
+    client_id TEXT NOT NULL REFERENCES oauth_clients(id) ON DELETE CASCADE,
+    key_hash TEXT NOT NULL,
+    redirect_uri TEXT NOT NULL,
+    challenge TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+  );
+  CREATE TABLE oauth_grants (
+    id TEXT PRIMARY KEY,
+    client_id TEXT NOT NULL REFERENCES oauth_clients(id) ON DELETE CASCADE,
+    key_hash TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL,
+    last_used_at TEXT
+  );
+  CREATE TABLE oauth_tokens (
+    token_hash TEXT PRIMARY KEY,
+    grant_id TEXT NOT NULL REFERENCES oauth_grants(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+  );
+  CREATE INDEX oauth_tokens_grant ON oauth_tokens(grant_id);
+  `,
 ];
 
 export function openDb(path: string): DB {

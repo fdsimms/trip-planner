@@ -191,6 +191,13 @@ export interface TripView {
   token?: string;
 }
 
+/** An app someone has let in, such as Claude. */
+export interface Connection {
+  id: string;
+  name: string;
+  lastUsedAt: string | null;
+}
+
 export interface TripCard {
   id: string;
   title: string;

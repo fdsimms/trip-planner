@@ -14,8 +14,10 @@ const NOT_ON_IT = "This trip doesn't exist, or you aren't on it. Open the link y
 const peopleOf = (db: DB, tripId: string) => db.prepare("SELECT * FROM people WHERE trip_id = ? ORDER BY rowid").all(tripId) as unknown as PersonRow[];
 
 /** The trip and who's asking, or an error that doesn't say whether the trip exists. Every route on a trip starts here. */
-export function onTrip(db: DB, key: string | undefined, tripId: string): Me {
-  const place = key ? (db.prepare("SELECT person_id FROM devices WHERE key_hash = ? AND trip_id = ?").get(sha256(key), tripId) as { person_id: string } | undefined) : undefined;
+export const onTrip = (db: DB, key: string | undefined, tripId: string): Me => onTripAs(db, key && sha256(key), tripId);
+/** The same for a key that's already a row in devices, as a connected app's is (oauth.ts). */
+export function onTripAs(db: DB, keyHash: string | undefined, tripId: string): Me {
+  const place = keyHash ? (db.prepare("SELECT person_id FROM devices WHERE key_hash = ? AND trip_id = ?").get(keyHash, tripId) as { person_id: string } | undefined) : undefined;
   if (!place) throw new HttpError(401, NOT_ON_IT);
   const trip = db.prepare("SELECT * FROM trips WHERE id = ?").get(tripId) as unknown as TripRow;
   const people = peopleOf(db, tripId);
@@ -27,8 +29,9 @@ export function planning(on: Me): Me {
   return on;
 }
 
-export const tripsFor = (db: DB, key: string | undefined): TripCard[] =>
-  key ? (db.prepare("SELECT t.id, t.title, t.starts_on AS startsOn, t.ends_on AS endsOn, p.name FROM devices d JOIN trips t ON t.id = d.trip_id JOIN people p ON p.id = d.person_id WHERE d.key_hash = ? ORDER BY t.starts_on DESC").all(sha256(key)) as unknown as TripCard[]) : [];
+export const tripsFor = (db: DB, key: string | undefined): TripCard[] => (key ? tripsAs(db, sha256(key)) : []);
+export const tripsAs = (db: DB, keyHash: string): TripCard[] =>
+  db.prepare("SELECT t.id, t.title, t.starts_on AS startsOn, t.ends_on AS endsOn, p.name FROM devices d JOIN trips t ON t.id = d.trip_id JOIN people p ON p.id = d.person_id WHERE d.key_hash = ? ORDER BY t.starts_on DESC").all(keyHash) as unknown as TripCard[];
 
 function dates(b: Body): [string, string] {
   const from = day(b.startsOn, "The first day");
