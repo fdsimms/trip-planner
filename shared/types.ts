@@ -160,6 +160,7 @@ export type ItemKind = (typeof ITEM_KINDS)[number];
 /** How firm something on the plan is. A skipped one stays on the plan, and nothing counts it (shared/rules.ts). */
 export const STATUSES = ["firm", "optional", "probably_skipping", "skipped"] as const;
 export type Status = (typeof STATUSES)[number];
+export const STATUS_NAMES: Record<Status, string> = { firm: "Firm", optional: "Optional", probably_skipping: "Probably skipping", skipped: "Skipped" };
 
 /** Something to do. Without a day it's an idea; with one it's on the plan. */
 export interface Item {

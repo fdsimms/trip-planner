@@ -1,7 +1,7 @@
 import { addDays } from "../../shared/dates.ts";
 import { APP_NAME } from "../../shared/app.ts";
 import { isSkipped, staysHere, yourDay } from "../../shared/rules.ts";
-import type { TripView } from "../../shared/types.ts";
+import { STATUS_NAMES, type TripView } from "../../shared/types.ts";
 
 const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/\r?\n/g, "\\n").replace(/([,;])/g, "\\$1");
 /** Lines over 75 bytes are folded, without cutting a letter in two. */
@@ -14,9 +14,6 @@ const fold = (line: string) => {
   return [...out, cur].join("\r\n ");
 };
 const ymd = (d: string) => d.replaceAll("-", "");
-
-/** After the title of something that isn't firm. A skipped one isn't in the calendar at all. */
-const SAID = { firm: "", optional: " (optional)", probably_skipping: " (probably skipping)", skipped: "" };
 
 /** The trip as a calendar file, with what this person is doing (yourDay). Times have no zone, so 9:00 is 9:00 wherever the phone is: that's what a plan means. */
 export function calendarFile(trip: TripView, stamp: Date): string {
@@ -32,7 +29,7 @@ export function calendarFile(trip: TripView, stamp: Date): string {
     const time = (day: string, t: string) => `${ymd(day)}T${t.replace(":", "")}00`;
     // Ending earlier on the clock than it starts means the next day.
     const when = !i.at ? days(i.day, addDays(i.day, 1)) : [`DTSTART:${time(i.day, i.at)}`, i.until ? `DTEND:${time(i.until <= i.at ? addDays(i.day, 1) : i.day, i.until)}` : "DURATION:PT1H"];
-    lines.push(...ev(i.id, `${i.title}${SAID[i.status]}`, when, i.place, [i.note, i.confirmation && `Confirmation: ${i.confirmation}`, i.url].filter(Boolean).join("\n")));
+    lines.push(...ev(i.id, i.status === "firm" ? i.title : `${i.title} (${STATUS_NAMES[i.status].toLowerCase()})`, when, i.place, [i.note, i.confirmation && `Confirmation: ${i.confirmation}`, i.url].filter(Boolean).join("\n")));
   }
   return [...lines, "END:VCALENDAR", ""].map(fold).join("\r\n");
 }
