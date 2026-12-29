@@ -5,6 +5,7 @@ import { isIdea, notPicked, stayOn, yourDay, sleepsOn, thereOn, sleepers } from 
 import { directions, driveText, go, mapOf, names, nameOf, site, timeText, useTrip } from "../ctx.ts";
 import { BookIt, bookText, bookerText } from "../Booking.tsx";
 import { Dates } from "./Dates.tsx";
+import { Comments } from "../Comments.tsx";
 import { Btn, Choice, Field, Head, Icon, Remove, Sheet } from "../ui.tsx";
 
 export const KINDS: [ItemKind, string][] = [["do", "Something to do"], ["eat", "A meal"], ["drive", "A drive"], ["flight", "A flight"], ["car", "A rental car"], ["other", "Something else"]];
@@ -116,6 +117,7 @@ export function ItemSheet({ item, onClose }: { item: Item; onClose: () => void }
       <Coming item={item} />
       {planner && trip.people.length > 1 && <ForOthers item={item} />}
       {isIdea(item) && item.addedBy && <p className="soft">{nameOf(trip, item.addedBy)}'s idea</p>}
+      <Comments talk={item.talk} about={{ itemId: item.id }} placeholder="e.g. mornings are better" />
       {mine && <Btn onClick={() => setEditing(true)}>{!isIdea(item) ? "Change this" : planner ? "Put it on a day, or change it" : "Change this"}</Btn>}
     </Sheet>
   );

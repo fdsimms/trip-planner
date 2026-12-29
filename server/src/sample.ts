@@ -95,6 +95,9 @@ await robin("PUT", `${T}/items/${ideas[0].id}/coming`, { coming: true });
 await sam("PUT", `${T}/items/${ideas[0].id}/coming`, { coming: true });
 await lee("PUT", `${T}/items/${ideas[1].id}/coming`, { coming: false });
 
+await pat("POST", `${T}/comments`, { itemId: await planned("Kayak on the pond"), text: "Mornings are calmer." });
+await lee("POST", `${T}/comments`, { itemId: await planned("Hike to the falls"), text: "Who has good boots?" });
+
 await robin("POST", `${T}/questions`, { title: "Where should we spend the last night?", options: ["Near the airport", "One more night at the cabin", "I don't mind"], answerBy: from > today ? d(-20) : undefined });
 const q = ((await robin("GET", T)) as TripView).questions[0].id;
 await robin("PUT", `${T}/questions/${q}/vote`, { option: 0 });

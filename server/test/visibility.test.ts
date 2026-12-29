@@ -41,6 +41,13 @@ describe("getting in", () => {
 });
 
 describe("what each person is sent", () => {
+  it("doesn't send what's said about a place to someone who hasn't answered all of it", async () => {
+    const t = await trip();
+    const h = await t.house();
+    for (const p of ["around", "room", "stairs", "nearby", "cost"] as const) await t.answer(t.pat, h, p);
+    await t.pat.ok("POST", `${t.T}/comments`, { stayId: h, text: "the porch is crooked" });
+    for (const b of [t.lee, t.robin]) expect(JSON.stringify(await t.view(b))).not.toContain("crooked");
+  });
   it("keeps links for planners", async () => {
     const t = await trip();
     const pat = JSON.stringify(await t.view(t.pat));
