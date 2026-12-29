@@ -320,6 +320,8 @@ export const MIGRATIONS: string[] = [
     PRIMARY KEY (car_id, person_id)
   );
   `,
+  // Where the clock changes partway through a trip: [{ from, zone }] in order of day.
+  `ALTER TABLE trips ADD COLUMN time_changes TEXT NOT NULL DEFAULT '[]';`,
 ];
 
 export function openDb(path: string): DB {

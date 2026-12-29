@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { timeline } from "../../shared/timeline.ts";
-import { nowIn } from "../../shared/dates.ts";
+import { nowIn, tripNow } from "../../shared/dates.ts";
 import { trip } from "./helpers.ts";
 
 const item = (title: string, at: string | null, until: string | null = null) => ({ title, at, until, driveMinutes: null, status: "firm" as const });
@@ -46,5 +46,25 @@ describe("the time where the trip is", () => {
     const id = await t.house({ checkInFrom: "16:00", checkOutBy: "10:00", leaveNote: "Keys on the table" });
     expect(await t.stay(t.pat, id)).toMatchObject({ checkInFrom: "16:00", checkOutBy: "10:00", leaveNote: "Keys on the table" });
     expect((await t.robin.call("PATCH", `${t.T}/stays/${id}`, { checkOutBy: "10am" })).status).toBe(400);
+  });
+});
+
+describe("a clock that changes partway", () => {
+  const trip2 = { timeZone: "America/Mexico_City", timeChanges: [{ from: "2027-03-02", zone: "Asia/Bangkok" }] };
+
+  it("changes once that day has come in the new zone", () => {
+    expect(tripNow(trip2, new Date("2027-03-01T16:00:00Z"))).toEqual({ day: "2027-03-01", time: "10:00" });
+    expect(tripNow(trip2, new Date("2027-03-01T18:00:00Z"))).toEqual({ day: "2027-03-02", time: "01:00" });
+  });
+
+  it("is kept in order, and only when it says a day and a real zone", async () => {
+    const t = await trip();
+    const change = (timeChanges?: object[]) => t.robin.call("PATCH", t.T, { title: "The coast", startsOn: "2027-07-10", endsOn: "2027-07-17", ...(timeChanges ? { timeChanges } : {}) });
+    const [a, b] = [{ from: "2027-07-12", zone: "America/Halifax" }, { from: "2027-07-14", zone: "America/St_Johns" }];
+    expect((await change([b, a])).status).toBe(200);
+    await change();
+    expect((await t.view(t.pat)).timeChanges).toEqual([a, b]);
+    expect((await change([{ ...a, zone: "" }])).status).toBe(400);
+    expect((await change([a, a])).status).toBe(400);
   });
 });

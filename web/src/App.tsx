@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TripView } from "../../shared/types.ts";
 import { APP_NAME } from "../../shared/app.ts";
-import { dayKey, nowIn } from "../../shared/dates.ts";
+import { dayKey, tripNow } from "../../shared/dates.ts";
 import { waitingFor } from "../../shared/rules.ts";
 import { datesLeft } from "../../shared/when.ts";
 import { api, ApiError, fromKept } from "./api.ts";
@@ -119,7 +119,7 @@ function Trip({ id, path }: { id: string; path: string[] }) {
   if (failed?.status === 401) return <main className="page"><Nothing title="You're not signed in here"><p>{failed.message}</p><a className="btn" href="#/">Sign in with your email</a></Nothing></main>;
   if (!trip) return failed ? <main className="page"><Nothing title="Couldn't open the trip"><p>{failed.message}</p><Btn onClick={load}>Try again</Btn></Nothing></main> : <Loading />;
   const me = trip.people.find((p) => p.id === trip.me)!;
-  const ctx: Ctx = { trip, me, planner: me.planner, today, there: nowIn(trip.timeZone, now), act, take, say };
+  const ctx: Ctx = { trip, me, planner: me.planner, today, there: tripNow(trip, now), act, take, say };
   const [page = "", arg] = path;
   // Until there are dates, choosing them is what the Days tab is for.
   const at = page === "dates" && !trip.startsOn ? "days" : page === "print" ? (arg === "lists" ? "more" : "days") : UNDER[page] ?? page;
