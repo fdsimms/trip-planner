@@ -377,6 +377,8 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE people ADD COLUMN todo_rev INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE people ADD COLUMN todo_project TEXT;
   `,
+  // 1 when something sent in was handed to Claude, which is what the daily limits count (inbox.ts).
+  `ALTER TABLE sent ADD COLUMN asked INTEGER NOT NULL DEFAULT 0;`,
 ];
 
 export function openDb(path: string): DB {

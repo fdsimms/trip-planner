@@ -123,7 +123,7 @@ PDF to. What arrives is read with Claude and waits for a planner to check it. Un
    fly secrets set INBOUND_DOMAIN="in.example.com" RESEND_WEBHOOK_SECRET="whsec_..." RESEND_READ_KEY="re_..." ANTHROPIC_API_KEY="sk-ant-..."
    ```
 
-What's forwarded goes to Resend and to Anthropic, and is billed by them. Each address has at most 30 emails a day read.
+What's forwarded goes to Resend and to Anthropic, and is billed by them. Each address has at most 30 emails a day read, and the whole app at most 50.
 The text and attachments are deleted from the app once they're added or removed.
 
 ## How it's built
