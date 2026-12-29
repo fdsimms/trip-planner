@@ -47,9 +47,9 @@ export function Travel() {
             <Choice value={way} options={[["there", "Getting there"], ["home", "Going home"]]} onChange={setWay} />
             <ul className="rows">
               {said.map((l) => (
-                <li key={`${l.day} ${l.at} ${l.how}`} className="line leg">
+                <li key={`${l.day} ${l.at} ${l.how} ${l.planned}`} className="line leg">
                   <Faces people={l.people} />
-                  <span className="grow"><b>{names(l.people.map((p) => p.name))}</b><span className="soft">{HOW_NAMES[l.how]}</span>{l.day && <span className="soft">{weekdayText(l.day)}</span>}</span>
+                  <span className="grow"><b>{names(l.people.map((p) => p.name))}</b><span className="soft">{HOW_NAMES[l.how]}</span>{l.day && <span className="soft">{weekdayText(l.day)}</span>}{l.planned && <span className="soft">From the plan</span>}</span>
                   {l.at && <time>{timeText(l.at)}</time>}
                 </li>
               ))}

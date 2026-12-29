@@ -41,7 +41,7 @@ export function going(trip: Trip, person: Away & { id: string }, way: Way): Goin
   return one && { how: HOW_OF[one.kind]!, at: way === "there" ? one.until : one.at, note: "", from: one };
 }
 
-export interface Leg<P> { day: string | null; at: string | null; how: How; people: P[] }
+export interface Leg<P> { day: string | null; at: string | null; how: How; /** Read off the plan: they haven't said it themselves. */ planned: boolean; people: P[] }
 /** Who gets there (or leaves) when, soonest first, with those who come the same way at the same time together. */
 export function legs<P extends Away & { id: string }>(trip: Trip & { people: P[] }, way: Way): { said: Leg<P>[]; quiet: P[] } {
   const said: Leg<P>[] = [], quiet: P[] = [];
@@ -49,9 +49,10 @@ export function legs<P extends Away & { id: string }>(trip: Trip & { people: P[]
     const t = going(trip, p, way);
     if (!t) { quiet.push(p); continue; }
     const day = way === "there" ? (p.arrives ?? trip.startsOn) : (p.leaves ?? trip.endsOn);
-    const same = said.find((l) => l.day === day && l.at === t.at && l.how === t.how);
+    const planned = !!t.from;
+    const same = said.find((l) => l.day === day && l.at === t.at && l.how === t.how && l.planned === planned);
     if (same) same.people.push(p);
-    else said.push({ day, at: t.at, how: t.how, people: [p] });
+    else said.push({ day, at: t.at, how: t.how, planned, people: [p] });
   }
   const order = (l: Leg<P>) => `${l.day ?? ""} ${l.at ?? "99:99"}`;
   return { said: said.sort((a, b) => order(a).localeCompare(order(b))), quiet };
