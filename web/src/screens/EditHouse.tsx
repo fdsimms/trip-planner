@@ -7,6 +7,7 @@ import { Btn, Choice, Field, Head, Icon, Nothing, Remove } from "../ui.tsx";
 import { photoUrl } from "./Houses.tsx";
 
 const ASK_HOST = "Hi! Could you tell me roughly where the place is before we book?";
+const KIND = [["house", "House"], ["apartment", "Apartment"], ["cabin", "Cabin"], ["hotel", "Hotel"], ["campsite", "Campsite"], ["unknown", "Don't know"]] as const;
 const AROUND = [["town", "In a town"], ["edge", "Edge of a town"], ["alone", "On its own"], ["unknown", "Don't know"]] as const;
 const CLOSE = [["next", "Next door"], ["near", "In sight"], ["far", "Out of sight"], ["unknown", "Don't know"]] as const;
 
@@ -25,7 +26,7 @@ const AskHost = () => {
 
 function NewHouse() {
   const { trip, take, say } = useTrip();
-  const [f, setF] = useState<Pick<StayFacts, "title" | "town" | "url" | "booked" | "spot" | "address" | "around">>({ title: "", town: "", url: "", booked: false, spot: "rough", address: "", around: "unknown" });
+  const [f, setF] = useState<Pick<StayFacts, "title" | "kind" | "via" | "town" | "url" | "booked" | "spot" | "address" | "around">>({ title: "", kind: "unknown", via: "", town: "", url: "", booked: false, spot: "rough", address: "", around: "unknown" });
   const save = async () => {
     try {
       const r = await api<{ made: string; trip: TripView }>("POST", `/trips/${trip.id}/stays`, { ...f, address: f.spot === "exact" ? f.address : "" });
@@ -38,8 +39,10 @@ function NewHouse() {
       <Head title="Add a place to stay" back={`#/t/${trip.id}/houses`} />
       <div className="stack narrow">
         <Field label="What to call it" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="e.g. The yellow house" />
+        <Choice label="What kind of place is it?" value={f.kind} options={KIND} onChange={(kind) => setF({ ...f, kind })} />
         <Field label="Town, or nearest town" optional value={f.town} onChange={(e) => setF({ ...f, town: e.target.value })} placeholder="e.g. Gull Cove" />
         <Field label="Link to the listing" optional inputMode="url" value={f.url} onChange={(e) => setF({ ...f, url: e.target.value })} placeholder="e.g. airbnb.ca/rooms/123456" />
+        <Field label="Where it's booked or listed" optional value={f.via} onChange={(e) => setF({ ...f, via: e.target.value })} placeholder="e.g. Airbnb" hint="Leave this empty if the link is for Airbnb, Vrbo or Booking.com." />
         <Choice label="Is it booked?" value={f.booked ? "yes" : "no"} options={[["no", "Thinking about it"], ["yes", "Booked"]]} onChange={(v) => setF({ ...f, booked: v === "yes", spot: v === "yes" ? "exact" : f.spot })} />
         <Choice label="Do you know exactly where it is?" value={f.spot} options={[["rough", "Only the rough area"], ["exact", "Yes, exactly"]]} onChange={(spot) => setF({ ...f, spot })} />
         {f.spot === "rough" ? <AskHost /> : <Field label="Address" optional value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} placeholder="e.g. 12 Harbour Road, Gull Cove" />}
@@ -136,7 +139,9 @@ function Edit({ stay }: { stay: Stay }) {
         <Part title="Name and link">
           <Field label="What to call it" value={f.title} onChange={set("title")} />
           {text("town", "Town, or nearest town", "e.g. Gull Cove")}
+          <Choice label="What kind of place is it?" value={f.kind} options={KIND} onChange={(kind) => setF({ ...f, kind })} />
           {text("url", "Link to the listing", "e.g. airbnb.ca/rooms/123456")}
+          <Field label="Where it's booked or listed" optional value={f.via} onChange={set("via")} placeholder="e.g. Airbnb" hint="Leave this empty if the link is for Airbnb, Vrbo or Booking.com." />
           <Choice label="Is it booked?" value={f.booked ? "yes" : "no"} options={[["no", "Thinking about it"], ["yes", "Booked"]]} onChange={(v) => setF({ ...f, booked: v === "yes" })} />
           <Choice label="Who can see it?" value={f.shown ? "yes" : "no"} options={[["no", "Only planners"], ["yes", "Everyone"]]} onChange={(v) => setF({ ...f, shown: v === "yes" })} />
           <Remove label="Delete this place" sure={`Delete ${stay.title}, its pictures and everyone's answers?`} onRemove={async () => { if (await act("DELETE", `/stays/${stay.id}`, undefined, "Deleted")) go(`/t/${trip.id}/houses`); }} />

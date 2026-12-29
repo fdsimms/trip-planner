@@ -1,6 +1,6 @@
 import type { Stay } from "../../../shared/types.ts";
 import { dayText, rangeText } from "../../../shared/dates.ts";
-import { compareCells, PART_TITLES } from "../../../shared/parts.ts";
+import { compareCells, PART_TITLES, bookedOn, KIND_TEXT } from "../../../shared/parts.ts";
 import { ANSWERS, everyoneHappy, standing, stayOn } from "../../../shared/rules.ts";
 import { directions, go, names, send, site, useTrip } from "../ctx.ts";
 import { Btn, Head, Icon, Nothing } from "../ui.tsx";
@@ -26,7 +26,9 @@ export function Houses() {
     return (
       <li key={s.id}><a className="house" href={`${T}/house/${s.id}`}><Cover stay={s} /><div>
         <h3>{s.title}</h3>
+        {KIND_TEXT[s.kind] && <p>{KIND_TEXT[s.kind]}</p>}
         {s.town && <p>{s.town}</p>}
+        {bookedOn(s) && <p className="soft">{s.booked ? "Booked" : "Listed"} on {bookedOn(s)}</p>}
         {s.checkIn && s.checkOut && <p className="soft">{rangeText(s.checkIn, s.checkOut)}</p>}
         {!s.shown ? <span className="tag">Only planners see this</span> : left ? <span className="tag you">Waiting for you</span> : null}
       </div></a></li>
@@ -109,7 +111,7 @@ export function HousePage({ id }: { id: string }) {
       <Head title={s.title} sub={s.town} back={`${T}/houses`} />
       <div className="split"><div className="stack">
         <Cover stay={s} />
-        <div>{s.booked ? <p><b>Booked</b></p> : <p><b>Not booked</b></p>}{s.checkIn && s.checkOut && <p>{rangeText(s.checkIn, s.checkOut)}</p>}{s.cancelBy && <p className="soft">Free to cancel until {dayText(s.cancelBy)}</p>}</div>
+        <div>{KIND_TEXT[s.kind] && <p>{KIND_TEXT[s.kind]}</p>}<p><b>{s.booked ? "Booked" : "Not booked"}</b></p>{bookedOn(s) && <p>{s.booked ? "Booked" : "Listed"} on {bookedOn(s)}</p>}{s.checkIn && s.checkOut && <p>{rangeText(s.checkIn, s.checkOut)}</p>}{s.cancelBy && <p className="soft">Free to cancel until {dayText(s.cancelBy)}</p>}</div>
         {s.shown && mine.left.length > 0 && <div className="call"><h2>{mine.left.length === 5 ? "Look at it one part at a time" : `${mine.left.length} ${mine.left.length === 1 ? "part" : "parts"} left to look at`}</h2><p>{s.answerBy ? `Please answer by ${dayText(s.answerBy)}.` : "It takes a few minutes."}</p><a className="btn dark" href={`${T}/look/${s.id}`}>Look around</a></div>}
         {s.booked && (s.address || s.arriveNote || s.confirmation) && <section><h2>Getting in</h2><Arriving stay={s} /></section>}
         {s.url && <a href={s.url} target="_blank" rel="noreferrer">See the listing on {site(s.url)}</a>}

@@ -2,10 +2,10 @@ import { type DB, newId, sha256, tx } from "./db.ts";
 import { HttpError } from "./errors.ts";
 import { type Body, day, link, oneOf, text, whole, yes } from "./check.ts";
 import { partText } from "../../shared/parts.ts";
-import { PARTS, PHOTO_KINDS, type Answer, type Part, type Photo, type PhotoKind, type Room, type StayFacts } from "../../shared/types.ts";
+import { KINDS, PARTS, PHOTO_KINDS, type Answer, type Part, type Photo, type PhotoKind, type Room, type StayFacts } from "../../shared/types.ts";
 
 export const BLANK: StayFacts = {
-  title: "", town: "", url: "", address: "", lat: null, lng: null, spot: "rough", around: "unknown", neighbors: "unknown", aroundNote: "",
+  title: "", town: "", url: "", kind: "unknown", via: "", address: "", lat: null, lng: null, spot: "rough", around: "unknown", neighbors: "unknown", aroundNote: "",
   doorSteps: null, stairsNote: "", nearby: [], nearbyNote: "", totalCents: null, currency: "CAD", cancelBy: null, costNote: "",
   arriveNote: "", confirmation: "", checkIn: null, checkOut: null, answerBy: null, booked: false, shown: false,
 };
@@ -23,6 +23,8 @@ export function cleanFacts(old: StayFacts, b: Body): StayFacts {
   if (has("title")) f.title = text(b.title, "The place's name", 80, true);
   if (has("town")) f.town = text(b.town, "The town", 80);
   if (has("url")) f.url = link(b.url);
+  if (has("kind")) f.kind = oneOf(b.kind, [...KINDS], "The kind of place");
+  if (has("via")) f.via = text(b.via, "Where it's booked", 40);
   if (has("address")) f.address = text(b.address, "The address", 200);
   if (has("lat") || has("lng")) {
     f.lat = coord(b.lat, 90);

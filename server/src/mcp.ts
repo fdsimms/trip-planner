@@ -152,6 +152,8 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     title: z.string().optional().describe('A short name people will know it by, e.g. "The red cottage"'),
     town: z.string().optional(),
     url: z.string().optional().describe("The listing"),
+    kind: z.enum(["house", "apartment", "cabin", "hotel", "campsite", "unknown"]).optional().describe("What kind of place it is"),
+    booked_on: z.string().optional().describe('Where it\'s booked or listed, e.g. "Airbnb" or "the hotel\'s own site". Not needed when url is on Airbnb, Vrbo or Booking.com'),
     address: z.string().optional(),
     address_is_exact: z.boolean().optional().describe("true only when it's the real address, from the booking or the host. Airbnb shows a rough area until it's booked"),
     around: z.enum(["town", "edge", "alone", "unknown"]).optional().describe("What's around it: in a town, at the edge of one, or on its own"),
@@ -180,7 +182,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     if (a.total != null && !a.currency) throw new HttpError(400, "Say if the price is in CAD or USD.");
     const b: Body = {};
     const set = (k: string, v: unknown) => { if (v !== undefined) b[k] = v; };
-    set("title", a.title); set("town", a.town); set("url", a.url); set("address", a.address); set("spot", a.address_is_exact === undefined ? undefined : a.address_is_exact ? "exact" : "rough");
+    set("title", a.title); set("town", a.town); set("url", a.url); set("kind", a.kind); set("via", a.booked_on); set("address", a.address); set("spot", a.address_is_exact === undefined ? undefined : a.address_is_exact ? "exact" : "rough");
     set("around", a.around); set("neighbors", a.neighbors); set("aroundNote", a.around_note);
     set("doorSteps", a.door_steps); set("stairsNote", a.stairs_note); set("nearby", a.nearby); set("nearbyNote", a.nearby_note); set("totalCents", toCents(a.total)); set("currency", a.currency);
     set("cancelBy", a.cancel_by); set("costNote", a.cost_note); set("checkIn", a.check_in); set("checkOut", a.check_out); set("answerBy", a.answer_by);
