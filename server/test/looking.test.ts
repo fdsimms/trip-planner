@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { PNG, trip } from "./helpers.ts";
+import { PNG, trip, guest } from "./helpers.ts";
 import { compareCells, partText } from "../../shared/parts.ts";
-import { everyoneHappy, openNights, standing, stayOn, waitingFor } from "../../shared/rules.ts";
+import { everyoneHappy, openNights, share, standing, stayOn, waitingFor } from "../../shared/rules.ts";
 import { PARTS, type Room, type Wants } from "../../shared/types.ts";
 import { BLANK } from "../src/stays.ts";
 
 const wants: Wants = { around: "nature", neighbors: "far", stairs: "few", shower: "own", more: "" };
 const room: Room = { id: "r", name: "the front room", bed: "a queen", steps: 13, shower: "shared", note: "", people: [] };
-const flags = (part: (typeof PARTS)[number], facts: object, r: Room | null = room, w: Wants | null = wants) => partText(part, { ...BLANK, ...facts }, r, w, 6).flags;
+const six = ["a", "b", "c", "d", "e", "f"].map(guest);
+const each = (facts: object) => share({ ...BLANK, ...facts }, six, "a");
+const flags = (part: (typeof PARTS)[number], facts: object, r: Room | null = room, w: Wants | null = wants) => partText(part, { ...BLANK, ...facts }, r, w, each(facts)).flags;
 
 describe("checking a house against what someone wants", () => {
   it("says a town isn't nature, and that the edge of one isn't either", () => {
@@ -24,14 +26,14 @@ describe("checking a house against what someone wants", () => {
   it("counts the steps at the door and up to their own room", () => {
     expect(flags("stairs", { doorSteps: 0 }, { ...room, steps: 3, shower: "own" })).toEqual([]);
     expect(flags("stairs", { doorSteps: 1 }, { ...room, steps: 3, shower: "own" })[0].text).toBe("There are 4 steps from outside to your room.");
-    expect(compareCells({ ...BLANK, doorSteps: 0 }, { ...room, steps: 0 }, wants, 6).steps).toEqual({ text: "None", flag: null });
+    expect(compareCells({ ...BLANK, doorSteps: 0 }, { ...room, steps: 0 }, wants, null).steps).toEqual({ text: "None", flag: null });
   });
   it("marks the same things in the table as on the house's own page", () => {
     const facts = { ...BLANK, around: "town" as const, neighbors: "next" as const, spot: "exact" as const, doorSteps: 4, totalCents: 120000, cancelBy: "2027-06-10" };
-    const c = compareCells(facts, room, wants, 6);
+    const c = compareCells(facts, room, wants, each(facts));
     expect(Object.fromEntries(Object.entries(c).map(([k, v]) => [k, v.flag]))).toEqual({ around: "off", neighbors: "off", spot: null, steps: "off", shower: "off", cost: null, cancel: null });
     expect(c.cost.text).toBe("$200 CAD");
-    expect(PARTS.flatMap((p) => partText(p, facts, room, wants, 6).flags).filter((f) => f.kind === "off")).toHaveLength(4);
+    expect(PARTS.flatMap((p) => partText(p, facts, room, wants, each(facts)).flags).filter((f) => f.kind === "off")).toHaveLength(4);
   });
 });
 
@@ -94,11 +96,12 @@ describe("a yes only counts for what someone saw", () => {
 });
 
 it("knows where you sleep each night, and which nights are open", () => {
-  const stays = [{ booked: true, checkIn: "2027-07-10", checkOut: "2027-07-12" }, { booked: false, checkIn: "2027-07-12", checkOut: "2027-07-14" }];
-  expect(stayOn(stays, "2027-07-11")).toBe(stays[0]);
-  expect(stayOn(stays, "2027-07-12")).toBeUndefined();
-  expect(openNights({ startsOn: "2027-07-10", endsOn: "2027-07-14", stays })).toEqual(["2027-07-12", "2027-07-13"]);
-  expect(openNights({ startsOn: "2027-07-10", endsOn: "2027-07-10", stays: [] })).toEqual([]);
+  const stays = [{ booked: true, checkIn: "2027-07-10", checkOut: "2027-07-12", who: [] }, { booked: false, checkIn: "2027-07-12", checkOut: "2027-07-14", who: [] }];
+  const people = [guest("r")];
+  expect(stayOn(stays, "2027-07-11", guest("r"))).toBe(stays[0]);
+  expect(stayOn(stays, "2027-07-12", guest("r"))).toBeUndefined();
+  expect(openNights({ startsOn: "2027-07-10", endsOn: "2027-07-14", people, stays })).toEqual(["2027-07-12", "2027-07-13"]);
+  expect(openNights({ startsOn: "2027-07-10", endsOn: "2027-07-10", people, stays: [] })).toEqual([]);
 });
 
 it("refuses what isn't a picture, a web link or a real date", async () => {

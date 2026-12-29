@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { settleUp } from "../../../shared/costs.ts";
+import { outsideDays } from "../../../shared/rules.ts";
 import { money } from "../../../shared/parts.ts";
 import { api } from "../api.ts";
 import { datesText, go, useTrip } from "../ctx.ts";
@@ -46,7 +47,7 @@ function TripSheet({ onClose }: { onClose: () => void }) {
   const [f, setF] = useState({ title: trip.title, startsOn: trip.startsOn ?? "", endsOn: trip.endsOn ?? "" });
   const [scene, setScene] = useState(trip.scene);
   const clears = !trip.startsOn && !f.startsOn && !f.endsOn;
-  const lost = trip.items.filter((i) => i.day && (i.day < f.startsOn || i.day > f.endsOn)).length;
+  const lost = f.startsOn && f.endsOn ? outsideDays(trip.items, f.startsOn, f.endsOn).length : 0;
   return (
     <Sheet title="Change the trip" onClose={onClose}>
       <Field label="Where you're going" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />

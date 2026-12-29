@@ -1,0 +1,47 @@
+import { type DB, newId } from "./db.ts";
+import { HttpError } from "./errors.ts";
+import { type Body, oneOf, text, whole, yes } from "./check.ts";
+import type { Me } from "./trips.ts";
+import type { Planned } from "../../shared/types.ts";
+
+// What the trip is expected to cost. Everyone sees it, only planners change it, and it never counts toward who owes whom.
+
+export const plannedOf = (db: DB, tripId: string): Planned[] =>
+  (db.prepare("SELECT * FROM planned WHERE trip_id = ? ORDER BY rowid").all(tripId) as unknown as (Omit<Planned, "each" | "split"> & { each: number; split: string })[])
+    .map((p) => ({ id: p.id, title: p.title, cents: p.cents, each: !!p.each, currency: p.currency, split: JSON.parse(p.split) }));
+
+const plannedIn = (db: DB, on: Me, id: string) => {
+  const p = plannedOf(db, on.trip.id).find((x) => x.id === id);
+  if (!p) throw new HttpError(404, "That cost isn't here anymore.");
+  return p;
+};
+
+/** app.ts and mcp.ts check who's planning first. */
+export function savePlanned(db: DB, on: Me, id: string | null, b: Body): string {
+  if (id) plannedIn(db, on, id);
+  const cents = whole(b.cents, "The amount", 100_000_000);
+  if (!cents) throw new HttpError(400, "Type how much you expect it to be.");
+  const split = [...new Set(Array.isArray(b.split) ? (b.split as string[]) : [])];
+  if (split.some((p) => !on.people.some((x) => x.id === p))) throw new HttpError(400, "Pick people who are on the trip.");
+  // Everyone by name is kept as everyone, so whoever joins later is counted too.
+  const row = [text(b.title, "What it is", 80, true), cents, yes(b.each) ? 1 : 0, oneOf(b.currency, ["CAD", "USD"], "The currency"), JSON.stringify(split.length === on.people.length ? [] : split)] as const;
+  if (id) {
+    db.prepare("UPDATE planned SET title = ?, cents = ?, each = ?, currency = ?, split = ? WHERE id = ?").run(...row, id);
+    return id;
+  }
+  const made = newId();
+  db.prepare("INSERT INTO planned (title, cents, each, currency, split, id, trip_id) VALUES (?, ?, ?, ?, ?, ?, ?)").run(...row, made, on.trip.id);
+  return made;
+}
+export function removePlanned(db: DB, on: Me, id: string) {
+  plannedIn(db, on, id);
+  db.prepare("DELETE FROM planned WHERE id = ?").run(id);
+}
+/** Someone taken off is taken out of what was for some people. What was only for them goes, rather than turning into everyone's. */
+export function leavePlanned(db: DB, tripId: string, person: string) {
+  for (const p of plannedOf(db, tripId).filter((x) => x.split.includes(person))) {
+    const rest = p.split.filter((x) => x !== person);
+    if (rest.length) db.prepare("UPDATE planned SET split = ? WHERE id = ?").run(JSON.stringify(rest), p.id);
+    else db.prepare("DELETE FROM planned WHERE id = ?").run(p.id);
+  }
+}

@@ -61,6 +61,8 @@ export interface StayFacts {
   checkOut: string | null;
   answerBy: string | null;
   booked: boolean;
+  /** Who's staying there, by id, when the group is split. Empty is everyone. */
+  who: string[];
   /** Off while the planner is still filling it in: nobody else sees it. */
   shown: boolean;
 }
@@ -107,7 +109,13 @@ export interface Stay extends StayFacts {
 export const SCENES = ["harbor", "mountains", "beach", "city", "lake", "desert"] as const;
 export type Scene = (typeof SCENES)[number];
 
-export interface Person {
+/** The days someone is there for, when it isn't the whole trip. Null means from the first day, or to the last. */
+export interface Away {
+  arrives: string | null;
+  leaves: string | null;
+}
+
+export interface Person extends Away {
   id: string;
   name: string;
   /** Their color, behind their initial wherever they're shown (web/src/art.tsx). */
@@ -136,6 +144,8 @@ export interface Item {
   kind: ItemKind;
   title: string;
   day: string | null;
+  /** Which day of the draft it's on, from 1, while the trip has no dates. */
+  draftDay: number | null;
   at: string | null;
   until: string | null;
   place: string;
@@ -194,6 +204,18 @@ export interface Cost {
   addedBy: string | null;
 }
 
+/** Something the trip is expected to cost. Nobody has paid it here, so nobody owes anything for it. */
+export interface Planned {
+  id: string;
+  title: string;
+  cents: number;
+  /** cents is for each person, rather than all of it. */
+  each: boolean;
+  currency: "CAD" | "USD";
+  /** Who it's for. Empty is everyone, whoever joins later included. */
+  split: string[];
+}
+
 export type DateAnswer = "works" | "maybe" | "no";
 /** One set of dates the trip could be. Everyone sees everyone's answers: that's how a group settles on one. */
 export interface DateChoice { id: string; from: string; to: string; answers: { personId: string; answer: DateAnswer }[] }
@@ -220,6 +242,9 @@ export interface TripView {
   /** Good to know: what everyone may need to look up. */
   notes: string;
   items: Item[];
+  /** How many days the draft has. Only a trip with no dates has one. */
+  draftDays: number;
+  planned: Planned[];
   questions: Question[];
   packing: PackItem[];
   costs: Cost[];

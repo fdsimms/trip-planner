@@ -1,5 +1,6 @@
 import { money } from "./parts.ts";
-import type { Cost } from "./types.ts";
+import { share, sleepers } from "./rules.ts";
+import type { Cost, TripView } from "./types.ts";
 
 export interface Owes {
   from: string;
@@ -58,4 +59,43 @@ export function settleUp(costs: Cost[]): Owes[] {
     }
   }
   return out;
+}
+
+export interface PlannedLine {
+  /** The planned cost's id, or the house's. */
+  id: string;
+  title: string;
+  /** All of it. */
+  cents: number;
+  currency: Cost["currency"];
+  /** Who it's for, on the trip now. */
+  people: string[];
+  /** What was typed, when it's an amount for each person. */
+  each: number | null;
+  house: boolean;
+  /** A house's price as each person staying there pays it, which isn't even when someone misses a night. */
+  parts: Record<string, number> | null;
+}
+
+/** Everything the trip is expected to cost: what a planner put down, and the price of each booked house everyone can see. */
+export function plannedLines(trip: Partial<Pick<TripView, "planned">> & Pick<TripView, "stays" | "people">): PlannedLine[] {
+  const all = trip.people.map((p) => p.id);
+  const houses = trip.stays.filter((s) => s.booked && s.shown && s.totalCents).map((s) => {
+    const people = sleepers(s, trip.people).map((p) => p.id);
+    return { id: s.id, title: s.title, cents: s.totalCents!, currency: s.currency, people, each: null, house: true, parts: Object.fromEntries(people.map((id) => [id, share(s, trip.people, id)!.cents])) };
+  });
+  // A copy kept on a phone from before has none.
+  const own = (trip.planned ?? []).map((p) => {
+    const people = p.split.length ? p.split : all;
+    return { id: p.id, title: p.title, cents: p.each ? p.cents * people.length : p.cents, currency: p.currency, people, each: p.each ? p.cents : null, house: false, parts: null };
+  });
+  return [...houses, ...own];
+}
+
+/** One person's part of what's planned, in each currency there's any of. It's an estimate, so it's rounded. */
+export function plannedShare(lines: PlannedLine[], person: string): { currency: Cost["currency"]; cents: number }[] {
+  return (["CAD", "USD"] as const).flatMap((currency) => {
+    const mine = lines.filter((l) => l.currency === currency && l.people.includes(person));
+    return mine.length ? [{ currency, cents: Math.round(mine.reduce((n, l) => n + (l.parts?.[person] ?? l.each ?? l.cents / l.people.length), 0)) }] : [];
+  });
 }

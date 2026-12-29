@@ -15,8 +15,14 @@ Everyone else opens a link: no password, nothing to install, and an email addres
 - **Choosing dates.** A trip can start before anyone knows when it is. A planner adds sets of dates of any length, or has every weekend between two days
   listed, and everyone says which ones work, which they could make work and which they can't. Everyone sees the answers, best dates first, and a
   planner picks. Until then this is what the Days tab shows.
+- **Before there are dates**, a planner can draft the days as Day 1, Day 2 and so on. Picking the dates puts Day 1 on the first day, and days that don't fit
+  go back to Ideas.
+- **Planned costs** are what the trip is expected to cost, such as a rental quote or a budget for food, with each booked house's price. They sit beside what
+  was paid and never change who owes whom.
 - **Days** is the plan: flights, the car, drives, meals and things to do, with times, directions and confirmation numbers. It goes into any
   calendar app as a file.
+- **Printing** (on Days, its draft included, and on Lists, in a browser) puts your own plan on paper, in full or as a short list of times and names, and a packing and shopping
+  list with boxes to check. Arrival notes and confirmation numbers are left off unless you tick them.
 - **Ideas** come from anyone, and people say which ones they're in for. A planner puts them on a day.
 - **Splitting up** is two things on the plan at the same time with different people in them. Each person's day shows their own in full and the others' as one
   line, and so does their calendar file. A planner can pick for someone else, and sees who hasn't picked.
@@ -24,6 +30,8 @@ Everyone else opens a link: no password, nothing to install, and an email addres
   getting it back.
 - **Still to book**, on a planner's Home, is whatever on the plan or in Ideas isn't booked yet, soonest first. Each one has a name button: a planner picks who among the planners is booking it, or "Nobody yet".
 - **Remind** (More, Who's coming) writes one text with everything someone still has to do. The planner sends it from their own phone.
+- **Splitting between places.** A planner says who's staying at a place when it isn't everyone. Its price is shared by them, only they answer about it, and each person's days show their own.
+- **Arriving late or leaving early.** You, or a planner, say which days you're there. Your days and places follow, and a price is split night by night among whoever is there.
 - **A cost** is split the same each, or some people's amounts are typed and everyone else shares the rest.
 - **More** has questions with a few choices, good-to-know notes, lists (to bring, to buy, and your own), who paid for what and who owes whom,
   and who's coming.

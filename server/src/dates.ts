@@ -1,6 +1,7 @@
 import { type DB, newId, tx } from "./db.ts";
 import { HttpError } from "./errors.ts";
 import { type Body, day, notPast, oneOf, text } from "./check.ts";
+import { addDays } from "../../shared/dates.ts";
 import type { Me } from "./trips.ts";
 import type { DateAnswer, TripView } from "../../shared/types.ts";
 import { MOST_CHOICES, tooLong } from "../../shared/when.ts";
@@ -18,10 +19,21 @@ export function span(b: Body): [string, string] {
 }
 /** The trip is on these days now, and nobody is being asked anymore. */
 export function setDates(db: DB, tripId: string, from: string, to: string): number {
+  // The draft's days become real ones: Day 1 is the first. What doesn't fit is an idea again.
+  const drafted = db.prepare("SELECT id, draft_day FROM items WHERE trip_id = ? AND draft_day IS NOT NULL").all(tripId) as { id: string; draft_day: number }[];
+  let left = 0;
+  for (const i of drafted) {
+    const day = addDays(from, i.draft_day - 1);
+    if (day > to) left++;
+    db.prepare("UPDATE items SET day = ?, draft_day = NULL WHERE id = ?").run(day > to ? null : day, i.id);
+  }
+  db.prepare("UPDATE trips SET draft_days = 0 WHERE id = ?").run(tripId);
   db.prepare("UPDATE trips SET starts_on = ?, ends_on = ?, asking = 0 WHERE id = ?").run(from, to, tripId);
+  // Someone's own first or last day that isn't part of the new dates no longer means anything.
+  db.prepare("UPDATE people SET arrives = CASE WHEN arrives > ? AND arrives <= ? THEN arrives END, leaves = CASE WHEN leaves >= ? AND leaves < ? THEN leaves END WHERE trip_id = ?").run(from, to, from, to, tripId);
   // A plan on a day that isn't part of the trip anymore would be on no screen, so it's an idea again. It keeps its times,
   // for when it's put on a day again. Says how many went.
-  return Number(db.prepare("UPDATE items SET day = NULL WHERE trip_id = ? AND day IS NOT NULL AND (day < ? OR day > ?)").run(tripId, from, to).changes);
+  return left + Number(db.prepare("UPDATE items SET day = NULL WHERE trip_id = ? AND day IS NOT NULL AND (day < ? OR day > ?)").run(tripId, from, to).changes);
 }
 
 export function datesOf(db: DB, { trip, people }: Me): TripView["dates"] {
