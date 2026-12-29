@@ -9,7 +9,7 @@ import { HttpError } from "./errors.ts";
 import type { Me } from "./trips.ts";
 import { isDay } from "../../shared/dates.ts";
 import { CURRENCIES, ITEM_KINDS } from "../../shared/types.ts";
-import { MOST_DAYS_LATER } from "../../shared/flights.ts";
+import { isTravel, MOST_DAYS_LATER } from "../../shared/flights.ts";
 import type { Draft, SentIn } from "../../shared/sent.ts";
 import type { Mail } from "./mail.ts";
 import { sentInMail } from "./mail.ts";
@@ -78,7 +78,7 @@ export function draftsFrom(read: Read, people: { id: string; name: string }[]): 
     const at = timeOr(p.starts);
     const kind = ITEM_KINDS.find((k) => k === p.kind) ?? "other";
     const later = p.landsDaysLater;
-    const flight = kind !== "flight" ? {} : { from: words(p.from, 60), to: words(p.to, 60), airline: words(p.airline, 60), flightNumber: words(p.flightNumber, 20),
+    const flight = !isTravel(kind) ? {} : { from: words(p.from, 60), to: words(p.to, 60), airline: words(p.airline, 60), flightNumber: words(p.flightNumber, 20),
       daysLater: typeof later === "number" && Number.isInteger(later) && later >= 0 && later <= MOST_DAYS_LATER ? later : null };
     return [{ id: newId(), what: "plan", ...flight, kind, title, day: dayOr(p.day), at, until: at ? timeOr(p.ends) : null,
       place: words(p.where, 200), note: words(p.note, 600), url: webOr(p.link), confirmation: words(p.confirmation, 60),
