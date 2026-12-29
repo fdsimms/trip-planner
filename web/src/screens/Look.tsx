@@ -3,7 +3,7 @@ import { lastRefundDay } from "../../../shared/refunds.ts";
 import type { Answer, Part, PhotoKind, Stay } from "../../../shared/types.ts";
 import { PARTS } from "../../../shared/types.ts";
 import { partText, PART_TITLES } from "../../../shared/parts.ts";
-import { ANSWERS } from "../../../shared/rules.ts";
+import { ANSWERS, share, staysHere } from "../../../shared/rules.ts";
 import { fromAboveLink, streetViewLink } from "../../../shared/maps.ts";
 import { mapOf, useTrip } from "../ctx.ts";
 import { Btn, Field, Nothing } from "../ui.tsx";
@@ -24,10 +24,11 @@ export function Look({ id }: { id: string }) {
   const back = `#/t/${trip.id}/house/${s.id}`;
   const top = <header className="looktop"><div><b>{s.title}</b><a href={back}>Close</a></div><ol aria-label={`Part ${Math.min(step + 1, 5)} of 5`}>{PARTS.map((p, i) => <li key={p} className={i <= step ? "on" : ""} />)}</ol></header>;
   const part = PARTS[step];
+  if (!staysHere(s, me)) return <>{top}<Nothing title="You aren't staying here"><p>There's nothing to answer.</p></Nothing></>;
   if (!part) return <>{top}<Done stay={s} onOpen={setStep} back={back} /></>;
 
   const room = s.rooms.find((r) => r.people.includes(me.id)) ?? null;
-  const t = partText(part, s, room, me.wants, trip.people.length);
+  const t = partText(part, s, room, me.wants, share(s, trip.people, me.id));
   const old = given(part);
   const d = draft[part]?.key === s.keys[part] ? draft[part] : old && !old.stale ? { answer: old.answer, note: old.note, key: s.keys[part] } : undefined;
   const set = (answer: Answer, note = d?.note ?? "") => setDraft({ ...draft, [part]: { answer, note, key: s.keys[part] } });

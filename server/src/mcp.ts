@@ -17,7 +17,7 @@ import { partText } from "../../shared/parts.ts";
 import { isWaiting, reminder, toBook, waitingLines, waitingOn } from "../../shared/remind.ts";
 import { bestFirst, isOver, MOST_CHOICES, whoSaid } from "../../shared/when.ts";
 import { addDates, answerDates, askAgain, pickDates, removeDates } from "./dates.ts";
-import { ANSWERS, isIdea, openNights, stayProblems } from "../../shared/rules.ts";
+import { ANSWERS, isIdea, openNights, share, sleepers, stayProblems } from "../../shared/rules.ts";
 import { ITEM_KINDS, PARTS, PHOTO_KINDS, SCENES, type Item, type Stay, type TripView } from "../../shared/types.ts";
 
 /**
@@ -101,7 +101,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     return trim({ id: i.id, kind: i.kind, title: i.title, day: i.day, draftDay: i.draftDay, at: i.at, until: i.until, place: i.place, note: i.note, url: i.url, confirmation: i.confirmation, driveMinutes: i.driveMinutes, stillToBook: i.book || null, bookBy: i.bookBy, saidTheyreIn: i.in.map(n), saidNotForThem: i.out.map(n) });
   };
   /** What nobody knows about a house yet, in the app's own words. */
-  const unknowns = (t: TripView, s: Stay) => PARTS.flatMap((p) => partText(p, s, s.rooms.find((r) => r.people.includes(t.me)) ?? null, null, t.people.length).flags).filter((f) => f.kind === "unknown").map((f) => f.title);
+  const unknowns = (t: TripView, s: Stay) => PARTS.flatMap((p) => partText(p, s, s.rooms.find((r) => r.people.includes(t.me)) ?? null, null, share(s, t.people, t.me)).flags).filter((f) => f.kind === "unknown").map((f) => f.title);
 
   tool("get_trips", "Trips", "The trips you can see, with their ids and dates, and who you are on each. Start here.", read, {}, () => json({ trips: T.tripsAs(db, keyHash).map(({ name, ...t }) => ({ ...t, youAre: name })) }));
 
@@ -111,9 +111,9 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     const me = t.people.find((p) => p.id === t.me)!;
     return json({
       id: t.id, title: t.title, scene: t.scene, startsOn: t.startsOn, endsOn: t.endsOn, youAre: me.name, youPlanIt: me.planner,
-      people: t.people.map((p) => trim({ name: p.name, planner: p.planner || null, hasOpenedIt: p.joined, wantsInAHouse: p.wants })),
+      people: t.people.map((p) => trim({ name: p.name, planner: p.planner || null, hasOpenedIt: p.joined, arrives: p.arrives, leaves: p.leaves, wantsInAHouse: p.wants })),
       datesPeopleAreChoosingFrom: t.dates.asking ? { answerBy: t.dates.answerBy, bestFirst: bestFirst(t.dates.choices, t.people).map((c) => { const w = whoSaid(c, t.people); const l = (p: { name: string }[]) => p.map((x) => x.name); return { id: c.id, from: c.from, to: c.to, works: l(w.works), couldMakeItWork: l(w.maybe), cant: l(w.no), hasntAnswered: l(w.quiet) }; }), notes: t.dates.notes.map((x) => `${n(x.personId)}: ${x.text}`) } : null,
-      houses: t.stays.map((s) => trim({ id: s.id, title: s.title, town: s.town, booked: s.booked, everyoneCanSeeIt: s.shown, checkIn: s.checkIn, checkOut: s.checkOut })),
+      houses: t.stays.map((s) => trim({ id: s.id, title: s.title, town: s.town, booked: s.booked, who: sleepers(s, t.people).length < t.people.length ? sleepers(s, t.people).map((p) => p.name) : null, everyoneCanSeeIt: s.shown, checkIn: s.checkIn, checkOut: s.checkOut })),
       nightsWithNothingBooked: openNights(t),
       days: tripDays(t).map((day) => ({ day, plan: t.items.filter((i) => i.day === day).map((i) => planItem(t, i)) })),
       draft: t.draftDays ? Array.from({ length: t.draftDays }, (_, i) => ({ draftDay: i + 1, plan: t.items.filter((x) => x.draftDay === i + 1).map((x) => planItem(t, x)) })) : undefined,
@@ -128,9 +128,9 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     const s = t.stays.find((x) => x.id === house_id);
     if (!s) throw new HttpError(404, "That place isn't here anymore.");
     const n = names(t);
-    const { rooms, photos, answers, keys: _keys, totalCents, shown, lat, lng, ...facts } = s;
+    const { rooms, photos, answers, keys: _keys, totalCents, shown, lat, lng, who: staying, ...facts } = s;
     return json({
-      ...trim(facts), total: dollars(totalCents), everyoneCanSeeIt: shown, mapSpot: lat != null && lng != null ? { lat, lng } : null,
+      ...trim(facts), total: dollars(totalCents), who: sleepers(s, t.people).length < t.people.length ? sleepers(s, t.people).map((p) => p.name) : "everyone", everyoneCanSeeIt: shown, mapSpot: lat != null && lng != null ? { lat, lng } : null,
       pictures: photos.map((p) => trim({ id: p.id, shows: p.kind, room: rooms.find((r) => r.id === p.roomId)?.name })),
       rooms: rooms.map((r) => trim({ name: r.name, bed: r.bed, stepsUp: r.steps, shower: r.shower, note: r.note, people: r.people.map(n) })),
       notKnownYet: unknowns(t, s),
@@ -203,6 +203,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     booked: z.boolean().optional(),
     confirmation: z.string().optional(),
     arrive_note: z.string().optional().describe("What people need when they get there: when to arrive, the door code, the Wi-Fi"),
+    who: z.array(z.string()).optional().describe('Who\'s staying there, by name or "me", when the group is split between places. [] is everyone. Left out, it stays as it was'),
     shown: z.boolean().optional().describe("true: everyone sees it. false: only planners"),
     map_spot: z.object({ lat: z.number(), lng: z.number() }).strict().nullable().optional().describe("Where it is on the map, only from the listing's map, the booking or the person. null takes it off"),
     remove_rooms: z.array(z.string()).optional().describe("Names of rooms to take away"),
@@ -216,6 +217,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     const b: Body = {};
     const set = (k: string, v: unknown) => { if (v !== undefined) b[k] = v; };
     set("title", a.title); set("town", a.town); set("url", a.url); set("kind", a.kind); set("via", a.booked_on); set("address", a.address); set("spot", a.address_is_exact === undefined ? undefined : a.address_is_exact ? "exact" : "rough");
+    set("who", a.who?.map((n) => who(o, n)));
     set("around", a.around); set("neighbors", a.neighbors); set("aroundNote", a.around_note);
     set("doorSteps", a.door_steps); set("stairsNote", a.stairs_note); set("nearby", a.nearby); set("nearbyNote", a.nearby_note); set("totalCents", toCents(a.total)); set("currency", a.currency);
     set("cancelPolicy", a.refund_policy); set("cancelBy", a.cancel_by); set("partBy", a.part_back_by); set("partPercent", a.part_back_percent); set("costNote", a.cost_note); set("checkIn", a.check_in); set("checkOut", a.check_out); set("answerBy", a.answer_by);
@@ -434,9 +436,9 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     return done(`Added. ${NOT_SEEN}`);
   });
 
-  tool("change_person", "Rename someone or make them a planner", "Anyone can change their own name. Only planners can change someone else's, or who's planning.", write, { trip_id: TRIP, person: z.string().describe('Their name, or "me"'), name: z.string().optional(), planner: z.boolean().optional() }, ({ trip_id, person, name, planner }) => {
+  tool("change_person", "Change someone's name, days or planning", "Anyone can change their own name, and the days they're there if they arrive late or leave early. Only planners can change someone else's, or who's planning.", write, { trip_id: TRIP, person: z.string().describe('Their name, or "me"'), name: z.string().optional(), planner: z.boolean().optional(), arrives: DAY.nullable().optional().describe("Their first day. null: the trip's first day"), leaves: DAY.nullable().optional().describe("Their last day, the one they go home on. null: the trip's last day") }, ({ trip_id, person, name, planner, arrives, leaves }) => {
     const o = on(trip_id);
-    T.changePerson(db, o, who(o, person), { ...(name === undefined ? {} : { name }), ...(planner === undefined ? {} : { planner }) });
+    T.changePerson(db, o, who(o, person), { ...(name === undefined ? {} : { name }), ...(planner === undefined ? {} : { planner }), ...(arrives === undefined ? {} : { arrives }), ...(leaves === undefined ? {} : { leaves }) });
     return done("Saved.");
   });
 

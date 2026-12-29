@@ -56,14 +56,16 @@ function NewHouse() {
   );
 }
 
-type Draft = Omit<StayFacts, "totalCents" | "doorSteps" | "nearby" | "partPercent"> & { percent: string; price: string; door: string; spotText: string; nearby: { what: string; minutes: string; how: "walk" | "drive" }[]; rooms: (Omit<Room, "steps"> & { steps: string })[] };
+type Draft = { some: boolean } & Omit<StayFacts, "totalCents" | "doorSteps" | "nearby" | "partPercent"> & { percent: string; price: string; door: string; spotText: string; nearby: { what: string; minutes: string; how: "walk" | "drive" }[]; rooms: (Omit<Room, "steps"> & { steps: string })[] };
 const num = (s: string) => (s.trim() === "" ? null : Number(s));
 const digits = (s: string) => s.replace(/\D/g, "");
-const start = (s: Stay): Draft => ({ ...s, percent: s.partPercent?.toString() ?? "", price: centsText(s.totalCents), door: s.doorSteps?.toString() ?? "", spotText: s.lat == null ? "" : `${s.lat}, ${s.lng}`, nearby: s.nearby.map((n) => ({ ...n, minutes: String(n.minutes) })), rooms: s.rooms.map((r) => ({ ...r, steps: r.steps?.toString() ?? "" })) });
+const start = (s: Stay): Draft => ({ ...s, percent: s.partPercent?.toString() ?? "", price: centsText(s.totalCents), door: s.doorSteps?.toString() ?? "", spotText: s.lat == null ? "" : `${s.lat}, ${s.lng}`, nearby: s.nearby.map((n) => ({ ...n, minutes: String(n.minutes) })), rooms: s.rooms.map((r) => ({ ...r, steps: r.steps?.toString() ?? "" })), some: s.who.length > 0 });
 
 function Edit({ stay }: { stay: Stay }) {
   const { trip, act, say } = useTrip();
-  const [f, setF] = useState(() => start(stay));
+  // Someone taken off the trip since isn't picked anymore.
+  const [f, setF] = useState(() => ({ ...start(stay), who: stay.who.filter((id) => trip.people.some((p) => p.id === id)) }));
+  const staying = (id: string) => !f.some || f.who.includes(id);
   const back = `/t/${trip.id}/house/${stay.id}`;
   const set = (k: keyof Draft) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const text = (k: keyof Draft, label: string, placeholder: string, area = false) => <Field label={label} optional area={area} value={f[k] as string} onChange={set(k)} placeholder={placeholder} />;
@@ -76,10 +78,11 @@ function Edit({ stay }: { stay: Stay }) {
     const cents = f.price.trim() ? toCents(f.price) : null;
     if (f.price.trim() && cents == null) { say("The price should be a number, like 1200.", true); return false; }
     if (f.spotText.trim() && !spot) { say("Couldn't read that location. Paste the numbers from Google Maps, or the long Google Maps link.", true); return false; }
-    const { price: _p, door: _d, spotText: _s, percent, nearby, rooms, ...rest } = f;
+    const { price: _p, door: _d, spotText: _s, percent, nearby, rooms, some, who, ...rest } = f;
+    if (some && !who.length) { say("Pick who's staying here, or choose Everyone.", true); return false; }
     // A named policy's dates are worked out by the server, from the first night.
     const refund = policySite(f.cancelPolicy) ? { cancelBy: undefined, partBy: undefined } : { partPercent: f.partBy ? num(percent) : null };
-    return act("PATCH", `/stays/${stay.id}`, { ...rest, ...refund, lat: spot?.lat ?? null, lng: spot?.lng ?? null, totalCents: cents, doorSteps: num(f.door), nearby: nearby.filter((n) => n.what.trim()).map((n) => ({ ...n, minutes: num(n.minutes) ?? 0 })), rooms: rooms.map((r) => ({ ...r, steps: num(r.steps) })) }, done);
+    return act("PATCH", `/stays/${stay.id}`, { ...rest, ...refund, lat: spot?.lat ?? null, lng: spot?.lng ?? null, totalCents: cents, doorSteps: num(f.door), nearby: nearby.filter((n) => n.what.trim()).map((n) => ({ ...n, minutes: num(n.minutes) ?? 0 })), who: some ? who : [], rooms: rooms.map((r) => ({ ...r, steps: num(r.steps), people: r.people.filter(staying) })) }, done);
   };
   const pics = (kind: PhotoKind, label: string, roomId?: string) => <Photos stay={stay} kind={kind} roomId={roomId} label={label} />;
   return (
@@ -99,6 +102,10 @@ function Edit({ stay }: { stay: Stay }) {
           <p className="soft">Screenshots from Google Maps work well here.</p>
           {pics("road", "From the road")}{pics("above", "From above")}{pics("listing", "From the listing")}
         </Part>
+        <Part title="Who's staying">
+          <Choice value={f.some ? "some" : "all"} options={[["all", "Everyone"], ["some", "Some people"]]} onChange={(v) => setF({ ...f, some: v === "some" })} />
+          {f.some && <div className="choice wrap" role="group" aria-label="Who's staying here">{trip.people.map((p) => <button type="button" key={p.id} aria-pressed={f.who.includes(p.id)} onClick={() => setF({ ...f, who: f.who.includes(p.id) ? f.who.filter((q) => q !== p.id) : [...f.who, p.id] })}>{p.name}</button>)}</div>}
+        </Part>
         <Part title="Rooms">
           {f.rooms.map((r, i) => (
             <div key={r.id || i} className="card stack">
@@ -106,7 +113,7 @@ function Edit({ stay }: { stay: Stay }) {
               <Field label="Bed" optional value={r.bed} onChange={(e) => room(i, { bed: e.target.value })} placeholder="e.g. one queen" />
               <Field label="Steps up to it" optional inputMode="numeric" value={r.steps} onChange={(e) => room(i, { steps: digits(e.target.value) })} placeholder="e.g. 13" hint="From the front door's floor. 0 if it's on the same floor." />
               <Choice label="Shower" value={r.shower} options={[["own", "Their own"], ["shared", "Shared"], ["unknown", "Don't know"]]} onChange={(shower) => room(i, { shower })} />
-              <div className="field" role="group" aria-label="Who sleeps here"><span className="label">Who sleeps here?</span><div className="choice wrap">{trip.people.map((p) => <button type="button" key={p.id} aria-pressed={r.people.includes(p.id)} onClick={() => setF({ ...f, rooms: f.rooms.map((x, j) => ({ ...x, people: j === i && !x.people.includes(p.id) ? [...x.people, p.id] : x.people.filter((q) => q !== p.id) })) })}>{p.name}</button>)}</div></div>
+              <div className="field" role="group" aria-label="Who sleeps here"><span className="label">Who sleeps here?</span><div className="choice wrap">{trip.people.filter((p) => staying(p.id)).map((p) => <button type="button" key={p.id} aria-pressed={r.people.includes(p.id)} onClick={() => setF({ ...f, rooms: f.rooms.map((x, j) => ({ ...x, people: j === i && !x.people.includes(p.id) ? [...x.people, p.id] : x.people.filter((q) => q !== p.id) })) })}>{p.name}</button>)}</div></div>
               <Field label="Note" optional value={r.note} onChange={(e) => room(i, { note: e.target.value })} placeholder="e.g. The window faces the street" />
               {r.id ? pics("room", "Pictures of this room", r.id) : <p className="soft">Save, then add pictures of it.</p>}
               <Btn kind="ghost" onClick={() => setF({ ...f, rooms: f.rooms.filter((_, j) => j !== i) })}>Take this room off</Btn>
@@ -129,7 +136,7 @@ function Edit({ stay }: { stay: Stay }) {
         </Part>
         <Part title="Dates and cost">
           <div className="two"><Field label="First night" optional type="date" value={f.checkIn ?? ""} onChange={set("checkIn")} /><Field label="Day you leave" optional type="date" min={f.checkIn ?? undefined} value={f.checkOut ?? ""} onChange={set("checkOut")} /></div>
-          <Field label="Price for the whole place" optional inputMode="decimal" value={f.price} onChange={set("price")} placeholder="e.g. 1200" hint="With cleaning and taxes. It's split evenly between everyone." />
+          <Field label="Price for the whole place" optional inputMode="decimal" value={f.price} onChange={set("price")} placeholder="e.g. 1200" hint="With cleaning and taxes. It's split evenly between everyone staying here." />
           <Choice label="Currency" value={f.currency} options={[["CAD", "Canadian dollars"], ["USD", "US dollars"]]} onChange={(currency) => setF({ ...f, currency })} />
           <RefundPicker value={f} via={f.via} url={f.url} checkIn={f.checkIn} onChange={(v) => setF({ ...f, ...v })} />
           <Field label="When should people answer by?" optional type="date" value={f.answerBy ?? ""} onChange={set("answerBy")} hint="Leave a few days before you'd have to cancel." />

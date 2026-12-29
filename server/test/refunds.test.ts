@@ -20,8 +20,8 @@ describe("refund policies", () => {
   });
   it("says nothing comes back, and marks it", () => {
     const stay = { ...BLANK, cancelPolicy: "none" as const };
-    expect(partText("cost", stay, null, null, 3).flags.map((f) => f.title)).toContain("We can't get our money back");
-    expect(compareCells(stay, null, null, 3).cancel).toEqual({ text: "No refund", flag: "off" });
+    expect(partText("cost", stay, null, null, null).flags.map((f) => f.title)).toContain("We can't get our money back");
+    expect(compareCells(stay, null, null, null).cancel).toEqual({ text: "No refund", flag: "off" });
   });
   it("says how long before while there's no first night", () => {
     expect(refundLines({ ...BLANK, cancelPolicy: "vrbo-moderate" })[0]).toBe("If we cancel at least 30 days before the first night, we get all of it back.");

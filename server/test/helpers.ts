@@ -59,3 +59,6 @@ export async function trip() {
   const answer = async (b: Browser, stayId: string, part: Part, a = "works", note = "") => b.call("PUT", `${T}/stays/${stayId}/answers`, { part, answer: a, note, key: (await stay(b, stayId)).keys[part] });
   return { ...s, id, T, view, robin, pat, lee, ids: { robin: r.id, pat: p.id, lee: l.id }, people: v.people, token: v.token!, house, stay, answer };
 }
+
+/** Someone who's there for the whole trip, for the shared rules. */
+export const guest = (id: string) => ({ id, name: id, arrives: null, leaves: null });
