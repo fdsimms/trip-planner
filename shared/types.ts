@@ -1,3 +1,4 @@
+import type { CancelPolicy } from "./refunds.ts";
 // What the server sends and the web app shows.
 
 /** The parts of a house people look at, one at a time, in this order. What's around it is always first. */
@@ -45,8 +46,13 @@ export interface StayFacts {
   nearbyNote: string;
   totalCents: number | null;
   currency: "CAD" | "USD";
+  /** Which refund policy it has (shared/refunds.ts). A named one sets the three fields under it from the first night. */
+  cancelPolicy: CancelPolicy;
   /** The last day to cancel and get everything back. */
   cancelBy: string | null;
+  /** The last day to get part of it back, and how much of it. */
+  partBy: string | null;
+  partPercent: number | null;
   costNote: string;
   /** What people need once they're there: when to arrive, the door code, the Wi-Fi. */
   arriveNote: string;

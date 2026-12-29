@@ -1,4 +1,5 @@
-import { dayText, nightsBetween } from "./dates.ts";
+import { nightsBetween } from "./dates.ts";
+import { refundLines, refundShort, termsKnown } from "./refunds.ts";
 import type { Part, Room, StayFacts, Wants } from "./types.ts";
 
 // What each part of a house says to one person, and what about it isn't what they asked for. The page for looking at a
@@ -69,7 +70,10 @@ const showering = (room: Room | null, wants: Wants | null): Flag | null => {
   if (!room || room.shower === "unknown") return { kind: "unknown", title: "We don't know who shares your shower", text: "We're finding out." };
   return wants?.shower === "own" && room.shower === "shared" ? { kind: "off", title: "You asked for your own shower", text: "You'd share one with other people." } : null;
 };
-const cancelling = (stay: StayFacts): Flag | null => (stay.cancelBy ? null : { kind: "unknown", title: "We don't know if we can cancel", text: "We may not get our money back." });
+const cancelling = (stay: StayFacts): Flag | null => {
+  if (stay.cancelPolicy === "none") return { kind: "off", title: "We can't get our money back", text: "Once it's booked, cancelling doesn't return anything." };
+  return termsKnown(stay) ? null : { kind: "unknown", title: "We don't know if we can cancel", text: "We may not get our money back." };
+};
 
 export function partText(part: Part, stay: StayFacts, room: Room | null, wants: Wants | null, people: number): PartText {
   const lines: string[] = [];
@@ -101,8 +105,7 @@ export function partText(part: Part, stay: StayFacts, room: Room | null, wants: 
       const nights = stay.checkIn && stay.checkOut ? nightsBetween(stay.checkIn, stay.checkOut) : 0;
       lines.push(`${money(each, stay.currency)} for each person${nights ? `, for ${nights === 1 ? "one night" : `all ${nights} nights`}` : ""}.`, `The whole place is ${money(stay.totalCents!, stay.currency)}.`);
     }
-    if (stay.cancelBy) lines.push(`If we cancel by ${dayText(stay.cancelBy)}, we get all of it back.`);
-    lines.push(stay.costNote);
+    lines.push(...refundLines(stay), stay.costNote);
     flags.push(cancelling(stay));
   }
   return { title: PART_TITLES[part], lines: lines.filter(Boolean), flags: flags.filter((f): f is Flag => !!f) };
@@ -124,6 +127,6 @@ export function compareCells(stay: StayFacts, room: Room | null, wants: Wants | 
     steps: cell(String(stepsToBed(stay, room) || "None"), climbing(stay, room, wants)),
     shower: cell(room?.shower === "own" ? "Your own" : "Shared", showering(room, wants)),
     cost: each == null ? { text: "Don't know yet", flag: "unknown" } : cell(money(each, stay.currency)),
-    cancel: cell(stay.cancelBy ? `Until ${dayText(stay.cancelBy)}` : "", cancelling(stay)),
+    cancel: cell(refundShort(stay), cancelling(stay)),
   };
 }
