@@ -1,4 +1,4 @@
-import { nightsBetween } from "./dates.ts";
+import type { Share } from "./rules.ts";
 import { refundLines, refundShort, termsKnown } from "./refunds.ts";
 import type { Part, Room, StayFacts, Wants } from "./types.ts";
 
@@ -43,7 +43,6 @@ export const money = (cents: number, currency: string) => {
   const n = cents / 100;
   return `$${n.toLocaleString("en-US", Number.isInteger(n) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
 };
-export const share = (stay: Pick<StayFacts, "totalCents">, people: number) => (stay.totalCents == null || !people ? null : Math.round(stay.totalCents / people));
 
 /** Steps from outside to their bed, or null while either count is missing. */
 export const stepsToBed = (stay: Pick<StayFacts, "doorSteps">, room: Room | null) => (stay.doorSteps == null || room?.steps == null ? null : stay.doorSteps + room.steps);
@@ -75,7 +74,7 @@ const cancelling = (stay: StayFacts): Flag | null => {
   return termsKnown(stay) ? null : { kind: "unknown", title: "We don't know if we can cancel", text: "We may not get our money back." };
 };
 
-export function partText(part: Part, stay: StayFacts, room: Room | null, wants: Wants | null, people: number): PartText {
+export function partText(part: Part, stay: StayFacts, room: Room | null, wants: Wants | null, mine: Share | null): PartText {
   const lines: string[] = [];
   const flags: (Flag | null)[] = [];
   if (part === "around") {
@@ -99,11 +98,11 @@ export function partText(part: Part, stay: StayFacts, room: Room | null, wants: 
     lines.push(stay.nearbyNote);
     if (!stay.nearby.length && !stay.nearbyNote) flags.push({ kind: "unknown", title: "We don't know what's nearby yet", text: "We're finding out." });
   } else {
-    const each = share(stay, people);
-    if (each == null) flags.push({ kind: "unknown", title: "We don't know the price yet", text: "We're finding out." });
+    if (!mine) flags.push({ kind: "unknown", title: "We don't know the price yet", text: "We're finding out." });
     else {
-      const nights = stay.checkIn && stay.checkOut ? nightsBetween(stay.checkIn, stay.checkOut) : 0;
-      lines.push(`${money(each, stay.currency)} for each person${nights ? `, for ${nights === 1 ? "one night" : `all ${nights} nights`}` : ""}.`, `The whole place is ${money(stay.totalCents!, stay.currency)}.`);
+      const { cents, nights, of, uneven } = mine;
+      const span = !of ? "" : uneven && nights < of ? `, for ${nights} of the ${of} nights` : `, for ${of === 1 ? "one night" : `all ${of} nights`}`;
+      lines.push(`${money(cents, stay.currency)} for ${uneven ? "you" : "each person"}${span}.`, uneven ? "It's split night by night among whoever is there." : "", `The whole place is ${money(stay.totalCents!, stay.currency)}.`);
     }
     lines.push(...refundLines(stay), stay.costNote);
     flags.push(cancelling(stay));
@@ -118,15 +117,14 @@ export interface Cell {
 const cell = (text: string, flag: Flag | null = null): Cell => ({ text: flag?.kind === "unknown" ? "Don't know yet" : text, flag: flag?.kind ?? null });
 
 /** One house's column in the table that compares them, for one person. */
-export function compareCells(stay: StayFacts, room: Room | null, wants: Wants | null, people: number): Record<"around" | "neighbors" | "spot" | "steps" | "shower" | "cost" | "cancel", Cell> {
-  const each = share(stay, people);
+export function compareCells(stay: StayFacts, room: Room | null, wants: Wants | null, mine: Share | null): Record<"around" | "neighbors" | "spot" | "steps" | "shower" | "cost" | "cancel", Cell> {
   return {
     around: cell({ town: "In a town", edge: "Edge of a town", alone: "On its own", unknown: "" }[stay.around], surroundings(stay, wants)),
     neighbors: cell({ next: "Next door", near: "In sight", far: "Out of sight", unknown: "" }[stay.neighbors], closeness(stay, wants)),
     spot: stay.spot === "exact" ? cell("Known") : { text: "Only the rough area", flag: "unknown" },
     steps: cell(String(stepsToBed(stay, room) || "None"), climbing(stay, room, wants)),
     shower: cell(room?.shower === "own" ? "Your own" : "Shared", showering(room, wants)),
-    cost: each == null ? { text: "Don't know yet", flag: "unknown" } : cell(money(each, stay.currency)),
+    cost: !mine ? { text: "Don't know yet", flag: "unknown" } : cell(money(mine.cents, stay.currency)),
     cancel: cell(refundShort(stay), cancelling(stay)),
   };
 }
