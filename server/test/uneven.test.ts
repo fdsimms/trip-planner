@@ -4,8 +4,8 @@ import { trip } from "./helpers.ts";
 
 describe("uneven costs", () => {
   it("takes the typed amounts first and splits the rest, to the cent", () => {
-    expect([...shares({ cents: 1000, split: ["a", "b", "c", "d"], amounts: { a: 100 } })]).toEqual([["a", 100], ["b", 300], ["c", 300], ["d", 300]]);
-    expect([...shares({ cents: 100, split: ["c", "b", "a"], amounts: {} }).values()]).toEqual([34, 33, 33]);
+    expect([...shares({ currency: "CAD", cents: 1000, split: ["a", "b", "c", "d"], amounts: { a: 100 } })]).toEqual([["a", 100], ["b", 300], ["c", 300], ["d", 300]]);
+    expect([...shares({ currency: "CAD", cents: 100, split: ["c", "b", "a"], amounts: {} }).values()]).toEqual([34, 33, 33]);
   });
 
   it("saves them, settles by them, and refuses ones that don't add up", async () => {

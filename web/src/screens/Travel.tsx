@@ -11,6 +11,7 @@ import { Btn, Choice, Field, Head, Icon, Remove, Sheet } from "../ui.tsx";
 import { ItemForm, ItemSheet } from "./Days.tsx";
 
 /** Getting there, getting around and getting home. */
+import { FlightLines } from "../Flight.tsx";
 export function Travel() {
   const { trip, me, planner, today } = useTrip();
   const [open, setOpen] = useState<string | null>(null);
@@ -76,7 +77,7 @@ export function Travel() {
     return (
       <li><button type="button" className={`line wraps ${i.status}`} onClick={onClick}>
         <span className={`dot ${i.kind}`}><Icon name={i.kind} size={20} /></span>
-        <span className="grow"><b>{i.title}</b>{i.day && <span className="soft">{weekdayText(i.day)}</span>}{i.at && <span className="soft">{timeText(i.at)}{i.until ? ` to ${timeText(i.until)}` : ""}</span>}{i.driveMinutes ? <span className="soft">{driveText(i.driveMinutes)} of driving</span> : null}{i.confirmation && <span className="soft">Confirmation {i.confirmation}</span>}</span>
+        <span className="grow"><b>{i.title}</b>{i.day && <span className="soft">{weekdayText(i.day)}</span>}{i.kind === "flight" ? <FlightLines item={i} leaves /> : i.at && <span className="soft">{timeText(i.at)}{i.until ? ` to ${timeText(i.until)}` : ""}</span>}{i.driveMinutes ? <span className="soft">{driveText(i.driveMinutes)} of driving</span> : null}{i.confirmation && <span className="soft">Confirmation {i.confirmation}</span>}</span>
         {needsBooking(i) && <span className="tag no">To book</span>}
       </button></li>
     );

@@ -8,7 +8,8 @@ import { type DB, newId, tx } from "./db.ts";
 import { HttpError } from "./errors.ts";
 import type { Me } from "./trips.ts";
 import { isDay } from "../../shared/dates.ts";
-import { ITEM_KINDS } from "../../shared/types.ts";
+import { CURRENCIES, ITEM_KINDS } from "../../shared/types.ts";
+import { MOST_DAYS_LATER } from "../../shared/flights.ts";
 import type { Draft, SentIn } from "../../shared/sent.ts";
 import type { Mail } from "./mail.ts";
 import { sentInMail } from "./mail.ts";
@@ -31,7 +32,7 @@ export interface About { title: string; startsOn: string | null; endsOn: string 
 
 /** What a reader makes of an email, before it's checked. `people` are names. */
 export interface Read {
-  plan: { kind: string; title: string; day: string | null; starts: string | null; ends: string | null; where: string | null; note: string | null; link: string | null; confirmation: string | null; people: string[] }[];
+  plan: { kind: string; title: string; day: string | null; starts: string | null; ends: string | null; from?: string | null; to?: string | null; airline?: string | null; flightNumber?: string | null; landsDaysLater?: number | null; where: string | null; note: string | null; link: string | null; confirmation: string | null; people: string[] }[];
   places: { title: string; town: string | null; address: string | null; link: string | null; bookedOn: string | null; firstNight: string | null; leaveDay: string | null; total: number | null; currency: string | null; confirmation: string | null; lastFreeCancel: string | null; arrival: string | null; doorCode: string | null; isBooked: boolean }[];
 }
 
@@ -75,7 +76,11 @@ export function draftsFrom(read: Read, people: { id: string; name: string }[]): 
     const title = words(p.title, 100);
     if (!title) return [];
     const at = timeOr(p.starts);
-    return [{ id: newId(), what: "plan", kind: ITEM_KINDS.find((k) => k === p.kind) ?? "other", title, day: dayOr(p.day), at, until: at ? timeOr(p.ends) : null,
+    const kind = ITEM_KINDS.find((k) => k === p.kind) ?? "other";
+    const later = p.landsDaysLater;
+    const flight = kind !== "flight" ? {} : { from: words(p.from, 60), to: words(p.to, 60), airline: words(p.airline, 60), flightNumber: words(p.flightNumber, 20),
+      daysLater: typeof later === "number" && Number.isInteger(later) && later >= 0 && later <= MOST_DAYS_LATER ? later : null };
+    return [{ id: newId(), what: "plan", ...flight, kind, title, day: dayOr(p.day), at, until: at ? timeOr(p.ends) : null,
       place: words(p.where, 200), note: words(p.note, 600), url: webOr(p.link), confirmation: words(p.confirmation, 60),
       people: people.filter((x) => p.people.some((n) => n.trim().toLowerCase() === x.name.toLowerCase())).map((x) => x.id) }];
   });
@@ -84,7 +89,7 @@ export function draftsFrom(read: Read, people: { id: string; name: string }[]): 
     return { id: newId(), what: "stay", title: words(s.title, 80), town: words(s.town, 80), address: words(s.address, 200), url: webOr(s.link), via: words(s.bookedOn, 40),
       checkIn, checkOut: out && (!checkIn || out > checkIn) ? out : null,
       totalCents: typeof s.total === "number" && s.total > 0 && s.total <= 1_000_000 ? Math.round(s.total * 100) : null,
-      currency: s.currency === "CAD" || s.currency === "USD" ? s.currency : null,
+      currency: CURRENCIES.find((c) => c === s.currency) ?? null,
       confirmation: words(s.confirmation, 60), cancelBy: dayOr(s.lastFreeCancel), arriveNote: words(s.arrival, 600), doorCode: words(s.doorCode, 40), booked: s.isBooked === true };
   });
   return [...places, ...plan];

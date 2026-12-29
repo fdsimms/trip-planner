@@ -1,6 +1,6 @@
 import { money } from "./parts.ts";
 import { share, sleepers } from "./rules.ts";
-import type { Cost, TripView } from "./types.ts";
+import { CURRENCIES, CURRENCY_NAMES, type Cost, type Currency, type TripView } from "./types.ts";
 
 export interface Owes {
   from: string;
@@ -9,18 +9,42 @@ export interface Owes {
   currency: Cost["currency"];
 }
 
+/** The smallest amount of a currency, in cents. There's nothing smaller than a yen. */
+export const unitOf = (currency: Currency): number => (currency === "JPY" ? 100 : 1);
+
+/** Why an amount can't be in this currency, or null when it can. */
+export const amountProblem = (cents: number, currency: Currency): string | null => (cents % unitOf(currency) ? `${CURRENCY_NAMES[currency]} don't come in parts. Type a whole number.` : null);
+
+/** A trip that hasn't picked has the two there have always been. */
+export const FIRST_CURRENCIES: Currency[] = ["CAD", "USD"];
+
+/** The currencies something on the trip is already in, which stay offered whatever the planners pick. */
+export function usedCurrencies(trip: Partial<Pick<TripView, "planned">> & Pick<TripView, "costs" | "stays">): Currency[] {
+  const used = new Set([...trip.costs, ...(trip.planned ?? [])].map((x) => x.currency).concat(trip.stays.filter((s) => s.totalCents != null).map((s) => s.currency)));
+  return CURRENCIES.filter((c) => used.has(c));
+}
+
+/** What a form offers: what the planners picked, and whatever is already in use. */
+export function offeredCurrencies(trip: Partial<Pick<TripView, "planned" | "currencies">> & Pick<TripView, "costs" | "stays">): Currency[] {
+  const picked = new Set([...(trip.currencies ?? FIRST_CURRENCIES), ...usedCurrencies(trip)]);
+  return CURRENCIES.filter((c) => picked.has(c));
+}
+
 /** What each person it was for owes of one cost: their own amount where one was typed, and an even part of the rest for
- *  everyone else. Cents that don't divide go one each to the first few, so nothing is lost to rounding. */
-export function shares({ cents, split, amounts }: Pick<Cost, "cents" | "split" | "amounts">): Map<string, number> {
+ *  everyone else. What doesn't divide go one each to the first few, so nothing is lost to rounding. */
+export function shares({ cents, split, amounts, currency }: Pick<Cost, "cents" | "split" | "amounts" | "currency">): Map<string, number> {
   const out = new Map(split.filter((id) => id in amounts).map((id) => [id, amounts[id]]));
   const rest = split.filter((id) => !(id in amounts)).sort();
-  const left = Math.max(0, cents - [...out.values()].reduce((a, b) => a + b, 0));
-  rest.forEach((id, i) => out.set(id, Math.floor(left / rest.length) + (i < left % rest.length ? 1 : 0)));
+  const unit = unitOf(currency);
+  const left = Math.max(0, cents - [...out.values()].reduce((a, b) => a + b, 0)) / unit;
+  rest.forEach((id, i) => out.set(id, (Math.floor(left / rest.length) + (i < left % rest.length ? 1 : 0)) * unit));
   return out;
 }
 
 /** Why the typed amounts don't work for this cost, or null when they do. */
-export function amountsProblem({ cents, split, amounts }: Pick<Cost, "cents" | "split" | "amounts">, currency: string): string | null {
+export function amountsProblem({ cents, split, amounts, currency }: Pick<Cost, "cents" | "split" | "amounts" | "currency">): string | null {
+  const parts = [cents, ...Object.values(amounts)].map((n) => amountProblem(n, currency)).find(Boolean);
+  if (parts) return parts;
   const typed = Object.values(amounts).reduce((a, b) => a + b, 0);
   if (typed > cents) return `The amounts add up to ${money(typed, currency)}, which is more than the ${money(cents, currency)} paid.`;
   if (split.length && split.every((id) => id in amounts) && typed !== cents) return `The amounts add up to ${money(typed, currency)}, not ${money(cents, currency)}. Fix one, or leave a box empty to split what's left.`;
@@ -39,10 +63,10 @@ export function balances(costs: Cost[], currency: Cost["currency"]): Map<string,
   return out;
 }
 
-/** Who pays whom to be even, in few payments. The two currencies are settled separately, since nobody agreed on a rate. */
+/** Who pays whom to be even, in few payments. Each currency is settled by itself, since nobody agreed on a rate. */
 export function settleUp(costs: Cost[]): Owes[] {
   const out: Owes[] = [];
-  for (const currency of ["CAD", "USD"] as const) {
+  for (const currency of CURRENCIES) {
     const all = [...balances(costs, currency)].sort(([a], [b]) => a.localeCompare(b));
     const owed = all.filter(([, n]) => n > 0).map(([id, n]) => ({ id, n }));
     const owing = all.filter(([, n]) => n < 0).map(([id, n]) => ({ id, n: -n }));
@@ -94,7 +118,7 @@ export function plannedLines(trip: Partial<Pick<TripView, "planned">> & Pick<Tri
 
 /** One person's part of what's planned, in each currency there's any of. It's an estimate, so it's rounded. */
 export function plannedShare(lines: PlannedLine[], person: string): { currency: Cost["currency"]; cents: number }[] {
-  return (["CAD", "USD"] as const).flatMap((currency) => {
+  return CURRENCIES.flatMap((currency) => {
     const mine = lines.filter((l) => l.currency === currency && l.people.includes(person));
     return mine.length ? [{ currency, cents: Math.round(mine.reduce((n, l) => n + (l.parts?.[person] ?? l.each ?? l.cents / l.people.length), 0)) }] : [];
   });

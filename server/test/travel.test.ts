@@ -46,6 +46,13 @@ describe("a flight on the plan", () => {
     await t.pat.ok("PUT", `${t.T}/items/${early}/coming`, { coming: true });
     expect(await times(t, "there")).toEqual([["12:00", ["Pat"]], ["13:00", ["Robin", "Lee"]]]);
   });
+  it("goes by the day an overnight flight lands", async () => {
+    const t = await trip();
+    await t.robin.ok("POST", `${t.T}/items`, { kind: "flight", title: "Red-eye", day: "2027-07-10", at: "22:00", until: "06:30", daysLater: 1 });
+    expect(await times(t, "there")).toEqual([]);
+    await t.pat.ok("PATCH", `${t.T}/people/${t.ids.pat}`, { arrives: "2027-07-11" });
+    expect(await times(t, "there")).toEqual([["06:30", ["Pat"]]]);
+  });
   it("takes the end of a connection on the way there", async () => {
     const t = await trip();
     await fly(t, "2027-07-10", "06:00", "08:00");

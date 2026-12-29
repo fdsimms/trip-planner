@@ -40,8 +40,10 @@ const AROUND = { town: "It's in a town.", edge: "It's at the edge of a town.", a
 const NEIGHBORS = { next: "The nearest house is right next door.", near: "You can see other houses from it.", far: "You can't see any other houses from it.", unknown: "" };
 const steps = (n: number) => (n === 0 ? "no steps" : n === 1 ? "1 step" : `${n} steps`);
 export const money = (cents: number, currency: string) => {
-  const n = cents / 100;
-  return `$${n.toLocaleString("en-US", Number.isInteger(n) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
+  const n = currency === "JPY" ? Math.round(cents / 100) : cents / 100;
+  const text = n.toLocaleString("en-US", Number.isInteger(n) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // Only dollars get the sign. Everything else goes by its letters.
+  return `${currency === "CAD" || currency === "USD" ? "$" : ""}${text} ${currency}`;
 };
 
 /** Steps from outside to their bed, or null while either count is missing. */

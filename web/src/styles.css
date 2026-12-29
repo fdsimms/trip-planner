@@ -123,7 +123,8 @@ section > h2 { margin-bottom: var(--s2); } section > h2 + p { margin-bottom: var
 .field input, .field textarea, .field select { width: 100%; min-width: 0; min-height: 52px; padding: var(--s3); border: 1.5px solid #7c9099; border-radius: var(--r); background: var(--ground); appearance: none; } .field textarea { resize: vertical; }
 ::placeholder { color: var(--soft); opacity: .85; } .hint { color: var(--soft); font-size: var(--small); }
 .choice { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.4rem), 1fr)); gap: var(--s2); }
-.choice:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* Three choices share a line evenly, and take another line before splitting a word. */
+.choice:not(.wrap, .list):has(> :nth-child(3):last-child) { display: flex; flex-wrap: wrap; } .choice:not(.wrap, .list):has(> :nth-child(3):last-child) > button { flex: 1 1 0; min-width: min-content; }
 .choice.wrap { display: flex; flex-wrap: wrap; }
 .choice.list { grid-template-columns: 1fr; } .choice.list button { display: grid; text-align: left; } .choice.list span { font-weight: 400; font-size: var(--small); }
 .choice button { min-height: 48px; padding: var(--s2) var(--s3); border-radius: var(--r); box-shadow: inset 0 0 0 1.5px var(--line); text-align: center; }
@@ -152,6 +153,10 @@ section > h2 { margin-bottom: var(--s2); } section > h2 + p { margin-bottom: var
 div.line, li.line, .line.wraps { flex-wrap: wrap; } div.line > .grow, li.line > .grow, .line.wraps > .grow { min-width: min(9rem, 60%); }
 /* An arrow straight after the words stays beside them: the words can wrap instead. */
 li.line > .grow:has(+ .round:last-child) { min-width: 0; }
+/* A row's two buttons move together, never the last one alone. */
+.acts { display: flex; align-items: center; gap: var(--s3); margin-left: auto; } li.line > .grow:has(+ .acts) { min-width: min(6rem, 60%); }
+/* A time goes under the words before it splits one of them. */
+.line:has(> time) { flex-wrap: wrap; } .line:has(> time) > .grow { min-width: min(6rem, 60%); } .line > time { margin-left: auto; }
 .head > .grow { min-width: min(8rem, 100%); }
 .line b { font-weight: 700; }
 /* Something on the plan that probably isn't happening (STATUSES, shared/types.ts). The row's words stay readable. */

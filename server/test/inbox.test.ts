@@ -155,7 +155,7 @@ describe("what's read", () => {
   it("is held to what the trip can take", () => {
     const [stay, plan] = draftsFrom({
       plan: [{ ...FLIGHT.plan[0], kind: "rocket", day: "next week", starts: "4pm", ends: "17:00", link: "javascript:alert(1)" }, { ...FLIGHT.plan[0], title: " " }],
-      places: [{ title: "Red cottage", town: null, address: null, link: "https://example.com/1", bookedOn: null, firstNight: "2027-07-10", leaveDay: "2027-07-10", total: -5, currency: "EUR", confirmation: null, lastFreeCancel: null, arrival: null, doorCode: null, isBooked: true }],
+      places: [{ title: "Red cottage", town: null, address: null, link: "https://example.com/1", bookedOn: null, firstNight: "2027-07-10", leaveDay: "2027-07-10", total: -5, currency: "XYZ", confirmation: null, lastFreeCancel: null, arrival: null, doorCode: null, isBooked: true }],
     }, []);
     expect(plan).toMatchObject({ kind: "other", day: null, at: null, until: null, url: "" });
     expect(stay).toMatchObject({ what: "stay", checkIn: "2027-07-10", checkOut: null, totalCents: null, currency: null });
@@ -174,5 +174,20 @@ describe("asking Resend for an email", () => {
     const e = await resendInbox("re_1", get)("e1");
     expect(e).toMatchObject({ to: ["pat-1@in.example.com", "pat@example.com"], text: "Gate 4\n4 & 5", forwardedByRule: true, files: [{ name: "a.pdf", type: "application/pdf" }] });
     expect(asked.find(([u]) => u.startsWith("https://files."))![1]).toBeUndefined();
+  });
+});
+
+describe("flights and currencies read from an email", () => {
+  it("keeps a flight's details, and a price in baht", () => {
+    const [stay, plan] = draftsFrom({
+      plan: [{ ...FLIGHT.plan[0], from: "Halifax", to: "Gull Cove", airline: "Air Canada", flightNumber: "AC 123", landsDaysLater: 1 }],
+      places: [{ title: "Raft house", town: null, address: null, link: null, bookedOn: null, firstNight: null, leaveDay: null, total: 3000, currency: "THB", confirmation: null, lastFreeCancel: null, arrival: null, doorCode: null, isBooked: true }],
+    }, []);
+    expect(plan).toMatchObject({ from: "Halifax", to: "Gull Cove", airline: "Air Canada", flightNumber: "AC 123", daysLater: 1 });
+    expect(stay).toMatchObject({ currency: "THB" });
+  });
+  it("has no flight details on anything else", () => {
+    const [plan] = draftsFrom({ plan: [{ ...FLIGHT.plan[0], kind: "eat", from: "Halifax" }], places: [] }, []);
+    expect(plan).not.toHaveProperty("from");
   });
 });

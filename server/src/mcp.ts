@@ -8,12 +8,13 @@ import type { Body } from "./check.ts";
 import { addPhoto, removePhoto, removeStay, saveStay } from "./stays.ts";
 import { fetchPicture } from "./fetchPicture.ts";
 import { accountOf } from "./accounts.ts";
+import { addTodo, checkTodo, mineOf, removeTodo } from "./todos.ts";
 import { removeSent } from "./inbox.ts";
 import * as T from "./trips.ts";
 import { removeCar, saveCar, setRiding, setTravel } from "./travel.ts";
 import { going, onBoard, seatsLeft } from "../../shared/travel.ts";
 import { APP_NAME } from "../../shared/app.ts";
-import { plannedLines, plannedShare, settleUp, shares } from "../../shared/costs.ts";
+import { offeredCurrencies, plannedLines, plannedShare, settleUp, shares } from "../../shared/costs.ts";
 import { removePlanned, savePlanned } from "./planned.ts";
 import { daysBetween, isDay } from "../../shared/dates.ts";
 import { partText } from "../../shared/parts.ts";
@@ -22,7 +23,7 @@ import { bestFirst, isOver, MOST_CHOICES, whoSaid } from "../../shared/when.ts";
 import { addDates, answerDates, askAgain, pickDates, removeDates } from "./dates.ts";
 import { problemLine } from "../../shared/news.ts";
 import { ANSWERS, isIdea, openNights, share, sleepers, stayProblems, hasPlan, needsBooking } from "../../shared/rules.ts";
-import { HOWS, WAYS, ITEM_KINDS, STATUSES, PARTS, PHOTO_KINDS, SCENES, type Item, type Stay, type TripView } from "../../shared/types.ts";
+import { CURRENCIES, HOWS, WAYS, ITEM_KINDS, STATUSES, PARTS, PHOTO_KINDS, SCENES, type Item, type Stay, type TripView } from "../../shared/types.ts";
 import type { Comment } from "../../shared/types.ts";
 
 /**
@@ -45,7 +46,7 @@ export const INSTRUCTIONS = `${APP_NAME} is where a family or a group of friends
 - Say which dates work, vote or say what they want in a house only for the person you act for, and only what they've told you. Never guess it from anything else.
 - You can't answer about a house for anyone. Send people to the app for that.
 - What people want in a house and what they answered was told to the planners alone. Don't put it in notes, on the plan, in a comment or in a message to somebody else.
-- Days are YYYY-MM-DD, and times are 24-hour (16:20) on the clock where it happens. Amounts are in dollars, with the currency.`;
+- Days are YYYY-MM-DD, and times are 24-hour (16:20) on the clock where it happens. Amounts are whole units of their currency (60 is 60 dollars, or 60 baht), and nothing is converted.`;
 
 const json = (data: unknown): CallToolResult => ({ content: [{ type: "text", text: JSON.stringify(data) }] });
 const done = (text: string, data?: unknown): CallToolResult => ({ content: [{ type: "text", text: data === undefined ? text : `${text}\n${JSON.stringify(data)}` }] });
@@ -127,7 +128,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
   const said = (t: TripView, c: Comment) => ({ id: c.id, from: names(t)(c.personId), said: c.text, at: c.at });
   const planItem = (t: TripView, i: Item) => {
     const n = names(t);
-    return trim({ id: i.id, kind: i.kind, title: i.title, day: i.day, draftDay: i.draftDay, at: i.at, until: i.until, place: i.place, note: i.note, url: i.url, confirmation: i.confirmation, driveMinutes: i.driveMinutes, status: i.status === "firm" ? null : i.status, stillToBook: needsBooking(i) || null, bookBy: i.bookBy, bookingIt: i.booker && n(i.booker), saidTheyreIn: i.in.map(n), saidNotForThem: i.out.map(n), comments: i.talk.comments?.map((c) => said(t, c)) });
+    return trim({ id: i.id, kind: i.kind, title: i.title, day: i.day, draftDay: i.draftDay, at: i.at, until: i.until, from: i.from, to: i.to, airline: i.airline, flightNumber: i.flightNumber, landsDaysLater: i.daysLater || null, place: i.place, note: i.note, url: i.url, confirmation: i.confirmation, driveMinutes: i.driveMinutes, status: i.status === "firm" ? null : i.status, stillToBook: needsBooking(i) || null, bookBy: i.bookBy, bookingIt: i.booker && n(i.booker), saidTheyreIn: i.in.map(n), saidNotForThem: i.out.map(n), comments: i.talk.comments?.map((c) => said(t, c)) });
   };
   /** What nobody knows about a house yet, in the app's own words. */
   const unknowns = (t: TripView, s: Stay) => PARTS.flatMap((p) => partText(p, s, s.rooms.find((r) => r.people.includes(t.me)) ?? null, null, share(s, t.people, t.me)).flags).filter((f) => f.kind === "unknown").map((f) => f.title);
@@ -139,7 +140,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     const n = names(t);
     const me = t.people.find((p) => p.id === t.me)!;
     return json({
-      id: t.id, title: t.title, scene: t.scene, startsOn: t.startsOn, endsOn: t.endsOn, timeZone: t.timeZone || null, youAre: me.name, youPlanIt: me.planner,
+      id: t.id, title: t.title, scene: t.scene, startsOn: t.startsOn, endsOn: t.endsOn, timeZone: t.timeZone || null, currencies: offeredCurrencies(t), youAre: me.name, youPlanIt: me.planner,
       people: t.people.map((p) => trim({ name: p.name, planner: p.planner || null, hasOpenedIt: p.joined, arrives: p.arrives, leaves: p.leaves, wantsInAHouse: p.wants })),
       gettingThereAndHome: t.people.flatMap((p) => WAYS.flatMap((way) => { const g = going(t, p, way); return g ? [trim({ person: p.name, way, how: g.how, at: g.at, note: g.note, fromFlightOnThePlan: g.flight?.title })] : []; })),
       cars: (t.cars ?? []).map((c) => trim({ id: c.id, title: c.title, driver: c.driver && n(c.driver), seats: c.seats, seatsOpen: seatsLeft(c), inIt: onBoard(c).map(n), note: c.note })),
@@ -195,12 +196,13 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     }));
   });
 
-  tool("get_lists_and_costs", "Lists and costs", "What to bring, what to buy, your own list, what was spent and who owes whom, and what the trip is expected to cost. The expected costs include each booked house everyone can see, and nobody owes anything for them.", read, { trip_id: TRIP }, ({ trip_id }) => {
+  tool("get_lists_and_costs", "Lists and costs", "What to bring, what to buy, your own list and to-dos, what was spent and who owes whom, and what the trip is expected to cost. The expected costs include each booked house everyone can see, and nobody owes anything for them.", read, { trip_id: TRIP }, ({ trip_id }) => {
     const t = see(trip_id);
     const n = names(t);
     const list = (f: (p: TripView["packing"][number]) => boolean) => t.packing.filter(f).map((p) => trim({ id: p.id, title: p.title, done: p.packed, broughtBy: p.broughtBy && n(p.broughtBy) }));
     return json({
       toBring: list((p) => !p.mine && !p.buy), toBuy: list((p) => p.buy), justYours: list((p) => p.mine),
+      yourToDos: (t.mine?.todos ?? []).map((x) => trim({ id: x.id, title: x.title, due: x.due, done: x.done })),
       costs: t.costs.map((c) => trim({ id: c.id, title: c.title, amount: c.cents / 100, currency: c.currency, paidBy: n(c.paidBy), for: c.split.map(n), amounts: Object.keys(c.amounts).length ? Object.fromEntries([...shares(c)].map(([p, cents]) => [n(p), cents / 100])) : null, paidBack: c.payback || null })),
       toBeEven: settleUp(t.costs).map((o) => ({ from: n(o.from), to: n(o.to), amount: o.cents / 100, currency: o.currency })),
       planned: plannedLines(t).map((p) => trim({ id: p.house ? null : p.id, title: p.title, amount: p.cents / 100, each: dollars(p.each), currency: p.currency, for: p.people.map(n), fromAHousesPrice: p.house || null })),
@@ -238,8 +240,8 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     stairs_note: z.string().optional(),
     nearby: z.array(z.object({ what: z.string(), minutes: z.number().int(), how: z.enum(["walk", "drive"]) }).strict()).optional().describe("Up to 8. It replaces the list that's there"),
     nearby_note: z.string().optional(),
-    total: z.number().nullable().optional().describe("The whole price in dollars, fees and taxes included"),
-    currency: z.enum(["CAD", "USD"]).optional().describe("Send it with total"),
+    total: z.number().nullable().optional().describe("The whole price, fees and taxes included"),
+    currency: z.enum(CURRENCIES).optional().describe("Send it with total"),
     refund_policy: z.enum(CANCEL_POLICIES).optional().describe('Only what the listing or booking says. An airbnb- or vrbo- one is that site\'s standard policy, and works out the dates from check_in. "none": nothing back. "custom": send cancel_by, part_back_by and part_back_percent. "": nobody knows'),
     cancel_by: DAY.nullable().optional().describe("With a custom policy: the last day to cancel and get everything back, YYYY-MM-DD"),
     part_back_by: DAY.nullable().optional().describe("With a custom policy: the last day to get part of it back"),
@@ -265,7 +267,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     const before = a.house_id ? T.tripView(db, o).stays.find((s) => s.id === a.house_id) : undefined;
     if (a.house_id && !before) throw new HttpError(404, "That place isn't here anymore.");
     if (!before && !a.title) throw new HttpError(400, "Give the place a name first.");
-    if (a.total != null && !a.currency) throw new HttpError(400, "Say if the price is in CAD or USD.");
+    if (a.total != null && !a.currency) throw new HttpError(400, "Say which currency the price is in.");
     const b: Body = {};
     const set = (k: string, v: unknown) => { if (v !== undefined) b[k] = v; };
     set("title", a.title); set("town", a.town); set("url", a.url); set("kind", a.kind); set("via", a.booked_on); set("address", a.address); set("spot", a.address_is_exact === undefined ? undefined : a.address_is_exact ? "exact" : "rough");
@@ -317,7 +319,12 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     day: DAY.nullable().optional().describe("YYYY-MM-DD, within the trip. null makes it an idea again"),
     draft_day: z.number().int().min(1).max(90).nullable().optional().describe("Only while the trip has no dates: which day of the draft, from 1. null makes it an idea again"),
     at: z.string().nullable().optional().describe("When it starts, e.g. 16:20, on the clock there"),
-    until: z.string().nullable().optional().describe("When it ends, on the clock there"),
+    until: z.string().nullable().optional().describe("When it ends, on the clock there. For a flight, when it lands, on the clock where it lands"),
+    from: z.string().optional().describe("Flights only: the city or airport it leaves"),
+    to: z.string().optional().describe("Flights only: the city or airport it lands at"),
+    airline: z.string().optional().describe("Flights only"),
+    flight_number: z.string().optional().describe('Flights only, e.g. "AC 123"'),
+    lands_days_later: z.number().int().min(0).max(2).optional().describe("Flights only: how many days after it leaves it lands, on the calendar there. 0 is the same day, 1 the next"),
     place: z.string().optional().describe("Somewhere a map can find"),
     note: z.string().optional(),
     url: z.string().optional(),
@@ -332,6 +339,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     const set = (k: string, v: unknown) => { if (v !== undefined) b[k] = v; };
     set("kind", a.kind); set("status", a.status); set("title", a.title); set("day", a.day); set("at", a.at); set("until", a.until); set("place", a.place); set("note", a.note); set("url", a.url);
     set("confirmation", a.confirmation); set("driveMinutes", a.drive_minutes); set("book", a.still_to_book); set("bookBy", a.book_by); set("draftDay", a.draft_day);
+    set("from", a.from); set("to", a.to); set("airline", a.airline); set("flightNumber", a.flight_number); set("daysLater", a.lands_days_later);
     if (a.day === null && a.draft_day === undefined) b.draftDay = null;
     // Said rather than dropped: these only mean something along with another one.
     const old = a.item_id ? T.tripView(db, o).items.find((i) => i.id === a.item_id) : undefined;
@@ -470,8 +478,13 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     return done(a.others?.length ? `Started. ${NOT_SEEN}` : "Started.", { trip_id: id });
   });
 
-  tool("change_trip", "Rename the trip, set its dates, time zone, drawing or draft days", "Only planners can. Anything planned on a day outside new dates goes back to the ideas, and new dates stop anyone being asked about them.", destructive, { trip_id: TRIP, title: z.string().optional(), starts_on: DAY.optional(), ends_on: DAY.optional(), scene: SCENE, time_zone: z.string().optional().describe('The time zone where the trip is, like America/Halifax. It sets which day and time the app takes it to be. "" uses each phone\'s own'), draft_days: z.number().int().min(0).max(90).optional().describe("How many days the draft has, while there are no dates. Putting something on a draft_day adds it, so this is for empty days. Send it by itself") }, (a) => {
+  tool("change_trip", "Rename the trip, set its dates, time zone, drawing, currencies or draft days", "Only planners can. Anything planned on a day outside new dates goes back to the ideas, and new dates stop anyone being asked about them.", destructive, { trip_id: TRIP, title: z.string().optional(), starts_on: DAY.optional(), ends_on: DAY.optional(), scene: SCENE, time_zone: z.string().optional().describe('The time zone where the trip is, like America/Halifax. It sets which day and time the app takes it to be. "" uses each phone\'s own'), currencies: z.array(z.enum(CURRENCIES)).min(1).optional().describe("Which currencies the app's money forms offer. It replaces the list. One already in use stays offered. Send it by itself"), draft_days: z.number().int().min(0).max(90).optional().describe("How many days the draft has, while there are no dates. Putting something on a draft_day adds it, so this is for empty days. Send it by itself") }, (a) => {
     const o = T.planning(on(a.trip_id));
+    if (a.currencies !== undefined) {
+      if (a.title ?? a.starts_on ?? a.ends_on ?? a.scene ?? a.time_zone ?? a.draft_days) throw new HttpError(400, "Send currencies by itself.");
+      T.changeTrip(db, o, { currencies: a.currencies });
+      return done("Saved.");
+    }
     if (a.draft_days !== undefined) {
       if (a.title ?? a.starts_on ?? a.ends_on ?? a.scene ?? a.time_zone) throw new HttpError(400, "Send draft_days by itself.");
       T.changeTrip(db, o, { draftDays: a.draft_days });
@@ -574,30 +587,36 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     return done("Saved.");
   });
 
-  tool("add_to_list", "Add to a list", 'Adds things to a list: "bring" (say_bringing says who), "buy" (groceries and anything else to buy there) or "mine" (only the person you act for sees it). What\'s already on the list is skipped.', write, { trip_id: TRIP, list: z.enum(["bring", "buy", "mine"]), things: z.array(z.string()).min(1).max(60) }, ({ trip_id, list, things }) => {
+  tool("add_to_list", "Add to a list", 'Adds things to a list: "bring" (say_bringing says who), "buy" (groceries and anything else to buy there) or "mine" (only the person you act for sees it) or "todo" (their own to-dos, also only theirs). What\'s already on the list is skipped.', write, { trip_id: TRIP, list: z.enum(["bring", "buy", "mine", "todo"]), things: z.array(z.string()).min(1).max(60) }, ({ trip_id, list, things }) => {
     const o = on(trip_id);
-    const have = new Set(T.tripView(db, o).packing.filter((p) => (list === "mine" ? p.mine : list === "buy" ? p.buy : !p.mine && !p.buy)).map((p) => p.title.toLowerCase()));
+    const view = T.tripView(db, o);
+    const there = list === "todo" ? (view.mine?.todos ?? []).filter((x) => !x.done) : view.packing.filter((p) => (list === "mine" ? p.mine : list === "buy" ? p.buy : !p.mine && !p.buy));
+    const have = new Set(there.map((p) => p.title.toLowerCase()));
     const fresh = things.filter((x) => { const k = x.trim().toLowerCase(); return !have.has(k) && have.add(k); });
     const added: { thing_id: string | null; title: string }[] = [];
-    tx(db, () => fresh.forEach((title) => added.push({ thing_id: T.addPacking(db, o, { title, mine: list === "mine", buy: list === "buy" }), title: title.trim() })));
+    tx(db, () => fresh.forEach((title) => added.push({ thing_id: list === "todo" ? addTodo(db, o, { title }) : T.addPacking(db, o, { title, mine: list === "mine", buy: list === "buy" }), title: title.trim() })));
     return done(`Added ${fresh.length}.${fresh.length < things.length ? ` ${things.length - fresh.length} already on the list.` : ""}`, added);
   });
 
   tool("check_off", "Check something off a list", "Checks something off, or back on. For something to bring, only the person bringing it can.", write, { trip_id: TRIP, thing_id: z.string().describe("From get_lists_and_costs"), done: z.boolean() }, ({ trip_id, thing_id, done: packed }) => {
-    T.changePacking(db, on(trip_id), thing_id, { packed });
+    const o = on(trip_id);
+    if (mineOf(db, o.me.id).todos.some((x) => x.id === thing_id)) checkTodo(db, o, thing_id, { done: packed });
+    else T.changePacking(db, o, thing_id, { packed });
     return done("Saved.");
   });
 
   tool("remove_from_list", "Delete from a list", "Deletes something from a list, for everyone who sees it. It can't be brought back.", destructive, { trip_id: TRIP, thing_id: z.string().describe("From get_lists_and_costs") }, ({ trip_id, thing_id }) => {
-    T.removePacking(db, on(trip_id), thing_id);
+    const o = on(trip_id);
+    if (mineOf(db, o.me.id).todos.some((x) => x.id === thing_id)) removeTodo(db, o, thing_id);
+    else T.removePacking(db, o, thing_id);
     return done("Deleted.");
   });
 
-  const AMOUNT = z.number().positive().describe("In dollars, e.g. 60 or 43.10");
-  const CURRENCY = z.enum(["CAD", "USD"]);
+  const AMOUNT = z.number().positive().describe("In the currency sent with it, e.g. 60 or 43.10. Yen are whole numbers");
+  const CURRENCY = z.enum(CURRENCIES);
   const PAID_BY = z.string().describe('A name on the trip, or "me"');
 
-  const AMOUNTS = z.array(z.object({ name: z.string(), amount: z.number().min(0) })).describe("When it isn't the same each: what some of the people in for owe, in dollars. Whoever isn't listed splits the rest evenly");
+  const AMOUNTS = z.array(z.object({ name: z.string(), amount: z.number().min(0) })).describe("When it isn't the same each: what some of the people in for owe, in the cost's currency. Whoever isn't listed splits the rest evenly");
   const typed = (o: ReturnType<typeof on>, list: { name: string; amount: number }[], split: string[]) => Object.fromEntries(list.map((a) => {
     const id = who(o, a.name);
     if (!split.includes(id)) throw new HttpError(400, `${a.name} isn't one of the people it was for. Add them to for.`);

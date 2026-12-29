@@ -3,7 +3,7 @@ import { timeline } from "../../shared/timeline.ts";
 import { nowIn } from "../../shared/dates.ts";
 import { trip } from "./helpers.ts";
 
-const item = (title: string, at: string | null, until: string | null = null) => ({ title, at, until, driveMinutes: null, status: "firm" as const });
+const item = (title: string, at: string | null, until: string | null = null) => ({ kind: "do" as const, title, at, until, driveMinutes: null, status: "firm" as const });
 const out = { checkInFrom: "", checkOutBy: "10:00" };
 const into = { checkInFrom: "16:00", checkOutBy: "" };
 const read = (rows: ReturnType<typeof timeline<ReturnType<typeof item>, typeof out>>) => rows.map((e) => `${e.kind === "item" ? e.item.title : e.kind}${e.done ? " done" : ""}${e.next ? " next" : ""}`);

@@ -24,9 +24,11 @@ export function Packing() {
           <li key={p.id} className="line">
             {(p.mine || p.buy || p.broughtBy === me.id) && check(p)}
             <span className="grow"><b className={p.packed ? "done" : ""}>{p.title}</b>{!p.mine && p.broughtBy && <span className="soft">{p.broughtBy === me.id ? "You're bringing it" : `${nameOf(trip, p.broughtBy)} is bringing it`}</span>}</span>
-            {!p.mine && !p.buy && !p.broughtBy && <Btn kind="small" onClick={() => act("PATCH", `/packing/${p.id}`, { bring: true })}>I'll bring it</Btn>}
-            {!p.mine && p.broughtBy === me.id && <Btn kind="small ghost" onClick={() => act("PATCH", `/packing/${p.id}`, { bring: false })}>I can't</Btn>}
-            {(p.mine || !p.broughtBy) && <button type="button" className="round" aria-label={`Take ${p.title} off the list`} onClick={() => setGoing(p.id)}><Icon name="close" size={18} /></button>}
+            {(p.mine || !p.broughtBy || p.broughtBy === me.id) && <span className="acts">
+              {!p.mine && !p.buy && !p.broughtBy && <Btn kind="small" onClick={() => act("PATCH", `/packing/${p.id}`, { bring: true })}>I'll bring it</Btn>}
+              {!p.mine && p.broughtBy === me.id && <Btn kind="small ghost" onClick={() => act("PATCH", `/packing/${p.id}`, { bring: false })}>I can't</Btn>}
+              {(p.mine || !p.broughtBy) && <button type="button" className="round" aria-label={`Take ${p.title} off the list`} onClick={() => setGoing(p.id)}><Icon name="close" size={18} /></button>}
+            </span>}
           </li>)))}</ul>
         <form className="addrow" onSubmit={(e) => { e.preventDefault(); void add(); }}><Field label="Add something" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={mine ? "e.g. Rain jacket" : buy ? "e.g. Coffee" : "e.g. Bug spray"} /><Btn kind="dark" type="submit">Add</Btn></form>
       </div>

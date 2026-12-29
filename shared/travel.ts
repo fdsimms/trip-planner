@@ -1,4 +1,6 @@
-import { isSkipped, sameTime, yourDay } from "./rules.ts";
+import { addDays } from "./dates.ts";
+import { endsAfter } from "./flights.ts";
+import { isIdea, isSkipped, sameTime, yourDay } from "./rules.ts";
 import type { Away, Car, How, Item, Travel, Way } from "./types.ts";
 
 export const HOW_NAMES: Record<How, string> = { fly: "Flying", drive: "Driving", ride: "Getting a ride", train: "By train", bus: "By bus", ferry: "By ferry", other: "Another way" };
@@ -25,11 +27,15 @@ export function going(trip: Trip, person: Away & { id: string }, way: Way): Goin
   if (trip.startsOn === trip.endsOn) return;
   const day = way === "there" ? (person.arrives ?? trip.startsOn) : (person.leaves ?? trip.endsOn);
   if (!day) return;
-  const theirs = yourDay(trip.items.filter((i) => i.day === day), person).mine.filter((i) => i.kind === "flight" && !isSkipped(i) && (i.in.includes(person.id) || !i.in.length));
+  // There, it's the day a flight lands, which can be after the day it leaves. Home, it's the day it leaves.
+  const onDay = (i: Item) => !isIdea(i) && !!i.day && (way === "there" ? addDays(i.day, endsAfter(i)) : i.day) === day;
+  // Their first and last day are left out: an overnight flight leaves before they're there.
+  const theirs = yourDay(trip.items.filter(onDay), { id: person.id, arrives: null, leaves: null }).mine.filter((i) => i.kind === "flight" && !isSkipped(i) && (i.in.includes(person.id) || !i.in.length));
   const flights = theirs.filter((i) => i.in.includes(person.id) || !theirs.some((o) => o !== i && sameTime(i, o)));
-  // With a connection, it's the last one in and the first one out. One that lands after midnight gets there another day.
-  const usable = flights.filter((i) => way === "home" || !i.at || !i.until || i.until > i.at).sort((a, b) => (a.at ?? "").localeCompare(b.at ?? ""));
-  const flight = way === "there" ? usable.at(-1) : usable[0];
+  // With a connection, it's the last one in and the first one out.
+  const order = (i: Item) => (way === "there" ? i.until : i.at) ?? "";
+  flights.sort((a, b) => order(a).localeCompare(order(b)));
+  const flight = way === "there" ? flights.at(-1) : flights[0];
   return flight && { how: "fly", at: way === "there" ? flight.until : flight.at, note: "", flight };
 }
 

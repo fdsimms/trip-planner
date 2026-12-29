@@ -4,6 +4,11 @@ import type { SentIn } from "./sent.ts";
 import type { CancelPolicy } from "./refunds.ts";
 // What the server sends and the web app shows.
 
+/** What money can be in. Each is totaled by itself: nobody agreed on a rate. */
+export const CURRENCIES = ["CAD", "USD", "MXN", "THB", "EUR", "GBP", "JPY"] as const;
+export type Currency = (typeof CURRENCIES)[number];
+export const CURRENCY_NAMES: Record<Currency, string> = { CAD: "Canadian dollars", USD: "US dollars", MXN: "Mexican pesos", THB: "Thai baht", EUR: "Euros", GBP: "British pounds", JPY: "Japanese yen" };
+
 /** The parts of a house people look at, one at a time, in this order. What's around it is always first. */
 export const PARTS = ["around", "room", "stairs", "nearby", "cost"] as const;
 export type Part = (typeof PARTS)[number];
@@ -48,7 +53,7 @@ export interface StayFacts {
   nearby: Nearby[];
   nearbyNote: string;
   totalCents: number | null;
-  currency: "CAD" | "USD";
+  currency: Currency;
   /** Which refund policy it has (shared/refunds.ts). A named one sets the three fields under it from the first night. */
   cancelPolicy: CancelPolicy;
   /** The last day to cancel and get everything back. */
@@ -214,6 +219,13 @@ export interface Item {
   url: string;
   confirmation: string;
   driveMinutes: number | null;
+  /** Only a flight has these four: where it's from and to, and who flies it. */
+  from: string;
+  to: string;
+  airline: string;
+  flightNumber: string;
+  /** How many days after it leaves a flight lands (shared/flights.ts). */
+  daysLater: number;
   /** It still has to be booked, and by when. */
   book: boolean;
   bookBy: string | null;
@@ -255,7 +267,7 @@ export interface Cost {
   id: string;
   title: string;
   cents: number;
-  currency: "CAD" | "USD";
+  currency: Currency;
   paidBy: string;
   /** Who it was for, the payer included when it was for them too. */
   split: string[];
@@ -273,7 +285,7 @@ export interface Planned {
   cents: number;
   /** cents is for each person, rather than all of it. */
   each: boolean;
-  currency: "CAD" | "USD";
+  currency: Currency;
   /** Who it's for. Empty is everyone, whoever joins later included. */
   split: string[];
 }
@@ -311,6 +323,8 @@ export interface TripView {
   stays: Stay[];
   /** The time zone where the trip is, such as "America/Halifax". "" uses each phone's own. */
   timeZone: string;
+  /** Which currencies the planners picked for the trip (offeredCurrencies, shared/costs.ts). */
+  currencies?: Currency[];
   /** Good to know: what everyone may need to look up. */
   notes: string;
   items: Item[];
@@ -324,6 +338,27 @@ export interface TripView {
   costs: Cost[];
   /** The link for a group text. Only the planner is sent it. */
   token?: string;
+  /** Your own to-dos, which nobody else is sent. A copy kept on a phone from before doesn't have them. */
+  mine?: Mine;
+}
+
+/** Your own to-dos on a trip, and where the to-do app you connected keeps things. */
+export interface Mine {
+  todos: Todo[];
+  /** Whether dundundun has sent this trip anything. */
+  connected: boolean;
+  /** The dundundun project for this trip. */
+  project: string | null;
+  /** The dundundun task for something on the trip, by its key (shared/tasks.ts). */
+  links: Record<string, string>;
+}
+export interface Todo {
+  id: string;
+  /** Its task in dundundun, once it's there. */
+  ref: string | null;
+  title: string;
+  due: string | null;
+  done: boolean;
 }
 
 /** An app someone has let in, such as Claude. */

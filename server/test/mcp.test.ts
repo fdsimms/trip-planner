@@ -226,7 +226,7 @@ describe("what Claude changes", () => {
     const r = await c.tool("save_house", { trip_id: s.id, house_id: id, rooms: [{ name: "loft", bed: "Two singles" }, { name: "Den" }] });
     expect(r.data.answersThatNoLongerCount).toBe(1);
     expect((await s.stay(s.robin, id))).toMatchObject({ title: "Blue house", around: "town", shown: true, totalCents: 90000, rooms: [{ name: "loft", bed: "Two singles", steps: 12, shower: "own", people: [s.ids.pat] }, { name: "Den", people: [] }] });
-    expect((await c.tool("save_house", { trip_id: s.id, house_id: id, total: 100 })).text).toContain("CAD or USD");
+    expect((await c.tool("save_house", { trip_id: s.id, house_id: id, total: 100 })).text).toContain("which currency");
   });
 
   it("follows the same rules as the app for someone who isn't planning", async () => {
@@ -552,4 +552,17 @@ it("says how someone's getting there and who's in which car, as them", async () 
   expect((await c.tool("ride_in_car", { trip_id: s.id, car_id: data.car_id, person: "Lee", riding: true })).error).toBe(true);
   expect((await c.tool("get_trip", { trip_id: s.id })).data).toMatchObject({ gettingThereAndHome: [{ person: "Pat", way: "there", how: "fly", at: "12:40" }], cars: [{ title: "The van", driver: "Pat", seatsOpen: 4, inIt: ["Pat"] }] });
   expect((await c.tool("remove_car", { trip_id: s.id, car_id: data.car_id })).error).toBe(false);
+});
+
+describe("flights and currencies from Claude", () => {
+  it("saves a flight's details and the trip's currencies", async () => {
+    const s = await trip();
+    const c = await connect(s, s.robin);
+    const trip_id = s.id;
+    const saved = await c.tool("save_plan_item", { trip_id, items: [{ kind: "flight", title: "Fly out", day: "2027-07-10", at: "22:00", until: "06:00", from: "Halifax", to: "Gull Cove", airline: "Air Canada", flight_number: "AC 123", lands_days_later: 1 }] });
+    expect(saved.data.items[0]).toMatchObject({ from: "Halifax", to: "Gull Cove", airline: "Air Canada", flightNumber: "AC 123", landsDaysLater: 1 });
+    expect((await c.tool("change_trip", { trip_id, currencies: ["THB", "MXN"] })).error).toBe(false);
+    expect((await c.tool("get_trip", { trip_id })).data.currencies).toEqual(["MXN", "THB"]);
+    expect((await c.tool("add_cost", { trip_id, title: "Boat", amount: 1800, currency: "THB", paid_by: "me" })).error).toBe(false);
+  });
 });
