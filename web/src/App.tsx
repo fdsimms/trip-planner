@@ -12,7 +12,7 @@ import { Mark, TopBar } from "./Logo.tsx";
 import { Btn, Icon, type IconName, Nothing } from "./ui.tsx";
 import { Front, Personal, Group, SignInLink } from "./screens/Front.tsx";
 import { Home } from "./screens/Home.tsx";
-import { Days, Draft } from "./screens/Days.tsx";
+import { Days, Draft, ItemSheet } from "./screens/Days.tsx";
 import { Dates } from "./screens/Dates.tsx";
 import { Houses, HousePage } from "./screens/Houses.tsx";
 import { Look } from "./screens/Look.tsx";
@@ -123,12 +123,13 @@ function Trip({ id, path }: { id: string; path: string[] }) {
   const ctx: Ctx = { trip, me, planner: me.planner, today, there: tripNow(trip, now), act, take, say };
   const [page = "", arg] = path;
   // Until there are dates, choosing them is what the Days tab is for.
-  const at = page === "dates" && !trip.startsOn ? "days" : page === "print" ? (arg === "lists" ? "more" : "days") : UNDER[page] ?? page;
+  const at = page === "item" ? "" : page === "dates" && !trip.startsOn ? "days" : page === "print" ? (arg === "lists" ? "more" : "days") : UNDER[page] ?? page;
   const choosing = datesLeft(trip, me.id).length > 0;
   const waiting: Record<string, boolean> = { days: choosing && !trip.startsOn, houses: waitingFor(trip.stays, me).length > 0, more: (choosing && !!trip.startsOn) || trip.questions.some((q) => q.mine == null && q.settled == null) };
   const screen = {
     "": <Home />, days: <Days />, draft: <Draft />, dates: <Dates />, houses: <Houses />, house: <HousePage id={arg} />, look: <Look key={arg} id={arg} />, edit: <EditHouse key={arg} id={arg} />, ideas: <Ideas />, travel: <Travel />,
     more: <More />, notes: <Notes />, packing: <Packing />, costs: <Costs />, people: <People />, wants: <WantsPage />, questions: <Questions />, claude: <Claude />, email: <Email />, send: <SendIn />, print: <Print key={arg} what={arg} />,
+    item: <><Home />{trip.items.filter((i) => i.id === arg).map((i) => <ItemSheet key={i.id} item={i} onClose={() => { location.hash = `#/t/${id}/`; }} />)}</>,
   }[page] ?? <Home />;
   return (
     <TripContext.Provider value={ctx}>

@@ -95,7 +95,7 @@ export function mountConnect(app: Hono, db: DB, opts: { https: boolean; now: () 
   // One request at a time, no sessions: each POST gets a server for whoever its token belongs to.
   app.all("/mcp", async (c) => {
     const token = /^Bearer\s+(\S+)$/i.exec(c.req.header("Authorization") ?? "")?.[1];
-    const key = token ? keyForAccessToken(db, token, now()) : undefined;
+    const key = token ? keyForAccessToken(db, token, now(), "mcp") : undefined;
     if (!key) {
       return c.json({ error: "invalid_token", error_description: `Connect ${APP_NAME} again.` }, 401, { "WWW-Authenticate": `Bearer resource_metadata="${urlOf(c)}/.well-known/oauth-protected-resource/mcp"` });
     }

@@ -6,6 +6,7 @@ import { nameOf, useTrip } from "./ctx.ts";
 import { BookerPick } from "./BookerPick.tsx";
 import { Btn, Field, Icon } from "./ui.tsx";
 import { ItemSheet } from "./screens/Days.tsx";
+import { InDundundun } from "./Todos.tsx";
 
 export const bookText = (i: Item, today: string) => (!i.bookBy ? "Still to book" : i.bookBy < today ? `Should have been booked by ${dayText(i.bookBy)}` : i.bookBy === today ? "Book it today" : `Book by ${dayText(i.bookBy)}`);
 
@@ -38,6 +39,7 @@ export function BookIt({ item }: { item: Item }) {
   return (
     <div className="note off"><p><b>{bookText(item, today)}</b></p>
       {item.booker && <p>{bookerText(item, trip)}</p>}
+      <InDundundun itemId={item.id} />
       {planner && (asking ? <><Field label="Confirmation number" optional value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. AB12CD" /><Btn kind="dark" onClick={() => act("PATCH", `/items/${item.id}`, { book: false, bookBy: null, confirmation: code }, "Marked as booked")}>Save</Btn></> : <Btn kind="dark" onClick={() => setAsking(true)}>I've booked it</Btn>)}
     </div>
   );

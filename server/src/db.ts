@@ -346,6 +346,37 @@ export const MIGRATIONS: string[] = [
     bytes BLOB NOT NULL
   );
   `,
+  // A flight's own details, and the currencies a trip's money forms offer. A flight already landing earlier on the clock than it
+  // left was taken to land the next day, so it says so now.
+  `
+  ALTER TABLE items ADD COLUMN from_place TEXT NOT NULL DEFAULT '';
+  ALTER TABLE items ADD COLUMN to_place TEXT NOT NULL DEFAULT '';
+  ALTER TABLE items ADD COLUMN airline TEXT NOT NULL DEFAULT '';
+  ALTER TABLE items ADD COLUMN flight_number TEXT NOT NULL DEFAULT '';
+  ALTER TABLE items ADD COLUMN days_later INTEGER NOT NULL DEFAULT 0;
+  UPDATE items SET days_later = 1 WHERE kind = 'flight' AND until IS NOT NULL AND at IS NOT NULL AND until <= at;
+  ALTER TABLE trips ADD COLUMN currencies TEXT NOT NULL DEFAULT '["CAD","USD"]';
+  `,
+  // Someone's own to-dos on a trip (todos.ts), and where the to-do app they connected keeps each thing. Nobody else is sent either.
+  `
+  CREATE TABLE todos (
+    id TEXT PRIMARY KEY,
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    ref TEXT,
+    title TEXT NOT NULL,
+    due TEXT,
+    done INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX todos_person ON todos(person_id);
+  CREATE TABLE task_links (
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    key TEXT NOT NULL,
+    ref TEXT NOT NULL,
+    PRIMARY KEY (person_id, key)
+  );
+  ALTER TABLE people ADD COLUMN todo_rev INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE people ADD COLUMN todo_project TEXT;
+  `,
   // Where the clock changes partway through a trip: [{ from, zone }] in order of day.
   `ALTER TABLE trips ADD COLUMN time_changes TEXT NOT NULL DEFAULT '[]';`,
 ];

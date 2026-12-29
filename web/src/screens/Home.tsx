@@ -13,6 +13,7 @@ import { useState } from "react";
 import { NewNews } from "../NewNews.tsx";
 import { StillToBook } from "../Booking.tsx";
 import { TripSwitch } from "../TripSwitch.tsx";
+import { YourTodos } from "../Todos.tsx";
 import { isWaiting, waitingOn } from "../../../shared/remind.ts";
 import { EmailOffer } from "./Email.tsx";
 import { Tonight } from "./Houses.tsx";
@@ -39,6 +40,7 @@ export function Home() {
           </div>
           {during && <><DayPlan day={today} title="Today" moves now={there.time} /><Tonight night={today} /></>}
           <ForYou />
+          <YourTodos />
           <NewNews />
           <NewComments />
           <Problems />

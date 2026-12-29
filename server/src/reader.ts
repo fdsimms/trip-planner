@@ -4,7 +4,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import type { About, Email, Read } from "./inbox.ts";
-import { ITEM_KINDS } from "../../shared/types.ts";
+import { CURRENCIES, ITEM_KINDS } from "../../shared/types.ts";
 
 const text = z.string().nullable();
 const SCHEMA = z.object({
@@ -13,7 +13,12 @@ const SCHEMA = z.object({
     title: z.string().describe('Short, in everyday words, e.g. "Fly to Gull Cove, AC 123" or "Boat tour"'),
     day: text.describe("YYYY-MM-DD"),
     starts: text.describe("24-hour HH:MM, on the clock where it happens"),
-    ends: text.describe("24-hour HH:MM, only if it ends the same day"),
+    ends: text.describe("24-hour HH:MM, only if it ends the same day. For a flight, when it lands, on the clock where it lands, whichever day that is"),
+    from: text.describe("Flights only: the city or airport it leaves"),
+    to: text.describe("Flights only: the city or airport it lands at"),
+    airline: text.describe("Flights only"),
+    flightNumber: text.describe('Flights only, e.g. "AC 123"'),
+    landsDaysLater: z.number().int().nullable().describe("Flights only: how many days after it leaves it lands, from the dates written. null when the landing date isn't written"),
     where: text,
     note: text.describe("Anything else someone needs on the day, such as the terminal or what to bring"),
     link: text,
@@ -29,7 +34,7 @@ const SCHEMA = z.object({
     firstNight: text.describe("YYYY-MM-DD"),
     leaveDay: text.describe("YYYY-MM-DD"),
     total: z.number().nullable().describe("The whole price, in the currency's main unit"),
-    currency: z.enum(["CAD", "USD"]).nullable(),
+    currency: z.enum(CURRENCIES).nullable(),
     confirmation: text,
     lastFreeCancel: text.describe("YYYY-MM-DD, the last day to cancel and get everything back"),
     arrival: text.describe("Check-in time, Wi-Fi and the like"),

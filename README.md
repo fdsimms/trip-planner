@@ -33,7 +33,7 @@ Everyone else opens a link: no password, nothing to install, and an email addres
   answered all five parts. Home lists the ones you haven't seen.
 - **Printing** (on Days, its draft included, and on Lists, in a browser) puts your own plan on paper, in full or as a short list of times and names, and a packing and shopping
   list with boxes to check. Arrival notes and confirmation numbers are left off unless you tick them.
-- **Travel** is its own tab: how each person gets there and home, your flights, the drives, and cars with their drivers and open seats. You say your own, and a planner can say anyone's.
+- **Travel** is its own tab: how each person gets there and home, your flights (with airline, number, from, to and the day they land), the drives, and cars with their drivers and open seats. You say your own, and a planner can say anyone's.
 - **Ideas**, under Days, come from anyone, and people say which ones they're in for. A planner puts them on a day.
 - **Splitting up** is two things on the plan at the same time with different people in them. Each person's day shows their own in full and the others' as one
   line, and so does their calendar file. A planner can pick for someone else, and sees who hasn't picked.
@@ -43,6 +43,7 @@ Everyone else opens a link: no password, nothing to install, and an email addres
 - **Remind** (More, Who's coming) writes one text with everything someone still has to do. The planner sends it from their own phone.
 - **Splitting between places.** A planner says who's staying at a place when it isn't everyone. Its price is shared by them, only they answer about it, and each person's days show their own.
 - **Arriving late or leaving early.** You, or a planner, say which days you're there. Your days and places follow, and a price is split night by night among whoever is there.
+- **Money** can be in CAD, USD, MXN, THB, EUR, GBP or JPY. A planner picks the trip's under More, and each is totaled by itself.
 - **A cost** is split the same each, or some people's amounts are typed and everyone else shares the rest.
 - **More** has questions with a few choices, good-to-know notes, lists (to bring, to buy, and your own), who paid for what and who owes whom,
   and who's coming.
@@ -54,6 +55,12 @@ With no signal, the last copy of the trip and the pictures you've seen still ope
 you're in for something, and it's sent once there's a connection. Other changes need one.
 
 People see their own wishes and what they answered about houses, and planners see everyone's. Which dates work for whom is there for everyone to see.
+
+## Your own to-dos and dundundun
+
+Each person has their own to-dos on a trip, which nobody else sees. dundundun, a to-do app, can be connected to it: it signs in the same way
+Claude does, and what it gets reaches only `/api/connected`. It reads what you have to do on a trip (a planner's bookings, and your answers)
+and keeps your to-dos in step with the trip's project.
 
 ## Running it on a computer
 
