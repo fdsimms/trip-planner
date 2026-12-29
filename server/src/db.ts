@@ -377,6 +377,8 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE people ADD COLUMN todo_rev INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE people ADD COLUMN todo_project TEXT;
   `,
+  // Where the clock changes partway through a trip: [{ from, zone }] in order of day.
+  `ALTER TABLE trips ADD COLUMN time_changes TEXT NOT NULL DEFAULT '[]';`,
 ];
 
 export function openDb(path: string): DB {

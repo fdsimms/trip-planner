@@ -7,7 +7,7 @@ import { HttpError } from "./errors.ts";
 import { type Body, clock, day, link, notPast, oneOf, text, whole, yes } from "./check.ts";
 import { sentOf } from "./inbox.ts";
 import { partKey, photosOf, roomsOf, staysOf } from "./stays.ts";
-import { ITEM_KINDS, PARTS, SCENES, STATUSES, type Answer, type Cost, type Item, type Part, type Person, type Scene, type TripCard, type TripView, type Wants } from "../../shared/types.ts";
+import { type TimeChange, ITEM_KINDS, PARTS, SCENES, STATUSES, type Answer, type Cost, type Item, type Part, type Person, type Scene, type TripCard, type TripView, type Wants } from "../../shared/types.ts";
 import { datesOf, setDates, span } from "./dates.ts";
 import { datesLeft } from "../../shared/when.ts";
 import { type Account, accountOf, keep } from "./accounts.ts";
@@ -18,7 +18,7 @@ import { newsFor } from "./news.ts";
 import { mineOf } from "./todos.ts";
 import { addComment, mayTalk, removeComment, sawComments, talkOf, type Thing } from "./comments.ts";
 
-export interface TripRow { id: string; title: string; /** '' for both until the dates are picked. */ starts_on: string; ends_on: string; asking: number; dates_by: string | null; token: string; notes: string; scene: Scene; draft_days: number; time_zone: string; currencies: string }
+export interface TripRow { id: string; title: string; /** '' for both until the dates are picked. */ starts_on: string; ends_on: string; asking: number; dates_by: string | null; token: string; notes: string; scene: Scene; draft_days: number; time_zone: string; time_changes: string; currencies: string }
 export interface PersonRow { id: string; trip_id: string; name: string; color: number; planner: number; token: string; wants: string | null; joined_at: string | null; dates_note: string; account_id: string | null; email: string | null; arrives: string | null; leaves: string | null; pay: string | null; no_alerts: number }
 export interface Me { trip: TripRow; me: { id: string; name: string; planner: boolean }; person: PersonRow; people: PersonRow[]; /** Who this browser is signed in as, if anyone. */ account?: Account }
 
@@ -93,6 +93,16 @@ export function startTripAs(db: DB, keyHash: string, b: Body, at: string): strin
     return id;
   });
 }
+function changesOf(v: unknown): TimeChange[] {
+  if (!Array.isArray(v) || v.length > 10) throw new HttpError(400, "The time can change up to 10 times.");
+  const out = v.map((c: Body) => {
+    const [from, zone] = [day(c?.from, "The day the time changes"), zoneOf(c?.zone)];
+    if (!from || !zone) throw new HttpError(400, "Say which day the time changes, and to which time zone.");
+    return { from, zone };
+  }).sort((a, b) => a.from.localeCompare(b.from));
+  if (new Set(out.map((c) => c.from)).size < out.length) throw new HttpError(400, "The time can only change once on a day.");
+  return out;
+}
 /** Says how many things on the plan went back to the ideas. */
 export function changeTrip(db: DB, on: Me, b: Body): number | void {
   if ("draftDays" in b) return void setDraftDays(db, on, b.draftDays);
@@ -103,8 +113,9 @@ export function changeTrip(db: DB, on: Me, b: Body): number | void {
   // A page from before there was a choice doesn't send one.
   const scene = b.scene === undefined ? on.trip.scene : sceneOf(b.scene);
   const zone = b.timeZone === undefined ? on.trip.time_zone : zoneOf(b.timeZone);
+  const changes = b.timeChanges === undefined ? on.trip.time_changes : JSON.stringify(changesOf(b.timeChanges));
   return tx(db, () => {
-    db.prepare("UPDATE trips SET title = ?, scene = ?, time_zone = ? WHERE id = ?").run(title, scene, zone, on.trip.id);
+    db.prepare("UPDATE trips SET title = ?, scene = ?, time_zone = ?, time_changes = ? WHERE id = ?").run(title, scene, zone, changes, on.trip.id);
     // The same dates again is only a new name, so people who are being asked still are.
     return from !== on.trip.starts_on || to !== on.trip.ends_on ? setDates(db, on.trip.id, from, to) : 0;
   });
@@ -305,7 +316,7 @@ export function tripView(db: DB, on: Me): TripView {
   const packing = (db.prepare("SELECT * FROM packing WHERE trip_id = ? AND (owner_id IS NULL OR owner_id = ?) ORDER BY rowid").all(trip.id, me.id) as { id: string; title: string; owner_id: string | null; brought_by: string | null; buy: number; packed: number }[]).map((p) => ({
     id: p.id, title: p.title, mine: !!p.owner_id, buy: !!p.buy, broughtBy: p.brought_by, packed: !!p.packed }));
   return {
-    id: trip.id, title: trip.title, scene: trip.scene, startsOn: trip.starts_on || null, endsOn: trip.ends_on || null, dates, timeZone: trip.time_zone, currencies: JSON.parse(trip.currencies), notes: trip.notes, me: me.id, signedIn: !!on.person.account_id && on.account?.id === on.person.account_id,
+    id: trip.id, title: trip.title, scene: trip.scene, startsOn: trip.starts_on || null, endsOn: trip.ends_on || null, dates, timeZone: trip.time_zone, currencies: JSON.parse(trip.currencies), timeChanges: JSON.parse(trip.time_changes) as TimeChange[], notes: trip.notes, me: me.id, signedIn: !!on.person.account_id && on.account?.id === on.person.account_id,
     people: people.map((p): Person => ({ id: p.id, name: p.name, color: p.color, planner: !!p.planner, joined: !!p.joined_at, pay: p.pay ? JSON.parse(p.pay) : {}, arrives: p.arrives, leaves: p.leaves, email: sees(p.id) ? p.email : null, ready: isReady(p, all, unanswered(p.id), datesLeft({ dates }, p.id).length), wants: sees(p.id) && p.wants ? JSON.parse(p.wants) : null, ...(me.planner ? { unanswered: unanswered(p.id), token: p.token } : {}) })),
     stays: all.map((s) => ({ ...s, answers: s.answers.filter((a) => sees(a.personId)) })), items, questions, travel: travelOf(db, trip.id), cars: carsOf(db, trip.id), packing, costs: costsOf(db, trip.id), planned: plannedOf(db, trip.id), sent: sentOf(db, on),
     draftDays: trip.starts_on ? 0 : Math.max(trip.draft_days, ...items.map((i) => i.draftDay ?? 0)),

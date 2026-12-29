@@ -20,6 +20,17 @@ export function nowIn(zone: string | undefined, at: Date): { day: string; time: 
     return own;
   }
 }
+/** The day and time on the trip: in the zone of the last change whose day has come there, and otherwise in the first. A copy kept from before has no changes. */
+export function tripNow(trip: { timeZone?: string; timeChanges?: { from: string; zone: string }[] }, at: Date): { day: string; time: string } {
+  let now = nowIn(trip.timeZone, at);
+  for (const c of trip.timeChanges ?? []) {
+    const there = nowIn(c.zone, at);
+    if (there.day >= c.from) now = there;
+  }
+  return now;
+}
+/** What a zone is called in a sentence: "America/Mexico_City" is "Mexico City". */
+export const zoneCity = (zone: string) => zone.split("/").at(-1)!.replaceAll("_", " ");
 export const addDays = (day: string, n: number) => {
   const d = asDate(day);
   d.setDate(d.getDate() + n);

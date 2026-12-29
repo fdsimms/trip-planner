@@ -1,7 +1,7 @@
 import type { PlanDraft } from "../../../shared/sent.ts";
 import { useState } from "react";
 import { STATUSES, STATUS_NAMES, type Item, type ItemKind, type Status } from "../../../shared/types.ts";
-import { addDays, daysBetween, weekdayText, dayText } from "../../../shared/dates.ts";
+import { addDays, daysBetween, weekdayText, dayText, zoneCity } from "../../../shared/dates.ts";
 import { isIdea, isSkipped, needsBooking, notPicked, stayOn, yourDay, sleepsOn, thereOn, sleepers, landingsOn } from "../../../shared/rules.ts";
 import { arrivesWord, endsAfter, isTravel } from "../../../shared/flights.ts";
 import { FlightLines } from "../Flight.tsx";
@@ -79,12 +79,14 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now 
   const moving = moves && from !== to;
   const landed = landingsOn(trip.items, me, draft ? { draftDay: draft } : { day });
   const rows = timeline(mine, moving ? from : undefined, moving ? to : undefined, now ?? null, firm ? landed.filter(isFirm) : landed);
+  const change = day ? trip.timeChanges?.find((c) => c.from === day) : undefined;
   const drive = mine.reduce((n, i) => n + (isSkipped(i) ? 0 : (i.driveMinutes ?? 0)), 0);
   const waiting = planner ? notPicked(items, trip.people) : [];
   return (
     <section className={`day ${past ? "past" : ""}`}>
       <header><h2>{title}</h2>{drive > 0 && <span className="soft">{driveText(drive)} of driving</span>}</header>
       {moment && <p><b>{moment}</b></p>}
+      {change && <p className="note">Times from here are {zoneCity(change.zone)} time.</p>}
       <ul className="rows">
         {away && <li className="line soft">{away}</li>}
         {rows.map((e) => {
