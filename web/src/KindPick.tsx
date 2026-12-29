@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import type { ItemKind } from "../../shared/types.ts";
 import { Icon, type IconName } from "./ui.tsx";
 
@@ -15,13 +15,13 @@ function Tiles<T extends string>({ label, value, options, onChange }: { label: s
 }
 
 /** What a plan item is. Every way of getting somewhere is under Travel, which starts on a flight. */
-export function KindPick({ value, onChange }: { value: ItemKind; onChange: (kind: ItemKind) => void }) {
+export function KindPick({ value, onChange, children }: { value: ItemKind; onChange: (kind: ItemKind) => void; /** Goes over "How?" when it's travel. */ children?: ReactNode }) {
   const travel = WAYS.some(([k]) => k === value);
   return (
     <>
       <Tiles label="What kind?" value={travel ? "travel" : value} options={[["do", "do", "Activity"], ["eat", "eat", "Meal"], ["travel", "travel", "Travel"], ["other", "other", "Other"]]}
         onChange={(k) => { if (k !== "travel") onChange(k as ItemKind); else if (!travel) onChange("flight"); }} />
-      {travel && <Tiles label="How?" value={value} options={WAYS.map(([k, text]) => [k, k, text])} onChange={onChange} />}
+      {travel && <>{children}<Tiles label="How?" value={value} options={WAYS.map(([k, text]) => [k, k, text])} onChange={onChange} /></>}
     </>
   );
 }

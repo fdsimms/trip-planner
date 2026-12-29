@@ -15,6 +15,7 @@ import * as S from "./stops.ts";
 import { removeCar, saveCar, setRiding, setTravel } from "./travel.ts";
 import { going, onBoard, seatsLeft } from "../../shared/travel.ts";
 import { APP_NAME } from "../../shared/app.ts";
+import { onLeg, stopLegs } from "../../shared/legs.ts";
 import { offeredCurrencies, plannedLines, plannedShare, settleUp, shares } from "../../shared/costs.ts";
 import { removePlanned, savePlanned } from "./planned.ts";
 import { daysBetween, isDay } from "../../shared/dates.ts";
@@ -136,7 +137,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
 
   tool("get_trips", "Trips", "The trips you can see, with their ids and dates, and who you are on each. Start here.", read, {}, () => json({ trips: T.tripsAs(db, keyHash).map(({ name, ...t }) => ({ ...t, youAre: name })) }));
 
-  tool("get_trip", "Read a trip", "The dates, who's coming, the houses, the plan day by day, ideas nobody has put on a day, how people are getting there and home, the cars, open questions and the good-to-know notes. get_house has everything about one house, and get_lists_and_costs the lists and money. Everyone on the trip sees the plan and the ideas. saidTheyreIn and saidNotForThem are who has answered about each (set_coming). Anyone in neither hasn't said, and can still see it. hasOpenedIt: false means they haven't seen the trip yet. A trip with no dates can have a draft, by day number: Day 1 becomes the first day of whatever dates are picked.", read, { trip_id: TRIP }, ({ trip_id }) => {
+  tool("get_trip", "Read a trip", "The dates, who's coming, the houses, the plan day by day, ideas nobody has put on a day, how people are getting there and home, the legs between the stops with what is on the plan for each (an empty one has nothing added yet), the cars, open questions and the good-to-know notes. get_house has everything about one house, and get_lists_and_costs the lists and money. Everyone on the trip sees the plan and the ideas. saidTheyreIn and saidNotForThem are who has answered about each (set_coming). Anyone in neither hasn't said, and can still see it. hasOpenedIt: false means they haven't seen the trip yet. A trip with no dates can have a draft, by day number: Day 1 becomes the first day of whatever dates are picked.", read, { trip_id: TRIP }, ({ trip_id }) => {
     const t = see(trip_id);
     const n = names(t);
     const me = t.people.find((p) => p.id === t.me)!;
@@ -149,6 +150,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
       houses: t.stays.map((s) => trim({ id: s.id, title: s.title, town: s.town, booked: s.booked, who: sleepers(s, t.people).length < t.people.length ? sleepers(s, t.people).map((p) => p.name) : null, everyoneCanSeeIt: s.shown, checkIn: s.checkIn, checkOut: s.checkOut })),
       nightsWithNothingBooked: openNights(t),
       stops: t.stops?.length ? t.stops : undefined,
+      legs: t.stops?.length ? stopLegs(t.stops).map((l) => ({ leg: l.title, day: l.day, onThePlan: onLeg(l, t.items).map((i) => ({ id: i.id, title: i.title })) })) : undefined,
       days: tripDays(t).map((day) => ({ day, note: t.dayNotes?.[day], plan: t.items.filter((i) => i.day === day).map((i) => planItem(t, i)) })),
       draft: t.draftDays ? Array.from({ length: t.draftDays }, (_, i) => ({ draftDay: i + 1, plan: t.items.filter((x) => x.draftDay === i + 1).map((x) => planItem(t, x)) })) : undefined,
       ideas: t.items.filter(isIdea).map((i) => planItem(t, i)),

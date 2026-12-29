@@ -123,6 +123,7 @@ section > h2 { margin-bottom: var(--s2); } section > h2 + p { margin-bottom: var
 .round { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--gray); color: var(--ink); }
 .field { display: grid; gap: var(--s1); min-width: 0; } .field label, .label { font-weight: 700; }
 .field input, .field textarea, .field select { width: 100%; min-width: 0; min-height: 52px; padding: var(--s3); border: 1.5px solid #7c9099; border-radius: var(--r); background: var(--ground); appearance: none; } .field textarea { resize: vertical; }
+.field select { padding-right: 44px; background: var(--ground) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%237c9099' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 9l7 7 7-7'/%3E%3C/svg%3E") no-repeat right 12px center; }
 ::placeholder { color: var(--soft); opacity: .85; } .hint { color: var(--soft); font-size: var(--small); }
 .choice { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.4rem), 1fr)); gap: var(--s2); }
 /* Three choices share a line evenly, and take another line before splitting a word. */
