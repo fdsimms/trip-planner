@@ -1,3 +1,4 @@
+import { TopBar } from "../Logo.tsx";
 import { useCallback, useEffect, useState } from "react";
 import type { Connection, TripCard } from "../../../shared/types.ts";
 import { APP_NAME } from "../../../shared/app.ts";
@@ -32,6 +33,7 @@ export function Connect({ search }: { search: string }) {
   if (!asking) return error ? <main className="page"><Nothing title="Couldn't connect"><p>{error}</p><a className="btn" href="#/">Go to the start</a></Nothing></main> : <Loading />;
   const { trips } = asking;
   return (
+    <><TopBar />
     <main className="page narrow"><div className="stack">
       <h1>Let {asking.name} use {trips.length === 1 ? "your trip" : trips.length ? "your trips" : APP_NAME}?</h1>
       {!trips.length ? <>
@@ -54,7 +56,7 @@ export function Connect({ search }: { search: string }) {
         <Btn kind="main" onClick={() => answer(true)}>Allow</Btn>
       </>}
       <Btn kind="ghost" onClick={() => answer(false)}>Cancel</Btn>
-    </div></main>
+    </div></main></>
   );
 }
 

@@ -9,6 +9,7 @@ import { Icon } from "../ui.tsx";
 import { Banner, Face } from "../art.tsx";
 import { DayPlan } from "./Days.tsx";
 import { StillToBook } from "../Booking.tsx";
+import { TripSwitch } from "../TripSwitch.tsx";
 import { isWaiting, waitingOn } from "../../../shared/remind.ts";
 import { EmailOffer } from "./Email.tsx";
 import { Tonight } from "./Houses.tsx";
@@ -26,8 +27,8 @@ export function Home() {
         <div className="stack">
           <div className="title">
             <div>
-              <h1>{during ? weekdayText(today) : trip.title}</h1>
-              <p className="soft">{during ? `Day ${daysBetween(startsOn, today).length} in ${trip.title}` : datesText(trip)}</p>
+              <h1>{during ? weekdayText(today) : <TripSwitch />}</h1>
+              <p className="soft">{during ? <TripSwitch before={`Day ${daysBetween(startsOn, today).length} in `} /> : datesText(trip)}</p>
             </div>
             {before > 0 && <p className="count"><b>{before}</b> {before === 1 ? "day" : "days"} to go</p>}
           </div>
