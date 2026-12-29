@@ -22,6 +22,8 @@ Everyone else opens a link: no password, nothing to install, and an email addres
   which moves it there.
 - **Days** is the plan: flights, the car, drives, meals and things to do, with times, directions and confirmation numbers. It goes into any
   calendar app as a file.
+- **Printing** (on Days, its draft included, and on Lists, in a browser) puts your own plan on paper, in full or as a short list of times and names, and a packing and shopping
+  list with boxes to check. Arrival notes and confirmation numbers are left off unless you tick them.
 - **Ideas** come from anyone, and people say which ones they're in for. A planner puts them on a day.
 - **Splitting up** is two things on the plan at the same time with different people in them. Each person's day shows their own in full and the others' as one
   line, and so does their calendar file. A planner can pick for someone else, and sees who hasn't picked.
