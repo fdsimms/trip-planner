@@ -1,6 +1,6 @@
 # The app on Fly.io. README.md, "Putting it online", has the one-time steps.
 # One machine only: the database is a SQLite file on its volume, so deploy with --ha=false.
-app = "change-me"
+app = "wanderment"
 primary_region = "ewr"
 
 [env]

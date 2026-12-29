@@ -1,8 +1,9 @@
 # CLAUDE.md
 
-A trip planner for a family or a group of friends. README.md says what it does and how it's put online.
+Wanderment (the repo is `trip-planner`): a trip planner for a family or a group of friends. README.md says what it does and how it's put online.
 
-**Never suggest a name for the app.** The owner doesn't use names an AI came up with. `APP_NAME` is a placeholder until they pick one.
+**The name is the owner's choice**, theirs over Tripple, Trippl, Journi, Travelry, Wanderful and Wandrous (29 December 2026). Never suggest another: the owner doesn't use names an AI
+came up with. Code takes it from `APP_NAME` (`shared/app.ts`), and `server/test/name.test.ts` fails when a file that has to repeat it says something else.
 
 ## Commands
 

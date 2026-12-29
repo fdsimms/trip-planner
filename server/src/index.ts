@@ -4,6 +4,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { openDb } from "./db.ts";
 import { createApp } from "./app.ts";
+import { APP_NAME } from "../../shared/app.ts";
 
 const env = process.env;
 const path = env.DATABASE_PATH ?? "./data/trips.db";
@@ -20,5 +21,5 @@ app.use("*", async (c, next) => {
 app.use("*", serveStatic({ root: "./dist" }));
 
 const port = Number(env.PORT ?? 8787);
-const server = serve({ fetch: app.fetch, port }, () => console.log(`Trip planner is on http://localhost:${port}`));
+const server = serve({ fetch: app.fetch, port }, () => console.log(`${APP_NAME} is on http://localhost:${port}`));
 for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => server.close(() => process.exit(0)));

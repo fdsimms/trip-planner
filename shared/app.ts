@@ -1,2 +1,2 @@
-/** The only place the app's name is written in code. It's a plain description until the owner picks a name. */
-export const APP_NAME = "Trip planner";
+/** The only place code takes the app's name from. The owner's choice: CLAUDE.md. */
+export const APP_NAME = "Wanderment";
