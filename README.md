@@ -18,6 +18,8 @@ Everyone else opens a link: no password, nothing to install, and an email addres
 - **Days** is the plan: flights, the car, drives, meals and things to do, with times, directions and confirmation numbers. It goes into any
   calendar app as a file.
 - **Ideas** come from anyone, and people say which ones they're in for. A planner puts them on a day.
+- **Splitting up** is two things on the plan at the same time with different people in them. Each person's day shows their own in full and the others' as one
+  line, and so does their calendar file. A planner can pick for someone else, and sees who hasn't picked.
 - **Still to book**, on a planner's Home, is whatever on the plan or in Ideas isn't booked yet, soonest first.
 - **Remind** (More, Who's coming) writes one text with everything someone still has to do. The planner sends it from their own phone.
 - **More** has questions with a few choices, good-to-know notes, lists (to bring, to buy, and your own), who paid for what and who owes whom,

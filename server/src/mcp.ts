@@ -276,8 +276,9 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     return done("Deleted.");
   });
 
-  tool("set_coming", "Say if you're in", "Says whether the person you act for is in for something. Only for them, and only when they've told you.", write, { trip_id: TRIP, item_id: z.string(), coming: z.boolean().nullable().describe("true: in. false: not for them. null: hasn't said") }, ({ trip_id, item_id, coming }) => {
-    T.setComing(db, on(trip_id), item_id, { coming });
+  tool("set_coming", "Say who's in", "Says whether someone is in for something on the plan or in the ideas. Things at the same time with different people in them are how a group splits up. For the person you act for, or, if they're a planner, for someone else who has told them. Never guess it.", write, { trip_id: TRIP, item_id: z.string(), coming: z.boolean().nullable().describe("true: in. false: not for them. null: hasn't said"), person: z.string().optional().describe('Their name. Left out, the person you act for') }, ({ trip_id, item_id, coming, person }) => {
+    const o = on(trip_id);
+    T.setComing(db, o, item_id, { coming, ...(person === undefined ? {} : { person: who(o, person) }) });
     return done("Saved.");
   });
 

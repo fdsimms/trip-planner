@@ -122,6 +122,9 @@ section > h2 { margin-bottom: var(--s2); }
 /* A list is one box with a hairline between its rows. */
 .rows { border: 1px solid var(--line); border-radius: var(--box); } .rows:empty { display: none; }
 .rows > li { border-bottom: 1px solid var(--line); padding-inline: var(--s4); } .rows > li:last-child { border-bottom: 0; } .rows > li.stack { padding-block: var(--s3); }
+/* What others are doing while you're doing something else. */
+.rows > li.others { background: var(--gray); } .rows > li.others:first-child { border-radius: var(--box) var(--box) 0 0; } .rows > li.others:last-child { border-radius: 0 0 var(--box) var(--box); } .rows > li.others:only-child { border-radius: var(--box); }
+.see { flex: none; color: var(--sea); text-decoration: underline; text-underline-offset: 3px; }
 .line { width: 100%; min-height: 60px; padding: var(--s2) 0; display: flex; align-items: center; gap: var(--s3); color: var(--ink); text-decoration: none; } .line > .icon { color: var(--soft); }
 /* With large text on a small phone, a row's button moves under its words. */
 div.line, li.line { flex-wrap: wrap; } div.line > .grow, li.line > .grow { min-width: min(9rem, 60%); }

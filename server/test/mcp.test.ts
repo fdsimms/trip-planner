@@ -211,6 +211,10 @@ describe("what Claude changes", () => {
     expect(idea).toMatchObject({ title: "Whales", in: ["Pat"] });
     await s.robin.ok("PATCH", `${s.T}/items/${idea.id}`, { day: "2027-07-11" });
     await refused("remove_plan_item", { item_id: idea.id });
+    await refused("set_coming", { item_id: idea.id, coming: true, person: "Lee" });
+    const planner = await connect(s, s.robin);
+    expect((await planner.tool("set_coming", { trip_id: s.id, item_id: idea.id, coming: false, person: "Lee" })).error).toBe(false);
+    expect((await s.view(s.lee)).items[0].out).toEqual([s.ids.lee]);
   });
 
   it("says so instead of dropping what doesn't fit", async () => {

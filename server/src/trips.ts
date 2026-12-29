@@ -264,11 +264,13 @@ export function removeItem(db: DB, on: Me, id: string) {
   if (!on.me.planner && (i.added_by !== on.me.id || i.day)) throw new HttpError(403, "Only someone planning the trip can take that off.");
   db.prepare("DELETE FROM items WHERE id = ?").run(id);
 }
-/** In, out, or neither again (null). */
+/** In, out, or neither again (null). Your own, unless a planner is saying it for someone who told them. */
 export function setComing(db: DB, on: Me, id: string, b: Body) {
   itemIn(db, on, id);
-  if (b.coming == null) db.prepare("DELETE FROM item_people WHERE item_id = ? AND person_id = ?").run(id, on.me.id);
-  else db.prepare("INSERT INTO item_people (item_id, person_id, coming) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET coming = excluded.coming").run(id, on.me.id, yes(b.coming) ? 1 : 0);
+  const who = b.person === undefined ? on.me.id : personIn(on, b.person as string).id;
+  if (who !== on.me.id) planning(on);
+  if (b.coming == null) db.prepare("DELETE FROM item_people WHERE item_id = ? AND person_id = ?").run(id, who);
+  else db.prepare("INSERT INTO item_people (item_id, person_id, coming) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET coming = excluded.coming").run(id, who, yes(b.coming) ? 1 : 0);
 }
 
 export function askQuestion(db: DB, on: Me, b: Body) {

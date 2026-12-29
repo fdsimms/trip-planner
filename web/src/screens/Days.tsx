@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Item, ItemKind } from "../../../shared/types.ts";
 import { daysBetween, weekdayText } from "../../../shared/dates.ts";
-import { stayOn } from "../../../shared/rules.ts";
+import { notPicked, stayOn, yourDay } from "../../../shared/rules.ts";
 import { directions, driveText, mapOf, names, nameOf, site, timeText, useTrip } from "../ctx.ts";
 import { BookIt, bookText } from "../Booking.tsx";
 import { Dates } from "./Dates.tsx";
@@ -24,27 +24,38 @@ export function Days() {
 }
 
 export function DayPlan({ day, title, past, sleep }: { day: string; title: string; past?: boolean; sleep?: boolean }) {
-  const { trip, planner, today } = useTrip();
+  const { trip, me, planner, today } = useTrip();
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const items = trip.items.filter((i) => i.day === day);
   const [from, to] = [stayOn(trip.stays, daysBetween(trip.startsOn ?? day, day).at(-2) ?? ""), stayOn(trip.stays, day)];
   const shown = items.find((i) => i.id === open);
-  const drive = items.reduce((n, i) => n + (i.driveMinutes ?? 0), 0);
+  const { mine, others } = yourDay(items, me.id);
+  const drive = mine.reduce((n, i) => n + (i.driveMinutes ?? 0), 0);
+  const waiting = planner ? notPicked(items, trip.people) : [];
   return (
     <section className={`day ${past ? "past" : ""}`}>
       <header><h2>{title}</h2>{drive > 0 && <span className="soft">{driveText(drive)} of driving</span>}</header>
       <ul className="rows">
-        {items.map((i) => (
+        {mine.map((i) => (
           <li key={i.id}><button type="button" className="line" onClick={() => setOpen(i.id)}>
             <span className={`dot ${i.kind}`}><Icon name={i.kind} size={20} /></span>
             <span className="grow"><b>{i.title}</b>{i.place && <span className="soft">{i.place}</span>}{i.book && <span className="tag no">{bookText(i, today)}</span>}</span>
             {i.at && <time>{timeText(i.at)}</time>}
           </button></li>
         ))}
+        {others.map((i) => {
+          const going = i.in.map((p) => nameOf(trip, p));
+          const at = i.at ? timeText(i.at) : "";
+          return <li key={i.id} className="others"><button type="button" className="line" onClick={() => setOpen(i.id)}>
+            <span className="grow"><b>{going.length ? names(going) : i.title}</b><span className="soft">{going.length ? [i.title, at].filter(Boolean).join(", ") : at ? `Not for you, ${at}` : "Not for you"}</span></span>
+            <span className="see">See it</span>
+          </button></li>;
+        })}
         {sleep && trip.endsOn && day < trip.endsOn && <li>{to ? <a className="line" href={`#/t/${trip.id}/house/${to.id}`}><span className="dot sleep"><Icon name="bed" size={20} /></span><span className="grow">{from && from !== to ? "Move to " : from ? "Another night at " : "Sleep at "}<b>{to.title}</b></span></a> : <a className="line soft" href={`#/t/${trip.id}/houses`}><span className="dot"><Icon name="bed" size={20} /></span><span className="grow">Nowhere to sleep yet</span></a>}</li>}
         {!sleep && !items.length && <li className="line soft">Nothing planned. Take it slow.</li>}
       </ul>
+      {waiting.length > 0 && <p className="soft">{names(waiting.map((p) => p.name))} {waiting.length === 1 ? "hasn't" : "haven't"} picked yet.</p>}
       {planner && <Btn kind="ghost" onClick={() => setAdding(true)}><Icon name="plus" size={20} />Add to this day</Btn>}
       {shown && <ItemSheet item={shown} onClose={() => setOpen(null)} />}
       {adding && <ItemForm day={day} onClose={() => setAdding(false)} />}
@@ -67,6 +78,7 @@ export function ItemSheet({ item, onClose }: { item: Item; onClose: () => void }
       {item.place && <div className="row"><a className="btn" href={mapOf(item.place)} target="_blank" rel="noreferrer">See it on a map</a><a className="btn" href={directions(item.place)} target="_blank" rel="noreferrer">Directions</a></div>}
       {item.url && <a href={item.url} target="_blank" rel="noreferrer">Open {site(item.url)}</a>}
       <Coming item={item} />
+      {planner && trip.people.length > 1 && <ForOthers item={item} />}
       {!item.day && item.addedBy && <p className="soft">{nameOf(trip, item.addedBy)}'s idea</p>}
       {mine && <Btn onClick={() => setEditing(true)}>{item.day ? "Change this" : planner ? "Put it on a day, or change it" : "Change this"}</Btn>}
     </Sheet>
@@ -81,6 +93,22 @@ export function Coming({ item }: { item: Item }) {
     <div className="stack tight">
       <div className="choice"><button type="button" aria-pressed={mine === true} onClick={() => say(true)}>I'm in</button><button type="button" aria-pressed={mine === false} onClick={() => say(false)}>Not for me</button></div>
       {item.in.length > 0 && <p className="soft">In: {item.in.length === trip.people.length ? "everyone" : names(item.in.map((p) => nameOf(trip, p)))}</p>}
+    </div>
+  );
+}
+
+/** A planner saying it for someone who told them, or who doesn't use the app. */
+function ForOthers({ item }: { item: Item }) {
+  const { trip, me, act } = useTrip();
+  const [open, setOpen] = useState(false);
+  if (!open) return <Btn kind="ghost" onClick={() => setOpen(true)}>Pick for someone else</Btn>;
+  return (
+    <div className="stack tight">
+      {trip.people.filter((p) => p.id !== me.id).map((p) => {
+        const theirs = item.in.includes(p.id) ? true : item.out.includes(p.id) ? false : null;
+        const say = (coming: boolean) => act("PUT", `/items/${item.id}/coming`, { coming: theirs === coming ? null : coming, person: p.id });
+        return <div key={p.id} className="field" role="group" aria-label={p.name}><span className="label">{p.name}</span><div className="choice"><button type="button" aria-pressed={theirs === true} onClick={() => say(true)}>In</button><button type="button" aria-pressed={theirs === false} onClick={() => say(false)}>Not in</button></div></div>;
+      })}
     </div>
   );
 }
