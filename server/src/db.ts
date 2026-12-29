@@ -222,6 +222,10 @@ export const MIGRATIONS: string[] = [
     SELECT s.key_hash, p.trip_id, p.id FROM sessions s JOIN people p ON p.account_id = s.account_id
     WHERE NOT EXISTS (SELECT 1 FROM devices d WHERE d.key_hash = s.key_hash AND d.trip_id = p.trip_id);
   `,
+  // The drawing at the top of a trip. Trips from before there was a choice keep the harbor they had.
+  `
+  ALTER TABLE trips ADD COLUMN scene TEXT NOT NULL DEFAULT 'harbor';
+  `,
 ];
 
 export function openDb(path: string): DB {

@@ -6,7 +6,9 @@ Everyone else opens a link: no password, nothing to install, and an email addres
 ## What it does
 
 - **Home** says the one thing that's waiting for you. During the trip it's today's plan, tonight's address, door code and Wi-Fi,
-  and tomorrow. Everyone is a house along the harbor, and your lights come on when nothing is waiting for you.
+  and tomorrow. It shows who's coming,
+  and tells a planner in words who hasn't done their part. The drawing across the top is the kind of place you're going: harbor,
+  mountains, beach, city, lake and woods, or desert.
 - **Stays** are looked at one part at a time: what's around it, your bedroom, stairs and showers, what's nearby, what it costs. Each part
   gets its own answer. What you said you want is checked against every house, and what nobody knows is said out loud.
   If a part changes after you answered, you're asked again.

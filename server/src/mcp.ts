@@ -16,7 +16,7 @@ import { isWaiting, reminder, toBook, waitingLines, waitingOn } from "../../shar
 import { bestFirst, isOver, MOST_CHOICES, whoSaid } from "../../shared/when.ts";
 import { addDates, answerDates, askAgain, pickDates, removeDates } from "./dates.ts";
 import { ANSWERS, openNights } from "../../shared/rules.ts";
-import { ITEM_KINDS, PARTS, PHOTO_KINDS, type Item, type Stay, type TripView } from "../../shared/types.ts";
+import { ITEM_KINDS, PARTS, PHOTO_KINDS, SCENES, type Item, type Stay, type TripView } from "../../shared/types.ts";
 
 /**
  * A trip as an MCP server, for Claude. Each request is one person's connection (oauth.ts). Every tool reads `tripView` and changes things
@@ -107,7 +107,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     const n = names(t);
     const me = t.people.find((p) => p.id === t.me)!;
     return json({
-      id: t.id, title: t.title, startsOn: t.startsOn, endsOn: t.endsOn, youAre: me.name, youPlanIt: me.planner,
+      id: t.id, title: t.title, scene: t.scene, startsOn: t.startsOn, endsOn: t.endsOn, youAre: me.name, youPlanIt: me.planner,
       people: t.people.map((p) => trim({ name: p.name, planner: p.planner || null, hasOpenedIt: p.joined, wantsInAHouse: p.wants })),
       datesPeopleAreChoosingFrom: t.dates.asking ? { answerBy: t.dates.answerBy, bestFirst: bestFirst(t.dates.choices, t.people).map((c) => { const w = whoSaid(c, t.people); const l = (p: { name: string }[]) => p.map((x) => x.name); return { id: c.id, from: c.from, to: c.to, works: l(w.works), couldMakeItWork: l(w.maybe), cant: l(w.no), hasntAnswered: l(w.quiet) }; }), notes: t.dates.notes.map((x) => `${n(x.personId)}: ${x.text}`) } : null,
       houses: t.stays.map((s) => trim({ id: s.id, title: s.title, town: s.town, booked: s.booked, everyoneCanSeeIt: s.shown, checkIn: s.checkIn, checkOut: s.checkOut })),
@@ -358,21 +358,24 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     return done("Saved.");
   });
 
+  const SCENE = z.enum(SCENES).optional().describe("The drawing at the top of the trip: the kind of place they're going");
+
   tool("start_trip", "Start a trip", "Starts a new trip, planned by the person you act for. Needs them to have signed in with their email before connecting Claude, or they couldn't open it.", write, {
     title: z.string().describe("Where they're going"),
     your_name: z.string().describe("What to call them on it"),
     others: z.array(z.string()).optional().describe("Who else is coming, by name"),
     starts_on: DAY.optional(),
     ends_on: DAY.optional(),
+    scene: SCENE,
   }, (a) => {
     if (!accountOf(db, keyHash)) throw new HttpError(403, "Sign in with your email in the app and connect Claude again, or start the trip in the app.");
-    const id = T.startTripAs(db, keyHash, { title: a.title, name: a.your_name, others: a.others, startsOn: a.starts_on, endsOn: a.ends_on }, at());
+    const id = T.startTripAs(db, keyHash, { title: a.title, name: a.your_name, others: a.others, startsOn: a.starts_on, endsOn: a.ends_on, scene: a.scene }, at());
     return done("Started. Send people their links from the app: More, Who's coming.", { trip_id: id });
   });
 
-  tool("change_trip", "Rename the trip or set its dates", "Only planners can. Anything planned on a day outside new dates goes back to the ideas, and new dates stop anyone being asked about them.", destructive, { trip_id: TRIP, title: z.string().optional(), starts_on: DAY.optional(), ends_on: DAY.optional() }, (a) => {
+  tool("change_trip", "Rename the trip, set its dates or its drawing", "Only planners can. Anything planned on a day outside new dates goes back to the ideas, and new dates stop anyone being asked about them.", destructive, { trip_id: TRIP, title: z.string().optional(), starts_on: DAY.optional(), ends_on: DAY.optional(), scene: SCENE }, (a) => {
     const o = T.planning(on(a.trip_id));
-    T.changeTrip(db, o, { title: a.title ?? o.trip.title, startsOn: a.starts_on ?? o.trip.starts_on, endsOn: a.ends_on ?? o.trip.ends_on });
+    T.changeTrip(db, o, { title: a.title ?? o.trip.title, startsOn: a.starts_on ?? o.trip.starts_on, endsOn: a.ends_on ?? o.trip.ends_on, scene: a.scene });
     return done("Saved.");
   });
 

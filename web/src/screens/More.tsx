@@ -4,6 +4,7 @@ import { money } from "../../../shared/parts.ts";
 import { datesText, useTrip } from "../ctx.ts";
 import { Btn, Field, Head, Icon, Sheet } from "../ui.tsx";
 import { Face } from "../art.tsx";
+import { ScenePicker } from "../ScenePicker.tsx";
 
 export function More() {
   const { trip, me, planner, act } = useTrip();
@@ -30,7 +31,7 @@ export function More() {
       <div className="stack narrow">
         <ul className="rows">{rows.map(([p, a, b]) => <li key={p}><a className="line" href={`${T}/${p}`}><span className="grow"><b>{a}</b>{b && <span className="soft">{b}</span>}</span><Icon name="next" /></a></li>)}</ul>
         <div className="line"><Face person={me} size={44} /><span className="grow">You're <b>{me.name}</b></span>{!planner && others.length > 0 && <Btn kind="small" onClick={() => setSheet("switch")}>Not you?</Btn>}</div>
-        {planner && <Btn onClick={() => setSheet("trip")}>Change the trip's name or dates</Btn>}
+        {planner && <Btn onClick={() => setSheet("trip")}>Change the trip's name, dates or drawing</Btn>}
         <a href="#/">See all your trips</a>
       </div>
       {sheet === "switch" && <Sheet title="Who's using this?" onClose={() => setSheet(null)}><div className="who">{others.map((p) => <Btn key={p.id} onClick={async () => { if (await act("POST", "/switch", { personId: p.id })) { setSheet(null); location.hash = T; } }}><Face person={p} size={44} />{p.name}</Btn>)}</div></Sheet>}
@@ -42,15 +43,17 @@ export function More() {
 function TripSheet({ onClose }: { onClose: () => void }) {
   const { trip, act } = useTrip();
   const [f, setF] = useState({ title: trip.title, startsOn: trip.startsOn ?? "", endsOn: trip.endsOn ?? "" });
+  const [scene, setScene] = useState(trip.scene);
   const clears = !trip.startsOn && !f.startsOn && !f.endsOn;
   const lost = trip.items.filter((i) => i.day && (i.day < f.startsOn || i.day > f.endsOn)).length;
   return (
     <Sheet title="Change the trip" onClose={onClose}>
       <Field label="Where you're going" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
+      <ScenePicker value={scene} onChange={setScene} />
       <div className="two"><Field label="First day" type="date" value={f.startsOn} onChange={(e) => setF({ ...f, startsOn: e.target.value })} /><Field label="Last day" type="date" min={f.startsOn} value={f.endsOn} onChange={(e) => setF({ ...f, endsOn: e.target.value })} /></div>
       {clears && <p className="hint">Leave the days empty while you're still choosing dates.</p>}
       {lost > 0 && <p className="note off">{lost === 1 ? "1 thing is" : `${lost} things are`} planned outside these days. {lost === 1 ? "It" : "They"} will go back to Ideas.</p>}
-      <Btn kind="main" onClick={async () => { if (await act("PATCH", "", f, "Saved")) onClose(); }}>Save</Btn>
+      <Btn kind="main" onClick={async () => { if (await act("PATCH", "", { ...f, scene }, "Saved")) onClose(); }}>Save</Btn>
     </Sheet>
   );
 }

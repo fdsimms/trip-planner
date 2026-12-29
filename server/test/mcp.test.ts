@@ -318,8 +318,8 @@ describe("what Claude changes", () => {
     expect((await s.view(s.pat)).startsOn).toBe("2027-10-01");
     await ok("ask_dates_again", {});
     expect((await s.view(s.pat)).dates.asking).toBe(true);
-    await ok("change_trip", { title: "The north coast" });
-    expect(await s.view(s.pat)).toMatchObject({ title: "The north coast", startsOn: "2027-10-01", endsOn: "2027-10-04" });
+    await ok("change_trip", { title: "The north coast", scene: "mountains" });
+    expect(await s.view(s.pat)).toMatchObject({ title: "The north coast", scene: "mountains", startsOn: "2027-10-01", endsOn: "2027-10-04" });
     await ok("ask_question", { title: "Dinner?", options: ["Fish", "Pizza"] });
     await ok("vote", { question_id: (await s.view(s.robin)).questions[0].id, choice: "fish" });
     expect((await s.view(s.robin)).questions[0].mine).toBe(0);
