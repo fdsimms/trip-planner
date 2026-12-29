@@ -245,6 +245,8 @@ export const MIGRATIONS: string[] = [
   `,
   // The days someone is there for, when it isn't the whole trip.
   `ALTER TABLE people ADD COLUMN arrives TEXT; ALTER TABLE people ADD COLUMN leaves TEXT;`,
+  // Who's going to book something that isn't booked yet.
+  `ALTER TABLE items ADD COLUMN booker TEXT REFERENCES people(id) ON DELETE SET NULL;`,
 ];
 
 export function openDb(path: string): DB {

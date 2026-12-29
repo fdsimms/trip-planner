@@ -183,6 +183,8 @@ export function changePerson(db: DB, on: Me, id: string, b: Body) {
     planning(on);
     if (!yes(b.planner) && !on.people.some((x) => x.planner && x.id !== id)) throw new HttpError(400, "Somebody has to be planning the trip. Pick another person first.");
     db.prepare("UPDATE people SET planner = ? WHERE id = ?").run(yes(b.planner) ? 1 : 0, id);
+    // Booking is a planner's job, so what they were down for is open again.
+    if (!yes(b.planner)) db.prepare("UPDATE items SET booker = NULL WHERE booker = ?").run(id);
   }
 }
 /** The old link stops working, and so does every phone and computer that used it. Your own stays signed in here. */
@@ -217,7 +219,7 @@ function itemsOf(db: DB, tripId: string): Item[] {
   const rows = db.prepare("SELECT * FROM items WHERE trip_id = ? ORDER BY day IS NULL, day, draft_day, at IS NULL, at, rowid").all(tripId) as unknown as (Omit<Item, "draftDay" | "driveMinutes" | "addedBy" | "in" | "out" | "book" | "bookBy"> & { draft_day: number | null; drive_minutes: number | null; added_by: string | null; book: number; book_by: string | null })[];
   return rows.map((r) => ({
     id: r.id, kind: r.kind, title: r.title, day: r.day, draftDay: r.draft_day, at: r.at, until: r.until, place: r.place, note: r.note, url: r.url, confirmation: r.confirmation,
-    driveMinutes: r.drive_minutes, addedBy: r.added_by, book: !!r.book, bookBy: r.book_by,
+    driveMinutes: r.drive_minutes, addedBy: r.added_by, book: !!r.book, bookBy: r.book_by, booker: r.booker,
     in: who.filter((w) => w.item_id === r.id && w.coming).map((w) => w.person_id),
     out: who.filter((w) => w.item_id === r.id && !w.coming).map((w) => w.person_id),
   }));
@@ -290,7 +292,11 @@ export function saveItem(db: DB, on: Me, id: string | null, b: Body): string {
   const timed = placed || !!old?.at;
   const row = [oneOf(v("kind") ?? "do", ITEM_KINDS, "What it is"), text(v("title"), "What it is", 100, true), on_, timed ? at : null, timed ? until : null, text(v("place"), "Where it is", 200), text(v("note"), "The note", 600), link(v("url")), text(v("confirmation"), "The confirmation number", 60), whole(v("driveMinutes"), "The driving time", 1440), book ? 1 : 0, bookBy, draft] as const;
   if (id) {
-    db.prepare("UPDATE items SET kind = ?, title = ?, day = ?, at = ?, until = ?, place = ?, note = ?, url = ?, confirmation = ?, drive_minutes = ?, book = ?, book_by = ?, draft_day = ? WHERE id = ?").run(...row, id);
+    tx(db, () => {
+      db.prepare("UPDATE items SET kind = ?, title = ?, day = ?, at = ?, until = ?, place = ?, note = ?, url = ?, confirmation = ?, drive_minutes = ?, book = ?, book_by = ?, draft_day = ? WHERE id = ?").run(...row, id);
+      // Once it's booked, nobody is still booking it.
+      if (!book) db.prepare("UPDATE items SET booker = NULL WHERE id = ?").run(id);
+    });
     return id;
   }
   const made = newId();
@@ -310,6 +316,15 @@ export function removeItem(db: DB, on: Me, id: string) {
   const i = itemIn(db, on, id);
   if (!on.me.planner && (i.added_by !== on.me.id || !isIdea(i))) throw new HttpError(403, "Only someone planning the trip can take that off.");
   db.prepare("DELETE FROM items WHERE id = ?").run(id);
+}
+/** Which planner is going to book something, or nobody (null). Planners put themselves or each other down. */
+export function setBooker(db: DB, on: Me, id: string, b: Body) {
+  planning(on);
+  itemIn(db, on, id);
+  const who = b.person == null ? null : personIn(on, b.person as string);
+  if (who && !who.planner) throw new HttpError(400, `${who.name} isn't planning the trip. Only someone planning it can be put down to book something.`);
+  if (who && !(db.prepare("SELECT book FROM items WHERE id = ?").get(id) as { book: number }).book) throw new HttpError(409, "That doesn't need booking anymore.");
+  db.prepare("UPDATE items SET booker = ? WHERE id = ?").run(who?.id ?? null, id);
 }
 /** In, out, or neither again (null). Your own, unless a planner is saying it for someone who told them. */
 export function setComing(db: DB, on: Me, id: string, b: Body) {

@@ -146,6 +146,7 @@ export function createApp(db: DB, cfg: Config) {
   api.post("/trips/:trip/items", change((o, b) => T.saveItem(db, o, null, b)));
   api.patch("/trips/:trip/items/:id", change((o, b, c) => T.saveItem(db, o, id(c), b)));
   api.delete("/trips/:trip/items/:id", change((o, _, c) => T.removeItem(db, o, id(c))));
+  api.put("/trips/:trip/items/:id/booker", change((o, b, c) => T.setBooker(db, o, id(c), b)));
   api.put("/trips/:trip/items/:id/coming", change((o, b, c) => T.setComing(db, o, id(c), b)));
   api.post("/trips/:trip/questions", change((o, b) => T.askQuestion(db, o, b, at())));
   api.put("/trips/:trip/questions/:id/vote", change((o, b, c) => T.vote(db, o, id(c), b)));
