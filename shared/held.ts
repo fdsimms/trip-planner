@@ -1,10 +1,13 @@
-import type { Cost, PackItem, TripView } from "./types.ts";
+import type { Cost, How, PackItem, Travel, TripView, Way } from "./types.ts";
 
 /** A change made with no signal. It shows at once on this device, and is sent when there's a connection. */
 export interface Held { method: string; path: string; body: Record<string, unknown> }
 
-/** Only what can't be wrong by the time it arrives: a list, a cost, saying "I'm in". Answers about a house need its latest pictures. */
-export const canHold = (method: string, path: string): boolean => /^(POST \/packing|PATCH \/packing\/[\w-]+|POST \/costs|PUT \/items\/[\w-]+\/coming)$/.test(`${method} ${path}`);
+/**
+ * Only what can't be wrong by the time it arrives: a list, a cost, saying "I'm in", how you're getting there. Answers about a house
+ * need its latest pictures. A seat in a car can be taken first, and then they're told it's full (the owner's choice, 29 December 2026).
+ */
+export const canHold = (method: string, path: string): boolean => /^(POST \/packing|PATCH \/packing\/[\w-]+|POST \/costs|PUT \/items\/[\w-]+\/coming|PUT \/travel\/[\w-]+|PUT \/cars\/[\w-]+\/riding)$/.test(`${method} ${path}`);
 
 /** The trip as it will be once these are sent. */
 export function withHeld(trip: TripView, held: Held[]): TripView {
@@ -21,6 +24,20 @@ export function withHeld(trip: TripView, held: Held[]): TripView {
       const { planned, ...cost } = body;
       // What was planned and is now paid comes off that list.
       return { ...t, costs: [...t.costs, { payback: false, amounts: {}, addedBy: t.me, ...cost } as unknown as Cost], ...(planned ? { planned: (t.planned ?? []).filter((p) => p.id !== planned) } : {}) };
+    }
+    if (what === "travel") {
+      const way = body.way as Way, rest = (t.travel ?? []).filter((x) => x.personId !== id || x.way !== way);
+      if (body.how == null) return { ...t, travel: rest };
+      const one: Travel = { personId: id, way, how: body.how as How, at: (body.at as string) || null, note: ((body.note as string | undefined) ?? "").trim() };
+      // In the server's order: by person, the way there first.
+      const place = (x: Travel) => t.people.findIndex((p) => p.id === x.personId) * 2 + (x.way === "there" ? 0 : 1);
+      const day = body.day as string | undefined, key = way === "there" ? "arrives" : "leaves";
+      const whole = way === "there" ? t.startsOn : t.endsOn;
+      return { ...t, travel: [...rest, one].sort((a, b) => place(a) - place(b)), people: day === undefined ? t.people : t.people.map((p) => (p.id === id ? { ...p, [key]: day === whole ? null : day } : p)) };
+    }
+    if (what === "cars") {
+      const who = (body.person as string | undefined) ?? t.me;
+      return { ...t, cars: (t.cars ?? []).map((c) => (c.id !== id ? c : { ...c, riders: !body.riding ? c.riders.filter((r) => r !== who) : c.riders.includes(who) ? c.riders : [...c.riders, who] })) };
     }
     return { ...t, items: t.items.map((i) => {
       if (i.id !== id) return i;

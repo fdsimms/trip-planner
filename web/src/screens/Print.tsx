@@ -4,9 +4,10 @@ import { addDays, daysBetween, weekdayText, zoneCity } from "../../../shared/dat
 import { needsBooking, sleepsOn, stayOn, thereOn, yourDay, landingsOn } from "../../../shared/rules.ts";
 import { arrivesWord, endsAfter, isTravel } from "../../../shared/flights.ts";
 import { FlightLines } from "../Flight.tsx";
-import { datesText, driveText, nameOf, timeText, useTrip } from "../ctx.ts";
+import { datesText, driveText, names, nameOf, timeText, useTrip } from "../ctx.ts";
 import { Btn, Choice, Head, Nothing } from "../ui.tsx";
 import { STATUS_NAMES } from "../../../shared/types.ts";
+import { HOW_NAMES, legs } from "../../../shared/travel.ts";
 import { isFirm } from "../Status.tsx";
 import { bookerText } from "../Booking.tsx";
 
@@ -99,6 +100,51 @@ function Plan({ short, codes }: { short: boolean; codes: boolean }) {
           </section>
         );
       })}
+      <GettingThere short={short} />
+    </>
+  );
+}
+
+/** Who gets there and leaves when, and who's in which car, for when there's no phone to look at. */
+function GettingThere({ short }: { short: boolean }) {
+  const { trip } = useTrip();
+  const ways = ([["there", "Getting there"], ["home", "Going home"]] as const).map(([way, title]) => ({ title, said: legs(trip, way).said }));
+  const cars = trip.cars ?? [];
+  return (
+    <>
+      {ways.filter((w) => w.said.length).map(({ title, said }) => (
+        <section key={title}>
+          <h2>{title}</h2>
+          <ul className={short ? "short" : ""}>
+            {said.map((l) => (
+              <Row key={`${l.day} ${l.at} ${l.how} ${l.planned}`} time={l.at ? timeText(l.at) : ""} name={names(l.people.map((p) => p.name))}>
+                <span className="block">{HOW_NAMES[l.how]}</span>
+                {l.day && <span className="block">{weekdayText(l.day)}</span>}
+                {l.planned && <span className="block">From the plan</span>}
+                {!short && l.people.map((p) => {
+                  const note = trip.travel?.find((x) => x.personId === p.id && x.way === (title === "Going home" ? "home" : "there"))?.note;
+                  return note ? <span key={p.id} className="block">{l.people.length > 1 ? `${p.name}: ${note}` : note}</span> : null;
+                })}
+              </Row>
+            ))}
+          </ul>
+        </section>
+      ))}
+      {cars.length > 0 && <section>
+        <h2>Cars</h2>
+        <ul className={short ? "short" : ""}>
+          {cars.map((c) => {
+            const riders = c.riders.map((id) => nameOf(trip, id));
+            return (
+              <Row key={c.id} name={c.title}>
+                <span className="block">{c.driver ? `${nameOf(trip, c.driver)} is driving` : "No driver yet"}</span>
+                {riders.length > 0 && <span className="block">Riding: {names(riders)}</span>}
+                {!short && c.note && <span className="block">{c.note}</span>}
+              </Row>
+            );
+          })}
+        </ul>
+      </section>}
     </>
   );
 }

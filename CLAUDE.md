@@ -38,7 +38,7 @@ without asking the owner:
   9:00 wherever they are.
 - **Money is whole cents**, and different currencies are never added together. There are no coins smaller than a yen (`unitOf`, `shared/costs.ts`).
 - **What can be changed with no signal is `canHold`** (`shared/held.ts`), and `withHeld` shows it until it's sent. Add only what can't be wrong by the
-  time it arrives, never an answer about a house, and make sending it twice harmless. `server/test/held.test.ts` checks both against the server.
+  time it arrives, never an answer about a house, and make sending it twice harmless. Getting into a car is held though the seat can go first: the refusal says so (the owner's choice, 29 December 2026). `server/test/held.test.ts` checks both against the server.
 - **What someone still has to do is `waitingOn`** (`shared/remind.ts`), for the list, the text and Home.
 - **A trip may have no dates yet** (`startsOn` and `endsOn` are null), so anything about days has to work without them. Which dates to ask about, how
   they're ranked and what a pick disturbs is `shared/when.ts`. Silence is never a yes, and a planner sees who can't come before picking.
