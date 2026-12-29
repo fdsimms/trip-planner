@@ -7,6 +7,7 @@ import { datesText, go, useTrip } from "../ctx.ts";
 import { Btn, Field, Head, Icon, Remove, Sheet } from "../ui.tsx";
 import { Face } from "../art.tsx";
 import { ScenePicker } from "../ScenePicker.tsx";
+import { ZonePicker } from "../ZonePicker.tsx";
 
 export function More() {
   const { trip, me, planner, act } = useTrip();
@@ -44,7 +45,7 @@ export function More() {
 
 function TripSheet({ onClose }: { onClose: () => void }) {
   const { trip, act, say } = useTrip();
-  const [f, setF] = useState({ title: trip.title, startsOn: trip.startsOn ?? "", endsOn: trip.endsOn ?? "" });
+  const [f, setF] = useState({ title: trip.title, startsOn: trip.startsOn ?? "", endsOn: trip.endsOn ?? "", timeZone: trip.timeZone ?? "" });
   const [scene, setScene] = useState(trip.scene);
   const clears = !trip.startsOn && !f.startsOn && !f.endsOn;
   const lost = f.startsOn && f.endsOn ? outsideDays(trip.items, f.startsOn, f.endsOn).length : 0;
@@ -54,6 +55,7 @@ function TripSheet({ onClose }: { onClose: () => void }) {
       <ScenePicker value={scene} onChange={setScene} />
       <div className="two"><Field label="First day" type="date" value={f.startsOn} onChange={(e) => setF({ ...f, startsOn: e.target.value })} /><Field label="Last day" type="date" min={f.startsOn} value={f.endsOn} onChange={(e) => setF({ ...f, endsOn: e.target.value })} /></div>
       {clears && <p className="hint">Leave the days empty while you're still choosing dates.</p>}
+      <ZonePicker value={f.timeZone} onChange={(timeZone) => setF({ ...f, timeZone })} />
       {lost > 0 && <p className="note off">{lost === 1 ? "1 thing is" : `${lost} things are`} planned outside these days. {lost === 1 ? "It" : "They"} will go back to Ideas, keeping {lost === 1 ? "its" : "their"} times.</p>}
       <Btn kind="main" onClick={async () => { if (await act("PATCH", "", { ...f, scene }, "Saved")) onClose(); }}>Save</Btn>
       <Remove label="Delete this trip" sure={`Delete ${trip.title}${trip.people.length > 1 ? ` for all ${trip.people.length} people` : ""}? The places, the plan, the lists and the costs go with it, and it can't be brought back.`}

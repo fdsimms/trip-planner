@@ -142,10 +142,12 @@ function Edit({ stay }: { stay: Stay }) {
           <Field label="When should people answer by?" optional type="date" value={f.answerBy ?? ""} onChange={set("answerBy")} hint="Leave a few days before you'd have to cancel." />
           {text("costNote", "Note", "e.g. Half is due in May", true)}
         </Part>
-        <Part title="Getting in">
+        <Part title="Getting in and out">
           <p className="soft">Everyone sees this on the place's page, and on Home that day.</p>
+          <div className="two"><Field label="Check in from" optional type="time" value={f.checkInFrom ?? ""} onChange={set("checkInFrom")} /><Field label="Check out by" optional type="time" value={f.checkOutBy ?? ""} onChange={set("checkOutBy")} /></div>
           {text("doorCode", "Door or lockbox code", "e.g. 1234")}
           {text("arriveNote", "What people need to know", "e.g. Arrive after 4 PM. The Wi-Fi is Harbor, password whale.", true)}
+          {text("leaveNote", "Before you leave", "e.g. Leave the keys on the kitchen table.", true)}
           {text("confirmation", "Confirmation number", "e.g. AB12CD")}
         </Part>
         <Part title="Name and link">

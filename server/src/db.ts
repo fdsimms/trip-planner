@@ -292,6 +292,8 @@ export const MIGRATIONS: string[] = [
     PRIMARY KEY (planner_id, person_id, stay_id)
   );
   `,
+  // Where the trip's clock is, such as America/Halifax. '' uses each phone's own.
+  `ALTER TABLE trips ADD COLUMN time_zone TEXT NOT NULL DEFAULT '';`,
   // Someone's own to-dos on a trip (todos.ts), and where the to-do app they connected keeps each thing. Nobody else is sent either.
   `
   CREATE TABLE todos (
