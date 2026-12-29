@@ -103,6 +103,8 @@ await lee("PATCH", `${T}/packing/${packing[2].id}`, { bring: true });
 for (const title of ["Coffee", "Bread", "Propane"]) await robin("POST", `${T}/packing`, { title, buy: true });
 await robin("PATCH", T, { notes: "Rental car help: 555-0100\nWhale boats, if it's stormy: 555-0142\nPut your photos here: https://photos.example.com/north-shore" });
 await robin("POST", `${T}/packing`, { title: "Rain jacket", mine: true });
+await robin("POST", `${T}/planned`, { title: "Rental van", cents: 64000, currency: "CAD", split: [] });
+await robin("POST", `${T}/planned`, { title: "Food", cents: 25000, each: true, currency: "CAD", split: [] });
 await robin("POST", `${T}/costs`, { title: "Deposit on the harbor house", cents: 64000, currency: "CAD", paidBy: r, split: [r, p, l, s, a, j] });
 await lee("POST", `${T}/costs`, { title: "Whale boat tickets", cents: 39000, currency: "CAD", paidBy: l, split: [r, p, l, s, a, j] });
 

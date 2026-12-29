@@ -4,7 +4,7 @@ import { MIGRATIONS } from "../src/db.ts";
 
 // A database online only remembers how many of these it has run, so one that has shipped can't change or move.
 // When you add one at the end of MIGRATIONS, add the hash this test prints for it at the end.
-const SHIPPED: string[] = ["b38878975b9a", "cb1fb8dacbff", "e5409c855c8b", "47b45d4341ef", "7330f4cac3ac", "7fc892b76706", "37e2230e4650"];
+const SHIPPED: string[] = ["b38878975b9a", "cb1fb8dacbff", "e5409c855c8b", "47b45d4341ef", "7330f4cac3ac", "7fc892b76706", "37e2230e4650", "3c2e807f0a44"];
 
 it("keeps every shipped migration as it was", () => {
   const now = MIGRATIONS.map((m) => createHash("sha256").update(m.replace(/\s+/g, " ").trim()).digest("hex").slice(0, 12));

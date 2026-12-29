@@ -34,7 +34,7 @@ button { cursor: pointer; background: none; border: 0; padding: 0; text-align: i
 .stack { display: grid; gap: var(--s6); align-content: start; grid-template-columns: minmax(0, 1fr); } .tight { gap: var(--s3); }
 .narrow { max-width: 600px; width: 100%; }
 main.narrow { max-width: 632px; }
-section > h2 { margin-bottom: var(--s2); }
+section > h2 { margin-bottom: var(--s2); } section > h2 + p { margin-bottom: var(--s2); } section > .rows + .note { margin-top: var(--s2); }
 .row { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
 .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: var(--s4); }
 .head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s3); }
@@ -142,6 +142,7 @@ div.line, li.line { flex-wrap: wrap; } div.line > .grow, li.line > .grow { min-w
 .line b { font-weight: 700; } a.line.soft { color: var(--soft); }
 .card { border: 1px solid var(--line); border-radius: var(--box); padding: var(--s3) var(--s4) var(--s4); } .cards { display: grid; gap: var(--s4); grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); align-items: start; }
 .note { border-radius: var(--r); padding: var(--s3) var(--s4); background: var(--gray); display: grid; gap: var(--s2); } p.note { display: block; }
+.note .big { font: 800 var(--title) var(--head); line-height: 1.15; }
 .note.off { background: var(--flag); } .note.good { background: var(--good); }
 .quote { border-left: 3px solid var(--line); padding-left: var(--s3); }
 .call { background: var(--sun); color: var(--on-sun); border-radius: 20px; padding: var(--s4) var(--s4) var(--s4); display: grid; gap: var(--s2); justify-items: start; } .call .btn { margin-top: var(--s2); } .call .btn.dark { background: var(--navy); color: #fff; }

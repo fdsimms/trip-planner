@@ -228,6 +228,21 @@ export const MIGRATIONS: string[] = [
   `,
   // What some people owe of a cost when it isn't the same each: {person id: cents}.
   `ALTER TABLE costs ADD COLUMN amounts TEXT NOT NULL DEFAULT '{}';`,
+  // A day-by-day draft from before there are dates (trips.draft_days is how many, items.draft_day which), and what the
+  // trip is expected to cost (planned.ts). split '[]' is everyone.
+  `
+  ALTER TABLE trips ADD COLUMN draft_days INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE items ADD COLUMN draft_day INTEGER;
+  CREATE TABLE planned (
+    id TEXT PRIMARY KEY,
+    trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    cents INTEGER NOT NULL,
+    each INTEGER NOT NULL DEFAULT 0,
+    currency TEXT NOT NULL,
+    split TEXT NOT NULL DEFAULT '[]'
+  );
+  `,
 ];
 
 export function openDb(path: string): DB {

@@ -7,6 +7,7 @@ import { HttpError } from "./errors.ts";
 import type { Body } from "./check.ts";
 import { addPhoto, MAX_PHOTO, removePhoto, removeStay, saveAnswer, saveStay, stayIn } from "./stays.ts";
 import * as T from "./trips.ts";
+import { removePlanned, savePlanned } from "./planned.ts";
 import { accountOf, askToSignIn, emailLimit, emailOf, signIn, signOut } from "./accounts.ts";
 import type { Mail } from "./mail.ts";
 import type { Front } from "../../shared/types.ts";
@@ -156,6 +157,10 @@ export function createApp(db: DB, cfg: Config) {
   api.post("/trips/:trip/costs", change((o, b) => T.saveCost(db, o, null, b)));
   api.patch("/trips/:trip/costs/:id", change((o, b, c) => T.saveCost(db, o, id(c), b)));
   api.delete("/trips/:trip/costs/:id", change((o, _, c) => T.removeCost(db, o, id(c))));
+
+  api.post("/trips/:trip/planned", change((o, b) => savePlanned(db, T.planning(o), null, b)));
+  api.patch("/trips/:trip/planned/:id", change((o, b, c) => savePlanned(db, T.planning(o), id(c), b)));
+  api.delete("/trips/:trip/planned/:id", change((o, _, c) => removePlanned(db, T.planning(o), id(c))));
 
   // Letting an app in (oauth.ts): what it's asking for, then Allow or Cancel, which both answer with where to go next.
   const asked = (b: Body) => checkAuthorize(db, b.query && typeof b.query === "object" ? (b.query as Body) : {});

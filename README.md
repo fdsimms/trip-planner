@@ -15,6 +15,10 @@ Everyone else opens a link: no password, nothing to install, and an email addres
 - **Choosing dates.** A trip can start before anyone knows when it is. A planner adds sets of dates of any length, or has every weekend between two days
   listed, and everyone says which ones work, which they could make work and which they can't. Everyone sees the answers, best dates first, and a
   planner picks. Until then this is what the Days tab shows.
+- **Before there are dates**, a planner can draft the days as Day 1, Day 2 and so on. Picking the dates puts Day 1 on the first day, and days that don't fit
+  go back to Ideas.
+- **Planned costs** are what the trip is expected to cost, such as a rental quote or a budget for food, with each booked house's price. They sit beside what
+  was paid and never change who owes whom.
 - **Days** is the plan: flights, the car, drives, meals and things to do, with times, directions and confirmation numbers. It goes into any
   calendar app as a file.
 - **Printing** (on Days and on Lists, in a browser) puts your own plan on paper, in full or as a short list of times and names, and a packing and shopping
