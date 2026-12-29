@@ -6,6 +6,6 @@ export default defineConfig({
   root: "web",
   plugins: [react()],
   build: { outDir: "../dist", emptyOutDir: true },
-  server: { port: 5173, proxy: { "/api": "http://localhost:8787" } },
+  server: { port: 5173, proxy: { "/api": { target: "http://localhost:8787", changeOrigin: false } } },
   test: { root: ".", include: ["server/test/**/*.test.ts"], environment: "node" },
 });
