@@ -47,7 +47,7 @@ const h1 = await stay({
   title: "The harbor house", town: "Gull Cove", booked: true, shown: true, spot: "exact", address: "12 Water Street, Gull Cove", lat: 47.5706, lng: -52.6819, around: "town", neighbors: "next",
   aroundNote: "It's on the main road, with a store across from it. You can see the water from the upstairs windows.", doorSteps: 4, stairsNote: "The stairs inside have a railing on one side.",
   nearby: [{ what: "Groceries", minutes: 3, how: "walk" }, { what: "The lighthouse", minutes: 12, how: "drive" }, { what: "Whale boats", minutes: 25, how: "drive" }], totalCents: 128000, via: "Airbnb", cancelPolicy: "airbnb-limited", answerBy: from > today ? d(-20) : undefined,
-  checkIn: d(0), checkOut: d(3), doorCode: "1234", arriveNote: "Arrive after 4 PM.\nThe Wi-Fi is Harbor, and the password is whale-tail.", confirmation: "HX42K",
+  checkIn: d(0), checkOut: d(3), doorCode: "1234", checkInFrom: "16:00", checkOutBy: "10:00", leaveNote: "Leave the keys on the kitchen table.", arriveNote: "Arrive after 4 PM.\nThe Wi-Fi is Harbor, and the password is whale-tail.", confirmation: "HX42K",
   rooms: [room("the front bedroom", "a queen", 13, "shared", [p, l], "The window faces the street."), room("the back bedroom", "a queen", 13, "shared", [r, s]), room("the den", "a sofa bed", 0, "shared", [a, j])],
 });
 const h2 = await stay({
@@ -55,7 +55,7 @@ const h2 = await stay({
   nearby: [{ what: "Groceries", minutes: 20, how: "drive" }, { what: "The trail to the falls", minutes: 5, how: "walk" }], totalCents: 164000, cancelPolicy: "custom", cancelBy: d(-10), answerBy: from > today ? d(-25) : undefined, checkIn: d(3), checkOut: d(6),
   rooms: [room("the downstairs bedroom", "a king", 0, "own", [p, l]), room("the loft", "two singles", 11, "shared", [a, j]), room("the bunk room", "a queen", 0, "shared", [r, s])],
 });
-await stay({ title: "The red cottage", town: "Gull Cove", around: "edge", neighbors: "near", checkIn: d(3), checkOut: d(6) });
+await stay({ title: "The red cottage", checkInFrom: "16:00", checkOutBy: "11:00", town: "Gull Cove", around: "edge", neighbors: "near", checkIn: d(3), checkOut: d(6) });
 
 const answers = async (b: typeof robin, h: string, over: Partial<Record<(typeof PARTS)[number], [string, string]>> = {}) => {
   for (const part of PARTS) {

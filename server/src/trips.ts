@@ -14,7 +14,7 @@ import { carsOf, travelOf } from "./travel.ts";
 import { newsFor } from "./news.ts";
 import { addComment, mayTalk, removeComment, sawComments, talkOf, type Thing } from "./comments.ts";
 
-export interface TripRow { id: string; title: string; /** '' for both until the dates are picked. */ starts_on: string; ends_on: string; asking: number; dates_by: string | null; token: string; notes: string; scene: Scene; draft_days: number }
+export interface TripRow { id: string; title: string; /** '' for both until the dates are picked. */ starts_on: string; ends_on: string; asking: number; dates_by: string | null; token: string; notes: string; scene: Scene; draft_days: number; time_zone: string }
 export interface PersonRow { id: string; trip_id: string; name: string; color: number; planner: number; token: string; wants: string | null; joined_at: string | null; dates_note: string; account_id: string | null; email: string | null; arrives: string | null; leaves: string | null; pay: string | null; no_alerts: number }
 export interface Me { trip: TripRow; me: { id: string; name: string; planner: boolean }; person: PersonRow; people: PersonRow[]; /** Who this browser is signed in as, if anyone. */ account?: Account }
 
@@ -61,6 +61,15 @@ const rememberAs = (db: DB, keyHash: string, tripId: string, personId: string, a
 };
 
 const sceneOf = (v: unknown) => oneOf(v, SCENES, "The kind of place");
+function zoneOf(v: unknown): string {
+  const zone = text(v, "The time zone", 60);
+  try {
+    if (zone) new Intl.DateTimeFormat("en-US", { timeZone: zone });
+  } catch {
+    throw new HttpError(400, "That isn't a time zone. Write it like America/Halifax.");
+  }
+  return zone;
+}
 
 export const startTrip = (db: DB, key: string, b: Body, at: string): string => startTripAs(db, sha256(key), b, at);
 export function startTripAs(db: DB, keyHash: string, b: Body, at: string): string {
@@ -88,8 +97,9 @@ export function changeTrip(db: DB, on: Me, b: Body): number | void {
   const title = text(b.title, "Where you're going", 60, true);
   // A page from before there was a choice doesn't send one.
   const scene = b.scene === undefined ? on.trip.scene : sceneOf(b.scene);
+  const zone = b.timeZone === undefined ? on.trip.time_zone : zoneOf(b.timeZone);
   return tx(db, () => {
-    db.prepare("UPDATE trips SET title = ?, scene = ? WHERE id = ?").run(title, scene, on.trip.id);
+    db.prepare("UPDATE trips SET title = ?, scene = ?, time_zone = ? WHERE id = ?").run(title, scene, zone, on.trip.id);
     // The same dates again is only a new name, so people who are being asked still are.
     return from !== on.trip.starts_on || to !== on.trip.ends_on ? setDates(db, on.trip.id, from, to) : 0;
   });
@@ -282,7 +292,7 @@ export function tripView(db: DB, on: Me): TripView {
   const packing = (db.prepare("SELECT * FROM packing WHERE trip_id = ? AND (owner_id IS NULL OR owner_id = ?) ORDER BY rowid").all(trip.id, me.id) as { id: string; title: string; owner_id: string | null; brought_by: string | null; buy: number; packed: number }[]).map((p) => ({
     id: p.id, title: p.title, mine: !!p.owner_id, buy: !!p.buy, broughtBy: p.brought_by, packed: !!p.packed }));
   return {
-    id: trip.id, title: trip.title, scene: trip.scene, startsOn: trip.starts_on || null, endsOn: trip.ends_on || null, dates, notes: trip.notes, me: me.id, signedIn: !!on.person.account_id && on.account?.id === on.person.account_id,
+    id: trip.id, title: trip.title, scene: trip.scene, startsOn: trip.starts_on || null, endsOn: trip.ends_on || null, dates, timeZone: trip.time_zone, notes: trip.notes, me: me.id, signedIn: !!on.person.account_id && on.account?.id === on.person.account_id,
     people: people.map((p): Person => ({ id: p.id, name: p.name, color: p.color, planner: !!p.planner, joined: !!p.joined_at, pay: p.pay ? JSON.parse(p.pay) : {}, arrives: p.arrives, leaves: p.leaves, email: sees(p.id) ? p.email : null, ready: isReady(p, all, unanswered(p.id), datesLeft({ dates }, p.id).length), wants: sees(p.id) && p.wants ? JSON.parse(p.wants) : null, ...(me.planner ? { unanswered: unanswered(p.id), token: p.token } : {}) })),
     stays: all.map((s) => ({ ...s, answers: s.answers.filter((a) => sees(a.personId)) })), items, questions, travel: travelOf(db, trip.id), cars: carsOf(db, trip.id), packing, costs: costsOf(db, trip.id), planned: plannedOf(db, trip.id),
     draftDays: trip.starts_on ? 0 : Math.max(trip.draft_days, ...items.map((i) => i.draftDay ?? 0)),

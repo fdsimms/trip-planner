@@ -138,7 +138,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     const n = names(t);
     const me = t.people.find((p) => p.id === t.me)!;
     return json({
-      id: t.id, title: t.title, scene: t.scene, startsOn: t.startsOn, endsOn: t.endsOn, youAre: me.name, youPlanIt: me.planner,
+      id: t.id, title: t.title, scene: t.scene, startsOn: t.startsOn, endsOn: t.endsOn, timeZone: t.timeZone || null, youAre: me.name, youPlanIt: me.planner,
       people: t.people.map((p) => trim({ name: p.name, planner: p.planner || null, hasOpenedIt: p.joined, arrives: p.arrives, leaves: p.leaves, wantsInAHouse: p.wants })),
       gettingThereAndHome: (t.travel ?? []).map((x) => trim({ person: n(x.personId), way: x.way, how: x.how, at: x.at, note: x.note })),
       cars: (t.cars ?? []).map((c) => trim({ id: c.id, title: c.title, driver: c.driver && n(c.driver), seats: c.seats, seatsOpen: seatsLeft(c), inIt: onBoard(c).map(n), note: c.note })),
@@ -237,6 +237,9 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     confirmation: z.string().optional(),
     door_code: z.string().optional().describe("The code for the door or the lockbox. Everyone who can see the place can see it"),
     arrive_note: z.string().optional().describe("What else people need when they get there: when to arrive, the Wi-Fi. The door code goes in door_code"),
+    check_in_from: z.string().optional().describe('The earliest they can check in, 24-hour, like 16:00. "" takes it off'),
+    check_out_by: z.string().optional().describe('When they have to be out, 24-hour, like 10:00. "" takes it off'),
+    before_you_leave: z.string().optional().describe("What to do on the way out: where the keys go, the trash"),
     who: z.array(z.string()).optional().describe('Who\'s staying there, by name or "me", when the group is split between places. [] is everyone. Left out, it stays as it was'),
     shown: z.boolean().optional().describe("true: everyone sees it. false: only planners"),
     map_spot: z.object({ lat: z.number(), lng: z.number() }).strict().nullable().optional().describe("Where it is on the map, only from the listing's map, the booking or the person. null takes it off"),
@@ -255,7 +258,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     set("around", a.around); set("neighbors", a.neighbors); set("aroundNote", a.around_note);
     set("doorSteps", a.door_steps); set("stairsNote", a.stairs_note); set("nearby", a.nearby); set("nearbyNote", a.nearby_note); set("totalCents", toCents(a.total)); set("currency", a.currency);
     set("cancelPolicy", a.refund_policy); set("cancelBy", a.cancel_by); set("partBy", a.part_back_by); set("partPercent", a.part_back_percent); set("costNote", a.cost_note); set("checkIn", a.check_in); set("checkOut", a.check_out); set("answerBy", a.answer_by);
-    set("booked", a.booked); set("confirmation", a.confirmation); set("doorCode", a.door_code); set("arriveNote", a.arrive_note); set("shown", a.shown);
+    set("booked", a.booked); set("confirmation", a.confirmation); set("doorCode", a.door_code); set("arriveNote", a.arrive_note); set("checkInFrom", a.check_in_from); set("checkOutBy", a.check_out_by); set("leaveNote", a.before_you_leave); set("shown", a.shown);
     if (a.map_spot !== undefined) { b.lat = a.map_spot?.lat ?? null; b.lng = a.map_spot?.lng ?? null; }
     if (a.rooms || a.remove_rooms) {
       let rooms = (before?.rooms ?? []).map((r) => ({ ...r }) as Body & { people?: string[] });
@@ -452,14 +455,14 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     return done(a.others?.length ? `Started. ${NOT_SEEN}` : "Started.", { trip_id: id });
   });
 
-  tool("change_trip", "Rename the trip, set its dates, drawing or draft days", "Only planners can. Anything planned on a day outside new dates goes back to the ideas, and new dates stop anyone being asked about them.", destructive, { trip_id: TRIP, title: z.string().optional(), starts_on: DAY.optional(), ends_on: DAY.optional(), scene: SCENE, draft_days: z.number().int().min(0).max(90).optional().describe("How many days the draft has, while there are no dates. Putting something on a draft_day adds it, so this is for empty days. Send it by itself") }, (a) => {
+  tool("change_trip", "Rename the trip, set its dates, time zone, drawing or draft days", "Only planners can. Anything planned on a day outside new dates goes back to the ideas, and new dates stop anyone being asked about them.", destructive, { trip_id: TRIP, title: z.string().optional(), starts_on: DAY.optional(), ends_on: DAY.optional(), scene: SCENE, time_zone: z.string().optional().describe('The time zone where the trip is, like America/Halifax. It sets which day and time the app takes it to be. "" uses each phone\'s own'), draft_days: z.number().int().min(0).max(90).optional().describe("How many days the draft has, while there are no dates. Putting something on a draft_day adds it, so this is for empty days. Send it by itself") }, (a) => {
     const o = T.planning(on(a.trip_id));
     if (a.draft_days !== undefined) {
-      if (a.title ?? a.starts_on ?? a.ends_on ?? a.scene) throw new HttpError(400, "Send draft_days by itself.");
+      if (a.title ?? a.starts_on ?? a.ends_on ?? a.scene ?? a.time_zone) throw new HttpError(400, "Send draft_days by itself.");
       T.changeTrip(db, o, { draftDays: a.draft_days });
       return done("Saved.");
     }
-    const moved = T.changeTrip(db, o, { title: a.title ?? o.trip.title, startsOn: a.starts_on ?? o.trip.starts_on, endsOn: a.ends_on ?? o.trip.ends_on, scene: a.scene });
+    const moved = T.changeTrip(db, o, { title: a.title ?? o.trip.title, startsOn: a.starts_on ?? o.trip.starts_on, endsOn: a.ends_on ?? o.trip.ends_on, scene: a.scene, timeZone: a.time_zone });
     return done(`Saved.${backToIdeas(moved)}`);
   });
 
