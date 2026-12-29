@@ -1,9 +1,11 @@
 import { useState, type ReactNode } from "react";
 import type { Item, PackItem } from "../../../shared/types.ts";
 import { addDays, daysBetween, weekdayText } from "../../../shared/dates.ts";
-import { sleepsOn, stayOn, thereOn, yourDay } from "../../../shared/rules.ts";
+import { needsBooking, sleepsOn, stayOn, thereOn, yourDay } from "../../../shared/rules.ts";
 import { datesText, driveText, nameOf, timeText, useTrip } from "../ctx.ts";
 import { Btn, Choice, Head, Nothing } from "../ui.tsx";
+import { STATUS_NAMES } from "../../../shared/types.ts";
+import { isFirm } from "../Status.tsx";
 import { bookerText } from "../Booking.tsx";
 
 /** The plan or the lists on paper. What's above the sheet isn't printed. */
@@ -41,8 +43,9 @@ function Plan({ short, codes }: { short: boolean; codes: boolean }) {
   const { trip, me } = useTrip();
   const row = (i: Item) => (
     <Row key={i.id} time={i.at ? timeText(i.at) : ""} name={i.title}>
-      {i.book && <span className="block">Still to book</span>}
-      {i.booker && <span className="block">{bookerText(i, trip)}</span>}
+      {!isFirm(i) && <span className="block">{STATUS_NAMES[i.status]}</span>}
+      {needsBooking(i) && <span className="block">Still to book</span>}
+      {needsBooking(i) && i.booker && <span className="block">{bookerText(i, trip)}</span>}
       {!short && <>
         {i.until && <span className="block">Until {timeText(i.until)}</span>}
         {i.place && <span className="block">{i.place}</span>}

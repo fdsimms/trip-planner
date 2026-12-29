@@ -1,5 +1,5 @@
 import { dayText } from "./dates.ts";
-import { waitingFor } from "./rules.ts";
+import { needsBooking, waitingFor } from "./rules.ts";
 import { datesLeft, isOver } from "./when.ts";
 import type { Item, Person, Stay, TripView } from "./types.ts";
 
@@ -31,4 +31,4 @@ export function reminder(trip: Pick<TripView, "stays" | "endsOn" | "dates">, p: 
 }
 
 /** Everything still to book, soonest first. */
-export const toBook = (items: Item[]): Item[] => items.filter((i) => i.book).sort((a, b) => (a.bookBy ?? a.day ?? "9999").localeCompare(b.bookBy ?? b.day ?? "9999"));
+export const toBook = (items: Item[]): Item[] => items.filter(needsBooking).sort((a, b) => (a.bookBy ?? a.day ?? "9999").localeCompare(b.bookBy ?? b.day ?? "9999"));

@@ -17,8 +17,8 @@ import { partText } from "../../shared/parts.ts";
 import { isWaiting, reminder, toBook, waitingLines, waitingOn } from "../../shared/remind.ts";
 import { bestFirst, isOver, MOST_CHOICES, whoSaid } from "../../shared/when.ts";
 import { addDates, answerDates, askAgain, pickDates, removeDates } from "./dates.ts";
-import { ANSWERS, isIdea, openNights, share, sleepers, stayProblems } from "../../shared/rules.ts";
-import { ITEM_KINDS, PARTS, PHOTO_KINDS, SCENES, type Item, type Stay, type TripView } from "../../shared/types.ts";
+import { ANSWERS, isIdea, openNights, share, sleepers, stayProblems, hasPlan, needsBooking } from "../../shared/rules.ts";
+import { ITEM_KINDS, STATUSES, PARTS, PHOTO_KINDS, SCENES, type Item, type Stay, type TripView } from "../../shared/types.ts";
 import type { Comment } from "../../shared/types.ts";
 
 /**
@@ -123,7 +123,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
   const said = (t: TripView, c: Comment) => ({ id: c.id, from: names(t)(c.personId), said: c.text, at: c.at });
   const planItem = (t: TripView, i: Item) => {
     const n = names(t);
-    return trim({ id: i.id, kind: i.kind, title: i.title, day: i.day, draftDay: i.draftDay, at: i.at, until: i.until, place: i.place, note: i.note, url: i.url, confirmation: i.confirmation, driveMinutes: i.driveMinutes, stillToBook: i.book || null, bookBy: i.bookBy, bookingIt: i.booker && n(i.booker), saidTheyreIn: i.in.map(n), saidNotForThem: i.out.map(n), comments: i.talk.comments?.map((c) => said(t, c)) });
+    return trim({ id: i.id, kind: i.kind, title: i.title, day: i.day, draftDay: i.draftDay, at: i.at, until: i.until, place: i.place, note: i.note, url: i.url, confirmation: i.confirmation, driveMinutes: i.driveMinutes, status: i.status === "firm" ? null : i.status, stillToBook: needsBooking(i) || null, bookBy: i.bookBy, bookingIt: i.booker && n(i.booker), saidTheyreIn: i.in.map(n), saidNotForThem: i.out.map(n), comments: i.talk.comments?.map((c) => said(t, c)) });
   };
   /** What nobody knows about a house yet, in the app's own words. */
   const unknowns = (t: TripView, s: Stay) => PARTS.flatMap((p) => partText(p, s, s.rooms.find((r) => r.people.includes(t.me)) ?? null, null, share(s, t.people, t.me)).flags).filter((f) => f.kind === "unknown").map((f) => f.title);
@@ -177,7 +177,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
       cannotBeRefunded: t.stays.filter((s) => s.cancelPolicy === "none").map((s) => s.title),
       housesOnlyPlannersSee: t.stays.filter((s) => !s.shown).map((s) => ({ id: s.id, title: s.title, notKnownYet: unknowns(t, s) })),
       bookingsToCheck: me.planner ? stayProblems(t).map((p) => p.text) : null,
-      daysWithNothingPlanned: tripDays(t).filter((d) => d >= today && !t.items.some((i) => i.day === d)),
+      daysWithNothingPlanned: tripDays(t).filter((d) => d >= today && !hasPlan(t.items, d)),
       waitingForYou: isWaiting(mine) || t.questions.some((q) => q.mine == null && q.settled == null) ? trim({ sayWhichDatesWork: mine.dates > 0 || null, housesToLookAt: mine.stays.map((s) => s.title), questionsToAnswer: isOver(t, today) ? [] : t.questions.filter((q) => q.mine == null && q.settled == null).map((q) => q.title), sayWhatYouWantInAHouse: mine.wants || null, how: "Looking at a house is done in the app. The rest you can save for them, once they tell you their answer." }) : null,
       waitingForOthers: me.planner ? t.people.filter((p) => p.id !== me.id).flatMap((p) => {
         if (!p.joined) return isOver(t, today) ? [] : [{ person: p.name, left: ["Hasn't opened the trip"], how: "The planner sends them their link: More, Who's coming, Send link." }];
@@ -287,6 +287,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
 
   const PLAN_ITEM = z.object({
     item_id: z.string().optional().describe("Leave out to add something new"),
+    status: z.enum(STATUSES).optional().describe('How firm something on a day is, the same for everyone. Only planners can say. The default is "firm". "skipped" stays on the plan but isn\'t counted or booked. Not for ideas. For one person not going, use set_coming'),
     kind: z.enum(ITEM_KINDS).optional().describe('"car" is picking one up or returning it. The default is "do"'),
     title: z.string().optional().describe('e.g. "Fly to Halifax"'),
     day: DAY.nullable().optional().describe("YYYY-MM-DD, within the trip. null makes it an idea again"),
@@ -305,7 +306,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
   const saveOne = (o: T.Me, a: z.infer<typeof PLAN_ITEM>) => {
     const b: Body = {};
     const set = (k: string, v: unknown) => { if (v !== undefined) b[k] = v; };
-    set("kind", a.kind); set("title", a.title); set("day", a.day); set("at", a.at); set("until", a.until); set("place", a.place); set("note", a.note); set("url", a.url);
+    set("kind", a.kind); set("status", a.status); set("title", a.title); set("day", a.day); set("at", a.at); set("until", a.until); set("place", a.place); set("note", a.note); set("url", a.url);
     set("confirmation", a.confirmation); set("driveMinutes", a.drive_minutes); set("book", a.still_to_book); set("bookBy", a.book_by); set("draftDay", a.draft_day);
     if (a.day === null && a.draft_day === undefined) b.draftDay = null;
     // Said rather than dropped: these only mean something along with another one.

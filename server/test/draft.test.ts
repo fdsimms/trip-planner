@@ -54,7 +54,7 @@ describe("a draft before there are dates", () => {
   });
 
   it("knows what's on different days of it", () => {
-    const on = (draftDay: number) => ({ day: null, draftDay, at: "19:00", until: null });
+    const on = (draftDay: number) => ({ status: "firm" as const, day: null, draftDay, at: "19:00", until: null });
     expect(sameTime(on(1), on(1))).toBe(true);
     expect(sameTime(on(1), on(2))).toBe(false);
     expect(isIdea(on(1))).toBe(false);

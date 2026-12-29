@@ -275,6 +275,18 @@ describe("what Claude changes", () => {
     expect(v.notes).toBe("Car help: 555-0100\nFerry: 555-0101");
   });
 
+  it("says how firm something is, and doesn't count a skipped one", async () => {
+    const s = await trip();
+    const c = await connect(s, s.robin);
+    const [made] = (await c.tool("save_plan_item", { trip_id: s.id, items: [{ title: "Warm-up", day: "2027-07-11", status: "skipped", still_to_book: true }] })).data.items;
+    expect(made).toMatchObject({ status: "skipped" });
+    expect(made.stillToBook).toBeUndefined();
+    const { data } = await c.tool("whats_left", { trip_id: s.id, today: "2027-03-01" });
+    expect(data.stillToBook ?? []).toEqual([]);
+    expect(data.daysWithNothingPlanned).toContain("2027-07-11");
+    expect((await c.tool("save_plan_item", { trip_id: s.id, items: [{ title: "Kayaks", status: "optional" }] })).error).toBe(true);
+  });
+
   it("saves several things at once, or none of them", async () => {
     const s = await trip();
     const c = await connect(s, s.robin);

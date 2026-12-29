@@ -269,6 +269,8 @@ export const MIGRATIONS: string[] = [
     PRIMARY KEY (person_id, thing_id)
   );
   `,
+  // How firm something on the plan is: STATUSES (shared/types.ts).
+  `ALTER TABLE items ADD COLUMN status TEXT NOT NULL DEFAULT 'firm';`,
 ];
 
 export function openDb(path: string): DB {

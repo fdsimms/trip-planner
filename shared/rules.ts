@@ -118,17 +118,18 @@ export const isReady = (person: Guest & { wants: Wants | string | null }, stays:
 
 const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3));
 /** Whether two things on the plan are at the same time. One with no end is taken to last an hour, and one with no start is at no time. */
-export function sameTime(a: Pick<Item, "day" | "draftDay" | "at" | "until">, b: Pick<Item, "day" | "draftDay" | "at" | "until">): boolean {
-  if (isIdea(a) || a.day !== b.day || a.draftDay !== b.draftDay || !a.at || !b.at) return false;
+type Timed = Pick<Item, "day" | "draftDay" | "at" | "until" | "status">;
+export function sameTime(a: Timed, b: Timed): boolean {
+  if (isSkipped(a) || isSkipped(b) || isIdea(a) || a.day !== b.day || a.draftDay !== b.draftDay || !a.at || !b.at) return false;
   const span = (at: string, until: string | null) => [minutes(at), until ? minutes(until) + (until <= at ? 1440 : 0) : minutes(at) + 60];
   const [[from, to], [start, end]] = [span(a.at, a.until), span(b.at, b.until)];
   return from < end && start < to;
 }
 /** The plan as it is for one person: what they're doing, and what's left to others. Something they said isn't for them is
  *  others', and so is something they haven't answered that's at the same time as something they're in for, or on a day
- *  they aren't there. */
+ *  they aren't there. A skipped one is nobody's to pick, so it stays where everyone sees that it's off. */
 export function yourDay<I extends Item>(items: I[], person: Guest): { mine: I[]; others: I[] } {
-  const isMine = (i: I) => (!i.day || thereOn(person, i.day)) && (i.in.includes(person.id) || (!i.out.includes(person.id) && !items.some((o) => o !== i && o.in.includes(person.id) && sameTime(i, o))));
+  const isMine = (i: I) => (!i.day || thereOn(person, i.day)) && (isSkipped(i) || i.in.includes(person.id) || (!i.out.includes(person.id) && !items.some((o) => o !== i && o.in.includes(person.id) && sameTime(i, o))));
   return { mine: items.filter(isMine), others: items.filter((i) => !isMine(i)) };
 }
 /** Who still has to say which way they're going where there's a choice: things at the same time, none of which they're in for,
@@ -140,6 +141,13 @@ export function notPicked<P extends Guest>(items: Item[], people: P[]): P[] {
 
 /** Not on a day, neither a date nor one of the draft's. */
 export const isIdea = (i: Pick<Item, "day" | "draftDay">): boolean => !i.day && !i.draftDay;
+/** Skipped: still shown on its day, and left out of everything that's counted or asked for. */
+export const isSkipped = (i: Pick<Item, "status">): boolean => i.status === "skipped";
+/** It has to be booked and isn't. A skipped one keeps what was said, for if it's back on. */
+export const needsBooking = (i: Pick<Item, "book" | "status">): boolean => i.book && !isSkipped(i);
+/** Whether a day has anything on it that's still happening. */
+export const hasPlan = (items: Pick<Item, "day" | "status">[], day: string): boolean => items.some((i) => i.day === day && !isSkipped(i));
+
 /** What's on a day that wouldn't be part of the trip on these dates: these go back to the ideas. */
 export const outsideDays = <I extends Pick<Item, "day" | "draftDay">>(items: I[], from: string, to: string): I[] => {
   const days = daysBetween(from, to).length;

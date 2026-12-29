@@ -157,11 +157,18 @@ export interface Person extends Away {
 export const ITEM_KINDS = ["do", "eat", "drive", "flight", "car", "other"] as const;
 export type ItemKind = (typeof ITEM_KINDS)[number];
 
+/** How firm something on the plan is. A skipped one stays on the plan, and nothing counts it (shared/rules.ts). */
+export const STATUSES = ["firm", "optional", "probably_skipping", "skipped"] as const;
+export type Status = (typeof STATUSES)[number];
+export const STATUS_NAMES: Record<Status, string> = { firm: "Firm", optional: "Optional", probably_skipping: "Probably skipping", skipped: "Skipped" };
+
 /** Something to do. Without a day it's an idea; with one it's on the plan. */
 export interface Item {
   id: string;
   kind: ItemKind;
   title: string;
+  /** Always "firm" for an idea. */
+  status: Status;
   day: string | null;
   /** Which day of the draft it's on, from 1, while the trip has no dates. */
   draftDay: number | null;
