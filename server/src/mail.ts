@@ -5,41 +5,62 @@ import { dayText } from "../../shared/dates.ts";
 
 export interface Mail { to: string; subject: string; /** For mail apps that don't show HTML. */ text: string; html: string; link: string }
 
+const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+// The look of every email (the owner's pick, 29 December 2026, over a plain one and a card with a teal header): the app's mark,
+// the route from it across the top, and a tile for a day. Tables and styles on each tag, because mail apps drop the rest.
+const INK = "#13262d", SOFT = "#48606a", LINE = "#d5dee1", SEA = "#0d5566", TEAL = "#14677a", SUN = "#f5bd1f";
+const TABLE = `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse"`;
+const dot = (color: string) => `<td width="12"><div style="width:12px;height:12px;border-radius:6px;background:${color};font-size:0;line-height:0">&nbsp;</div></td>`;
+const route = `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;margin:18px 0 22px"><tr>${dot(SUN)}<td><div style="border-top:3px dashed ${TEAL};font-size:0;line-height:0">&nbsp;</div></td>${dot("#c23b2a")}</tr></table>`;
+/** `body` is HTML. `link` is any link into the app: the mark is loaded from the same site. */
+function page(link: string, heading: string, body: string) {
+  const mark = `<img src="${escape(link.split("/#")[0])}/icon-180.png" width="32" height="32" alt="" style="display:block;border:0;border-radius:7px">`;
+  return `<div style="background:#fff;color:${INK};font-family:system-ui,-apple-system,sans-serif"><div style="max-width:480px;margin:0 auto;padding:28px 24px"><table role="presentation" cellspacing="0" cellpadding="0"><tr><td style="padding-right:10px">${mark}</td><td style="font-size:18px;font-weight:800;color:${INK}">${APP_NAME}</td></tr></table>${route}<h1 style="margin:0 0 14px;font-size:28px;line-height:1.2">${escape(heading)}</h1>${body}</div></div>`;
+}
+const p = (text: string, more = "") => `<p style="margin:0 0 16px;font-size:16px;line-height:1.5;${more}">${escape(text)}</p>`;
+const button = (href: string, text: string) => `<p style="margin:20px 0 24px"><a href="${escape(href)}" style="display:inline-block;background:${SUN};color:${INK};font-weight:700;font-size:16px;text-decoration:none;padding:14px 22px;border-radius:12px">${escape(text)}</a></p>`;
+/** A thing read from an email, with its day on a tile beside it when it has one. */
+function readRow(title: string, day: string | null) {
+  const [month, date] = day ? dayText(day).split(" ") : [];
+  const tile = day ? `<td width="86" style="padding:12px 14px 12px 0"><div style="width:72px;background:${TEAL};color:#fff;border-radius:12px;text-align:center;padding:7px 0;line-height:1.15"><div style="font-size:11px;font-weight:700;text-transform:uppercase">${month}</div><div style="font-size:24px;font-weight:800">${date}</div></div></td>` : "";
+  return `${TABLE}><tr style="border-top:1px solid ${LINE};border-bottom:1px solid ${LINE}">${tile}<td style="padding:14px 0;font-size:17px;font-weight:700">${escape(title)}</td></tr></table>`;
+}
+
 /** The code comes first in the subject, so it can be read off a notification. */
 export function signInMail(to: string, code: string, link: string, minutes: number): Mail {
   const works = `It works for ${minutes} minutes.`, or = "Or open this link to sign in on this phone or computer:", no = "Didn't ask for this? You can ignore it. Nobody can sign in without the code.";
-  const p = (html: string, more = "") => `<p style="margin:0 0 16px;font-size:16px;line-height:1.5;${more}">${html}</p>`;
   return {
     to, link, subject: `${code} is your code to sign in to ${APP_NAME}`,
     text: `Your code is ${code}. ${works}\n\n${or}\n${link}\n\n${no}`,
-    html: `<div style="font-family:system-ui,sans-serif;color:#13262d;max-width:480px;margin:0 auto;padding:24px">${p("Your code is")}${p(code, "font-size:32px;font-weight:700;letter-spacing:6px")}${p(works)}${p(or)}<p style="margin:0 0 24px"><a href="${link}" style="display:inline-block;background:#f5bd1f;color:#13262d;font-weight:700;font-size:16px;text-decoration:none;padding:14px 20px;border-radius:12px">Sign in to ${APP_NAME}</a></p>${p(no, "color:#48606a")}</div>`,
+    html: page(link, `Sign in to ${APP_NAME}`, `${p("Your code is")}<div style="margin:0 0 16px;background:#fdf0c8;border-radius:12px;padding:16px;text-align:center;font-size:34px;font-weight:800;letter-spacing:8px">${escape(code)}</div>${p(works)}${p("Or sign in on this phone or computer:")}${button(link, `Sign in to ${APP_NAME}`)}${p(no, `color:${SOFT};font-size:14px`)}`),
   };
 }
 
-const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 /** To a planner: someone says part of a place isn't right. Everything in it was typed by somebody, so none of it is HTML. */
 export function problemMail(to: string, m: { subject: string; trip: string; place: string; answer: string; note: string; link: string; stop: string }): Mail {
-  const p = (text: string, more = "") => `<p style="margin:0 0 16px;font-size:16px;line-height:1.5;${more}">${escape(text)}</p>`;
   const said = m.note ? `“${m.note}”` : "";
   return {
     to, link: m.link, subject: `${m.subject} (${m.trip})`,
     text: `${m.place}\n${m.answer}\n${said}\n\nSee the answers:\n${m.link}\n\nStop these emails for this trip:\n${m.stop}\n`,
-    html: `<div style="font-family:system-ui,sans-serif;color:#13262d;max-width:480px;margin:0 auto;padding:24px">${p(m.place, "font-weight:700")}${p(m.answer)}${said && p(said)}<p style="margin:0 0 24px"><a href="${escape(m.link)}" style="display:inline-block;background:#f5bd1f;color:#13262d;font-weight:700;font-size:16px;text-decoration:none;padding:14px 20px;border-radius:12px">See the answers</a></p><p style="margin:0;font-size:14px"><a href="${escape(m.stop)}" style="color:#0d5566">Stop these emails for this trip</a></p></div>`,
+    html: page(m.link, m.place, `<div style="border-left:5px solid ${SUN};padding:4px 0 4px 14px"><p style="margin:0;font-size:16px;line-height:1.5;font-weight:700">${escape(m.answer)}</p>${said && p(said, "margin:0")}</div>${button(m.link, "See the answers")}<p style="margin:0;font-size:14px"><a href="${escape(m.stop)}" style="color:${SEA}">Stop these emails for this trip</a></p>`),
   };
 }
 
 /** Says an email they sent in arrived, and what was read from it. `planner` is who'll check it, or null when that's them. */
 export function sentInMail(to: string, name: string, drafts: Draft[], planner: string | null, link: string): Mail {
-  const read = drafts.map((d) => {
-    const day = d.what === "plan" ? d.day : d.checkIn;
-    return day ? `${draftLine(d)} (${dayText(day)})` : draftLine(d);
-  });
+  const found = drafts.map((d) => ({ title: draftLine(d), day: d.what === "plan" ? d.day : d.checkIn }));
+  const read = found.map((f) => (f.day ? `${f.title} (${dayText(f.day)})` : f.title));
   const next = planner ? `${planner} will check it and add it to the trip. You don't need to do anything else.` : "Open the trip to check it and add it.";
   const lines = [`Hi ${name},`, ...(read.length ? ["This is what we read:", ...read] : ["We couldn't read it, but it's been kept."]), read.length ? next : planner ? `${planner} can still see what you sent. You don't need to send it again.` : next];
+  const subject = read.length ? "We got what you sent" : "We got it, but couldn't read it";
+  const body = read.length
+    ? `${p(`Hi ${name}, this is what we read:`)}${found.map((f) => readRow(f.title, f.day)).join("")}${p(next, "margin-top:16px")}`
+    : lines.map((l) => p(l)).join("");
   return {
-    to, link, subject: read.length ? "We got what you sent" : "We got it, but couldn't read it",
+    to, link, subject,
     text: `${lines.join("\n\n")}\n\n${link}\n`,
-    html: `<div style="font-family:system-ui,sans-serif;color:#13262d;max-width:480px;margin:0 auto;padding:24px;font-size:16px;line-height:1.5">${lines.map((l) => `<p style="margin:0 0 16px">${escape(l)}</p>`).join("")}<p><a href="${escape(link)}">Open ${APP_NAME}</a></p></div>`,
+    html: page(link, subject, `${body}${button(link, `Open ${APP_NAME}`)}`),
   };
 }
 
