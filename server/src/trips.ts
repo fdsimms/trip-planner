@@ -409,7 +409,13 @@ export function saveCost(db: DB, on: Me, id: string | null, b: Body): string | n
   const row = [text(b.title, "What it was", 80, true), cents, currency, paidBy, JSON.stringify(split), JSON.stringify(amounts), payback ? 1 : 0] as const;
   if (id) db.prepare("UPDATE costs SET title = ?, cents = ?, currency = ?, paid_by = ?, split = ?, amounts = ?, payback = ? WHERE id = ?").run(...row, id);
   const made = id ? null : named(db, "costs", b.id);
-  if (made) db.prepare("INSERT INTO costs (title, cents, currency, paid_by, split, amounts, payback, id, trip_id, added_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(...row, made, on.trip.id, on.me.id);
+  // Paying something that was planned takes it off that list, so it isn't counted in both. If it's already gone, the money was still paid.
+  const planned = !id && typeof b.planned === "string" ? b.planned : null;
+  if (planned) planning(on);
+  if (made) tx(db, () => {
+    db.prepare("INSERT INTO costs (title, cents, currency, paid_by, split, amounts, payback, id, trip_id, added_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(...row, made, on.trip.id, on.me.id);
+    if (planned) db.prepare("DELETE FROM planned WHERE id = ? AND trip_id = ?").run(planned, on.trip.id);
+  });
   return id ?? made;
 }
 function mayChangeCost(db: DB, on: Me, id: string) {
