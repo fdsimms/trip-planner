@@ -153,3 +153,15 @@ dl > div { display: flex; justify-content: space-between; gap: var(--s3); paddin
 @media print { .tabs, .btn, .offline, .toasts { display: none; } .page { padding: 0; } .day { break-inside: avoid; } }
 .rows .tag { display: inline-block; margin-top: var(--s1); } .message textarea { min-height: 13rem; }
 .plain { padding-left: 1.4em; display: grid; gap: var(--s2); } ul.plain { list-style: disc; } ol.plain { list-style: decimal; } .address { overflow-wrap: anywhere; font-weight: 700; }
+
+/* Choosing dates */
+.when { display: grid; gap: var(--s3); padding: var(--s4) 0; } .when > .grow > .soft, .whenline .grow > .soft { display: block; font-size: var(--small); }
+.when .choice { grid-template-columns: repeat(3, minmax(0, 1fr)); } .when .choice button { padding-inline: 4px; line-height: 1.2; font-size: .94rem; }
+.when .choice button.maybe[aria-pressed="true"] { background: var(--sun); color: var(--on-sun); } .when .choice button.no[aria-pressed="true"] { background: var(--ink); color: var(--ground); }
+.whenline { padding: var(--s4) 0; } .whenline .block > span { display: block; } .whenline .tag { display: inline-block; }
+.faces { display: flex; flex-wrap: wrap; gap: var(--s2); margin: var(--s2) 0; } .faces i { position: relative; padding: 0 5px 5px 0; } .faces i:not([class]) { opacity: .3; } .faces .face { border-radius: 4px; }
+.faces svg:not(.face) { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; padding: 2px; border-radius: 50%; border: 2px solid var(--ground); background: var(--sea); stroke: var(--on-sea); stroke-width: 2.200; fill: none; stroke-linecap: round; stroke-linejoin: round; box-sizing: border-box; }
+.faces .maybe svg:not(.face) { background: var(--sun); stroke: var(--on-sun); } .faces .no svg:not(.face) { background: var(--ink); stroke: var(--ground); } .faces .no .face { opacity: .45; }
+.saids dt { flex: none; max-width: 50%; } .saids dd { font-weight: 700; }
+/* A roof the color of the dark page can't be seen on it. */
+.face .roof { fill: var(--ink); } .paints .roof { fill: #13262d; }

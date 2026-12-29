@@ -243,11 +243,30 @@ describe("what Claude changes", () => {
     expect(v.notes).toBe("Car help: 555-0100\nFerry: 555-0101");
   });
 
+  it("adds dates to choose from on a trip without any, and can't answer or pick", async () => {
+    const s = setup();
+    const robin = s.browser();
+    const { id } = await robin.ok("POST", "/trips", { title: "The lake", name: "Robin", others: ["Pat"] });
+    const { people } = await robin.ok("GET", `/trips/${id}`);
+    const pat = s.browser();
+    await pat.ok("POST", "/enter", { token: people[1].token });
+    const c = await connect(s, robin);
+    const choices = [{ from: "2027-10-01", to: "2027-10-04" }, { from: "2027-10-08", to: "2027-10-11" }];
+    expect((await c.tool("add_dates", { trip_id: id, choices, answer_by: "2027-08-01" })).text).toContain("Added 2.");
+    expect((await c.tool("add_dates", { trip_id: id, choices: [...choices, { from: "2027-10-16", to: "2027-10-17" }] })).text).toContain("Added 1. 2 already on the list.");
+    const t = (await c.tool("get_trip", { trip_id: id })).data;
+    expect([t.startsOn, t.days, t.nightsWithNothingBooked, t.datesPeopleAreChoosingFrom.answerBy]).toEqual([null, [], [], "2027-08-01"]);
+    expect(t.datesPeopleAreChoosingFrom.bestFirst[0]).toEqual({ from: "2027-10-01", to: "2027-10-04", works: [], couldMakeItWork: [], cant: [], hasntAnswered: ["Robin", "Pat"] });
+    const left = (await c.tool("whats_left", { trip_id: id, today: "2027-06-01" })).data;
+    expect([left.waitingForYou.sayWhichDatesWork, left.waitingForOthers[0].left]).toEqual([true, ["Which dates work", "What they want in a house"]]);
+    expect((await (await connect(s, pat)).tool("add_dates", { trip_id: id, choices })).error).toBe(true);
+  });
+
   it("has no tool for answering about a house or a question, or for links", async () => {
     const s = await trip();
     const c = await connect(s, s.robin);
     const { json } = await rpc(s, c.tokens.access_token, "tools/list");
-    expect(json.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(["add_cost", "add_good_to_know", "add_to_list", "ask_question", "check_off", "get_house", "get_lists_and_costs", "get_trip", "get_trips", "remove_plan_item", "save_house", "save_plan_item", "set_coming", "whats_left"]);
+    expect(json.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(["add_cost", "add_dates", "add_good_to_know", "add_to_list", "ask_question", "check_off", "get_house", "get_lists_and_costs", "get_trip", "get_trips", "remove_plan_item", "save_house", "save_plan_item", "set_coming", "whats_left"]);
     const fields = Object.keys(json.result.tools.find((t: { name: string }) => t.name === "save_house").inputSchema.properties);
     for (const f of ["around", "neighbors", "around_note", "shown"]) expect(fields).not.toContain(f);
   });

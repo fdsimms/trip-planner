@@ -170,6 +170,25 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX oauth_tokens_grant ON oauth_tokens(grant_id);
   `,
+  // Agreeing on when to go (dates.ts). A trip with no dates yet has '' for starts_on and ends_on, which can't be null.
+  `
+  ALTER TABLE trips ADD COLUMN asking INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE trips ADD COLUMN dates_by TEXT;
+  ALTER TABLE people ADD COLUMN dates_note TEXT NOT NULL DEFAULT '';
+  CREATE TABLE date_choices (
+    id TEXT PRIMARY KEY,
+    trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    starts_on TEXT NOT NULL,
+    ends_on TEXT NOT NULL,
+    UNIQUE (trip_id, starts_on, ends_on)
+  );
+  CREATE TABLE date_answers (
+    choice_id TEXT NOT NULL REFERENCES date_choices(id) ON DELETE CASCADE,
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    answer TEXT NOT NULL,
+    PRIMARY KEY (choice_id, person_id)
+  );
+  `,
 ];
 
 export function openDb(path: string): DB {

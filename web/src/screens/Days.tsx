@@ -4,12 +4,15 @@ import { daysBetween, weekdayText } from "../../../shared/dates.ts";
 import { stayOn } from "../../../shared/rules.ts";
 import { directions, driveText, mapOf, names, nameOf, site, timeText, useTrip } from "../ctx.ts";
 import { BookIt, bookText } from "../Booking.tsx";
+import { Dates } from "./Dates.tsx";
 import { Btn, Choice, Field, Head, Icon, Remove, Sheet } from "../ui.tsx";
 
 export const KINDS: [ItemKind, string][] = [["do", "Something to do"], ["eat", "A meal"], ["drive", "A drive"], ["flight", "A flight"], ["car", "A rental car"], ["other", "Something else"]];
 
 export function Days() {
   const { trip, planner, today } = useTrip();
+  // With no dates there are no days, so this is where they're agreed on.
+  if (!trip.startsOn || !trip.endsOn) return <Dates />;
   const days = daysBetween(trip.startsOn, trip.endsOn);
   return (
     <>
@@ -25,7 +28,7 @@ export function DayPlan({ day, title, past, sleep }: { day: string; title: strin
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const items = trip.items.filter((i) => i.day === day);
-  const [from, to] = [stayOn(trip.stays, daysBetween(trip.startsOn, day).at(-2) ?? ""), stayOn(trip.stays, day)];
+  const [from, to] = [stayOn(trip.stays, daysBetween(trip.startsOn ?? day, day).at(-2) ?? ""), stayOn(trip.stays, day)];
   const shown = items.find((i) => i.id === open);
   const drive = items.reduce((n, i) => n + (i.driveMinutes ?? 0), 0);
   return (
@@ -39,7 +42,7 @@ export function DayPlan({ day, title, past, sleep }: { day: string; title: strin
             {i.at && <time>{timeText(i.at)}</time>}
           </button></li>
         ))}
-        {sleep && day < trip.endsOn && <li>{to ? <a className="line" href={`#/t/${trip.id}/house/${to.id}`}><span className="dot sleep"><Icon name="bed" size={20} /></span><span className="grow">{from && from !== to ? "Move to " : from ? "Another night at " : "Sleep at "}<b>{to.title}</b></span></a> : <a className="line soft" href={`#/t/${trip.id}/houses`}><span className="dot"><Icon name="bed" size={20} /></span><span className="grow">Nowhere to sleep yet</span></a>}</li>}
+        {sleep && trip.endsOn && day < trip.endsOn && <li>{to ? <a className="line" href={`#/t/${trip.id}/house/${to.id}`}><span className="dot sleep"><Icon name="bed" size={20} /></span><span className="grow">{from && from !== to ? "Move to " : from ? "Another night at " : "Sleep at "}<b>{to.title}</b></span></a> : <a className="line soft" href={`#/t/${trip.id}/houses`}><span className="dot"><Icon name="bed" size={20} /></span><span className="grow">Nowhere to sleep yet</span></a>}</li>}
         {!sleep && !items.length && <li className="line soft">Nothing planned. Take it slow.</li>}
       </ul>
       {planner && <Btn kind="ghost" onClick={() => setAdding(true)}><Icon name="plus" size={20} />Add to this day</Btn>}
@@ -99,7 +102,7 @@ export function ItemForm({ item, day, onClose }: { item?: Item; day: string | nu
       {!idea && <Choice label="What is it?" value={f.kind} options={KINDS} onChange={(kind) => setF({ ...f, kind })} />}
       {idea && <Choice value={f.kind} options={[["do", "Something to do"], ["eat", "Somewhere to eat"]]} onChange={(kind) => setF({ ...f, kind })} />}
       <Field label={f.kind === "flight" ? "Which flight?" : "What is it?"} value={f.title} onChange={set("title")} placeholder={{ do: "e.g. Boat tour of the fjord", eat: "e.g. Fish and chips by the harbor", drive: "e.g. Drive up the coast", flight: "e.g. Fly to Gull Cove, AC 123", car: "e.g. Pick up the car", other: "e.g. Laundry" }[f.kind]} />
-      {planner && <Field label="Day" type="date" optional min={trip.startsOn} max={trip.endsOn} value={f.day} onChange={set("day")} hint={idea ? "Without a day it stays an idea." : undefined} />}
+      {planner && trip.startsOn && trip.endsOn && <Field label="Day" type="date" optional min={trip.startsOn} max={trip.endsOn} value={f.day} onChange={set("day")} hint={idea ? "Without a day it stays an idea." : undefined} />}
       {!idea && <div className="two"><Field label="Starts" optional type="time" value={f.at} onChange={set("at")} />{(more || booked) && <Field label="Ends" optional type="time" value={f.until} onChange={set("until")} />}</div>}
       {planner && f.kind !== "drive" && <Choice label="Does it need booking?" value={f.book ? "yes" : "no"} options={[["no", "No, or it's booked"], ["yes", "Still to book"]]} onChange={(v) => setF({ ...f, book: v === "yes" })} />}
       {planner && f.book && f.kind !== "drive" && <Field label="Book it by" type="date" optional value={f.bookBy} onChange={set("bookBy")} />}

@@ -3,11 +3,12 @@ import { HttpError } from "./errors.ts";
 import { type Body, clock, day, link, oneOf, text, whole, yes } from "./check.ts";
 import { partKey, photosOf, roomsOf, staysOf } from "./stays.ts";
 import { ITEM_KINDS, PARTS, type Answer, type Cost, type Item, type Part, type Person, type TripCard, type TripView, type Wants } from "../../shared/types.ts";
-import { daysBetween } from "../../shared/dates.ts";
+import { datesOf, setDates, span } from "./dates.ts";
+import { datesLeft } from "../../shared/when.ts";
 import { isReady } from "../../shared/rules.ts";
 
-export interface TripRow { id: string; title: string; starts_on: string; ends_on: string; token: string; notes: string }
-export interface PersonRow { id: string; trip_id: string; name: string; color: number; planner: number; token: string; wants: string | null; joined_at: string | null }
+export interface TripRow { id: string; title: string; /** '' for both until the dates are picked. */ starts_on: string; ends_on: string; asking: number; dates_by: string | null; token: string; notes: string }
+export interface PersonRow { id: string; trip_id: string; name: string; color: number; planner: number; token: string; wants: string | null; joined_at: string | null; dates_note: string }
 export interface Me { trip: TripRow; me: { id: string; name: string; planner: boolean }; people: PersonRow[] }
 
 const NOT_ON_IT = "This trip doesn't exist, or you aren't on it. Open the link you were sent.";
@@ -31,16 +32,8 @@ export function planning(on: Me): Me {
 
 export const tripsFor = (db: DB, key: string | undefined): TripCard[] => (key ? tripsAs(db, sha256(key)) : []);
 export const tripsAs = (db: DB, keyHash: string): TripCard[] =>
-  db.prepare("SELECT t.id, t.title, t.starts_on AS startsOn, t.ends_on AS endsOn, p.name FROM devices d JOIN trips t ON t.id = d.trip_id JOIN people p ON p.id = d.person_id WHERE d.key_hash = ? ORDER BY t.starts_on DESC").all(keyHash) as unknown as TripCard[];
+  db.prepare("SELECT t.id, t.title, NULLIF(t.starts_on, '') AS startsOn, NULLIF(t.ends_on, '') AS endsOn, p.name FROM devices d JOIN trips t ON t.id = d.trip_id JOIN people p ON p.id = d.person_id WHERE d.key_hash = ? ORDER BY t.starts_on = '' DESC, t.starts_on DESC").all(keyHash) as unknown as TripCard[];
 
-function dates(b: Body): [string, string] {
-  const from = day(b.startsOn, "The first day");
-  const to = day(b.endsOn, "The last day");
-  if (!from || !to) throw new HttpError(400, "Pick the first and last day.");
-  if (to < from) throw new HttpError(400, "The last day has to be after the first.");
-  if (daysBetween(from, to).length > 90) throw new HttpError(400, "A trip can be up to 90 days.");
-  return [from, to];
-}
 const nameOf = (v: unknown, people: PersonRow[], except?: string) => {
   const name = text(v, "The name", 30, true);
   if (people.some((p) => p.id !== except && p.name.toLowerCase() === name.toLowerCase())) throw new HttpError(409, `There's already a ${name} on this trip. Add an initial to tell them apart.`);
@@ -58,12 +51,13 @@ const remember = (db: DB, key: string, tripId: string, personId: string, at: str
 
 export function startTrip(db: DB, key: string, b: Body, at: string): string {
   const title = text(b.title, "Where you're going", 60, true);
-  const [from, to] = dates(b);
+  // Without either, the dates are still to be agreed on.
+  const [from, to] = b.startsOn || b.endsOn ? span(b) : ["", ""];
   const names = [b.name, ...(Array.isArray(b.others) ? b.others : [])];
   if (names.length > 30) throw new HttpError(400, "A trip can have up to 30 people.");
   return tx(db, () => {
     const id = newId();
-    db.prepare("INSERT INTO trips (id, title, starts_on, ends_on, token, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(id, title, from, to, newToken(), at);
+    db.prepare("INSERT INTO trips (id, title, starts_on, ends_on, asking, token, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(id, title, from, to, from ? 0 : 1, newToken(), at);
     names.forEach((n, i) => {
       const person = insertPerson(db, id, nameOf(n, peopleOf(db, id)), i, i === 0);
       if (i === 0) remember(db, key, id, person, at);
@@ -73,12 +67,12 @@ export function startTrip(db: DB, key: string, b: Body, at: string): string {
 }
 export function changeTrip(db: DB, on: Me, b: Body) {
   if ("notes" in b) return void db.prepare("UPDATE trips SET notes = ? WHERE id = ?").run(text(b.notes, "Good to know", 4000), on.trip.id);
-  const [from, to] = dates(b);
+  const [from, to] = on.trip.starts_on || b.startsOn || b.endsOn ? span(b) : ["", ""];
   const title = text(b.title, "Where you're going", 60, true);
   tx(db, () => {
-    db.prepare("UPDATE trips SET title = ?, starts_on = ?, ends_on = ? WHERE id = ?").run(title, from, to, on.trip.id);
-    // A plan on a day that isn't part of the trip anymore would be on no screen, so it's an idea again.
-    db.prepare("UPDATE items SET day = NULL, at = NULL, until = NULL WHERE trip_id = ? AND day IS NOT NULL AND (day < ? OR day > ?)").run(on.trip.id, from, to);
+    db.prepare("UPDATE trips SET title = ? WHERE id = ?").run(title, on.trip.id);
+    // The same dates again is only a new name, so people who are being asked still are.
+    if (from !== on.trip.starts_on || to !== on.trip.ends_on) setDates(db, on.trip.id, from, to);
   });
 }
 
@@ -98,7 +92,7 @@ const byGroupLink = (db: DB, token: unknown) => {
 /** What the group's link shows before someone says who they are. Planners aren't offered: that takes their own link. */
 export function lookAtGroupLink(db: DB, b: Body) {
   const t = byGroupLink(db, b.token);
-  return { title: t.title, startsOn: t.starts_on, endsOn: t.ends_on, people: peopleOf(db, t.id).filter((p) => !p.planner).map(({ id, name, color }) => ({ id, name, color })) };
+  return { title: t.title, startsOn: t.starts_on || null, endsOn: t.ends_on || null, people: peopleOf(db, t.id).filter((p) => !p.planner).map(({ id, name, color }) => ({ id, name, color })) };
 }
 export function joinByGroupLink(db: DB, key: string, b: Body, at: string): string {
   const t = byGroupLink(db, b.token);
@@ -207,11 +201,12 @@ export function tripView(db: DB, on: Me): TripView {
       votes: mine != null || q.settled != null ? here.map((v) => ({ personId: v.person_id, option: v.option })) : null };
   });
   const unanswered = (id: string) => questions.filter((q) => q.settled == null && !votes.some((v) => v.question_id === q.id && v.person_id === id)).length;
+  const dates = datesOf(db, on);
   const packing = (db.prepare("SELECT * FROM packing WHERE trip_id = ? AND (owner_id IS NULL OR owner_id = ?) ORDER BY rowid").all(trip.id, me.id) as { id: string; title: string; owner_id: string | null; brought_by: string | null; buy: number; packed: number }[]).map((p) => ({
     id: p.id, title: p.title, mine: !!p.owner_id, buy: !!p.buy, broughtBy: p.brought_by, packed: !!p.packed }));
   return {
-    id: trip.id, title: trip.title, startsOn: trip.starts_on, endsOn: trip.ends_on, notes: trip.notes, me: me.id,
-    people: people.map((p): Person => ({ id: p.id, name: p.name, color: p.color, planner: !!p.planner, joined: !!p.joined_at, ready: isReady(p, all, unanswered(p.id)), wants: sees(p.id) && p.wants ? JSON.parse(p.wants) : null, ...(me.planner ? { unanswered: unanswered(p.id), token: p.token } : {}) })),
+    id: trip.id, title: trip.title, startsOn: trip.starts_on || null, endsOn: trip.ends_on || null, dates, notes: trip.notes, me: me.id,
+    people: people.map((p): Person => ({ id: p.id, name: p.name, color: p.color, planner: !!p.planner, joined: !!p.joined_at, ready: isReady(p, all, unanswered(p.id), datesLeft({ dates }, p.id).length), wants: sees(p.id) && p.wants ? JSON.parse(p.wants) : null, ...(me.planner ? { unanswered: unanswered(p.id), token: p.token } : {}) })),
     stays: all.map((s) => ({ ...s, answers: s.answers.filter((a) => sees(a.personId)) })), items: itemsOf(db, trip.id), questions, packing, costs: costsOf(db, trip.id),
     ...(me.planner ? { token: trip.token } : {}),
   };
@@ -223,6 +218,7 @@ export function saveItem(db: DB, on: Me, id: string | null, b: Body): string {
   if (id && !old) throw new HttpError(404, "That isn't here anymore.");
   const on_ = day("day" in b ? b.day : old?.day, "The day");
   if (!on.me.planner && ((old && old.addedBy !== on.me.id) || old?.day || on_)) throw new HttpError(403, on_ || old?.day ? "Only someone planning the trip can change the days." : "Only the person who added this can change it.");
+  if (on_ && !on.trip.starts_on) throw new HttpError(400, "Pick the trip's dates before putting something on a day.");
   if (on_ && (on_ < on.trip.starts_on || on_ > on.trip.ends_on)) throw new HttpError(400, "That day isn't part of the trip.");
   const v = <K extends keyof Item>(k: K) => (k in b ? b[k] : old?.[k]);
   const at = clock(v("at"), "The time");

@@ -14,7 +14,7 @@ function House({ x, y, w, h, paint, lit = false }: { x: number; y: number; w: nu
   const pane = lit ? "#ffd75e" : paint === 3 ? "#a9c4cc" : "#dff0f3";
   return (
     <g>
-      <path d={`M${x - 4} ${y} L${x + w * 0.38} ${y - r} L${x + w + 4} ${y} Z`} fill={INK} />
+      <path d={`M${x - 4} ${y} L${x + w * 0.38} ${y - r} L${x + w + 4} ${y} Z`} fill={INK} className="roof" />
       <rect x={x} y={y} width={w} height={h} fill={PAINTS[paint]} />
       {[[0.14, 0.14], [0.62, 0.14], [0.14, 0.56]].map(([a, b]) => <rect key={`${a}${b}`} x={x + w * a} y={y + h * b} width={ww} height={h * 0.26} fill={pane} stroke={paint === 3 ? "#48606a" : "#fff"} strokeWidth={Math.max(1.2, w / 28)} />)}
       <rect x={x + w * 0.62} y={y + h * 0.54} width={ww} height={h * 0.46} fill={DOORS[paint]} />

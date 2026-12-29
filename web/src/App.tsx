@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TripView } from "../../shared/types.ts";
 import { dayKey } from "../../shared/dates.ts";
 import { waitingFor } from "../../shared/rules.ts";
+import { datesLeft } from "../../shared/when.ts";
 import { api, ApiError, fromKept } from "./api.ts";
 import { canHold, withHeld } from "../../shared/held.ts";
 import { madeId, useHeld } from "./held.ts";
@@ -10,6 +11,7 @@ import { Btn, Icon, type IconName, Nothing } from "./ui.tsx";
 import { Front, Personal, Group } from "./screens/Front.tsx";
 import { Home } from "./screens/Home.tsx";
 import { Days } from "./screens/Days.tsx";
+import { Dates } from "./screens/Dates.tsx";
 import { Houses, HousePage } from "./screens/Houses.tsx";
 import { Look } from "./screens/Look.tsx";
 import { EditHouse } from "./screens/EditHouse.tsx";
@@ -40,7 +42,7 @@ export function App() {
 }
 
 const TABS: [string, IconName, string][] = [["", "home", "Home"], ["days", "days", "Days"], ["houses", "houses", "Houses"], ["ideas", "ideas", "Ideas"], ["more", "more", "More"]];
-const UNDER: Record<string, string> = { packing: "more", costs: "more", people: "more", questions: "more", wants: "more", notes: "more", claude: "more", house: "houses", look: "houses", edit: "houses" };
+const UNDER: Record<string, string> = { dates: "more", packing: "more", costs: "more", people: "more", questions: "more", wants: "more", notes: "more", claude: "more", house: "houses", look: "houses", edit: "houses" };
 
 function Trip({ id, path }: { id: string; path: string[] }) {
   const [saved, setTrip] = useState<TripView | null>(null);
@@ -108,10 +110,12 @@ function Trip({ id, path }: { id: string; path: string[] }) {
   const me = trip.people.find((p) => p.id === trip.me)!;
   const ctx: Ctx = { trip, me, planner: me.planner, today, act, take, say };
   const [page = "", arg] = path;
-  const at = UNDER[page] ?? page;
-  const waiting: Record<string, boolean> = { houses: waitingFor(trip.stays, me).length > 0, more: trip.questions.some((q) => q.mine == null && q.settled == null) };
+  // Until there are dates, choosing them is what the Days tab is for.
+  const at = page === "dates" && !trip.startsOn ? "days" : UNDER[page] ?? page;
+  const choosing = datesLeft(trip, me.id).length > 0;
+  const waiting: Record<string, boolean> = { days: choosing && !trip.startsOn, houses: waitingFor(trip.stays, me).length > 0, more: (choosing && !!trip.startsOn) || trip.questions.some((q) => q.mine == null && q.settled == null) };
   const screen = {
-    "": <Home />, days: <Days />, houses: <Houses />, house: <HousePage id={arg} />, look: <Look key={arg} id={arg} />, edit: <EditHouse key={arg} id={arg} />, ideas: <Ideas />,
+    "": <Home />, days: <Days />, dates: <Dates />, houses: <Houses />, house: <HousePage id={arg} />, look: <Look key={arg} id={arg} />, edit: <EditHouse key={arg} id={arg} />, ideas: <Ideas />,
     more: <More />, notes: <Notes />, packing: <Packing />, costs: <Costs />, people: <People />, wants: <WantsPage />, questions: <Questions />, claude: <Claude />,
   }[page] ?? <Home />;
   return (

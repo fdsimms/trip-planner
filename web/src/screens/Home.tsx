@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import { addDays, dayText, daysBetween, rangeText, weekdayText } from "../../../shared/dates.ts";
 import { openNights } from "../../../shared/rules.ts";
+import { bestFirst, datesLeft, isOver } from "../../../shared/when.ts";
 import { settleUp } from "../../../shared/costs.ts";
 import { money } from "../../../shared/parts.ts";
-import { nameOf, names, useTrip } from "../ctx.ts";
+import { datesText, nameOf, names, useTrip } from "../ctx.ts";
 import { Icon } from "../ui.tsx";
 import { Harbor } from "../art.tsx";
 import { DayPlan } from "./Days.tsx";
@@ -13,8 +14,9 @@ import { Tonight } from "./Houses.tsx";
 
 export function Home() {
   const { trip, today } = useTrip();
-  const before = daysBetween(today, trip.startsOn).length - 1;
-  const during = today >= trip.startsOn && today <= trip.endsOn;
+  const { startsOn, endsOn } = trip;
+  const before = startsOn ? daysBetween(today, startsOn).length - 1 : 0;
+  const during = !!startsOn && !!endsOn && today >= startsOn && today <= endsOn;
   const tomorrow = addDays(today, 1);
   return (
     <>
@@ -22,14 +24,14 @@ export function Home() {
       <div className="stack">
         <div>
           <h1>{during ? weekdayText(today) : trip.title}</h1>
-          <p className="soft">{during ? `Day ${daysBetween(trip.startsOn, today).length} in ${trip.title}` : rangeText(trip.startsOn, trip.endsOn)}</p>
+          <p className="soft">{during ? `Day ${daysBetween(startsOn, today).length} in ${trip.title}` : datesText(trip)}</p>
           {before > 0 && <p className="count"><b>{before}</b> {before === 1 ? "day" : "days"} to go</p>}
         </div>
         {during && <><DayPlan day={today} title="Today" /><Tonight night={today} /></>}
         <ForYou />
-        {during && tomorrow <= trip.endsOn && <DayPlan day={tomorrow} title="Tomorrow" />}
-        {before > 0 && <><StillToBook /><Planning /></>}
-        {today > trip.endsOn && <p>Home again. <a href={`#/t/${trip.id}/costs`}>See who owes whom</a>, and thank whoever planned it.</p>}
+        {during && tomorrow <= endsOn && <DayPlan day={tomorrow} title="Tomorrow" />}
+        {(before > 0 || !startsOn) && <><StillToBook /><Planning /></>}
+        {isOver(trip, today) && <p>Home again. <a href={`#/t/${trip.id}/costs`}>See who owes whom</a>, and thank whoever planned it.</p>}
       </div>
     </>
   );
@@ -40,7 +42,12 @@ function ForYou() {
   const { trip, me, planner, today } = useTrip();
   const T = `#/t/${trip.id}`;
   const todo: { title: string; text: ReactNode; label: string; href: string }[] = [];
-  if (today <= trip.endsOn) {
+  if (!isOver(trip, today)) {
+    const dates = datesLeft(trip, me.id).length;
+    const { asking, choices, answerBy } = trip.dates;
+    if (dates) todo.push({ title: "Which dates work for you?", text: `${dates === 1 ? "1 set of dates to answer." : `${dates} sets of dates. One tap each.`}${answerBy && answerBy >= today ? ` Please answer by ${dayText(answerBy)}.` : ""}`, label: "Choose dates", href: `${T}/dates` });
+    else if (planner && !trip.startsOn && !choices.length) todo.push({ title: "When should you go?", text: "Add some dates, and everyone says which ones work for them.", label: "Add dates", href: `${T}/dates` });
+    else if (planner && asking && choices.length && trip.people.every((p) => !datesLeft(trip, p.id).length)) todo.push({ title: "Everyone has answered about the dates", text: "Pick the ones that work best.", label: "Pick the dates", href: `${T}/dates` });
     if (!me.wants) todo.push({ title: `${me.name}, what do you want in a house?`, text: "Four quick choices. We'll check every house for them.", label: "Say what you want", href: `${T}/wants` });
     for (const s of waitingOn(trip, me, today).stays) {
       const again = s.answers.some((a) => a.personId === me.id && a.stale);
@@ -49,10 +56,10 @@ function ForYou() {
     const open = trip.questions.filter((q) => q.mine == null && q.settled == null);
     if (open.length) todo.push({ title: open.length === 1 ? open[0].title : `${open.length} quick questions`, text: open.length === 1 ? "One tap." : "One tap each.", label: "Answer", href: `${T}/questions` });
   }
-  const owe = today > trip.endsOn ? settleUp(trip.costs).filter((o) => o.from === me.id) : [];
+  const owe = isOver(trip, today) ? settleUp(trip.costs).filter((o) => o.from === me.id) : [];
   for (const o of owe) todo.push({ title: `You owe ${nameOf(trip, o.to)} ${money(o.cents, o.currency)}`, text: "Once you've paid, mark it so everyone knows.", label: "See the costs", href: `${T}/costs` });
   const [first, ...rest] = todo;
-  if (!first) return today >= trip.startsOn || (planner && !trip.stays.length) ? null : <p className="note good"><b>Nothing needed from you.</b> Your lights are on.</p>;
+  if (!first) return (trip.startsOn && today >= trip.startsOn) || (planner && !trip.stays.length) ? null : <p className="note good"><b>Nothing needed from you.</b> Your lights are on.</p>;
   return (
     <section className="stack tight" aria-label="For you">
       <div className="call"><h2>{first.title}</h2><p>{first.text}</p><a className="btn dark" href={first.href}>{first.label}</a></div>
@@ -66,17 +73,20 @@ function Planning() {
   const { trip, me, planner, today } = useTrip();
   const T = `#/t/${trip.id}`;
   const open = openNights(trip);
-  const nights = daysBetween(trip.startsOn, trip.endsOn).length - 1;
-  const empty = daysBetween(trip.startsOn, trip.endsOn).filter((d) => !trip.items.some((i) => i.day === d)).length;
+  const days = trip.startsOn && trip.endsOn ? daysBetween(trip.startsOn, trip.endsOn) : [];
+  const nights = days.length - 1;
+  const { choices } = trip.dates;
+  const top = bestFirst(choices, trip.people)[0];
+  const empty = days.filter((d) => !trip.items.some((i) => i.day === d)).length;
   const ideas = trip.items.filter((i) => !i.day).length;
   const unsent = trip.people.filter((p) => !p.joined).length;
   const lines: [string, string, string][] = [
-    ["houses", open.length ? `${nights - open.length} of ${nights} nights booked` : "Every night is booked", open.length ? `Nowhere yet: ${open.length > 3 ? `${open.length} nights` : open.map(dayText).join(", ")}` : [...new Set(trip.stays.filter((s) => s.booked).map((s) => s.town || s.title))].join(", then ")],
+    ...(!days.length ? [["dates", choices.length ? `${choices.length} ${choices.length === 1 ? "set" : "sets"} of dates to choose from` : "No dates to choose from yet", top?.answers.length ? `Best so far: ${rangeText(top.from, top.to)}` : ""], ["houses", trip.stays.length ? `${trip.stays.length} ${trip.stays.length === 1 ? "house" : "houses"} to look at` : "No houses yet", ""]] as [string, string, string][] : [["houses", open.length ? `${nights - open.length} of ${nights} nights booked` : "Every night is booked", open.length ? `Nowhere yet: ${open.length > 3 ? `${open.length} nights` : open.map(dayText).join(", ")}` : [...new Set(trip.stays.filter((s) => s.booked).map((s) => s.town || s.title))].join(", then ")]] as [string, string, string][]),
     ["ideas", ideas ? `${ideas} ${ideas === 1 ? "idea" : "ideas"} for things to do` : "What would you like to do?", ideas ? "Say which ones you're in for" : "Add the first idea"],
-    ["days", empty ? `${empty} ${empty === 1 ? "day" : "days"} with nothing planned` : "Every day has a plan", "See day by day"],
+    ...(days.length ? [["days", empty ? `${empty} ${empty === 1 ? "day" : "days"} with nothing planned` : "Every day has a plan", "See day by day"]] as [string, string, string][] : []),
   ];
   const slow = trip.people.filter((p) => p.joined && p.id !== me.id && isWaiting(waitingOn(trip, p, today))).map((p) => p.name);
   if (planner && slow.length) lines.unshift(["people", `Waiting for ${names(slow)}`, "Send a reminder"]);
   if (planner && unsent) lines.unshift(["people", unsent === 1 ? "1 person hasn't opened the trip" : `${unsent} people haven't opened the trip`, "Send them their links"]);
-  return <section><h2>The trip so far</h2><ul className="rows">{lines.map(([p, a, b]) => <li key={p}><a className="line" href={`${T}/${p}`}><span className="grow"><b>{a}</b><span className="soft">{b}</span></span><Icon name="next" /></a></li>)}</ul></section>;
+  return <section><h2>The trip so far</h2><ul className="rows">{lines.map(([p, a, b]) => <li key={p}><a className="line" href={`${T}/${p}`}><span className="grow"><b>{a}</b>{b && <span className="soft">{b}</span>}</span><Icon name="next" /></a></li>)}</ul></section>;
 }

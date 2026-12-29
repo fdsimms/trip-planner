@@ -31,7 +31,7 @@ without asking the owner:
 ## Rules
 
 - **`tripView` (`server/src/trips.ts`) is the only place that decides who sees what**: answers and wants go to their person and the planners,
-  links to planners only, your own list to you only, votes once you've voted. Anything new gets a case in `server/test/visibility.test.ts`.
+  links to planners only, your own list to you only, votes once you've voted, and answers about dates to everyone. Anything new gets a case in `server/test/visibility.test.ts`.
 - **Every change checks permission on the server**, starting from `onTrip` and `planning`. The app only hides buttons.
 - **A screen that shows what a rule decides calls it** (`shared/rules.ts`, `shared/costs.ts`), never a second copy.
 - **Days are "2027-07-10"** and go through `shared/dates.ts`. Never cut one out of `toISOString()` (UTC). Times on the plan have no zone: 9:00 is
@@ -40,8 +40,10 @@ without asking the owner:
 - **What can be changed with no signal is `canHold`** (`shared/held.ts`), and `withHeld` shows it until it's sent. Add only what can't be wrong by the
   time it arrives, never an answer about a house, and make sending it twice harmless. `server/test/held.test.ts` checks both against the server.
 - **What someone still has to do is `waitingOn`** (`shared/remind.ts`), for the list, the text and Home.
+- **A trip may have no dates yet** (`startsOn` and `endsOn` are null), so anything about days has to work without them. Which dates to ask about, how
+  they're ranked and what a pick disturbs is `shared/when.ts`. Silence is never a yes, and a planner sees who can't come before picking.
 - **Claude acts as the person who connected it** (`server/src/mcp.ts`): every tool goes through `onTripAs`, `tripView` and the functions the app's
-  routes call. It's never given anyone's link, and it can't answer about a house, vote, say what's around a house or show one to everyone: it would take
+  routes call. It's never given anyone's link, and it can't answer about a house or dates, pick the dates, vote, say what's around a house or show one to everyone: it would take
   that from the listing, which is the mistake this app exists to prevent. Something new for planners to fill in gets a field in `save_house` or
   `save_plan_item`, unless somebody has to have looked first.
 - **Links to a person's own place go in a request's body, never its address**, so they don't end up in a log.

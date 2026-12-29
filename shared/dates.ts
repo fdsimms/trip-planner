@@ -22,8 +22,11 @@ export function daysBetween(from: string, to: string): string[] {
 }
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+export const weekdayName = (day: string) => WEEKDAYS[asDate(day).getDay()];
+/** "October 2027". */
+export const monthText = (day: string) => `${MONTHS[asDate(day).getMonth()]} ${day.slice(0, 4)}`;
 export const dayText = (day: string) => `${MONTHS[asDate(day).getMonth()]} ${asDate(day).getDate()}`;
-export const weekdayText = (day: string) => `${WEEKDAYS[asDate(day).getDay()]}, ${dayText(day)}`;
+export const weekdayText = (day: string) => `${weekdayName(day)}, ${dayText(day)}`;
 export const rangeText = (from: string, to: string) =>
-  from.slice(0, 7) === to.slice(0, 7) ? `${dayText(from)} to ${asDate(to).getDate()}` : `${dayText(from)} to ${dayText(to)}`;
+  from === to ? dayText(from) : from.slice(0, 7) === to.slice(0, 7) ? `${dayText(from)} to ${asDate(to).getDate()}` : `${dayText(from)} to ${dayText(to)}`;
 export const nightsBetween = (from: string, to: string) => Math.max(0, daysBetween(from, to).length - 1);
