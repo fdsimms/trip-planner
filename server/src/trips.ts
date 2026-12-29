@@ -246,7 +246,7 @@ export function setPay(db: DB, on: Me, b: Body) {
 export function freshLink(db: DB, key: string, on: Me, id: string) {
   personIn(planning(on), id);
   tx(db, () => {
-    db.prepare("UPDATE people SET token = ?, inbox = NULL WHERE id = ?").run(newToken(), id);
+    db.prepare("UPDATE people SET token = ?, inbox = NULL, inbox_was = NULL WHERE id = ?").run(newToken(), id);
     const mine = id === on.me.id, hash = sha256(key);
     db.prepare("DELETE FROM devices WHERE person_id = ? AND key_hash != ?").run(id, mine ? hash : "");
     // Whoever had the old link could have added an email of their own, so for anyone else that goes too.

@@ -54,12 +54,23 @@ const READING_MS = 5 * 60_000;
 const FILE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp", "image/heic", "application/pdf"];
 
 const LETTERS = "abcdefghjkmnpqrstuvwxyz23456789";
-/** Their own address, made the first time it's asked for. A new link drops it (trips.ts, freshLink). */
+/** A name as it can go in an address: cut between words where it's long, and empty when none of it can. */
+function inAddress(s: string, max: number) {
+  const all = s.normalize("NFD").replace(/\p{M}|['’]/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const cut = all.slice(0, max);
+  return all.length > max && all[max] !== "-" && cut.includes("-") ? cut.slice(0, cut.lastIndexOf("-")) : cut.replace(/-$/, "");
+}
+
+/**
+ * Their own address, made the first time it's asked for. It starts with the trip's name, so someone on two trips can tell
+ * their addresses apart, and stays as it is when the trip is renamed. A new link drops it (trips.ts, freshLink).
+ */
 export function addressOf(db: DB, on: Me, domain: string): string {
   let local = (db.prepare("SELECT inbox FROM people WHERE id = ?").get(on.me.id) as { inbox: string | null }).inbox;
   if (!local) {
-    const name = on.me.name.normalize("NFD").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 16) || "trip";
-    local = `${name}-${Array.from({ length: 8 }, () => LETTERS[randomInt(LETTERS.length)]).join("")}`;
+    const secret = Array.from({ length: 8 }, () => LETTERS[randomInt(LETTERS.length)]).join("");
+    // Under 64 characters, the most an address can have before the @.
+    local = [inAddress(on.trip.title, 30), inAddress(on.me.name, 16), secret].filter(Boolean).join("-");
     db.prepare("UPDATE people SET inbox = ? WHERE id = ?").run(local, on.me.id);
   }
   return `${local}@${domain}`;
@@ -106,7 +117,7 @@ interface Who { id: string; trip_id: string; name: string; email: string | null 
 export async function receive(db: DB, inbox: Inbox, emailId: string, o: { url: string; now: Date; send: (mail: Mail) => Promise<unknown> }): Promise<{ reading: Promise<void> }> {
   const email = await inbox.fetch(emailId);
   const locals = [...new Set(email.to.map((a) => a.toLowerCase().match(/([^\s<>"]+)@([^\s<>"]+)/)).filter((m) => m && m[2] === inbox.domain.toLowerCase()).map((m) => m![1]))];
-  const found = locals.flatMap((local) => db.prepare("SELECT p.id, p.trip_id, p.name, a.email FROM people p LEFT JOIN accounts a ON a.id = p.account_id WHERE p.inbox = ?").all(local) as unknown as Who[]);
+  const found = locals.flatMap((local) => db.prepare("SELECT p.id, p.trip_id, p.name, a.email FROM people p LEFT JOIN accounts a ON a.id = p.account_id WHERE p.inbox = ? OR p.inbox_was = ?").all(local, local) as unknown as Who[]);
   const jobs = found.map((who) => {
     const since = new Date(o.now.getTime() - 86_400_000).toISOString();
     const lately = db.prepare("SELECT COUNT(*) AS everyone, COALESCE(SUM(person_id = ?), 0) AS theirs FROM sent WHERE asked = 1 AND at > ?").get(who.id, since) as { everyone: number; theirs: number };
