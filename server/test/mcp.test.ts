@@ -162,7 +162,7 @@ describe("what Claude sees", () => {
     const s = await trip();
     const c = await connect(s, s.robin);
     await s.house({ checkIn: "2027-07-10", checkOut: "2027-07-13", booked: true, cancelBy: "2027-05-01" });
-    await c.tool("save_plan_item", { trip_id: s.id, title: "Boat tour", day: "2027-07-11", still_to_book: true, book_by: "2027-02-20" });
+    await c.tool("save_plan_item", { trip_id: s.id, items: [{ title: "Boat tour", day: "2027-07-11", still_to_book: true, book_by: "2027-02-20" }] });
     const { data } = await c.tool("whats_left", { trip_id: s.id, today: "2027-03-01" });
     expect(data.stillToBook).toMatchObject([{ title: "Boat tour", bookBy: "2027-02-20", late: true }]);
     expect(data.nightsWithNothingBooked).toEqual(["2027-07-13", "2027-07-14", "2027-07-15", "2027-07-16"]);
@@ -203,12 +203,12 @@ describe("what Claude changes", () => {
     const c = await connect(s, s.pat);
     const refused = async (name: string, args: object) => expect((await c.tool(name, { trip_id: s.id, ...args })).error, name).toBe(true);
     await refused("save_house", { title: "Mine" });
-    await refused("save_plan_item", { title: "Whales", day: "2027-07-11" });
-    await refused("save_plan_item", { title: "Whales", still_to_book: true });
+    await refused("save_plan_item", { items: [{ title: "Whales", day: "2027-07-11" }] });
+    await refused("save_plan_item", { items: [{ title: "Whales", still_to_book: true }] });
     await refused("ask_question", { title: "Which?", options: ["A", "B"] });
-    await refused("add_good_to_know", { line: "Hello" });
-    const idea = (await c.tool("save_plan_item", { trip_id: s.id, title: "Whales" })).data;
-    expect(idea).toMatchObject({ title: "Whales", in: ["Pat"] });
+    await refused("add_good_to_know", { lines: ["Hello"] });
+    const [idea] = (await c.tool("save_plan_item", { trip_id: s.id, items: [{ title: "Whales" }] })).data.items;
+    expect(idea).toMatchObject({ title: "Whales", saidTheyreIn: ["Pat"] });
     await s.robin.ok("PATCH", `${s.T}/items/${idea.id}`, { day: "2027-07-11" });
     await refused("remove_plan_item", { item_id: idea.id });
     await refused("set_coming", { item_id: idea.id, coming: true, person: "Lee" });
@@ -221,27 +221,54 @@ describe("what Claude changes", () => {
     const s = await trip();
     const c = await connect(s, s.robin);
     const say = async (name: string, args: object) => { const r = await c.tool(name, { trip_id: s.id, ...args }); expect(r.error, r.text).toBe(true); return r.text; };
-    expect(await say("save_plan_item", { title: "Dinner", at: "18:00" })).toContain("needs a day");
-    expect(await say("save_plan_item", { title: "Dinner", book_by: "2027-05-01" })).toContain("still_to_book");
-    expect(await say("save_plan_item", { title: "Dinner", day: "2027-09-01" })).toContain("isn't part of the trip");
+    expect(await say("save_plan_item", { items: [{ title: "Dinner", at: "18:00" }] })).toContain("needs a day");
+    expect(await say("save_plan_item", { items: [{ title: "Dinner", book_by: "2027-05-01" }] })).toContain("still_to_book");
+    expect(await say("save_plan_item", { items: [{ title: "Dinner", day: "2027-09-01" }] })).toContain("isn't part of the trip");
     expect(await say("add_cost", { title: "Gas", amount: 60, currency: "CAD", paid_by: "Zed" })).toContain("Robin, Pat, Lee");
   });
 
   it("adds a flight, then books it, a cost, a list and a note", async () => {
     const s = await trip();
     const c = await connect(s, s.robin);
-    const { id } = (await c.tool("save_plan_item", { trip_id: s.id, kind: "flight", title: "Fly home", day: "2027-07-17", at: "16:20", still_to_book: true, book_by: "2027-04-01" })).data;
-    const booked = (await c.tool("save_plan_item", { trip_id: s.id, item_id: id, still_to_book: false, confirmation: "QX9M4B" })).data;
+    const { items: [{ id }] } = (await c.tool("save_plan_item", { trip_id: s.id, items: [{ kind: "flight", title: "Fly home", day: "2027-07-17", at: "16:20", still_to_book: true, book_by: "2027-04-01" }] })).data;
+    const booked = (await c.tool("save_plan_item", { trip_id: s.id, items: [{ item_id: id, still_to_book: false, confirmation: "QX9M4B" }] })).data.items[0];
     expect(booked).toMatchObject({ title: "Fly home", at: "16:20", confirmation: "QX9M4B" });
     expect(booked.stillToBook ?? booked.bookBy).toBeUndefined();
     await c.tool("add_cost", { trip_id: s.id, title: "Gas", amount: 43.1, currency: "CAD", paid_by: "me", for: ["robin", "Pat"] });
     expect((await c.tool("add_to_list", { trip_id: s.id, list: "buy", things: ["Coffee", "Bread", "coffee"] })).text).toContain("Added 2. 1 already");
-    await c.tool("add_good_to_know", { trip_id: s.id, line: "Car help: 555-0100" });
-    await c.tool("add_good_to_know", { trip_id: s.id, line: "Ferry: 555-0101" });
+    await c.tool("add_good_to_know", { trip_id: s.id, lines: ["Car help: 555-0100"] });
+    await c.tool("add_good_to_know", { trip_id: s.id, lines: ["Ferry: 555-0101"] });
     const v = await s.view(s.pat);
     expect(v.costs).toMatchObject([{ title: "Gas", cents: 4310, paidBy: s.ids.robin, split: [s.ids.robin, s.ids.pat] }]);
     expect(v.packing.map((p) => [p.title, p.buy])).toEqual([["Coffee", true], ["Bread", true]]);
     expect(v.notes).toBe("Car help: 555-0100\nFerry: 555-0101");
+  });
+
+  it("saves several things at once, or none of them", async () => {
+    const s = await trip();
+    const c = await connect(s, s.robin);
+    const save = (items: object[]) => c.tool("save_plan_item", { trip_id: s.id, items });
+    const made = await save([{ title: "Whales" }, { title: "Dinner", day: "2027-07-11" }]);
+    expect(made.text).toContain("Added 2.");
+    const both = await save([{ item_id: made.data.items[0].id, note: "Bring a coat" }, { title: "Hike" }]);
+    expect(both.text).toContain("Added 1. Changed 1.");
+    const before = await s.view(s.robin);
+    const refused = await save([{ title: "Lunch" }, { title: "Ferry", day: "2027-09-01" }]);
+    expect(refused.error).toBe(true);
+    expect(refused.text).toContain('Item 2 ("Ferry")');
+    expect(refused.text).toContain("Nothing was saved.");
+    await c.tool("add_good_to_know", { trip_id: s.id, lines: ["Car help: 555-0100", "Ferry: 555-0101"] });
+    expect((await c.tool("add_good_to_know", { trip_id: s.id, lines: ["Fine", "x".repeat(4000)] })).error).toBe(true);
+    const after = await s.view(s.robin);
+    expect(after.items).toEqual(before.items);
+    expect(after.notes).toBe("Car help: 555-0100\nFerry: 555-0101");
+  });
+
+  it("says someone just added can't see the trip yet", async () => {
+    const s = await trip();
+    const c = await connect(s, s.robin);
+    expect((await c.tool("add_person", { trip_id: s.id, name: "Sam" })).text).toContain("can't see the trip until");
+    expect((await c.tool("get_trip", { trip_id: s.id })).data.people.at(-1)).toMatchObject({ name: "Sam", hasOpenedIt: false });
   });
 
   it("fixes and deletes costs, list things and notes, and records a payback", async () => {
@@ -265,7 +292,7 @@ describe("what Claude changes", () => {
     await ok("remove_from_list", { thing_id: (await s.view(s.robin)).packing[0].id });
     expect((await s.view(s.robin)).packing.map((p) => p.title)).toEqual(["Bread"]);
 
-    for (const line of ["Car help: 555-0100", "Ferry: 555-0101"]) await ok("add_good_to_know", { line });
+    for (const line of ["Car help: 555-0100", "Ferry: 555-0101"]) await ok("add_good_to_know", { lines: [line] });
     await ok("change_good_to_know", { line: "Car help: 555-0100", new_line: "Car help: 555-0199" });
     await ok("change_good_to_know", { line: "Ferry: 555-0101", new_line: null });
     expect((await s.view(s.robin)).notes).toBe("Car help: 555-0199");
@@ -297,7 +324,7 @@ describe("what Claude changes", () => {
     const [robin, pat] = [await connect(s, s.robin), await connect(s, s.pat)];
     await robin.tool("add_cost", { trip_id: s.id, title: "Gas", amount: 60, currency: "CAD", paid_by: "me" });
     await robin.tool("ask_question", { trip_id: s.id, title: "Dinner?", options: ["Fish", "Pizza"] });
-    await robin.tool("add_good_to_know", { trip_id: s.id, line: "Hello" });
+    await robin.tool("add_good_to_know", { trip_id: s.id, lines: ["Hello"] });
     await robin.tool("add_dates", { trip_id: s.id, choices: [{ from: "2027-10-01", to: "2027-10-04" }] });
     const v = await s.view(s.robin);
     const refused = async (name: string, args: object) => expect((await pat.tool(name, { trip_id: s.id, ...args })).error, name).toBe(true);
