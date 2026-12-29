@@ -15,6 +15,7 @@ import { isIdea, isReady, isSkipped } from "../../shared/rules.ts";
 import { leavePlanned, plannedOf } from "./planned.ts";
 import { carsOf, travelOf } from "./travel.ts";
 import { newsFor } from "./news.ts";
+import { mineOf } from "./todos.ts";
 import { addComment, mayTalk, removeComment, sawComments, talkOf, type Thing } from "./comments.ts";
 
 export interface TripRow { id: string; title: string; /** '' for both until the dates are picked. */ starts_on: string; ends_on: string; asking: number; dates_by: string | null; token: string; notes: string; scene: Scene; draft_days: number; time_zone: string; currencies: string }
@@ -309,6 +310,7 @@ export function tripView(db: DB, on: Me): TripView {
     stays: all.map((s) => ({ ...s, answers: s.answers.filter((a) => sees(a.personId)) })), items, questions, travel: travelOf(db, trip.id), cars: carsOf(db, trip.id), packing, costs: costsOf(db, trip.id), planned: plannedOf(db, trip.id), sent: sentOf(db, on),
     draftDays: trip.starts_on ? 0 : Math.max(trip.draft_days, ...items.map((i) => i.draftDay ?? 0)),
     ...(me.planner ? { token: trip.token, news: newsFor(db, on, all, dates), alerts: !on.person.no_alerts } : {}),
+    mine: mineOf(db, me.id),
   };
 }
 

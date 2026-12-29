@@ -357,6 +357,26 @@ export const MIGRATIONS: string[] = [
   UPDATE items SET days_later = 1 WHERE kind = 'flight' AND until IS NOT NULL AND at IS NOT NULL AND until <= at;
   ALTER TABLE trips ADD COLUMN currencies TEXT NOT NULL DEFAULT '["CAD","USD"]';
   `,
+  // Someone's own to-dos on a trip (todos.ts), and where the to-do app they connected keeps each thing. Nobody else is sent either.
+  `
+  CREATE TABLE todos (
+    id TEXT PRIMARY KEY,
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    ref TEXT,
+    title TEXT NOT NULL,
+    due TEXT,
+    done INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX todos_person ON todos(person_id);
+  CREATE TABLE task_links (
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    key TEXT NOT NULL,
+    ref TEXT NOT NULL,
+    PRIMARY KEY (person_id, key)
+  );
+  ALTER TABLE people ADD COLUMN todo_rev INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE people ADD COLUMN todo_project TEXT;
+  `,
 ];
 
 export function openDb(path: string): DB {
