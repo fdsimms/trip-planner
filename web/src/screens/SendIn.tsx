@@ -2,11 +2,11 @@ import { useEffect, useState } from "react";
 import { APP_NAME } from "../../../shared/app.ts";
 import { dayText } from "../../../shared/dates.ts";
 import { money } from "../../../shared/parts.ts";
-import { draftLine, type SentIn, type StayDraft } from "../../../shared/sent.ts";
+import { draftLine, subjectLine, type SentIn, type StayDraft } from "../../../shared/sent.ts";
 import { api } from "../api.ts";
 import { centsText, nameOf, send, timeText, toCents, useTrip } from "../ctx.ts";
 import type { TripView } from "../../../shared/types.ts";
-import { Btn, Field, Head, Remove, Sheet } from "../ui.tsx";
+import { Btn, Field, Head, Icon, Remove, Sheet } from "../ui.tsx";
 import { type FromEmail, ItemForm } from "./Days.tsx";
 
 /** Under More: your own address to forward things to, and what's waiting to be added. */
@@ -31,7 +31,7 @@ export function SendIn() {
             <p className="soft">Only you have this address, so don't pass it on. You can send from any of your email accounts.</p>
           </> : <p className="soft">{error || "Getting your address"}</p>}
         </section>}
-        {waiting.length > 0 && <section><h2>Waiting to be added</h2><ul className="rows">{waiting.map((s) => <Sent key={s.id} sent={s} add={setAdding} place={(start) => setStay({ sent: s.id, start })} />)}</ul></section>}
+        {waiting.length > 0 && <section><h2>Waiting to be added</h2><ul className="stack tight">{waiting.map((s) => <Sent key={s.id} sent={s} add={setAdding} place={(start) => setStay({ sent: s.id, start })} />)}</ul></section>}
       </div>
       {adding && <ItemForm from={adding} day={adding.start?.day && trip.startsOn && trip.endsOn && adding.start.day >= trip.startsOn && adding.start.day <= trip.endsOn ? adding.start.day : null} onClose={() => setAdding(null)} />}
       {stay && <AddStay sent={stay.sent} start={stay.start} onClose={() => setStay(null)} />}
@@ -44,27 +44,36 @@ function Sent({ sent, add, place }: { sent: SentIn; add: (from: FromEmail) => vo
   const { trip, me, planner, act } = useTrip();
   const by = nameOf(trip, sent.personId);
   const drop = (draft?: string) => act("DELETE", `/sent/${sent.id}${draft ? `?draft=${draft}` : ""}`, undefined, "Removed");
+  // With one thing read from it, not adding that is removing the whole email, so there's one button for both.
+  const only = planner && sent.drafts.length === 1;
+  const remove = (label: string) => <Remove label={label} sure="Remove this and what was sent with it? It can't be brought back." onRemove={() => drop()} />;
   return (
-    <li className="stack">
-      <div><b>{sent.subject || "No subject"}</b><p className="soft">From {sent.personId === me.id ? "you" : by}</p></div>
+    <li className="sent">
+      <div><b>{subjectLine(sent.subject)}</b><p className="soft">From {sent.personId === me.id ? "you" : by}</p></div>
       {sent.reading && <p className="soft">Being read. Look again in a minute.</p>}
-      {!sent.reading && !sent.drafts.length && <>
+      {!sent.reading && !sent.drafts.length && <div className="stack tight">
         <p>This couldn't be read.</p>
         {planner && <Btn onClick={() => add({ id: sent.id, by })}>Add it to the plan yourself</Btn>}
-      </>}
-      {sent.drafts.map((d) => <div key={d.id} className="stack tight">
-        <div><p><b>{draftLine(d)}</b></p>
-          {d.what === "plan" ? <>{d.day && <p>{dayText(d.day)}</p>}{d.at && <p>{timeText(d.at)}</p>}</>
-            : <>{d.checkIn && <p>{d.checkOut ? `${dayText(d.checkIn)} to ${dayText(d.checkOut)}` : dayText(d.checkIn)}</p>}{d.totalCents != null && <p>{money(d.totalCents, d.currency ?? "CAD")}</p>}</>}
+      </div>}
+      {sent.drafts.map((d) => <div key={d.id}>
+        <div className="line">
+          <span className={`dot ${d.what === "plan" ? d.kind : "sleep"}`}><Icon name={d.what === "plan" ? d.kind : "bed"} size={20} /></span>
+          <span className="grow"><b>{draftLine(d)}</b>
+            {d.what === "plan" ? d.day && <span className="soft block">{dayText(d.day)}</span>
+              : <>{d.checkIn && <span className="soft block">{d.checkOut ? `${dayText(d.checkIn)} to ${dayText(d.checkOut)}` : dayText(d.checkIn)}</span>}{d.totalCents != null && <span className="soft block">{money(d.totalCents, d.currency ?? "CAD")}</span>}</>}
+          </span>
+          {d.what === "plan" && d.at && <time>{timeText(d.at)}</time>}
         </div>
-        {planner && <div className="row"><Btn kind="small" onClick={() => (d.what === "plan" ? add({ id: sent.id, by, start: d }) : place(d))}>Check it</Btn><Btn kind="small ghost" onClick={() => drop(d.id)}>Don't add it</Btn></div>}
+        {planner && <div className="row sent-acts"><Btn kind="small dark" onClick={() => (d.what === "plan" ? add({ id: sent.id, by, start: d }) : place(d))}>Check and add</Btn>{only ? remove("Don't add") : <Btn kind="small ghost" onClick={() => drop(d.id)}>Don't add</Btn>}</div>}
       </div>)}
-      <details>
-        <summary>See what was sent</summary>
-        <p className="pre">{sent.text.split(/(https?:\/\/[^\s<>]+)/).map((t, i) => (i % 2 ? <a key={i} href={t} target="_blank" rel="noreferrer">{t}</a> : t))}</p>
-        {sent.files.map((f) => <p key={f.id}><a href={`/api/trips/${trip.id}/sent-files/${f.id}`} target="_blank" rel="noreferrer">{f.name}</a></p>)}
-      </details>
-      <Remove label="Remove it all" sure="Remove this and what was sent with it? It can't be brought back." onRemove={() => drop()} />
+      <div className="sent-foot">
+        <details>
+          <summary>See what was sent</summary>
+          <p className="pre">{sent.text.split(/(https?:\/\/[^\s<>]+)/).map((t, i) => (i % 2 ? <a key={i} href={t} target="_blank" rel="noreferrer">{t}</a> : t))}</p>
+          {sent.files.map((f) => <p key={f.id}><a href={`/api/trips/${trip.id}/sent-files/${f.id}`} target="_blank" rel="noreferrer">{f.name}</a></p>)}
+        </details>
+        {!only && remove(sent.drafts.length > 1 ? "Remove all" : "Remove")}
+      </div>
     </li>
   );
 }
