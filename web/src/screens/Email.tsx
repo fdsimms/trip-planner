@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useTrip } from "../ctx.ts";
 import { api } from "../api.ts";
 import type { TripView } from "../../../shared/types.ts";
-import { Btn, Head } from "../ui.tsx";
+import { Btn, Choice, Head } from "../ui.tsx";
 import { SignInSteps, signOut } from "../SignIn.tsx";
 
 /** Under More: the email that gets you back in, added by someone who came in with a link. */
@@ -23,9 +23,17 @@ export function Email() {
             <p>To open your trips on another phone or computer, go to {location.host} and type this address.{others && ` ${others}`}</p>
             <div className="row"><Btn onClick={() => setChanging(true)}>Use another email</Btn><Btn onClick={() => signOut().catch((e: Error) => say(e.message, true))}>Sign out here</Btn></div>
           </>}
+        {me.planner && <Alerts />}
       </div>
     </>
   );
+}
+
+/** A planner's emails about places, for this trip. */
+function Alerts() {
+  const { trip, me, act } = useTrip();
+  if (!me.email) return <p className="soft">With an email added, you'll also hear when part of a place doesn't work for someone.</p>;
+  return <Choice label="Email me when a place doesn't work for someone" value={trip.alerts ? "yes" : "no"} options={[["yes", "Yes"], ["no", "No"]]} onChange={(v) => act("PATCH", `/people/${me.id}`, { alerts: v === "yes" }, "Saved")} />;
 }
 
 const PUT_OFF = "no-email-yet";
