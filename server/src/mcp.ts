@@ -386,6 +386,13 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     return done(`Saved.${backToIdeas(moved)}`);
   });
 
+  tool("delete_trip", "Delete a whole trip", "Deletes a trip for everyone on it: the places and their pictures, the plan, the lists and the costs. It can't be brought back. Only planners can, and only when they've asked for this trip to be deleted.", destructive, { trip_id: TRIP, title: z.string().describe("The trip's name, to be sure it's the right one") }, ({ trip_id, title }) => {
+    const o = T.planning(on(trip_id));
+    if (title.trim().toLowerCase() !== o.trip.title.toLowerCase()) throw new HttpError(400, `That trip is called ${o.trip.title}. Check it's the one they meant.`);
+    T.removeTrip(db, o);
+    return done("Deleted.");
+  });
+
   tool("add_person", "Add someone", "Adds someone to the trip by name. Only planners can. Their link is sent from the app: you're never given it.", write, { trip_id: TRIP, name: z.string() }, ({ trip_id, name }) => {
     T.addPerson(db, T.planning(on(trip_id)), { name });
     return done("Added. Send them their link from the app: More, Who's coming, Send link.");

@@ -105,6 +105,7 @@ export function createApp(db: DB, cfg: Config) {
 
   api.get("/trips/:trip", (c) => c.json(T.tripView(db, on(c))));
   api.patch("/trips/:trip", change((o, b) => T.changeTrip(db, T.planning(o), b)));
+  api.delete("/trips/:trip", (c) => { T.removeTrip(db, on(c)); return c.json({ deleted: true }); });
   api.post("/trips/:trip/switch", change((o, b, c) => T.switchTo(db, key(c)!, o, b, at())));
   api.get("/trips/:trip/calendar.ics", (c) => {
     const view = T.tripView(db, on(c));
