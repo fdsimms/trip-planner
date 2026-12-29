@@ -50,6 +50,29 @@ const toCents = (n: number | null | undefined) => (n == null ? n : Math.round(n 
 /** Without what's empty, so a result is only what's known. */
 const trim = <V extends object>(o: V) => Object.fromEntries(Object.entries(o).filter(([, v]) => v != null && v !== "" && !(Array.isArray(v) && !v.length)));
 
+const NOT_A_LIST = "Send this as a list ([...]), even for one thing.";
+/**
+ * A list argument. A client with an out-of-date copy of the tools can send one as a string of JSON, which is read as the list it is.
+ * Anything else gets one plain message: zod alone also measures a string against the list's longest length.
+ */
+const listed = (list: z.ZodType) =>
+  z.preprocess((v, ctx) => {
+    let x = v;
+    if (typeof v === "string") try { x = JSON.parse(v); } catch { /* Just words. */ }
+    if (Array.isArray(x)) return x;
+    ctx.addIssue({ code: "custom", message: NOT_A_LIST });
+    return z.NEVER;
+  }, list);
+/** Every list a tool takes, read that way. */
+const readingLists = (shape: z.ZodRawShape): z.ZodRawShape =>
+  Object.fromEntries(Object.entries(shape).map(([k, field]) => {
+    const inner = field instanceof z.ZodOptional ? field.unwrap() : field;
+    if (!(inner instanceof z.ZodArray)) return [k, field];
+    const read = inner === field ? listed(inner) : listed(inner).optional();
+    const about = (field as z.ZodType).description;
+    return [k, about ? read.describe(about) : read];
+  }));
+
 const DAY = z.string().describe("YYYY-MM-DD");
 const TRIP = z.string().describe("The trip's id, from get_trips");
 
@@ -61,7 +84,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
 
   /** Every tool is made here: an argument it doesn't take is refused by name instead of dropped, and the app's own errors go back as they are. */
   const tool = <S extends z.ZodRawShape>(name: string, title: string, description: string, annotations: ToolAnnotations, inputSchema: S, fn: (a: z.infer<z.ZodObject<S>>) => CallToolResult | Promise<CallToolResult>) =>
-    server.registerTool(name, { title, description, annotations, inputSchema: z.object(inputSchema).strict() as z.ZodObject }, async (a) => {
+    server.registerTool(name, { title, description, annotations, inputSchema: z.object(readingLists(inputSchema)).strict() as z.ZodObject }, async (a) => {
       try {
         return await fn(a as z.infer<z.ZodObject<S>>);
       } catch (e) {
@@ -177,7 +200,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     });
   });
 
-  tool("save_house", "Add or fill in a place to stay", "Adds a house to think about, or changes one (house_id). Only planners can. A new one is seen only by planners. Send only what you know, from the listing, the booking email or the person: what you leave out stays as it was, and null clears it. If people have already answered about something you change, they're asked to look again. shown: true shows it to everyone, only when they've said to.", write, {
+  tool("save_house", "Add or fill in a place to stay", "Adds a house to think about, or changes one (house_id). Only planners can. A new one is seen only by planners unless it has shown: true. Send only what you know, from the listing, the booking email or the person: what you leave out stays as it was, and null clears it. If people have already answered about something you change, they're asked to look again. shown: true shows it to everyone, only when they've said to.", write, {
     trip_id: TRIP,
     house_id: z.string().optional().describe("Leave out to add a new house"),
     title: z.string().optional().describe('A short name people will know it by, e.g. "The red cottage"'),
@@ -255,7 +278,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     const t = T.tripView(db, o);
     const s = t.stays.find((x) => x.id === id)!;
     const again = s.answers.filter((x) => x.stale && !before?.answers.find((y) => y.personId === x.personId && y.part === x.part)?.stale).length;
-    return done(before ? "Saved." : "Added. Only planners can see it.", trim({
+    return done(before ? "Saved." : s.shown ? "Added. Everyone can see it." : "Added. Only planners can see it.", trim({
       id, notKnownYet: unknowns(t, s), answersThatNoLongerCount: again || null,
       next: s.shown ? null : "To show it to everyone, send shown: true, once they've said to.",
       map: a.address !== undefined && before && a.address.trim() !== before.address && s.lat != null ? "The address changed, but the spot on the map is still the old one. Send map_spot to move it." : null,
@@ -297,7 +320,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     return id;
   };
 
-  tool("save_plan_item", "Add to the plan or change it", "Adds flights, drives, meals, things to do or ideas, or changes ones already there (item_id). Send several at once: if one is refused, none are saved. With a day, or a draft_day while there are no dates, it's on the plan, which only planners can change; without one it's an idea, which anyone can add, and whoever adds an idea is put down as in for it. Send only what you know: what you leave out stays as it was, and null clears it. A flight there and a flight back are two. Everyone on the trip sees them at once.", write, {
+  tool("save_plan_item", "Add to the plan or change it", "Adds flights, drives, meals, things to do or ideas, or changes ones already there (item_id). Send several at once: if one is refused, none are saved. With a day, or a draft_day while there are no dates, it's on the plan, which only planners can change; without one it's an idea, which anyone can add, and whoever adds an idea is put down as in for it. Send only what you know: what you leave out stays as it was, and null clears it, so marking something booked is just its item_id and still_to_book: false. A flight there and a flight back are two. Everyone on the trip sees them at once.", write, {
     trip_id: TRIP,
     items: z.array(PLAN_ITEM).min(1).max(50),
   }, ({ trip_id, items }) => {
@@ -534,10 +557,10 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     return [id, toCents(a.amount)!];
   }));
 
-  tool("add_cost", "Add a cost", "Adds something that was paid for, split between the people it was for (evenly, unless amounts says otherwise), or one person paying another back (payback). Everyone sees it.", write, { trip_id: TRIP, title: z.string().describe('What it was. "Paid back" for a payback'), amount: AMOUNT, currency: CURRENCY, paid_by: PAID_BY, for: z.array(z.string()).optional().describe("Who it was for, by name, the payer too if it was also for them. Left out, everyone"), amounts: AMOUNTS.optional(), payback: z.boolean().optional().describe("true: paid_by paid someone back. for is then that one person") }, (a) => {
+  tool("add_cost", "Add a cost", "Adds something that was paid for, split between the people it was for (evenly, unless amounts says otherwise), or one person paying another back (payback). Everyone sees it.", write, { trip_id: TRIP, title: z.string().describe('What it was. "Paid back" for a payback'), amount: AMOUNT, currency: CURRENCY, paid_by: PAID_BY, for: z.array(z.string()).optional().describe("Who it was for, by name, the payer too if it was also for them. Left out, everyone"), amounts: AMOUNTS.optional(), payback: z.boolean().optional().describe("true: paid_by paid someone back. for is then that one person"), planned_id: z.string().optional().describe("When this pays something on the planned list, its id from get_lists_and_costs: it comes off that list. Only planners can") }, (a) => {
     const o = on(a.trip_id);
     const split = a.for ? a.for.map((n) => who(o, n)) : o.people.map((p) => p.id);
-    const id = T.saveCost(db, o, null, { title: a.title, cents: toCents(a.amount), currency: a.currency, paidBy: who(o, a.paid_by), split, amounts: typed(o, a.amounts ?? [], split), payback: !!a.payback });
+    const id = T.saveCost(db, o, null, { title: a.title, cents: toCents(a.amount), currency: a.currency, paidBy: who(o, a.paid_by), split, amounts: typed(o, a.amounts ?? [], split), payback: !!a.payback, planned: a.planned_id });
     return done("Added.", { cost_id: id });
   });
 
