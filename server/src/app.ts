@@ -164,6 +164,7 @@ export function createApp(db: DB, cfg: Config) {
   api.post("/trips/:trip/packing", change((o, b) => T.addPacking(db, o, b)));
   api.patch("/trips/:trip/packing/:id", change((o, b, c) => T.changePacking(db, o, id(c), b)));
   api.delete("/trips/:trip/packing/:id", change((o, _, c) => T.removePacking(db, o, id(c))));
+  api.put("/trips/:trip/pay", change((o, b) => T.setPay(db, o, b)));
   api.post("/trips/:trip/costs", change((o, b) => T.saveCost(db, o, null, b)));
   api.patch("/trips/:trip/costs/:id", change((o, b, c) => T.saveCost(db, o, id(c), b)));
   api.delete("/trips/:trip/costs/:id", change((o, _, c) => T.removeCost(db, o, id(c))));

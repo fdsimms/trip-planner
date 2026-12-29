@@ -1,4 +1,5 @@
 import type { News } from "./news.ts";
+import type { PayWays } from "./pay.ts";
 import type { CancelPolicy } from "./refunds.ts";
 // What the server sends and the web app shows.
 
@@ -147,6 +148,8 @@ export interface Person extends Away {
   email: string | null;
   /** Nothing is waiting for them. The web app no longer draws it, but a page that was already open still reads it. */
   ready: boolean;
+  /** How to pay them back, for everyone on the trip. A copy kept on a phone from before doesn't have it. */
+  pay?: PayWays;
   /** Only the planner is sent anyone else's. */
   wants: Wants | null;
   /** How many open questions they haven't answered. Only the planner is sent it, and never what anyone picked. */

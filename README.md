@@ -17,6 +17,8 @@ Everyone else opens a link: no password, nothing to install, and an email addres
   planner picks. Until then this is what the Days tab shows.
 - **Before there are dates**, a planner can draft the days as Day 1, Day 2 and so on. Picking the dates puts Day 1 on the first day, and days that don't fit
   go back to Ideas.
+- **Paying each other back** is easier when people add their Venmo, Cash App, Zelle or Interac e-Transfer details under Costs. Someone who owes them
+  gets a Pay button. Only people on the trip see the details, each person changes only their own, and the Claude connector isn't given them.
 - **Planned costs** are what the trip is expected to cost, such as a rental quote or a budget for food, with each booked house's price. They sit beside what
   was paid and never change who owes whom. A planner can mark one as paid,
   which moves it there.

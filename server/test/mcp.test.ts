@@ -326,6 +326,16 @@ describe("what Claude changes", () => {
     expect(data.ideas.map((i: { title: string }) => i.title)).toEqual(["Whales"]);
   });
 
+  it("isn't given how people are paid", async () => {
+    const s = await trip();
+    await s.robin.ok("PUT", `${s.T}/pay`, { venmo: "robin-secret" });
+    const c = await connect(s, s.robin);
+    for (const name of ["get_trip", "get_lists_and_costs", "whats_left"]) {
+      const r = await c.tool(name, name === "whats_left" ? { trip_id: s.id, today: "2027-03-01" } : { trip_id: s.id });
+      expect([r.error, r.text.includes("robin-secret")]).toEqual([false, false]);
+    }
+  });
+
   it("says someone just added can't see the trip yet", async () => {
     const s = await trip();
     const c = await connect(s, s.robin);
