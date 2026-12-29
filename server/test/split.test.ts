@@ -5,7 +5,7 @@ import type { Item } from "../../shared/types.ts";
 import { trip } from "./helpers.ts";
 
 const item = (title: string, at: string | null, inFor: string[] = [], out: string[] = [], until: string | null = null): Item =>
-  ({ id: title, kind: "do", title, day: "2027-07-11", at, until, place: "", note: "", url: "", confirmation: "", driveMinutes: null, book: false, bookBy: null, addedBy: null, in: inFor, out });
+  ({ id: title, kind: "do", title, day: "2027-07-11", at, until, place: "", note: "", url: "", confirmation: "", driveMinutes: null, book: false, bookBy: null, booker: null, addedBy: null, in: inFor, out });
 const titles = (l: Item[]) => l.map((i) => i.title);
 const people = ["robin", "pat", "lee"].map((id) => ({ id }));
 

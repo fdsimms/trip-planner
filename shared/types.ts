@@ -146,6 +146,8 @@ export interface Item {
   /** It still has to be booked, and by when. */
   book: boolean;
   bookBy: string | null;
+  /** The planner who's going to book it. */
+  booker: string | null;
   addedBy: string | null;
   /** Who's in, and who'd rather not. Anyone not here hasn't said. */
   in: string[];

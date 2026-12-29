@@ -162,9 +162,9 @@ describe("what Claude sees", () => {
     const s = await trip();
     const c = await connect(s, s.robin);
     await s.house({ checkIn: "2027-07-10", checkOut: "2027-07-13", booked: true, cancelBy: "2027-05-01" });
-    await c.tool("save_plan_item", { trip_id: s.id, items: [{ title: "Boat tour", day: "2027-07-11", still_to_book: true, book_by: "2027-02-20" }] });
+    await c.tool("save_plan_item", { trip_id: s.id, items: [{ title: "Boat tour", day: "2027-07-11", still_to_book: true, book_by: "2027-02-20", booked_by: "me" }] });
     const { data } = await c.tool("whats_left", { trip_id: s.id, today: "2027-03-01" });
-    expect(data.stillToBook).toMatchObject([{ title: "Boat tour", bookBy: "2027-02-20", late: true }]);
+    expect(data.stillToBook).toMatchObject([{ title: "Boat tour", bookBy: "2027-02-20", bookingIt: "Robin", late: true }]);
     expect(data.nightsWithNothingBooked).toEqual(["2027-07-13", "2027-07-14", "2027-07-15", "2027-07-16"]);
     expect(data.cancelBy).toEqual([{ house: "Blue house", booked: true, lastDayToCancelForFree: "2027-05-01" }]);
     expect(data.daysWithNothingPlanned).toHaveLength(7);

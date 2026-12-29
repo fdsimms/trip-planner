@@ -2,7 +2,8 @@ import { useState } from "react";
 import type { Item } from "../../shared/types.ts";
 import { dayText, weekdayText } from "../../shared/dates.ts";
 import { toBook } from "../../shared/remind.ts";
-import { useTrip } from "./ctx.ts";
+import { nameOf, useTrip } from "./ctx.ts";
+import { BookerPick } from "./BookerPick.tsx";
 import { Btn, Field, Icon } from "./ui.tsx";
 import { ItemSheet } from "./screens/Days.tsx";
 
@@ -18,8 +19,8 @@ export function StillToBook() {
   return (
     <section><h2>Still to book</h2>
       <ul className="rows">{list.map((i) => (
-        <li key={i.id}><button type="button" className="line" onClick={() => setOpen(i.id)}><span className={`dot ${i.kind}`}><Icon name={i.kind} size={20} /></span>
-          <span className="grow"><b>{i.title}</b><span className={i.bookBy && i.bookBy < today ? "tag no" : "soft"}>{bookText(i, today)}</span></span><Icon name="next" /></button></li>
+        <li key={i.id} className="line"><button type="button" className="line grow" onClick={() => setOpen(i.id)}><span className={`dot ${i.kind}`}><Icon name={i.kind} size={20} /></span>
+          <span className="grow"><b>{i.title}</b><span className={i.bookBy && i.bookBy < today ? "tag no" : "soft"}>{bookText(i, today)}</span></span></button><BookerPick item={i} /></li>
       ))}</ul>
       {shown && <ItemSheet item={shown} onClose={() => setOpen(null)} />}
     </section>
@@ -28,11 +29,12 @@ export function StillToBook() {
 
 /** In the sheet of something not booked yet. Everyone sees that it isn't, and a planner can say it is. */
 export function BookIt({ item }: { item: Item }) {
-  const { planner, today, act } = useTrip();
+  const { trip, planner, today, act } = useTrip();
   const [asking, setAsking] = useState(false);
   const [code, setCode] = useState("");
   return (
     <div className="note off"><p><b>{bookText(item, today)}</b></p>
+      {item.booker && <p>{item.booker === trip.me ? "You're booking it" : `${nameOf(trip, item.booker)} is booking it`}</p>}
       {planner && (asking ? <><Field label="Confirmation number" optional value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. AB12CD" /><Btn kind="dark" onClick={() => act("PATCH", `/items/${item.id}`, { book: false, bookBy: null, confirmation: code }, "Marked as booked")}>Save</Btn></> : <Btn kind="dark" onClick={() => setAsking(true)}>I've booked it</Btn>)}
     </div>
   );

@@ -56,6 +56,14 @@ section > h2 { margin-bottom: var(--s2); }
 .triplist > a[aria-current] { background: var(--gray); }
 .triplist > .all { align-self: center; min-height: 44px; color: var(--sea); text-decoration: underline; }
 @media (min-width: 760px) { .triplist { left: max(var(--s4), min(var(--from), calc(100% - 22rem - var(--s4)))); } }
+/* A name that opens a list of names to pick from (BookerPick). */
+.picker { flex: none; display: inline-flex; align-items: center; gap: var(--s2); max-width: 100%; min-height: 44px; margin-left: auto; padding: 0 var(--s3); border-radius: var(--pill); box-shadow: inset 0 0 0 1.5px var(--line); font-size: var(--small); font-weight: 700; }
+.picker.none { box-shadow: none; border: 1.5px dashed var(--soft); }
+.picker[aria-busy="true"] { opacity: .5; }
+.picker > span { min-width: 0; max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picklist { position: fixed; z-index: 8; right: max(8px, min(var(--from), calc(100% - 14rem - 8px))); width: min(14rem, calc(100% - 16px)); display: flex; flex-direction: column; gap: var(--s1); overflow-y: auto; overscroll-behavior: contain; padding: var(--s2); border: 1px solid var(--line); border-radius: var(--box); background: var(--ground); box-shadow: 0 8px 24px rgb(10 25 32 / .25); }
+.picklist > button { flex-shrink: 0; display: flex; align-items: center; gap: var(--s3); min-height: 52px; padding: var(--s2) var(--s3); border-radius: var(--r); }
+.picklist > button[aria-pressed="true"] { background: var(--gray); font-weight: 700; }
 /* Home: one column on a phone, and on a wide window what's about everyone moves to the side. */
 .home { display: grid; gap: var(--s6); grid-template-columns: minmax(0, 1fr); align-items: start; max-width: 600px; width: 100%; margin: 0 auto; }
 @media (min-width: 960px) { .home { max-width: none; grid-template-columns: minmax(0, 600px) minmax(0, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "mine people" "rest people"; column-gap: 40px; } .home > :nth-child(1) { grid-area: mine; } .home > :nth-child(2) { grid-area: people; } .home > :nth-child(3) { grid-area: rest; } }

@@ -228,6 +228,8 @@ export const MIGRATIONS: string[] = [
   `,
   // What some people owe of a cost when it isn't the same each: {person id: cents}.
   `ALTER TABLE costs ADD COLUMN amounts TEXT NOT NULL DEFAULT '{}';`,
+  // Who's going to book something that isn't booked yet.
+  `ALTER TABLE items ADD COLUMN booker TEXT REFERENCES people(id) ON DELETE SET NULL;`,
 ];
 
 export function openDb(path: string): DB {
