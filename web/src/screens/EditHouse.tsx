@@ -26,10 +26,10 @@ const AskHost = () => {
 /** Starts with what's around it, because that's what everyone will be shown first. */
 function NewHouse() {
   const { trip, take, say } = useTrip();
-  const [f, setF] = useState<Pick<StayFacts, "title" | "town" | "url" | "booked" | "spot" | "around">>({ title: "", town: "", url: "", booked: false, spot: "rough", around: "unknown" });
+  const [f, setF] = useState<Pick<StayFacts, "title" | "town" | "url" | "booked" | "spot" | "address" | "around">>({ title: "", town: "", url: "", booked: false, spot: "rough", address: "", around: "unknown" });
   const save = async () => {
     try {
-      const r = await api<{ made: string; trip: TripView }>("POST", `/trips/${trip.id}/stays`, f);
+      const r = await api<{ made: string; trip: TripView }>("POST", `/trips/${trip.id}/stays`, { ...f, address: f.spot === "exact" ? f.address : "" });
       take(r.trip);
       go(`/t/${trip.id}/edit/${r.made}`);
     } catch (e) { say((e as Error).message, true); }
@@ -43,7 +43,7 @@ function NewHouse() {
         <Field label="Link to the listing" optional inputMode="url" value={f.url} onChange={(e) => setF({ ...f, url: e.target.value })} placeholder="e.g. airbnb.ca/rooms/123456" />
         <Choice label="Is it booked?" value={f.booked ? "yes" : "no"} options={[["no", "Thinking about it"], ["yes", "Booked"]]} onChange={(v) => setF({ ...f, booked: v === "yes", spot: v === "yes" ? "exact" : f.spot })} />
         <Choice label="Do you know exactly where it is?" value={f.spot} options={[["rough", "Only the rough area"], ["exact", "Yes, exactly"]]} onChange={(spot) => setF({ ...f, spot })} />
-        {f.spot === "rough" && <AskHost />}
+        {f.spot === "rough" ? <AskHost /> : <Field label="Address" optional value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} placeholder="e.g. 12 Harbour Road, Gull Cove" />}
         <Choice label="What's around it?" value={f.around} options={AROUND} onChange={(around) => setF({ ...f, around })} />
         <Btn kind="main" onClick={save}>Add the place</Btn>
         <p className="soft">Nobody else sees it until you show it to them.</p>
