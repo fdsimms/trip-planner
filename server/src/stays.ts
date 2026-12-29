@@ -2,11 +2,13 @@ import { type DB, newId, sha256, tx } from "./db.ts";
 import { HttpError } from "./errors.ts";
 import { type Body, day, link, notPast, oneOf, text, whole, yes } from "./check.ts";
 import { partText } from "../../shared/parts.ts";
+import { CANCEL_POLICIES, LONG_STAY, policyDays, policySite } from "../../shared/refunds.ts";
+import { nightsBetween } from "../../shared/dates.ts";
 import { KINDS, PARTS, PHOTO_KINDS, type Answer, type Part, type Photo, type PhotoKind, type Room, type StayFacts } from "../../shared/types.ts";
 
 export const BLANK: StayFacts = {
   title: "", town: "", url: "", kind: "unknown", via: "", address: "", lat: null, lng: null, spot: "rough", around: "unknown", neighbors: "unknown", aroundNote: "",
-  doorSteps: null, stairsNote: "", nearby: [], nearbyNote: "", totalCents: null, currency: "CAD", cancelBy: null, costNote: "",
+  doorSteps: null, stairsNote: "", nearby: [], nearbyNote: "", totalCents: null, currency: "CAD", cancelPolicy: "", cancelBy: null, partBy: null, partPercent: null, costNote: "",
   arriveNote: "", confirmation: "", checkIn: null, checkOut: null, answerBy: null, booked: false, shown: false,
 };
 
@@ -43,15 +45,45 @@ export function cleanFacts(old: StayFacts, b: Body): StayFacts {
   }
   if (has("totalCents")) f.totalCents = whole(b.totalCents, "The price", 100_000_000);
   if (has("currency")) f.currency = oneOf(b.currency, ["CAD", "USD"], "The currency");
-  if (has("cancelBy")) f.cancelBy = day(b.cancelBy, "The last day to cancel");
   if (has("checkIn")) f.checkIn = day(b.checkIn, "The first night");
   if (has("checkOut")) f.checkOut = day(b.checkOut, "The day you leave");
   if (has("answerBy")) f.answerBy = day(b.answerBy, "The day to answer by");
   if (f.checkIn && f.checkOut && f.checkOut <= f.checkIn) throw new HttpError(400, "The day you leave has to be after the first night.");
+  cleanRefund(f, old, b);
   if (has("booked")) f.booked = yes(b.booked);
   if (has("shown")) f.shown = yes(b.shown);
   if (!f.title) throw new HttpError(400, "Give the place a name first.");
   return f;
+}
+
+/** A day with no policy named was typed in: places saved before there were policies are like this. */
+const typed = (f: StayFacts) => (f.cancelPolicy === "" && (f.cancelBy || f.partBy) ? "custom" : f.cancelPolicy);
+
+/** Runs once the dates are in, since a named policy counts back from the first night. */
+function cleanRefund(f: StayFacts, old: StayFacts, b: Body) {
+  if ("cancelPolicy" in b) f.cancelPolicy = oneOf(b.cancelPolicy, [...CANCEL_POLICIES], "The refund policy");
+  const sent = {
+    cancelBy: "cancelBy" in b ? day(b.cancelBy, "The last day to cancel") : undefined,
+    partBy: "partBy" in b ? day(b.partBy, "The last day to get part of it back") : undefined,
+    partPercent: "partPercent" in b ? whole(b.partPercent, "The percent", 99) : undefined,
+  };
+  // A page opened before there were policies, or Claude, can send a different day under a named one. Theirs is kept.
+  const retyped = f.cancelPolicy === old.cancelPolicy && sent.cancelBy !== undefined && sent.cancelBy !== old.cancelBy;
+  if (retyped && (policySite(f.cancelPolicy) || f.cancelPolicy === "none")) Object.assign(f, { cancelPolicy: "custom", partBy: null, partPercent: null });
+  if (policySite(f.cancelPolicy) === "Airbnb" && f.checkIn && f.checkOut && nightsBetween(f.checkIn, f.checkOut) >= LONG_STAY)
+    throw new HttpError(400, `Airbnb has other refund rules from ${LONG_STAY} nights. Pick "Something else" and type the dates.`);
+  if (policySite(f.cancelPolicy)) Object.assign(f, policyDays(f.cancelPolicy, f.checkIn));
+  else if (f.cancelPolicy === "none") Object.assign(f, policyDays("none", null));
+  else {
+    for (const k of ["cancelBy", "partBy"] as const) if (sent[k] !== undefined) f[k] = sent[k];
+    if (sent.partPercent !== undefined) f.partPercent = sent.partPercent;
+    if (!f.partBy) f.partPercent = null;
+    else if (!f.partPercent) throw new HttpError(400, "Say what percent comes back, from 1 to 99.");
+    if (f.partBy && f.cancelBy && f.partBy <= f.cancelBy) throw new HttpError(400, "The last day for part of it has to be after the last day for all of it.");
+    // "Don't know" drops the days there were. A day sent with nothing else said is a typed one.
+    if (f.cancelPolicy === "" && old.cancelPolicy !== "") Object.assign(f, policyDays("", null));
+    f.cancelPolicy = typed(f);
+  }
 }
 
 export interface StayRow {
@@ -59,7 +91,10 @@ export interface StayRow {
   facts: StayFacts;
 }
 export const staysOf = (db: DB, tripId: string): StayRow[] =>
-  (db.prepare("SELECT id, facts FROM stays WHERE trip_id = ? ORDER BY rowid").all(tripId) as { id: string; facts: string }[]).map((r) => ({ id: r.id, facts: { ...BLANK, ...JSON.parse(r.facts) } }));
+  (db.prepare("SELECT id, facts FROM stays WHERE trip_id = ? ORDER BY rowid").all(tripId) as { id: string; facts: string }[]).map((r) => {
+    const facts: StayFacts = { ...BLANK, ...JSON.parse(r.facts) };
+    return { id: r.id, facts: { ...facts, cancelPolicy: typed(facts) } };
+  });
 export function stayIn(db: DB, tripId: string, id: string): StayRow {
   const s = staysOf(db, tripId).find((x) => x.id === id);
   if (!s) throw new HttpError(404, "That place isn't here anymore.");

@@ -1,4 +1,5 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { CANCEL_POLICIES, lastRefundDay } from "../../shared/refunds.ts";
 import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { type DB, tx } from "./db.ts";
@@ -143,7 +144,8 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     return json(trim({
       stillToBook: toBook(t.items).map((i) => trim({ id: i.id, title: i.title, day: i.day, bookBy: i.bookBy, late: (!!i.bookBy && i.bookBy < today) || null })),
       nightsWithNothingBooked: openNights(t).filter((d) => d >= today),
-      cancelBy: t.stays.filter((s) => s.cancelBy && s.cancelBy >= today).map((s) => ({ house: s.title, booked: s.booked, lastDayToCancelForFree: s.cancelBy })),
+      cancelBy: t.stays.filter((s) => (lastRefundDay(s) ?? "") >= today).map((s) => trim({ house: s.title, booked: s.booked, lastDayToCancelForFree: s.cancelBy && s.cancelBy >= today ? s.cancelBy : null, lastDayToGetPartBack: s.partBy, percentBack: s.partPercent })),
+      cannotBeRefunded: t.stays.filter((s) => s.cancelPolicy === "none").map((s) => s.title),
       housesOnlyPlannersSee: t.stays.filter((s) => !s.shown).map((s) => ({ id: s.id, title: s.title, notKnownYet: unknowns(t, s) })),
       bookingsToCheck: me.planner ? stayProblems(t).map((p) => p.text) : null,
       daysWithNothingPlanned: tripDays(t).filter((d) => d >= today && !t.items.some((i) => i.day === d)),
@@ -186,7 +188,10 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     nearby_note: z.string().optional(),
     total: z.number().nullable().optional().describe("The whole price in dollars, fees and taxes included"),
     currency: z.enum(["CAD", "USD"]).optional().describe("Send it with total"),
-    cancel_by: DAY.nullable().optional().describe("The last day to cancel and get everything back, YYYY-MM-DD"),
+    refund_policy: z.enum(CANCEL_POLICIES).optional().describe('Only what the listing or booking says. An airbnb- or vrbo- one is that site\'s standard policy, and works out the dates from check_in. "none": nothing back. "custom": send cancel_by, part_back_by and part_back_percent. "": nobody knows'),
+    cancel_by: DAY.nullable().optional().describe("With a custom policy: the last day to cancel and get everything back, YYYY-MM-DD"),
+    part_back_by: DAY.nullable().optional().describe("With a custom policy: the last day to get part of it back"),
+    part_back_percent: z.number().int().nullable().optional().describe("How much comes back by part_back_by, 1 to 99"),
     cost_note: z.string().optional(),
     check_in: DAY.nullable().optional(),
     check_out: DAY.nullable().optional(),
@@ -209,7 +214,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     set("title", a.title); set("town", a.town); set("url", a.url); set("kind", a.kind); set("via", a.booked_on); set("address", a.address); set("spot", a.address_is_exact === undefined ? undefined : a.address_is_exact ? "exact" : "rough");
     set("around", a.around); set("neighbors", a.neighbors); set("aroundNote", a.around_note);
     set("doorSteps", a.door_steps); set("stairsNote", a.stairs_note); set("nearby", a.nearby); set("nearbyNote", a.nearby_note); set("totalCents", toCents(a.total)); set("currency", a.currency);
-    set("cancelBy", a.cancel_by); set("costNote", a.cost_note); set("checkIn", a.check_in); set("checkOut", a.check_out); set("answerBy", a.answer_by);
+    set("cancelPolicy", a.refund_policy); set("cancelBy", a.cancel_by); set("partBy", a.part_back_by); set("partPercent", a.part_back_percent); set("costNote", a.cost_note); set("checkIn", a.check_in); set("checkOut", a.check_out); set("answerBy", a.answer_by);
     set("booked", a.booked); set("confirmation", a.confirmation); set("arriveNote", a.arrive_note); set("shown", a.shown);
     if (a.map_spot !== undefined) { b.lat = a.map_spot?.lat ?? null; b.lng = a.map_spot?.lng ?? null; }
     if (a.rooms || a.remove_rooms) {

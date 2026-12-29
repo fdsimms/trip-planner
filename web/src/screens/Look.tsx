@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { lastRefundDay } from "../../../shared/refunds.ts";
 import type { Answer, Part, PhotoKind, Stay } from "../../../shared/types.ts";
 import { PARTS } from "../../../shared/types.ts";
 import { partText, PART_TITLES } from "../../../shared/parts.ts";
@@ -88,7 +89,7 @@ function Done({ stay, onOpen, back }: { stay: Stay; onOpen: (step: number) => vo
   return (
     <div className="stack narrow done-page">
       {!worries && <span className="pop"><Face person={me} size={96} /></span>}
-      <div><h1>{worries ? "Thanks for looking closely" : "You'd stay here"}</h1><p>{worries ? (planners.length ? `${planners.join(" and ")} will see what's bothering you${stay.booked && stay.cancelBy ? ", and there's time to change it" : ""}.` : "It's on the place's page.") : "You looked at all five parts, and they all work for you."}</p></div>
+      <div><h1>{worries ? "Thanks for looking closely" : "You'd stay here"}</h1><p>{worries ? (planners.length ? `${planners.join(" and ")} will see what's bothering you${stay.booked && lastRefundDay(stay) ? ", and there's time to change it" : ""}.` : "It's on the place's page.") : "You looked at all five parts, and they all work for you."}</p></div>
       <ul className="rows">{PARTS.map((p, i) => { const a = mine.find((x) => x.part === p); return <li key={p}><button type="button" className="line" onClick={() => onOpen(i)}><span className="grow">{PART_TITLES[p]}</span><b className={`tag ${a?.answer ?? ""}`}>{a ? (a.stale ? "Look again" : ANSWERS[a.answer]) : "Not looked at"}</b></button></li>; })}</ul>
       <p className="soft">Tap any of these to change it.</p>
       <a className="btn main" href={back}>Done</a>

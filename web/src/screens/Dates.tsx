@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { DateAnswer, DateChoice } from "../../../shared/types.ts";
+import type { Stay, DateAnswer, DateChoice } from "../../../shared/types.ts";
 import { asDate, dayKey, dayText, monthText, nightsBetween, rangeText, weekdayText } from "../../../shared/dates.ts";
 import { bestFirst, datesLeft, holidayIn, nightsText, spansIn, upsets, tooLong, weekdaysText, whoSaid, MOST_CHOICES, type Span } from "../../../shared/when.ts";
 import { go, nameOf, names, useTrip } from "../ctx.ts";
@@ -104,6 +104,14 @@ function Everyone() {
   );
 }
 
+/** What moving off a booked place's dates would cost, as far as anyone knows. */
+function cancelNote(s: Stay, today: string) {
+  if (s.cancelPolicy === "none") return " It can't be refunded.";
+  if (s.cancelBy && s.cancelBy >= today) return ` You can cancel it for free until ${dayText(s.cancelBy)}.`;
+  if (s.partBy && s.partBy >= today) return ` You can get ${s.partPercent === 50 ? "half" : `${s.partPercent}%`} back until ${dayText(s.partBy)}.`;
+  return s.cancelBy ? ` The last day to cancel for free was ${dayText(s.cancelBy)}.` : "";
+}
+
 /** One set of dates: who said what, and for a planner, what picking it would mean. */
 function OneDate({ choice: c, asking, onClose }: { choice: DateChoice; asking: boolean; onClose: () => void }) {
   const { trip, planner, act, today } = useTrip();
@@ -115,7 +123,7 @@ function OneDate({ choice: c, asking, onClose }: { choice: DateChoice; asking: b
       <p className="grow"><Facts span={c} /></p>
       <dl className="saids">{rows.map(([t, l]) => <div key={t}><dt>{t}</dt><dd>{l.length === trip.people.length ? "Everyone" : names(l.map((p) => p.name))}</dd></div>)}</dl>
       {planner && asking && <>
-        {stays.map((s) => <p key={s.id} className="note off"><b>{s.title} is booked for {rangeText(s.checkIn!, s.checkOut!)}.</b> That isn't all inside these dates.{s.cancelBy && (s.cancelBy >= today ? ` You can cancel it for free until ${dayText(s.cancelBy)}.` : ` The last day to cancel for free was ${dayText(s.cancelBy)}.`)}</p>)}
+        {stays.map((s) => <p key={s.id} className="note off"><b>{s.title} is booked for {rangeText(s.checkIn!, s.checkOut!)}.</b> That isn't all inside these dates.{cancelNote(s, today)}</p>)}
         {plans > 0 && <p className="note off">{plans === 1 ? "1 thing is" : `${plans} things are`} planned outside these dates. {plans === 1 ? "It" : "They"} will go back to Ideas.</p>}
         {w.no.length + w.quiet.length > 0 && <p className="note off">{[w.no.length ? `${names(w.no.map((p) => p.name))} can't come on these dates.` : "", w.quiet.length ? `${names(w.quiet.map((p) => p.name))} ${w.quiet.length === 1 ? "hasn't" : "haven't"} answered.` : ""].filter(Boolean).join(" ")}</p>}
         <Btn kind="main" onClick={async () => { if (await act("POST", `/dates/${c.id}/pick`, {}, "The dates are picked")) go(`/t/${trip.id}`); }}>{w.no.length ? "Pick these dates anyway" : "Pick these dates"}</Btn>
