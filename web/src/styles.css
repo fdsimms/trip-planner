@@ -44,6 +44,15 @@ section > h2 { margin-bottom: var(--s2); }
 .logo { display: flex; align-items: center; gap: var(--s3); }
 .title { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--s3); } .title > div { flex: 1 1 11rem; min-width: 0; } .title h1 { font-size: 1.85rem; }
 .count { flex: none; text-align: center; border: 1px solid var(--line); border-radius: var(--box); padding: var(--s2) var(--s3); font-size: var(--small); color: var(--soft); } .count b { display: block; font-size: 1.75rem; line-height: 1.1; color: var(--ink); }
+/* The trip's name, which is also how you get to your other trips. The list opens under it. */
+.switcher { min-height: 44px; max-width: 100%; font: inherit; letter-spacing: inherit; }
+.switcher > span { white-space: nowrap; } .switcher .icon { display: inline; margin-left: .25em; vertical-align: -.1em; }
+.tabs .switcher { display: block; overflow: hidden; text-overflow: ellipsis; } .tabs .switcher > span { white-space: inherit; }
+.triplist { position: fixed; z-index: 8; left: var(--s4); width: min(22rem, calc(100% - 2 * var(--s4))); display: flex; flex-direction: column; gap: var(--s1); overflow-y: auto; overscroll-behavior: contain; padding: var(--s2); border: 1px solid var(--line); border-radius: var(--box); background: var(--ground); box-shadow: 0 8px 24px rgb(10 25 32 / .25); }
+.triplist > a { flex-shrink: 0; display: flex; align-items: center; gap: var(--s3); min-height: 52px; padding: var(--s2) var(--s3); border-radius: var(--r); color: var(--ink); text-decoration: none; }
+.triplist > a[aria-current] { background: var(--gray); }
+.triplist > .all { align-self: center; min-height: 44px; color: var(--sea); text-decoration: underline; }
+@media (min-width: 760px) { .triplist { left: max(var(--s4), min(var(--from), calc(100% - 22rem - var(--s4)))); } }
 /* Home: one column on a phone, and on a wide window what's about everyone moves to the side. */
 .home { display: grid; gap: var(--s6); grid-template-columns: minmax(0, 1fr); align-items: start; max-width: 600px; width: 100%; margin: 0 auto; }
 @media (min-width: 960px) { .home { max-width: none; grid-template-columns: minmax(0, 600px) minmax(0, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "mine people" "rest people"; column-gap: 40px; } .home > :nth-child(1) { grid-area: mine; } .home > :nth-child(2) { grid-area: people; } .home > :nth-child(3) { grid-area: rest; } }
@@ -61,7 +70,7 @@ section > h2 { margin-bottom: var(--s2); }
   .tabs .home-mark { display: flex; flex: none; min-height: 44px; padding: 0; background: none; }
   .tabs strong { display: block; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--head); font-weight: 800; font-size: var(--big); }
   .tabs a { flex: none; min-height: 44px; display: flex; align-items: center; gap: var(--s2); padding: 0 var(--s4); font-size: 1rem; border-radius: var(--pill); }
-  @media (max-width: 899px) { .tabs a { padding: 0 var(--s3); } .tabs .icon, .tabs .tabicon:not(:has(i)) { display: none; } .tabs .tabicon:has(i) { width: 7px; height: 12px; } }
+  @media (max-width: 899px) { .tabs a { padding: 0 var(--s3); } .tabs a .icon, .tabs .tabicon:not(:has(i)) { display: none; } .tabs .tabicon:has(i) { width: 7px; height: 12px; } }
   .tabs .tabicon { padding: 0; } .tabs a[aria-current] { background: var(--sun); color: var(--on-sun); } .tabs a[aria-current] .tabicon { background: none; }
 }
 .offline { background: var(--flag); padding: var(--s2) var(--s4); text-align: center; font-size: var(--small); }

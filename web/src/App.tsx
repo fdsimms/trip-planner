@@ -26,6 +26,7 @@ import { WantsPage } from "./screens/WantsPage.tsx";
 import { Claude, Connect } from "./screens/Connect.tsx";
 import { Email } from "./screens/Email.tsx";
 import { Questions } from "./screens/Questions.tsx";
+import { TripSwitch } from "./TripSwitch.tsx";
 
 const read = () => location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
 
@@ -131,7 +132,7 @@ function Trip({ id, path }: { id: string; path: string[] }) {
       <main className={`page ${page === "" ? "front" : COLUMN.includes(page) || (page === "days" && !trip.startsOn) ? "column" : ""}`}>{screen}</main>
       <nav className="tabs" aria-label="Trip">
         <a className="home-mark" href={`#/t/${id}/`} aria-label={`${APP_NAME}: Home`}><Mark size={36} /></a>
-        <strong>{trip.title}</strong>
+        <strong><TripSwitch /></strong>
         {TABS.map(([p, icon, label]) => <a key={p} href={`#/t/${id}/${p}`} aria-current={at === p ? "page" : undefined}><span className="tabicon"><Icon name={icon} />{waiting[p] && <i title="Something is waiting for you" />}</span>{label}</a>)}
       </nav>
       <div className="toasts" aria-live="polite">{toast && <button key={toast.n} type="button" className={`toast ${toast.bad ? "bad" : ""}`} onClick={() => setToast(null)}>{toast.text}</button>}</div>
