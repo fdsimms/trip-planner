@@ -21,15 +21,21 @@ export function resend(apiKey: string, from: string) {
     // The same for every try, so one that went out before its answer was lost isn't sent twice.
     const once = randomUUID();
     for (let n = 1; ; n++) {
-      const res = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "Idempotency-Key": once },
-        body: JSON.stringify({ from, to: [m.to], subject: m.subject, text: m.text, html: m.html }),
-        signal: AbortSignal.timeout(8000),
-      }).catch((e: Error) => e);
-      if (res instanceof Response && res.ok) return;
-      const why = res instanceof Response ? `Resend answered ${res.status}: ${(await res.text()).slice(0, 300)}` : `Couldn't reach Resend: ${res.message}`;
-      if (n >= TRIES || (res instanceof Response && res.status < 500 && res.status !== 429)) throw new Error(why);
+      let why: string, again = true;
+      try {
+        const res = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "Idempotency-Key": once },
+          body: JSON.stringify({ from, to: [m.to], subject: m.subject, text: m.text, html: m.html }),
+          signal: AbortSignal.timeout(8000),
+        });
+        if (res.ok) return;
+        why = `Resend answered ${res.status}: ${(await res.text()).slice(0, 300)}`;
+        again = res.status >= 500 || res.status === 429;
+      } catch (e) {
+        why = `Couldn't reach Resend: ${(e as Error).message}`;
+      }
+      if (!again || n >= TRIES) throw new Error(why);
       await new Promise((r) => setTimeout(r, n * 700));
     }
   };
