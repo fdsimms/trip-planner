@@ -7,7 +7,7 @@ import { ITEM_KINDS, PARTS, SCENES, type Answer, type Cost, type Item, type Part
 import { datesOf, setDates, span } from "./dates.ts";
 import { datesLeft } from "../../shared/when.ts";
 import { type Account, accountOf, keep } from "./accounts.ts";
-import { isReady } from "../../shared/rules.ts";
+import { isReady, sleepers } from "../../shared/rules.ts";
 
 export interface TripRow { id: string; title: string; /** '' for both until the dates are picked. */ starts_on: string; ends_on: string; asking: number; dates_by: string | null; token: string; notes: string; scene: Scene }
 export interface PersonRow { id: string; trip_id: string; name: string; color: number; planner: number; token: string; wants: string | null; joined_at: string | null; dates_note: string; account_id: string | null; email: string | null }
@@ -208,7 +208,7 @@ export function tripView(db: DB, on: Me): TripView {
   const all = staysOf(db, trip.id).filter((s) => s.facts.shown || me.planner).map(({ id, facts }) => {
     const rooms = roomsOf(db, id);
     const photos = photosOf(db, id);
-    const keyFor = (person: string, part: Part) => partKey(part, facts, rooms, photos, person, people.length);
+    const keyFor = (person: string, part: Part) => partKey(part, facts, rooms, photos, person, sleepers(facts, people).length);
     const given = db.prepare("SELECT person_id, part, answer, note, seen_key FROM answers WHERE stay_id = ? ORDER BY rowid").all(id) as { person_id: string; part: Part; answer: Answer; note: string; seen_key: string }[];
     return {
       ...facts, id, rooms, photos,

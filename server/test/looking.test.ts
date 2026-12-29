@@ -94,11 +94,12 @@ describe("a yes only counts for what someone saw", () => {
 });
 
 it("knows where you sleep each night, and which nights are open", () => {
-  const stays = [{ booked: true, checkIn: "2027-07-10", checkOut: "2027-07-12" }, { booked: false, checkIn: "2027-07-12", checkOut: "2027-07-14" }];
-  expect(stayOn(stays, "2027-07-11")).toBe(stays[0]);
-  expect(stayOn(stays, "2027-07-12")).toBeUndefined();
-  expect(openNights({ startsOn: "2027-07-10", endsOn: "2027-07-14", stays })).toEqual(["2027-07-12", "2027-07-13"]);
-  expect(openNights({ startsOn: "2027-07-10", endsOn: "2027-07-10", stays: [] })).toEqual([]);
+  const stays = [{ booked: true, checkIn: "2027-07-10", checkOut: "2027-07-12", who: [] }, { booked: false, checkIn: "2027-07-12", checkOut: "2027-07-14", who: [] }];
+  const people = [{ id: "r", name: "Robin" }];
+  expect(stayOn(stays, "2027-07-11", "r")).toBe(stays[0]);
+  expect(stayOn(stays, "2027-07-12", "r")).toBeUndefined();
+  expect(openNights({ startsOn: "2027-07-10", endsOn: "2027-07-14", people, stays })).toEqual(["2027-07-12", "2027-07-13"]);
+  expect(openNights({ startsOn: "2027-07-10", endsOn: "2027-07-10", people, stays: [] })).toEqual([]);
 });
 
 it("refuses what isn't a picture, a web link or a real date", async () => {

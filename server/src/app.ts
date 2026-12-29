@@ -127,7 +127,7 @@ export function createApp(db: DB, cfg: Config) {
   api.post("/trips/:trip/stays", async (c) => { const o = T.planning(on(c)); const made = saveStay(db, o.trip.id, null, await body(c), ids(o), at()); return c.json({ made, trip: T.tripView(db, on(c)) }); });
   api.patch("/trips/:trip/stays/:id", change((o, b, c) => saveStay(db, T.planning(o).trip.id, id(c), b, ids(o), at())));
   api.delete("/trips/:trip/stays/:id", change((o, _, c) => removeStay(db, T.planning(o).trip.id, id(c))));
-  api.put("/trips/:trip/stays/:id/answers", change((o, b, c) => saveAnswer(db, o.trip.id, id(c), o.me, b, o.people.length)));
+  api.put("/trips/:trip/stays/:id/answers", change((o, b, c) => saveAnswer(db, o.trip.id, id(c), o.me, b, o.people)));
   api.post("/trips/:trip/stays/:id/photos", async (c) => {
     const o = T.planning(on(c));
     addPhoto(db, o.trip.id, id(c), c.req.query("kind"), c.req.query("room"), Buffer.from(await c.req.arrayBuffer()));

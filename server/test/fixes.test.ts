@@ -40,7 +40,7 @@ describe("days that have passed", () => {
 
 describe("bookings that don't add up", () => {
   const people = [{ id: "r", name: "Robin" }, { id: "p", name: "Pat" }];
-  const stay = (id: string, checkIn: string, checkOut: string, rooms: string[][] = []) => ({ id, title: id, booked: true, checkIn, checkOut, rooms: rooms.map((x) => ({ people: x })) });
+  const stay = (id: string, checkIn: string, checkOut: string, rooms: string[][] = []) => ({ id, title: id, booked: true, checkIn, checkOut, who: [] as string[], rooms: rooms.map((x) => ({ people: x })) });
   const check = (...stays: ReturnType<typeof stay>[]) => stayProblems({ startsOn: "2027-07-10", endsOn: "2027-07-17", people, stays }).map((p) => p.text);
   it("says what", () => {
     expect(check(stay("A", "2027-07-10", "2027-07-13"), stay("B", "2027-07-13", "2027-07-17"))).toEqual([]);

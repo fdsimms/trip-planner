@@ -61,6 +61,8 @@ export interface StayFacts {
   checkOut: string | null;
   answerBy: string | null;
   booked: boolean;
+  /** Who's staying there, by id, when the group is split. Empty is everyone. */
+  who: string[];
   /** Off while the planner is still filling it in: nobody else sees it. */
   shown: boolean;
 }

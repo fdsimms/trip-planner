@@ -24,6 +24,7 @@ Everyone else opens a link: no password, nothing to install, and an email addres
   getting it back.
 - **Still to book**, on a planner's Home, is whatever on the plan or in Ideas isn't booked yet, soonest first.
 - **Remind** (More, Who's coming) writes one text with everything someone still has to do. The planner sends it from their own phone.
+- **Splitting between places.** A planner says who's staying at a place when it isn't everyone. Its price is shared by them, only they answer about it, and each person's days show their own.
 - **A cost** is split the same each, or some people's amounts are typed and everyone else shares the rest.
 - **More** has questions with a few choices, good-to-know notes, lists (to bring, to buy, and your own), who paid for what and who owes whom,
   and who's coming.

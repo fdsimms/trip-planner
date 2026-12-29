@@ -16,7 +16,7 @@ import { partText } from "../../shared/parts.ts";
 import { isWaiting, reminder, toBook, waitingLines, waitingOn } from "../../shared/remind.ts";
 import { bestFirst, isOver, MOST_CHOICES, whoSaid } from "../../shared/when.ts";
 import { addDates, answerDates, askAgain, pickDates, removeDates } from "./dates.ts";
-import { ANSWERS, openNights, stayProblems } from "../../shared/rules.ts";
+import { ANSWERS, openNights, sleepers, stayProblems } from "../../shared/rules.ts";
 import { ITEM_KINDS, PARTS, PHOTO_KINDS, SCENES, type Item, type Stay, type TripView } from "../../shared/types.ts";
 
 /**
@@ -100,7 +100,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     return trim({ id: i.id, kind: i.kind, title: i.title, day: i.day, at: i.at, until: i.until, place: i.place, note: i.note, url: i.url, confirmation: i.confirmation, driveMinutes: i.driveMinutes, stillToBook: i.book || null, bookBy: i.bookBy, in: i.in.map(n), notForThem: i.out.map(n) });
   };
   /** What nobody knows about a house yet, in the app's own words. */
-  const unknowns = (t: TripView, s: Stay) => PARTS.flatMap((p) => partText(p, s, s.rooms.find((r) => r.people.includes(t.me)) ?? null, null, t.people.length).flags).filter((f) => f.kind === "unknown").map((f) => f.title);
+  const unknowns = (t: TripView, s: Stay) => PARTS.flatMap((p) => partText(p, s, s.rooms.find((r) => r.people.includes(t.me)) ?? null, null, sleepers(s, t.people).length).flags).filter((f) => f.kind === "unknown").map((f) => f.title);
 
   tool("get_trips", "Trips", "The trips you can see, with their ids and dates, and who you are on each. Start here.", read, {}, () => json({ trips: T.tripsAs(db, keyHash).map(({ name, ...t }) => ({ ...t, youAre: name })) }));
 
@@ -112,7 +112,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
       id: t.id, title: t.title, scene: t.scene, startsOn: t.startsOn, endsOn: t.endsOn, youAre: me.name, youPlanIt: me.planner,
       people: t.people.map((p) => trim({ name: p.name, planner: p.planner || null, hasOpenedIt: p.joined, wantsInAHouse: p.wants })),
       datesPeopleAreChoosingFrom: t.dates.asking ? { answerBy: t.dates.answerBy, bestFirst: bestFirst(t.dates.choices, t.people).map((c) => { const w = whoSaid(c, t.people); const l = (p: { name: string }[]) => p.map((x) => x.name); return { id: c.id, from: c.from, to: c.to, works: l(w.works), couldMakeItWork: l(w.maybe), cant: l(w.no), hasntAnswered: l(w.quiet) }; }), notes: t.dates.notes.map((x) => `${n(x.personId)}: ${x.text}`) } : null,
-      houses: t.stays.map((s) => trim({ id: s.id, title: s.title, town: s.town, booked: s.booked, everyoneCanSeeIt: s.shown, checkIn: s.checkIn, checkOut: s.checkOut })),
+      houses: t.stays.map((s) => trim({ id: s.id, title: s.title, town: s.town, booked: s.booked, who: s.who.length ? sleepers(s, t.people).map((p) => p.name) : null, everyoneCanSeeIt: s.shown, checkIn: s.checkIn, checkOut: s.checkOut })),
       nightsWithNothingBooked: openNights(t),
       days: tripDays(t).map((day) => ({ day, plan: t.items.filter((i) => i.day === day).map((i) => planItem(t, i)) })),
       ideas: t.items.filter((i) => !i.day).map((i) => planItem(t, i)),
@@ -126,9 +126,9 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     const s = t.stays.find((x) => x.id === house_id);
     if (!s) throw new HttpError(404, "That place isn't here anymore.");
     const n = names(t);
-    const { rooms, photos, answers, keys: _keys, totalCents, shown, lat, lng, ...facts } = s;
+    const { rooms, photos, answers, keys: _keys, totalCents, shown, lat, lng, who: staying, ...facts } = s;
     return json({
-      ...trim(facts), total: dollars(totalCents), everyoneCanSeeIt: shown, mapSpot: lat != null && lng != null ? { lat, lng } : null,
+      ...trim(facts), total: dollars(totalCents), who: staying.length ? sleepers(s, t.people).map((p) => p.name) : "everyone", everyoneCanSeeIt: shown, mapSpot: lat != null && lng != null ? { lat, lng } : null,
       pictures: photos.map((p) => trim({ id: p.id, shows: p.kind, room: rooms.find((r) => r.id === p.roomId)?.name })),
       rooms: rooms.map((r) => trim({ name: r.name, bed: r.bed, stepsUp: r.steps, shower: r.shower, note: r.note, people: r.people.map(n) })),
       notKnownYet: unknowns(t, s),
@@ -199,6 +199,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     booked: z.boolean().optional(),
     confirmation: z.string().optional(),
     arrive_note: z.string().optional().describe("What people need when they get there: when to arrive, the door code, the Wi-Fi"),
+    who: z.array(z.string()).optional().describe('Who\'s staying there, by name or "me", when the group is split between places. [] is everyone. Left out, it stays as it was'),
     shown: z.boolean().optional().describe("true: everyone sees it. false: only planners"),
     map_spot: z.object({ lat: z.number(), lng: z.number() }).strict().nullable().optional().describe("Where it is on the map, only from the listing's map, the booking or the person. null takes it off"),
     remove_rooms: z.array(z.string()).optional().describe("Names of rooms to take away"),
@@ -212,6 +213,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     const b: Body = {};
     const set = (k: string, v: unknown) => { if (v !== undefined) b[k] = v; };
     set("title", a.title); set("town", a.town); set("url", a.url); set("kind", a.kind); set("via", a.booked_on); set("address", a.address); set("spot", a.address_is_exact === undefined ? undefined : a.address_is_exact ? "exact" : "rough");
+    set("who", a.who?.map((n) => who(o, n)));
     set("around", a.around); set("neighbors", a.neighbors); set("aroundNote", a.around_note);
     set("doorSteps", a.door_steps); set("stairsNote", a.stairs_note); set("nearby", a.nearby); set("nearbyNote", a.nearby_note); set("totalCents", toCents(a.total)); set("currency", a.currency);
     set("cancelPolicy", a.refund_policy); set("cancelBy", a.cancel_by); set("partBy", a.part_back_by); set("partPercent", a.part_back_percent); set("costNote", a.cost_note); set("checkIn", a.check_in); set("checkOut", a.check_out); set("answerBy", a.answer_by);

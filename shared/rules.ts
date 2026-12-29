@@ -16,7 +16,11 @@ export function standing<P extends { id: string }>(stay: Pick<Stay, "answers">, 
   };
 }
 
-/** A house suits everyone once each person has looked at every part of it and said it works. Silence is never a yes. */
+// A group can split between places. A place with nobody named is everyone's.
+export const staysHere = (stay: Pick<StayFacts, "who">, person: string): boolean => !stay.who.length || stay.who.includes(person);
+export const sleepers = <P extends { id: string }>(stay: Pick<StayFacts, "who">, people: P[]): P[] => people.filter((p) => staysHere(stay, p.id));
+
+/** A house suits everyone once each person staying there has looked at every part of it and said it works. Silence is never a yes. */
 export function everyoneHappy(stay: Pick<Stay, "answers">, people: Person[]): boolean {
   return people.length > 0 && people.every((p) => { const s = standing(stay, p); return !s.left.length && !s.worries.length; });
 }
@@ -24,36 +28,52 @@ export function everyoneHappy(stay: Pick<Stay, "answers">, people: Person[]): bo
 /** Houses waiting for this person: shown to them, with parts they haven't looked at. Soonest answer first. */
 export function waitingFor<S extends Stay>(stays: S[], person: { id: string }): S[] {
   return stays
-    .filter((s) => s.shown && standing(s, person).left.length)
+    .filter((s) => s.shown && staysHere(s, person.id) && standing(s, person).left.length)
     .sort((a, b) => (a.answerBy ?? "9999").localeCompare(b.answerBy ?? "9999"));
 }
 
-/** Where everyone sleeps on a night: only a house that's booked counts. */
-export const stayOn = <S extends Pick<StayFacts, "booked" | "checkIn" | "checkOut">>(stays: S[], night: string): S | undefined =>
-  stays.find((s) => s.booked && s.checkIn && s.checkOut && s.checkIn <= night && night < s.checkOut);
+type Booking = Pick<StayFacts, "booked" | "checkIn" | "checkOut" | "who">;
+const covers = (s: Booking, night: string) => s.booked && !!s.checkIn && !!s.checkOut && s.checkIn <= night && night < s.checkOut;
 
-/** The trip's nights with nothing booked. */
-export const openNights = (trip: { startsOn: string | null; endsOn: string | null; stays: Pick<StayFacts, "booked" | "checkIn" | "checkOut">[] }): string[] =>
-  !trip.startsOn || !trip.endsOn || trip.startsOn >= trip.endsOn ? [] : daysBetween(trip.startsOn, addDays(trip.endsOn, -1)).filter((n) => !stayOn(trip.stays, n));
+/** Where one person sleeps on a night: only a house that's booked counts. */
+export const stayOn = <S extends Booking>(stays: S[], night: string, person: string): S | undefined => stays.find((s) => covers(s, night) && staysHere(s, person));
 
-/** Booked places that don't add up: two on the same night, nights that aren't part of the trip, and people with no room. */
-export function stayProblems(trip: { startsOn: string | null; endsOn: string | null; people: { id: string; name: string }[]; stays: (Pick<Stay, "id" | "title" | "booked" | "checkIn" | "checkOut"> & { rooms: { people: string[] }[] })[] }): { stayId: string; text: string }[] {
+type Booked = { startsOn: string | null; endsOn: string | null; people: { id: string; name: string }[]; stays: Booking[] };
+const tripNights = (trip: Pick<Booked, "startsOn" | "endsOn">) => (!trip.startsOn || !trip.endsOn || trip.startsOn >= trip.endsOn ? [] : daysBetween(trip.startsOn, addDays(trip.endsOn, -1)));
+const noBed = (trip: Booked, night: string) => trip.people.filter((p) => !stayOn(trip.stays, night, p.id));
+
+/** The trip's nights when someone has nowhere booked. */
+export const openNights = (trip: Booked): string[] => tripNights(trip).filter((n) => noBed(trip, n).length);
+
+/** Booked places that don't add up: someone in two on the same night or in none while others have one, nights that aren't part of the trip, and people with no room. */
+export function stayProblems(trip: Omit<Booked, "stays"> & { stays: (Booking & Pick<Stay, "id" | "title"> & { rooms: { people: string[] }[] })[] }): { stayId: string; text: string }[] {
   const booked = trip.stays.filter((s) => s.booked);
-  return booked.flatMap((s, n) => {
+  const out = booked.flatMap((s, n) => {
     const out: string[] = [];
     const { checkIn, checkOut } = s;
+    const here = sleepers(s, trip.people);
     if (checkIn && checkOut) {
       for (const o of booked.slice(n + 1)) {
         if (!o.checkIn || !o.checkOut || o.checkIn >= checkOut || checkIn >= o.checkOut) continue;
-        out.push(`${s.title} and ${o.title} are both booked for the night of ${dayText(checkIn > o.checkIn ? checkIn : o.checkIn)}.`);
+        const both = sleepers(o, here);
+        if (!both.length) continue;
+        const who = both.length < trip.people.length ? ` for ${both.map((p) => p.name).join(", ")}` : "";
+        out.push(`${s.title} and ${o.title} are both booked${who} for the night of ${dayText(checkIn > o.checkIn ? checkIn : o.checkIn)}.`);
       }
       if (trip.startsOn && trip.endsOn && (checkIn < trip.startsOn || checkOut > trip.endsOn)) out.push(`${s.title} is booked for nights that aren't part of the trip.`);
     }
-    const without = trip.people.filter((p) => !s.rooms.some((r) => r.people.includes(p.id))).map((p) => p.name);
+    const without = here.filter((p) => !s.rooms.some((r) => r.people.includes(p.id))).map((p) => p.name);
     // No one in any room means rooms haven't been picked yet, which the app says elsewhere.
-    if (without.length && without.length < trip.people.length) out.push(`No room yet at ${s.title}: ${without.join(", ")}.`);
+    if (without.length && without.length < here.length) out.push(`No room yet at ${s.title}: ${without.join(", ")}.`);
     return out.map((text) => ({ stayId: s.id, text }));
   });
+  // Some have a bed and some don't, which "nothing booked" alone wouldn't show.
+  for (const night of tripNights(trip)) {
+    const without = noBed(trip, night);
+    const other = booked.find((s) => covers(s, night));
+    if (other && without.length) out.push({ stayId: other.id, text: `Nowhere to sleep on ${dayText(night)}: ${without.map((p) => p.name).join(", ")}.` });
+  }
+  return out;
 }
 
 export const ANSWERS: Record<Answer, string> = { works: "Works for me", unsure: "Not sure", no: "Doesn't work" };

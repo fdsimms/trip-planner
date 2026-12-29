@@ -1,6 +1,7 @@
 import { type DB, newId, sha256, tx } from "./db.ts";
 import { HttpError } from "./errors.ts";
 import { type Body, day, link, notPast, oneOf, text, whole, yes } from "./check.ts";
+import { sleepers, staysHere } from "../../shared/rules.ts";
 import { partText } from "../../shared/parts.ts";
 import { CANCEL_POLICIES, LONG_STAY, policyDays, policySite } from "../../shared/refunds.ts";
 import { nightsBetween } from "../../shared/dates.ts";
@@ -9,7 +10,7 @@ import { KINDS, PARTS, PHOTO_KINDS, type Answer, type Part, type Photo, type Pho
 export const BLANK: StayFacts = {
   title: "", town: "", url: "", kind: "unknown", via: "", address: "", lat: null, lng: null, spot: "rough", around: "unknown", neighbors: "unknown", aroundNote: "",
   doorSteps: null, stairsNote: "", nearby: [], nearbyNote: "", totalCents: null, currency: "CAD", cancelPolicy: "", cancelBy: null, partBy: null, partPercent: null, costNote: "",
-  arriveNote: "", confirmation: "", checkIn: null, checkOut: null, answerBy: null, booked: false, shown: false,
+  arriveNote: "", confirmation: "", checkIn: null, checkOut: null, answerBy: null, booked: false, who: [], shown: false,
 };
 
 const coord = (v: unknown, max: number) => {
@@ -51,6 +52,10 @@ export function cleanFacts(old: StayFacts, b: Body): StayFacts {
   if (f.checkIn && f.checkOut && f.checkOut <= f.checkIn) throw new HttpError(400, "The day you leave has to be after the first night.");
   cleanRefund(f, old, b);
   if (has("booked")) f.booked = yes(b.booked);
+  if (has("who")) {
+    if (!Array.isArray(b.who) || b.who.some((p) => typeof p !== "string")) throw new HttpError(400, "Pick who's staying there.");
+    f.who = [...new Set(b.who as string[])];
+  }
   if (has("shown")) f.shown = yes(b.shown);
   if (!f.title) throw new HttpError(400, "Give the place a name first.");
   return f;
@@ -136,11 +141,17 @@ export function saveStay(db: DB, tripId: string, id: string | null, b: Body, peo
   return tx(db, () => {
     const old = id ? stayIn(db, tripId, id).facts : BLANK;
     const facts = cleanFacts(old, b);
+    if ("who" in b) {
+      if (facts.who.some((p) => !people.has(p))) throw new HttpError(400, "Pick people who are on the trip.");
+      // Everyone, named one by one, is still everyone, so someone added later is too.
+      if (facts.who.length === people.size) facts.who = [];
+    }
     if (facts.answerBy !== old.answerBy) notPast(facts.answerBy, at, "The day to answer by");
     const stayId = id ?? newId();
     if (id) db.prepare("UPDATE stays SET facts = ? WHERE id = ?").run(JSON.stringify(facts), id);
     else db.prepare("INSERT INTO stays (id, trip_id, facts, created_at) VALUES (?, ?, ?, ?)").run(stayId, tripId, JSON.stringify(facts), at);
     if ("rooms" in b) saveRooms(db, stayId, b.rooms, people);
+    if (roomsOf(db, stayId).some((r) => r.people.some((p) => !staysHere(facts, p)))) throw new HttpError(400, "Someone in a room isn't picked as staying there. Take them out of the room, or add them to who's staying.");
     return stayId;
   });
 }
@@ -166,12 +177,13 @@ function saveRooms(db: DB, stayId: string, sent: unknown, people: ReadonlySet<st
   for (const id of here) if (!kept.has(id)) db.prepare("DELETE FROM rooms WHERE id = ?").run(id);
 }
 
-export function saveAnswer(db: DB, tripId: string, stayId: string, me: { id: string; planner: boolean }, b: Body, people: number) {
+export function saveAnswer(db: DB, tripId: string, stayId: string, me: { id: string; planner: boolean }, b: Body, people: { id: string }[]) {
   const { facts } = stayIn(db, tripId, stayId);
   if (!facts.shown && !me.planner) throw new HttpError(404, "That place isn't here anymore.");
   const part = oneOf(b.part, PARTS, "That part");
+  if (!staysHere(facts, me.id)) throw new HttpError(409, "You aren't staying there, so there's nothing to answer.");
   const answer: Answer = oneOf(b.answer, ["works", "unsure", "no"], "Your answer");
-  const key = partKey(part, facts, roomsOf(db, stayId), photosOf(db, stayId), me.id, people);
+  const key = partKey(part, facts, roomsOf(db, stayId), photosOf(db, stayId), me.id, sleepers(facts, people).length);
   if (b.key !== key) throw new HttpError(409, "This part just changed. Take another look, then answer again.");
   db.prepare("INSERT INTO answers (stay_id, person_id, part, answer, note, seen_key) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET answer = excluded.answer, note = excluded.note, seen_key = excluded.seen_key").run(
     stayId, me.id, part, answer, answer === "works" ? "" : text(b.note, "Your note", 400), key);
