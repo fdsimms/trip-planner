@@ -47,7 +47,7 @@ export function Connect({ search }: { search: string }) {
         {asking.tasks ? <ul className="plain">
           <li>It gets what you have to do on a trip, such as things to book, and checks them off.</li>
           <li>The tasks you keep in that trip's project show up here, where only you can see them.</li>
-          <li>{asking.later ? "It can use trips you join later, too." : "You aren't signed in, so it won't get trips you start later. To change that, sign in with your email under More, then connect again."}</li>
+          <li>{asking.later ? "It can use trips you join later, too." : "You aren't signed in, so it won't get trips you start later. To change that, sign in with your email (under More, tap your initial), then connect again."}</li>
         </ul> : <ul className="plain">
           {asking.later && <li>It can use trips you join later, too.</li>}
           <li>It can see what you can, addresses and door codes too.</li>
@@ -55,7 +55,7 @@ export function Connect({ search }: { search: string }) {
           <li>It can't answer about a place to stay for anyone, or show one to everyone.</li>
           <li>It never gets anyone's link.</li>
         </ul>}
-        <p className="soft">You'll go back to {asking.tasks ? "dundundun" : asking.host}. To disconnect it later, open More, then Use it from Claude.</p>
+        <p className="soft">You'll go back to {asking.tasks ? "dundundun" : asking.host}. To disconnect it later, open More, tap your initial, then Use it from Claude.</p>
         {error && <p className="note off" role="alert">{error}</p>}
         <Btn kind="main" onClick={() => answer(true)}>Allow</Btn>
       </>}
@@ -64,7 +64,7 @@ export function Connect({ search }: { search: string }) {
   );
 }
 
-/** More, Use it from Claude: the address to add there, and what's connected. */
+/** More, You, Use it from Claude: the address to add there, and what's connected. */
 export function Claude() {
   const { trip, say } = useTrip();
   const [list, setList] = useState<Connection[] | null>(null);
@@ -74,7 +74,7 @@ export function Claude() {
   const address = `${location.origin}/mcp`;
   return (
     <>
-      <Head title="Use it from Claude" back={`#/t/${trip.id}/more`} />
+      <Head title="Use it from Claude" back={`#/t/${trip.id}/you`} />
       <div className="stack narrow">
         <p>Ask Claude to add a flight from its confirmation email, fill in a place to stay from its listing, or tell you what's left to do.</p>
         <section className="stack tight"><h2>Connect it</h2>

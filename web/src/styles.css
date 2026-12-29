@@ -149,6 +149,13 @@ section > h2 { margin-bottom: var(--s2); } section > h2 + p { margin-bottom: var
 .rows > li.gone { opacity: .45; }
 .day time.edge { text-align: right; } time.edge > span { display: block; font-size: var(--small); }
 .rows > li.next { background: var(--gray); } .rows > li.next:first-child { border-radius: var(--box) var(--box) 0 0; } .rows > li.next:last-child { border-radius: 0 0 var(--box) var(--box); } .rows > li.next:only-child { border-radius: var(--box); }
+/* More: who's coming, and your own initial beside the heading. */
+.me { display: flex; border-radius: 50%; }
+.crew { display: grid; justify-items: center; gap: var(--s2); padding: var(--s4); border-radius: var(--box); background: var(--gray); color: var(--ink); text-decoration: none; }
+.crew > span { display: flex; flex-wrap: wrap; justify-content: center; padding-left: 10px; } .crew .face, .crew i { margin-left: -10px; border-radius: 50%; box-shadow: 0 0 0 2px var(--gray); }
+.crew i { flex: none; display: grid; place-items: center; width: 44px; height: 44px; background: var(--ground); font-style: normal; font-weight: 700; font-size: .85rem; }
+/* A row that's waiting on you. */
+.rows > li.yours { background: var(--flag); } .rows > li.yours .soft { color: var(--ink); } .rows > li.yours:first-child { border-radius: var(--box) var(--box) 0 0; } .rows > li.yours:last-child { border-radius: 0 0 var(--box) var(--box); } .rows > li.yours:only-child { border-radius: var(--box); }
 .see { flex: none; color: var(--sea); text-decoration: underline; text-underline-offset: 3px; }
 .line { width: 100%; min-height: 60px; padding: var(--s2) 0; display: flex; align-items: center; gap: var(--s3); color: var(--ink); text-decoration: none; } .line > .icon { color: var(--soft); }
 /* With large text on a small phone, a row's button moves under its words. */
