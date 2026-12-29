@@ -14,6 +14,18 @@ export function signInMail(to: string, code: string, link: string, minutes: numb
   };
 }
 
+const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+/** To a planner: someone says part of a place isn't right. Everything in it was typed by somebody, so none of it is HTML. */
+export function problemMail(to: string, m: { subject: string; trip: string; place: string; answer: string; note: string; link: string; stop: string }): Mail {
+  const p = (text: string, more = "") => `<p style="margin:0 0 16px;font-size:16px;line-height:1.5;${more}">${escape(text)}</p>`;
+  const said = m.note ? `“${m.note}”` : "";
+  return {
+    to, link: m.link, subject: `${m.subject} (${m.trip})`,
+    text: `${m.place}\n${m.answer}\n${said}\n\nSee the answers:\n${m.link}\n\nStop these emails for this trip:\n${m.stop}\n`,
+    html: `<div style="font-family:system-ui,sans-serif;color:#13262d;max-width:480px;margin:0 auto;padding:24px">${p(m.place, "font-weight:700")}${p(m.answer)}${said && p(said)}<p style="margin:0 0 24px"><a href="${escape(m.link)}" style="display:inline-block;background:#f5bd1f;color:#13262d;font-weight:700;font-size:16px;text-decoration:none;padding:14px 20px;border-radius:12px">See the answers</a></p><p style="margin:0;font-size:14px"><a href="${escape(m.stop)}" style="color:#0d5566">Stop these emails for this trip</a></p></div>`,
+  };
+}
+
 const TRIES = 3;
 /** Sends through Resend (https://resend.com/docs/api-reference/emails/send-email). Someone is waiting for it, so it doesn't try for long. */
 export function resend(apiKey: string, from: string) {

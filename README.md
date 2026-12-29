@@ -112,6 +112,9 @@ fly ssh sftp get /data/trips-copy.db
 a code or a link sent to it, see all their trips in one place, and start one. `server/src/accounts.ts` has the rules: the page says the same thing whether or not an
 address is on a trip, and someone else holding a person's link can't move their trips to another email.
 
+**Planners hear about problems.** Home lists what they haven't seen yet, and a planner with an email is sent one when part of a place doesn't work for someone. One email for
+each person and place until they've looked, and they can turn it off under Your email. `server/src/news.ts`.
+
 Everyone has their own link, which signs in any phone or computer that opens it. The group's link asks which name is
 yours, and never offers a planner's. A link's secret is after the `#`, so browsers don't send it in an address or tell other sites, and it's taken out of the address
 once it's used. "Make a new link" (More, Who's coming) stops an old one, takes the person's email off the trip and signs out whoever used it.
