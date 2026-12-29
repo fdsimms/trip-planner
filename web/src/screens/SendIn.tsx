@@ -1,0 +1,106 @@
+import { useEffect, useState } from "react";
+import { APP_NAME } from "../../../shared/app.ts";
+import { dayText } from "../../../shared/dates.ts";
+import { money } from "../../../shared/parts.ts";
+import { draftLine, type SentIn, type StayDraft } from "../../../shared/sent.ts";
+import { api } from "../api.ts";
+import { centsText, nameOf, send, timeText, toCents, useTrip } from "../ctx.ts";
+import type { TripView } from "../../../shared/types.ts";
+import { Btn, Field, Head, Remove, Sheet } from "../ui.tsx";
+import { type FromEmail, ItemForm } from "./Days.tsx";
+
+/** Under More: your own address to forward things to, and what's waiting to be added. */
+export function SendIn() {
+  const { trip, planner, say } = useTrip();
+  const [address, setAddress] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [adding, setAdding] = useState<FromEmail | null>(null);
+  const [stay, setStay] = useState<{ sent: string; start: StayDraft } | null>(null);
+  useEffect(() => { api<{ address: string | null }>("GET", `/trips/${trip.id}/inbox`).then((r) => setAddress(r.address), (e: Error) => setError(e.message)); }, [trip.id]);
+  const waiting = trip.sent ?? [];
+  return (
+    <>
+      <Head title="Send things in" back={`#/t/${trip.id}/more`} />
+      <div className="stack narrow">
+        {trip.sendsIn && <section className="stack tight">
+          <p>Forward a booking email, a screenshot or a PDF to your own address.{planner ? " It waits here until you add it." : " Someone planning the trip checks it and adds it."}</p>
+          {address ? <>
+            <p className="address">{address}</p>
+            <a className="btn main" href={`/api/trips/${trip.id}/inbox.vcf`} download={`${APP_NAME}.vcf`}>Save it to your contacts</a>
+            <Btn onClick={() => send(address, say)}>Copy the address</Btn>
+            <p className="soft">Only you have this address, so don't pass it on. You can send from any of your email accounts.</p>
+          </> : <p className="soft">{error || "Getting your address"}</p>}
+        </section>}
+        {waiting.length > 0 && <section><h2>Waiting to be added</h2><ul className="rows">{waiting.map((s) => <Sent key={s.id} sent={s} add={setAdding} place={(start) => setStay({ sent: s.id, start })} />)}</ul></section>}
+      </div>
+      {adding && <ItemForm from={adding} day={adding.start?.day && trip.startsOn && trip.endsOn && adding.start.day >= trip.startsOn && adding.start.day <= trip.endsOn ? adding.start.day : null} onClose={() => setAdding(null)} />}
+      {stay && <AddStay sent={stay.sent} start={stay.start} onClose={() => setStay(null)} />}
+    </>
+  );
+}
+
+/** One email, with each thing read from it. */
+function Sent({ sent, add, place }: { sent: SentIn; add: (from: FromEmail) => void; place: (d: StayDraft) => void }) {
+  const { trip, me, planner, act } = useTrip();
+  const by = nameOf(trip, sent.personId);
+  const drop = (draft?: string) => act("DELETE", `/sent/${sent.id}${draft ? `?draft=${draft}` : ""}`, undefined, "Removed");
+  return (
+    <li className="stack">
+      <div><b>{sent.subject || "No subject"}</b><p className="soft">From {sent.personId === me.id ? "you" : by}</p></div>
+      {sent.reading && <p className="soft">Being read. Look again in a minute.</p>}
+      {!sent.reading && !sent.drafts.length && <>
+        <p>This couldn't be read.</p>
+        {planner && <Btn onClick={() => add({ id: sent.id, by })}>Add it to the plan yourself</Btn>}
+      </>}
+      {sent.drafts.map((d) => <div key={d.id} className="stack tight">
+        <div><p><b>{draftLine(d)}</b></p>
+          {d.what === "plan" ? <>{d.day && <p>{dayText(d.day)}</p>}{d.at && <p>{timeText(d.at)}</p>}</>
+            : <>{d.checkIn && <p>{d.checkOut ? `${dayText(d.checkIn)} to ${dayText(d.checkOut)}` : dayText(d.checkIn)}</p>}{d.totalCents != null && <p>{money(d.totalCents, d.currency ?? "CAD")}</p>}</>}
+        </div>
+        {planner && <div className="row"><Btn kind="small" onClick={() => (d.what === "plan" ? add({ id: sent.id, by, start: d }) : place(d))}>Check it</Btn><Btn kind="small ghost" onClick={() => drop(d.id)}>Don't add it</Btn></div>}
+      </div>)}
+      <details>
+        <summary>See what was sent</summary>
+        <p className="pre">{sent.text.split(/(https?:\/\/[^\s<>]+)/).map((t, i) => (i % 2 ? <a key={i} href={t} target="_blank" rel="noreferrer">{t}</a> : t))}</p>
+        {sent.files.map((f) => <p key={f.id}><a href={`/api/trips/${trip.id}/sent-files/${f.id}`} target="_blank" rel="noreferrer">{f.name}</a></p>)}
+      </details>
+      <Remove label="Remove it all" sure="Remove this and what was sent with it? It can't be brought back." onRemove={() => drop()} />
+    </li>
+  );
+}
+
+/** A place read from an email: a new one, or the details of one that's already on the trip. */
+function AddStay({ sent, start, onClose }: { sent: string; start: StayDraft; onClose: () => void }) {
+  const { trip, take, say, act } = useTrip();
+  const [which, setWhich] = useState("");
+  const [f, setF] = useState({ title: start.title, checkIn: start.checkIn ?? "", checkOut: start.checkOut ?? "", total: centsText(start.totalCents), confirmation: start.confirmation, address: start.address });
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  const save = async () => {
+    const total = f.total.trim() ? toCents(f.total) : null;
+    if (f.total.trim() && total == null) return say("Type the price as a number, such as 1200.50.", true);
+    // Only what was read or typed is sent, so nothing already known about the place is wiped.
+    const facts = Object.fromEntries(Object.entries({
+      title: which ? "" : f.title, checkIn: f.checkIn, checkOut: f.checkOut, totalCents: total, currency: total == null ? "" : start.currency, confirmation: f.confirmation, address: f.address,
+      town: start.town, url: start.url, via: start.via, cancelBy: start.cancelBy, arriveNote: start.arriveNote, doorCode: start.doorCode, booked: start.booked || "",
+    }).filter(([, v]) => v !== "" && v != null));
+    const body = { ...facts, sent: { id: sent, draft: start.id } };
+    if (which) { if (await act("PATCH", `/stays/${which}`, body, "Saved")) onClose(); return; }
+    try {
+      const r = await api<{ made: string; trip: TripView }>("POST", `/trips/${trip.id}/stays`, body);
+      take(r.trip);
+      say("Added. Only planners see it until you show it.");
+      location.hash = `#/t/${trip.id}/house/${r.made}`;
+    } catch (e) { say((e as Error).message, true); }
+  };
+  return (
+    <Sheet title="Check the place" onClose={onClose}>
+      {trip.stays.length > 0 && <label className="field"><span className="label">Which place is it?</span><select value={which} onChange={(e) => setWhich(e.target.value)}><option value="">A new one</option>{trip.stays.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}</select></label>}
+      {!which && <Field label="Name" value={f.title} onChange={set("title")} placeholder="e.g. The red cottage" />}
+      <div className="two"><Field label="First night" optional type="date" value={f.checkIn} onChange={set("checkIn")} /><Field label="Day you leave" optional type="date" value={f.checkOut} onChange={set("checkOut")} /></div>
+      <Field label={start.currency ? `Price (${start.currency})` : "Price"} optional inputMode="decimal" value={f.total} onChange={set("total")} placeholder="e.g. 1200" />
+      <Field label="Confirmation number" optional value={f.confirmation} onChange={set("confirmation")} placeholder="e.g. AB12CD" />
+      <Field label="Address" optional value={f.address} onChange={set("address")} placeholder="e.g. 5 Main Street, Gull Cove" />
+      <Btn kind="main" onClick={save}>{which ? "Save to this place" : "Add the place"}</Btn>
+    </Sheet>
+  );
+}
