@@ -23,7 +23,7 @@ export function Print({ what }: { what?: string }) {
       <div className="stack narrow noprint">
         <Head title="Print" back={back} />
         {!lists && <Choice value={short ? "short" : "full"} options={[["full", "Full"], ["short", "Short"]]} onChange={(v) => setShort(v === "short")} />}
-        {!lists && !short && <label className="tick"><input type="checkbox" checked={codes} onChange={(e) => setCodes(e.target.checked)} /><span>{draft ? "Include confirmation numbers" : <>Include arrival notes and confirmation numbers<span className="soft block">Arrival notes can have door codes and Wi-Fi passwords.</span></>}</span></label>}
+        {!lists && !short && <label className="tick"><input type="checkbox" checked={codes} onChange={(e) => setCodes(e.target.checked)} /><span>{draft ? "Include confirmation numbers" : <>Include door codes, arrival notes and confirmation numbers<span className="soft block">Arrival notes can have Wi-Fi passwords.</span></>}</span></label>}
         <Btn kind="main" onClick={() => window.print()}>Print</Btn>
       </div>
       <article className="paper narrow">{lists ? <Lists /> : <Plan short={short} codes={codes && !short} />}</article>
@@ -79,6 +79,7 @@ function Plan({ short, codes }: { short: boolean; codes: boolean }) {
               {tonight && <Row time="Tonight" name={tonight.title}>
                 {!short && arriving && <>
                   {(tonight.address || tonight.town) && <span className="block">{tonight.address || tonight.town}</span>}
+                  {codes && tonight.doorCode && <span className="block">Door code: {tonight.doorCode}</span>}
                   {codes && tonight.arriveNote && <span className="block pre">{tonight.arriveNote}</span>}
                   {codes && tonight.confirmation && <span className="block">Confirmation: {tonight.confirmation}</span>}
                 </>}

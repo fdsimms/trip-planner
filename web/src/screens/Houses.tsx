@@ -97,6 +97,7 @@ function Arriving({ stay: s }: { stay: Stay }) {
   return (
     <div className="stack tight">
       {s.address && <p>{s.address}</p>}
+      {s.doorCode && <p>Door or lockbox code<br /><b className="code">{s.doorCode}</b></p>}
       {s.arriveNote && <p className="pre">{s.arriveNote}</p>}
       {s.confirmation && <p>Confirmation number<br /><b className="code">{s.confirmation}</b></p>}
       {place && <a className="btn dark" href={directions(place)} target="_blank" rel="noreferrer">Directions</a>}
@@ -123,7 +124,7 @@ export function HousePage({ id }: { id: string }) {
         <Cover stay={s} />
         <div>{KIND_TEXT[s.kind] && <p>{KIND_TEXT[s.kind]}</p>}<p><b>{s.booked ? "Booked" : "Not booked"}</b></p>{bookedOn(s) && <p>{s.booked ? "Booked" : "Listed"} on {bookedOn(s)}</p>}{s.checkIn && s.checkOut && <p>{rangeText(s.checkIn, s.checkOut)}</p>}{(s.who.length > 0 || !inIt) && <p><b>{stayingText(s, trip.people, me)}</b></p>}{refundShort(s) && <p className="soft pre">{refundShort(s)}</p>}</div>
         {inIt && s.shown && mine.left.length > 0 && <div className="call"><h2>{mine.left.length === 5 ? "Look at it one part at a time" : `${mine.left.length} ${mine.left.length === 1 ? "part" : "parts"} left to look at`}</h2><p>{s.answerBy ? `Please answer by ${dayText(s.answerBy)}.` : "It takes a few minutes."}</p><a className="btn dark" href={`${T}/look/${s.id}`}>Look around</a></div>}
-        {s.booked && (s.address || s.arriveNote || s.confirmation) && <section><h2>Getting in</h2><Arriving stay={s} /></section>}
+        {s.booked && (s.address || s.doorCode || s.arriveNote || s.confirmation) && <section><h2>Getting in</h2><Arriving stay={s} /></section>}
         {s.url && <a href={s.url} target="_blank" rel="noreferrer">See the listing on {site(s.url)}</a>}
       </div><div className="stack">
         {inIt && s.shown && !mine.left.length && (<section><h2>What you said</h2><ul className="rows">{s.answers.filter((a) => a.personId === me.id).map((a) => <li key={a.part} className="line"><span className="grow">{PART_TITLES[a.part]}</span><b className={`tag ${a.answer}`}>{ANSWERS[a.answer]}</b></li>)}</ul><a className="btn" href={`${T}/look/${s.id}`}>Look again, or change an answer</a></section>)}
