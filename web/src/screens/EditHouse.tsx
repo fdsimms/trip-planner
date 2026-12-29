@@ -144,7 +144,8 @@ function Edit({ stay }: { stay: Stay }) {
         </Part>
         <Part title="Getting in">
           <p className="soft">Everyone sees this on the place's page, and on Home that day.</p>
-          {text("arriveNote", "What people need to know", "e.g. Arrive after 4 PM. The door code is 1234. The Wi-Fi is Harbor, password whale.", true)}
+          {text("doorCode", "Door or lockbox code", "e.g. 1234")}
+          {text("arriveNote", "What people need to know", "e.g. Arrive after 4 PM. The Wi-Fi is Harbor, password whale.", true)}
           {text("confirmation", "Confirmation number", "e.g. AB12CD")}
         </Part>
         <Part title="Name and link">
