@@ -1,7 +1,9 @@
+import { Fragment } from "react";
+import { StopHeading } from "../Stops.tsx";
 import { useState, type ReactNode } from "react";
 import type { Item, PackItem } from "../../../shared/types.ts";
 import { addDays, daysBetween, weekdayText, zoneCity } from "../../../shared/dates.ts";
-import { needsBooking, sleepsOn, stayOn, thereOn, yourDay, landingsOn } from "../../../shared/rules.ts";
+import { needsBooking, sleepsOn, stayOn, thereOn, yourDay, landingsOn, continuingOn, spanText } from "../../../shared/rules.ts";
 import { arrivesWord, endsAfter, isTravel } from "../../../shared/flights.ts";
 import { FlightLines } from "../Flight.tsx";
 import { datesText, driveText, names, nameOf, timeText, useTrip } from "../ctx.ts";
@@ -49,6 +51,7 @@ function Plan({ short, codes }: { short: boolean; codes: boolean }) {
       {!isFirm(i) && <span className="block">{STATUS_NAMES[i.status]}</span>}
       {needsBooking(i) && <span className="block">Still to book</span>}
       {needsBooking(i) && i.booker && <span className="block">{bookerText(i, trip)}</span>}
+      {i.lastDay && <span className="block">{spanText(i, i.day!)}</span>}
       {!short && <>
         {isTravel(i.kind) ? <FlightLines item={i} block /> : i.until && <span className="block">Until {timeText(i.until)}{endsAfter(i) ? " the next day" : ""}</span>}
         {i.place && <span className="block">{i.place}</span>}
@@ -73,17 +76,23 @@ function Plan({ short, codes }: { short: boolean; codes: boolean }) {
   return (
     <>
       <Title title={trip.title} sub={<>{datesText(trip)}<span className="block">{me.name}'s {trip.startsOn ? "plan" : "draft plan"}</span></>} />
-      {days.map(({ key, title, on, tonight, arriving, away, zone, moment, noBed }) => {
+      {days.map(({ key, title, on, tonight, arriving, away, zone, moment, noBed }, n) => {
         const items = yourDay(trip.items.filter(on), me).mine;
+        const going = trip.startsOn ? continuingOn(trip.items, me, key) : [];
+        const note = trip.startsOn ? trip.dayNotes?.[key] : undefined;
         const landed = landingsOn(trip.items, me, trip.startsOn ? { day: key } : { draftDay: Number(key) });
         return (
-          <section key={key}>
+          <Fragment key={key}>
+          {trip.startsOn && <StopHeading days={days.map((d) => d.key)} at={n} />}
+          <section>
             <h2>{title}</h2>
+            {note && <p className="pre">{note}</p>}
             {moment && <p><b>{moment}</b></p>}
             {zone && <p>Times from here are {zoneCity(zone)} time.</p>}
             <ul className={short ? "short" : ""}>
               {away && <li><span className="clock" /><div>{away}</div></li>}
               {landed.map((i) => <Row key={`land-${i.id}`} time={i.until ? timeText(i.until) : ""} name={i.to ? `${arrivesWord(i.kind)} in ${i.to}` : arrivesWord(i.kind)}><span className="block">{i.title}</span></Row>)}
+              {going.map((i) => <Row key={`more-${i.id}`} name={i.title}><span className="block">{spanText(i, key)}</span></Row>)}
               {items.map(row)}
               {tonight && <Row time="Tonight" name={tonight.title}>
                 {!short && arriving && <>
@@ -95,9 +104,10 @@ function Plan({ short, codes }: { short: boolean; codes: boolean }) {
                 </>}
               </Row>}
               {noBed && <Row time="Tonight" name="Nowhere to sleep yet" />}
-              {!items.length && !landed.length && !tonight && !noBed && !away && <li><span className="clock" /><div>Nothing planned</div></li>}
+              {!items.length && !going.length && !landed.length && !tonight && !noBed && !away && <li><span className="clock" /><div>Nothing planned</div></li>}
             </ul>
           </section>
+          </Fragment>
         );
       })}
       <GettingThere short={short} />

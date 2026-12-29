@@ -261,3 +261,6 @@ dl > div { display: flex; justify-content: space-between; gap: var(--s3); paddin
 /* Signing in */
 .digits input { font-size: 1.75rem; letter-spacing: .3em; max-width: 13rem; }
 .column .narrow { max-width: none; }
+
+/* A stop's name, across the days it covers. */
+.leg { grid-column: 1 / -1; border-top: 3px solid var(--ink); padding-top: var(--s2); }

@@ -21,6 +21,7 @@ export interface PlanDraft {
   airline?: string;
   flightNumber?: string;
   daysLater?: number | null;
+  lastDay?: string | null;
   /** Who it's for, by id. */
   people: string[];
 }

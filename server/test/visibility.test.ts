@@ -177,3 +177,16 @@ describe("travel and cars", () => {
     expect([v.travel[0].note, v.cars[0].title]).toEqual(["AC 123", "The van"]);
   });
 });
+
+describe("day notes and stops", () => {
+  it("are seen by everyone on the trip, and changed only by planners", async () => {
+    const s = await trip();
+    await s.robin.ok("PUT", `${s.T}/days/2027-07-10`, { note: "Bring cash" });
+    await s.robin.ok("POST", `${s.T}/stops`, { name: "Town", firstDay: "2027-07-10", lastDay: "2027-07-11" });
+    expect((await s.view(s.pat)).dayNotes).toEqual({ "2027-07-10": "Bring cash" });
+    expect((await s.view(s.pat)).stops).toHaveLength(1);
+    const id = (await s.view(s.pat)).stops![0]!.id;
+    expect((await s.pat.call("DELETE", `${s.T}/stops/${id}`)).status).toBe(403);
+    expect((await s.pat.call("PUT", `${s.T}/days/2027-07-10`, { note: "" })).status).toBe(403);
+  });
+});

@@ -11,6 +11,7 @@ import { accountOf } from "./accounts.ts";
 import { addTodo, checkTodo, mineOf, removeTodo } from "./todos.ts";
 import { removeSent } from "./inbox.ts";
 import * as T from "./trips.ts";
+import * as S from "./stops.ts";
 import { removeCar, saveCar, setRiding, setTravel } from "./travel.ts";
 import { going, onBoard, seatsLeft } from "../../shared/travel.ts";
 import { APP_NAME } from "../../shared/app.ts";
@@ -128,7 +129,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
   const said = (t: TripView, c: Comment) => ({ id: c.id, from: names(t)(c.personId), said: c.text, at: c.at });
   const planItem = (t: TripView, i: Item) => {
     const n = names(t);
-    return trim({ id: i.id, kind: i.kind, title: i.title, day: i.day, draftDay: i.draftDay, at: i.at, until: i.until, from: i.from, to: i.to, airline: i.airline, flightNumber: i.flightNumber, landsDaysLater: i.daysLater || null, place: i.place, note: i.note, url: i.url, confirmation: i.confirmation, driveMinutes: i.driveMinutes, status: i.status === "firm" ? null : i.status, stillToBook: needsBooking(i) || null, bookBy: i.bookBy, bookingIt: i.booker && n(i.booker), saidTheyreIn: i.in.map(n), saidNotForThem: i.out.map(n), comments: i.talk.comments?.map((c) => said(t, c)) });
+    return trim({ id: i.id, kind: i.kind, title: i.title, day: i.day, lastDay: i.lastDay, draftDay: i.draftDay, at: i.at, until: i.until, from: i.from, to: i.to, airline: i.airline, flightNumber: i.flightNumber, landsDaysLater: i.daysLater || null, place: i.place, note: i.note, url: i.url, confirmation: i.confirmation, driveMinutes: i.driveMinutes, status: i.status === "firm" ? null : i.status, stillToBook: needsBooking(i) || null, bookBy: i.bookBy, bookingIt: i.booker && n(i.booker), saidTheyreIn: i.in.map(n), saidNotForThem: i.out.map(n), comments: i.talk.comments?.map((c) => said(t, c)) });
   };
   /** What nobody knows about a house yet, in the app's own words. */
   const unknowns = (t: TripView, s: Stay) => PARTS.flatMap((p) => partText(p, s, s.rooms.find((r) => r.people.includes(t.me)) ?? null, null, share(s, t.people, t.me)).flags).filter((f) => f.kind === "unknown").map((f) => f.title);
@@ -147,7 +148,8 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
       datesPeopleAreChoosingFrom: t.dates.asking ? { answerBy: t.dates.answerBy, bestFirst: bestFirst(t.dates.choices, t.people).map((c) => { const w = whoSaid(c, t.people); const l = (p: { name: string }[]) => p.map((x) => x.name); return { id: c.id, from: c.from, to: c.to, works: l(w.works), couldMakeItWork: l(w.maybe), cant: l(w.no), hasntAnswered: l(w.quiet) }; }), notes: t.dates.notes.map((x) => `${n(x.personId)}: ${x.text}`) } : null,
       houses: t.stays.map((s) => trim({ id: s.id, title: s.title, town: s.town, booked: s.booked, who: sleepers(s, t.people).length < t.people.length ? sleepers(s, t.people).map((p) => p.name) : null, everyoneCanSeeIt: s.shown, checkIn: s.checkIn, checkOut: s.checkOut })),
       nightsWithNothingBooked: openNights(t),
-      days: tripDays(t).map((day) => ({ day, plan: t.items.filter((i) => i.day === day).map((i) => planItem(t, i)) })),
+      stops: t.stops?.length ? t.stops : undefined,
+      days: tripDays(t).map((day) => ({ day, note: t.dayNotes?.[day], plan: t.items.filter((i) => i.day === day).map((i) => planItem(t, i)) })),
       draft: t.draftDays ? Array.from({ length: t.draftDays }, (_, i) => ({ draftDay: i + 1, plan: t.items.filter((x) => x.draftDay === i + 1).map((x) => planItem(t, x)) })) : undefined,
       ideas: t.items.filter(isIdea).map((i) => planItem(t, i)),
       questions: t.questions.map((q) => trim({ id: q.id, title: q.title, options: q.options, answerBy: q.answerBy, decided: q.settled == null ? null : q.options[q.settled], yourAnswer: q.mine == null ? null : q.options[q.mine], answered: q.answered, votes: q.votes?.map((v) => `${n(v.personId)}: ${q.options[v.option]}`) })),
@@ -317,6 +319,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     kind: z.enum(ITEM_KINDS).optional().describe('"car" is picking one up or returning it. The default is "do"'),
     title: z.string().optional().describe('e.g. "Fly to Halifax"'),
     day: DAY.nullable().optional().describe("YYYY-MM-DD, within the trip. null makes it an idea again"),
+    last_day: DAY.nullable().optional().describe("For something that runs more than one day, such as a three-day trek: the last of them. Not for flights, trains, buses or boats"),
     draft_day: z.number().int().min(1).max(90).nullable().optional().describe("Only while the trip has no dates: which day of the draft, from 1. null makes it an idea again"),
     at: z.string().nullable().optional().describe("When it starts, e.g. 16:20, on the clock there"),
     until: z.string().nullable().optional().describe("When it ends, on the clock there. For a flight, train, bus or boat, when it arrives, on the clock where it arrives"),
@@ -339,7 +342,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     const set = (k: string, v: unknown) => { if (v !== undefined) b[k] = v; };
     set("kind", a.kind); set("status", a.status); set("title", a.title); set("day", a.day); set("at", a.at); set("until", a.until); set("place", a.place); set("note", a.note); set("url", a.url);
     set("confirmation", a.confirmation); set("driveMinutes", a.drive_minutes); set("book", a.still_to_book); set("bookBy", a.book_by); set("draftDay", a.draft_day);
-    set("from", a.from); set("to", a.to); set("airline", a.airline); set("flightNumber", a.flight_number); set("daysLater", a.lands_days_later);
+    set("from", a.from); set("to", a.to); set("airline", a.airline); set("flightNumber", a.flight_number); set("daysLater", a.lands_days_later); set("lastDay", a.last_day);
     if (a.day === null && a.draft_day === undefined) b.draftDay = null;
     // Said rather than dropped: these only mean something along with another one.
     const old = a.item_id ? T.tripView(db, o).items.find((i) => i.id === a.item_id) : undefined;
@@ -351,6 +354,24 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     if (a.booked_by !== undefined) T.setBooker(db, o, id, { person: a.booked_by === null ? null : who(o, a.booked_by) });
     return id;
   };
+
+  tool("set_day_note", "Write a note on a day", "A note everyone sees above that day's plan, such as what to bring. Only planners can. It replaces what was there, and null takes it off.", write, { trip_id: TRIP, day: DAY, note: z.string().nullable() }, ({ trip_id, day, note }) => {
+    S.setDayNote(db, T.planning(on(trip_id)), day, { note: note ?? "" });
+    return done("Saved.");
+  });
+
+  tool("save_stop", "Add or change a stop", "A stop is a named stretch of days for a trip that moves around, such as a city, shown as a heading over those days. Only planners can. Stops can't share a day. Where the clock changes is time_changes on change_trip. To change one, send stop_id and what's different.", write, {
+    trip_id: TRIP, stop_id: z.string().optional().describe("From get_trip. Leave out to add one"), name: z.string().optional(), first_day: DAY.optional(), last_day: DAY.optional(),
+  }, ({ trip_id, stop_id, name, first_day, last_day }) => {
+    const b = Object.fromEntries(Object.entries({ name, firstDay: first_day, lastDay: last_day }).filter(([, v]) => v !== undefined));
+    const id = S.saveStop(db, T.planning(on(trip_id)), stop_id ?? null, b);
+    return done("Saved.", { stop_id: id });
+  });
+
+  tool("remove_stop", "Remove a stop", "Takes a stop's name off its days. The plan on them stays. Only planners can.", destructive, { trip_id: TRIP, stop_id: z.string() }, ({ trip_id, stop_id }) => {
+    S.removeStop(db, T.planning(on(trip_id)), stop_id);
+    return done("Removed.");
+  });
 
   tool("save_plan_item", "Add to the plan or change it", "Adds flights, trains, buses, boats, drives, meals, things to do or ideas, or changes ones already there (item_id). Send several at once: if one is refused, none are saved. With a day, or a draft_day while there are no dates, it's on the plan, which only planners can change; without one it's an idea, which anyone can add, and whoever adds an idea is put down as in for it. Send only what you know: what you leave out stays as it was, and null clears it, so marking something booked is just its item_id and still_to_book: false. A flight there and a flight back are two. Everyone on the trip sees them at once.", write, {
     trip_id: TRIP,

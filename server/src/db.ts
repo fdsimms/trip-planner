@@ -381,6 +381,24 @@ export const MIGRATIONS: string[] = [
   `ALTER TABLE trips ADD COLUMN time_changes TEXT NOT NULL DEFAULT '[]';`,
   // 1 when something sent in was handed to Claude, which is what the daily limits count (inbox.ts).
   `ALTER TABLE sent ADD COLUMN asked INTEGER NOT NULL DEFAULT 0;`,
+  // Things that run several days, a note on a day, and the stops of a trip that moves around.
+  `
+  ALTER TABLE items ADD COLUMN last_day TEXT;
+  CREATE TABLE day_notes (
+    trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    day TEXT NOT NULL,
+    note TEXT NOT NULL,
+    PRIMARY KEY (trip_id, day)
+  );
+  CREATE TABLE stops (
+    id TEXT PRIMARY KEY,
+    trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    first_day TEXT NOT NULL,
+    last_day TEXT NOT NULL
+  );
+  CREATE INDEX stops_trip ON stops(trip_id);
+  `,
 ];
 
 export function openDb(path: string): DB {

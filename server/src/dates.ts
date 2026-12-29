@@ -33,6 +33,9 @@ export function setDates(db: DB, tripId: string, from: string, to: string): numb
   db.prepare("UPDATE people SET arrives = CASE WHEN arrives > ? AND arrives <= ? THEN arrives END, leaves = CASE WHEN leaves >= ? AND leaves < ? THEN leaves END WHERE trip_id = ?").run(from, to, from, to, tripId);
   // A plan on a day that isn't part of the trip anymore would be on no screen, so it's an idea again. It keeps its times,
   // for when it's put on a day again. Says how many went.
+  // Something that ran several days still does, as far as the trip goes.
+  db.prepare("UPDATE items SET last_day = ? WHERE trip_id = ? AND last_day > ?").run(to, tripId, to);
+  db.prepare("UPDATE items SET last_day = NULL WHERE trip_id = ? AND last_day IS NOT NULL AND (day IS NULL OR day < ? OR last_day <= day)").run(tripId, from);
   return left + Number(db.prepare("UPDATE items SET day = NULL WHERE trip_id = ? AND day IS NOT NULL AND (day < ? OR day > ?)").run(tripId, from, to).changes);
 }
 

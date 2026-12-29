@@ -1,5 +1,5 @@
 import { endsAfter, isTravel } from "./flights.ts";
-import { addDays, dayText, daysBetween } from "./dates.ts";
+import { addDays, dayText, daysBetween, weekdayText } from "./dates.ts";
 import { PARTS, type Answer, type Away, type GivenAnswer, type Item, type Part, type Person, type Stay, type StayFacts, type Wants } from "./types.ts";
 
 /** How far someone has got with a house. An answer about something that has changed since doesn't count. */
@@ -119,11 +119,11 @@ export const isReady = (person: Guest & { wants: Wants | string | null }, stays:
 
 const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3));
 /** Whether two things on the plan are at the same time. One with no end is taken to last an hour, and one with no start is at no time. */
-type Timed = Pick<Item, "day" | "draftDay" | "kind" | "at" | "until" | "status"> & Partial<Pick<Item, "daysLater">>;
+type Timed = Pick<Item, "day" | "draftDay" | "kind" | "at" | "until" | "status"> & Partial<Pick<Item, "daysLater" | "lastDay">>;
 export function sameTime(a: Timed, b: Timed): boolean {
   if (isSkipped(a) || isSkipped(b) || isIdea(a) || a.day !== b.day || a.draftDay !== b.draftDay || !a.at || !b.at) return false;
   // A flight can land earlier on the clock than it left, so it's never taken to end before it started.
-  const span = (i: Timed, at: string) => [minutes(at), i.until ? Math.max(minutes(i.until) + endsAfter(i) * 1440, minutes(at) + 1) : minutes(at) + 60];
+  const span = (i: Timed, at: string) => [minutes(at), i.lastDay ? 1440 : i.until ? Math.max(minutes(i.until) + endsAfter(i) * 1440, minutes(at) + 1) : minutes(at) + 60];
   const [[from, to], [start, end]] = [span(a, a.at), span(b, b.at)];
   return from < end && start < to;
 }
@@ -166,4 +166,17 @@ export function landingsOn<I extends Item>(items: I[], person: Guest, on: { day:
     const lands = "day" in on ? !!i.day && addDays(i.day, after) === on.day : !!i.draftDay && i.draftDay + after === on.draftDay;
     return lands && yourDay(items.filter((o) => o.day === i.day && o.draftDay === i.draftDay), anytime).mine.includes(i);
   });
+}
+
+/** What began on an earlier day and is still going on this one, as it is for one person: what they're on, and here for. */
+export function continuingOn<I extends Item>(items: I[], person: Guest, day: string): I[] {
+  const anytime = { ...person, arrives: null, leaves: null };
+  return items.filter((i) => !!i.day && !!i.lastDay && i.day < day && day <= i.lastDay && !isSkipped(i) && thereOn(person, day)
+    && yourDay(items.filter((o) => o.day === i.day), anytime).mine.includes(i));
+}
+/** Where one of its days falls, for a thing that runs several. "" for anything else. */
+export function spanText(i: Pick<Item, "day" | "lastDay">, day: string): string {
+  if (!i.day || !i.lastDay) return "";
+  if (day <= i.day) return `Until ${weekdayText(i.lastDay)}`;
+  return day >= i.lastDay ? "Last day" : `Day ${daysBetween(i.day, day).length} of ${daysBetween(i.day, i.lastDay).length}`;
 }
