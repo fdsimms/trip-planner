@@ -38,7 +38,7 @@ export function Front() {
         {trips.length > 0 && <ul className="rows">{trips.map((t) => <li key={t.id}><a className="line" href={`#/t/${t.id}`}><span className="grow"><b>{t.title}</b><span className="soft">{datesText(t)}</span></span><Icon name="next" /></a></li>)}</ul>}
         {!trips.length && email && <p>None yet. If somebody sent you a link to one, open it here.</p>}
         {!trips.length && needsEmail
-          ? <><SignInSteps done={async (id) => { if (id) go(`/t/${id}`); else await load(); }} /><p className="soft">Did somebody send you a link to a trip? Open that instead. It works without signing in.</p></>
+          ? <><SignInSteps done={async (id) => { if (id) go(`/t/${id}`); else await load(); }} /><p className="soft">Do you have a link to a trip? Open it instead. You don't need to sign in.</p></>
           : <Btn kind={trips.length ? "" : "main"} onClick={() => setStarting(true)}>Start a new trip</Btn>}
         {email ? <div className="line"><span className="grow">Signed in as <b>{email}</b></span><Btn kind="small" onClick={() => signOut().catch((e: Error) => setError(e.message))}>Sign out</Btn></div>
           : (trips.length > 0 || !needsEmail) && <Btn kind="ghost" onClick={() => setSigningIn(true)}>{trips.length ? "Sign in to see your other trips" : "Sign in"}</Btn>}
