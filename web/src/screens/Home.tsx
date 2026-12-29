@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { addDays, dayText, daysBetween, rangeText, weekdayText } from "../../../shared/dates.ts";
-import { isIdea, openNights, stayProblems } from "../../../shared/rules.ts";
+import { isIdea, openNights, stayProblems, hasPlan } from "../../../shared/rules.ts";
 import { bestFirst, datesLeft, isOver } from "../../../shared/when.ts";
 import { settleUp } from "../../../shared/costs.ts";
 import { money } from "../../../shared/parts.ts";
@@ -141,7 +141,7 @@ function Planning() {
   const nights = days.length - 1;
   const { choices } = trip.dates;
   const top = bestFirst(choices, trip.people)[0];
-  const empty = days.filter((d) => !trip.items.some((i) => i.day === d)).length;
+  const empty = days.filter((d) => !hasPlan(trip.items, d)).length;
   const ideas = trip.items.filter(isIdea).length;
   const lines: [string, string, string][] = [
     ...(!days.length ? [["dates", choices.length ? `${choices.length} ${choices.length === 1 ? "set" : "sets"} of dates to choose from` : "No dates to choose from yet", top?.answers.length ? `Best so far: ${rangeText(top.from, top.to)}` : ""], ["houses", trip.stays.length ? `${trip.stays.length} ${trip.stays.length === 1 ? "place" : "places"} to stay to look at` : "No places to stay yet", ""]] as [string, string, string][] : [["houses", open.length ? `${nights - open.length} of ${nights} nights booked` : "Every night is booked", open.length ? `Nowhere yet: ${open.length > 3 ? `${open.length} nights` : open.map(dayText).join(", ")}` : [...new Set(trip.stays.filter((s) => s.booked).map((s) => s.town || s.title))].join(", then ")]] as [string, string, string][]),

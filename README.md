@@ -18,7 +18,10 @@ Everyone else opens a link: no password, nothing to install, and an email addres
 - **Before there are dates**, a planner can draft the days as Day 1, Day 2 and so on. Picking the dates puts Day 1 on the first day, and days that don't fit
   go back to Ideas.
 - **Planned costs** are what the trip is expected to cost, such as a rental quote or a budget for food, with each booked house's price. They sit beside what
-  was paid and never change who owes whom.
+  was paid and never change who owes whom. A planner can mark one as paid,
+  which moves it there.
+- **Each thing on a day** is firm, optional, probably skipping or skipped, which planners set. A skipped one stays on its day and isn't booked,
+  counted or put in the calendar. Days can show only what's firm.
 - **Days** is the plan: flights, the car, drives, meals and things to do, with times, directions and confirmation numbers. It goes into any
   calendar app as a file.
 - **Comments** go on a place to stay, and on anything on the plan or in Ideas. Whoever is staying somewhere sees what was said about it once they've

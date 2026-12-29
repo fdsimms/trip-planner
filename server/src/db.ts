@@ -269,6 +269,8 @@ export const MIGRATIONS: string[] = [
     PRIMARY KEY (person_id, thing_id)
   );
   `,
+  // How firm something on the plan is: STATUSES (shared/types.ts).
+  `ALTER TABLE items ADD COLUMN status TEXT NOT NULL DEFAULT 'firm';`,
   // Telling planners what's new (news.ts): when each answer was given, what each planner has seen, and the emails already sent.
   `
   ALTER TABLE answers ADD COLUMN at TEXT;

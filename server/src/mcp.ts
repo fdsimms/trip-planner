@@ -18,8 +18,8 @@ import { isWaiting, reminder, toBook, waitingLines, waitingOn } from "../../shar
 import { bestFirst, isOver, MOST_CHOICES, whoSaid } from "../../shared/when.ts";
 import { addDates, answerDates, askAgain, pickDates, removeDates } from "./dates.ts";
 import { problemLine } from "../../shared/news.ts";
-import { ANSWERS, isIdea, openNights, share, sleepers, stayProblems } from "../../shared/rules.ts";
-import { ITEM_KINDS, PARTS, PHOTO_KINDS, SCENES, type Item, type Stay, type TripView } from "../../shared/types.ts";
+import { ANSWERS, isIdea, openNights, share, sleepers, stayProblems, hasPlan, needsBooking } from "../../shared/rules.ts";
+import { ITEM_KINDS, STATUSES, PARTS, PHOTO_KINDS, SCENES, type Item, type Stay, type TripView } from "../../shared/types.ts";
 import type { Comment } from "../../shared/types.ts";
 
 /**
@@ -51,6 +51,29 @@ const toCents = (n: number | null | undefined) => (n == null ? n : Math.round(n 
 /** Without what's empty, so a result is only what's known. */
 const trim = <V extends object>(o: V) => Object.fromEntries(Object.entries(o).filter(([, v]) => v != null && v !== "" && !(Array.isArray(v) && !v.length)));
 
+const NOT_A_LIST = "Send this as a list ([...]), even for one thing.";
+/**
+ * A list argument. A client with an out-of-date copy of the tools can send one as a string of JSON, which is read as the list it is.
+ * Anything else gets one plain message: zod alone also measures a string against the list's longest length.
+ */
+const listed = (list: z.ZodType) =>
+  z.preprocess((v, ctx) => {
+    let x = v;
+    if (typeof v === "string") try { x = JSON.parse(v); } catch { /* Just words. */ }
+    if (Array.isArray(x)) return x;
+    ctx.addIssue({ code: "custom", message: NOT_A_LIST });
+    return z.NEVER;
+  }, list);
+/** Every list a tool takes, read that way. */
+const readingLists = (shape: z.ZodRawShape): z.ZodRawShape =>
+  Object.fromEntries(Object.entries(shape).map(([k, field]) => {
+    const inner = field instanceof z.ZodOptional ? field.unwrap() : field;
+    if (!(inner instanceof z.ZodArray)) return [k, field];
+    const read = inner === field ? listed(inner) : listed(inner).optional();
+    const about = (field as z.ZodType).description;
+    return [k, about ? read.describe(about) : read];
+  }));
+
 const DAY = z.string().describe("YYYY-MM-DD");
 const TRIP = z.string().describe("The trip's id, from get_trips");
 
@@ -62,7 +85,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
 
   /** Every tool is made here: an argument it doesn't take is refused by name instead of dropped, and the app's own errors go back as they are. */
   const tool = <S extends z.ZodRawShape>(name: string, title: string, description: string, annotations: ToolAnnotations, inputSchema: S, fn: (a: z.infer<z.ZodObject<S>>) => CallToolResult | Promise<CallToolResult>) =>
-    server.registerTool(name, { title, description, annotations, inputSchema: z.object(inputSchema).strict() as z.ZodObject }, async (a) => {
+    server.registerTool(name, { title, description, annotations, inputSchema: z.object(readingLists(inputSchema)).strict() as z.ZodObject }, async (a) => {
       try {
         return await fn(a as z.infer<z.ZodObject<S>>);
       } catch (e) {
@@ -101,7 +124,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
   const said = (t: TripView, c: Comment) => ({ id: c.id, from: names(t)(c.personId), said: c.text, at: c.at });
   const planItem = (t: TripView, i: Item) => {
     const n = names(t);
-    return trim({ id: i.id, kind: i.kind, title: i.title, day: i.day, draftDay: i.draftDay, at: i.at, until: i.until, place: i.place, note: i.note, url: i.url, confirmation: i.confirmation, driveMinutes: i.driveMinutes, stillToBook: i.book || null, bookBy: i.bookBy, bookingIt: i.booker && n(i.booker), saidTheyreIn: i.in.map(n), saidNotForThem: i.out.map(n), comments: i.talk.comments?.map((c) => said(t, c)) });
+    return trim({ id: i.id, kind: i.kind, title: i.title, day: i.day, draftDay: i.draftDay, at: i.at, until: i.until, place: i.place, note: i.note, url: i.url, confirmation: i.confirmation, driveMinutes: i.driveMinutes, status: i.status === "firm" ? null : i.status, stillToBook: needsBooking(i) || null, bookBy: i.bookBy, bookingIt: i.booker && n(i.booker), saidTheyreIn: i.in.map(n), saidNotForThem: i.out.map(n), comments: i.talk.comments?.map((c) => said(t, c)) });
   };
   /** What nobody knows about a house yet, in the app's own words. */
   const unknowns = (t: TripView, s: Stay) => PARTS.flatMap((p) => partText(p, s, s.rooms.find((r) => r.people.includes(t.me)) ?? null, null, share(s, t.people, t.me)).flags).filter((f) => f.kind === "unknown").map((f) => f.title);
@@ -156,7 +179,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
       cannotBeRefunded: t.stays.filter((s) => s.cancelPolicy === "none").map((s) => s.title),
       housesOnlyPlannersSee: t.stays.filter((s) => !s.shown).map((s) => ({ id: s.id, title: s.title, notKnownYet: unknowns(t, s) })),
       bookingsToCheck: me.planner ? stayProblems(t).map((p) => p.text) : null,
-      daysWithNothingPlanned: tripDays(t).filter((d) => d >= today && !t.items.some((i) => i.day === d)),
+      daysWithNothingPlanned: tripDays(t).filter((d) => d >= today && !hasPlan(t.items, d)),
       waitingForYou: isWaiting(mine) || t.questions.some((q) => q.mine == null && q.settled == null) ? trim({ sayWhichDatesWork: mine.dates > 0 || null, housesToLookAt: mine.stays.map((s) => s.title), questionsToAnswer: isOver(t, today) ? [] : t.questions.filter((q) => q.mine == null && q.settled == null).map((q) => q.title), sayWhatYouWantInAHouse: mine.wants || null, how: "Looking at a house is done in the app. The rest you can save for them, once they tell you their answer." }) : null,
       waitingForOthers: me.planner ? t.people.filter((p) => p.id !== me.id).flatMap((p) => {
         if (!p.joined) return isOver(t, today) ? [] : [{ person: p.name, left: ["Hasn't opened the trip"], how: "The planner sends them their link: More, Who's coming, Send link." }];
@@ -179,7 +202,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     });
   });
 
-  tool("save_house", "Add or fill in a place to stay", "Adds a house to think about, or changes one (house_id). Only planners can. A new one is seen only by planners. Send only what you know, from the listing, the booking email or the person: what you leave out stays as it was, and null clears it. If people have already answered about something you change, they're asked to look again. shown: true shows it to everyone, only when they've said to.", write, {
+  tool("save_house", "Add or fill in a place to stay", "Adds a house to think about, or changes one (house_id). Only planners can. A new one is seen only by planners unless it has shown: true. Send only what you know, from the listing, the booking email or the person: what you leave out stays as it was, and null clears it. If people have already answered about something you change, they're asked to look again. shown: true shows it to everyone, only when they've said to.", write, {
     trip_id: TRIP,
     house_id: z.string().optional().describe("Leave out to add a new house"),
     title: z.string().optional().describe('A short name people will know it by, e.g. "The red cottage"'),
@@ -257,7 +280,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     const t = T.tripView(db, o);
     const s = t.stays.find((x) => x.id === id)!;
     const again = s.answers.filter((x) => x.stale && !before?.answers.find((y) => y.personId === x.personId && y.part === x.part)?.stale).length;
-    return done(before ? "Saved." : "Added. Only planners can see it.", trim({
+    return done(before ? "Saved." : s.shown ? "Added. Everyone can see it." : "Added. Only planners can see it.", trim({
       id, notKnownYet: unknowns(t, s), answersThatNoLongerCount: again || null,
       next: s.shown ? null : "To show it to everyone, send shown: true, once they've said to.",
       map: a.address !== undefined && before && a.address.trim() !== before.address && s.lat != null ? "The address changed, but the spot on the map is still the old one. Send map_spot to move it." : null,
@@ -266,6 +289,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
 
   const PLAN_ITEM = z.object({
     item_id: z.string().optional().describe("Leave out to add something new"),
+    status: z.enum(STATUSES).optional().describe('How firm something on a day is, the same for everyone. Only planners can say. The default is "firm". "skipped" stays on the plan but isn\'t counted or booked. Not for ideas. For one person not going, use set_coming'),
     kind: z.enum(ITEM_KINDS).optional().describe('"car" is picking one up or returning it. The default is "do"'),
     title: z.string().optional().describe('e.g. "Fly to Halifax"'),
     day: DAY.nullable().optional().describe("YYYY-MM-DD, within the trip. null makes it an idea again"),
@@ -284,7 +308,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
   const saveOne = (o: T.Me, a: z.infer<typeof PLAN_ITEM>) => {
     const b: Body = {};
     const set = (k: string, v: unknown) => { if (v !== undefined) b[k] = v; };
-    set("kind", a.kind); set("title", a.title); set("day", a.day); set("at", a.at); set("until", a.until); set("place", a.place); set("note", a.note); set("url", a.url);
+    set("kind", a.kind); set("status", a.status); set("title", a.title); set("day", a.day); set("at", a.at); set("until", a.until); set("place", a.place); set("note", a.note); set("url", a.url);
     set("confirmation", a.confirmation); set("driveMinutes", a.drive_minutes); set("book", a.still_to_book); set("bookBy", a.book_by); set("draftDay", a.draft_day);
     if (a.day === null && a.draft_day === undefined) b.draftDay = null;
     // Said rather than dropped: these only mean something along with another one.
@@ -298,7 +322,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     return id;
   };
 
-  tool("save_plan_item", "Add to the plan or change it", "Adds flights, drives, meals, things to do or ideas, or changes ones already there (item_id). Send several at once: if one is refused, none are saved. With a day, or a draft_day while there are no dates, it's on the plan, which only planners can change; without one it's an idea, which anyone can add, and whoever adds an idea is put down as in for it. Send only what you know: what you leave out stays as it was, and null clears it. A flight there and a flight back are two. Everyone on the trip sees them at once.", write, {
+  tool("save_plan_item", "Add to the plan or change it", "Adds flights, drives, meals, things to do or ideas, or changes ones already there (item_id). Send several at once: if one is refused, none are saved. With a day, or a draft_day while there are no dates, it's on the plan, which only planners can change; without one it's an idea, which anyone can add, and whoever adds an idea is put down as in for it. Send only what you know: what you leave out stays as it was, and null clears it, so marking something booked is just its item_id and still_to_book: false. A flight there and a flight back are two. Everyone on the trip sees them at once.", write, {
     trip_id: TRIP,
     items: z.array(PLAN_ITEM).min(1).max(50),
   }, ({ trip_id, items }) => {
@@ -535,10 +559,10 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     return [id, toCents(a.amount)!];
   }));
 
-  tool("add_cost", "Add a cost", "Adds something that was paid for, split between the people it was for (evenly, unless amounts says otherwise), or one person paying another back (payback). Everyone sees it.", write, { trip_id: TRIP, title: z.string().describe('What it was. "Paid back" for a payback'), amount: AMOUNT, currency: CURRENCY, paid_by: PAID_BY, for: z.array(z.string()).optional().describe("Who it was for, by name, the payer too if it was also for them. Left out, everyone"), amounts: AMOUNTS.optional(), payback: z.boolean().optional().describe("true: paid_by paid someone back. for is then that one person") }, (a) => {
+  tool("add_cost", "Add a cost", "Adds something that was paid for, split between the people it was for (evenly, unless amounts says otherwise), or one person paying another back (payback). Everyone sees it.", write, { trip_id: TRIP, title: z.string().describe('What it was. "Paid back" for a payback'), amount: AMOUNT, currency: CURRENCY, paid_by: PAID_BY, for: z.array(z.string()).optional().describe("Who it was for, by name, the payer too if it was also for them. Left out, everyone"), amounts: AMOUNTS.optional(), payback: z.boolean().optional().describe("true: paid_by paid someone back. for is then that one person"), planned_id: z.string().optional().describe("When this pays something on the planned list, its id from get_lists_and_costs: it comes off that list. Only planners can") }, (a) => {
     const o = on(a.trip_id);
     const split = a.for ? a.for.map((n) => who(o, n)) : o.people.map((p) => p.id);
-    const id = T.saveCost(db, o, null, { title: a.title, cents: toCents(a.amount), currency: a.currency, paidBy: who(o, a.paid_by), split, amounts: typed(o, a.amounts ?? [], split), payback: !!a.payback });
+    const id = T.saveCost(db, o, null, { title: a.title, cents: toCents(a.amount), currency: a.currency, paidBy: who(o, a.paid_by), split, amounts: typed(o, a.amounts ?? [], split), payback: !!a.payback, planned: a.planned_id });
     return done("Added.", { cost_id: id });
   });
 

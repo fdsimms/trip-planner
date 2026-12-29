@@ -72,7 +72,7 @@ await answers(lee, h1, { around: ["unsure", "I thought it would be on its own. I
 const item = async (b: typeof robin, body: object) => b("POST", `${T}/items`, body);
 await item(robin, { kind: "flight", title: "Fly to Gull Cove", day: d(0), at: "09:15", until: "12:40", confirmation: "QX7T2L", note: "Be at the airport by 7:15." });
 await item(robin, { kind: "car", title: "Pick up the van", day: d(0), at: "13:15", place: "Gull Cove Airport", confirmation: "88213" });
-await item(robin, { kind: "do", title: "Lighthouse walk", day: d(1), at: "10:00", place: "Gull Cove Lighthouse", note: "Bring a warm coat. It's windy even in July.", driveMinutes: 12 });
+await item(robin, { kind: "do", title: "Lighthouse walk", day: d(1), at: "10:00", place: "Gull Cove Lighthouse", note: "Bring a warm coat. It's windy even in July.", driveMinutes: 12, status: "optional" });
 await item(robin, { kind: "do", title: "Whale boat", day: d(2), at: "09:30", until: "12:00", place: "Gull Cove Wharf", confirmation: "WB-331", driveMinutes: 25 });
 await item(robin, { kind: "eat", title: "Fish and chips on the wharf", day: d(2), at: "18:00", place: "Gull Cove Wharf" });
 await item(robin, { kind: "drive", title: "Drive to the cabin", day: d(3), at: "11:00", driveMinutes: 190, note: "Get gas and groceries before leaving. There's nothing for the last hour." });

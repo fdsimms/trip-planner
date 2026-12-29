@@ -10,6 +10,7 @@ export function Costs() {
   const [open, setOpen] = useState<Cost | "new" | null>(null);
   const [paying, setPaying] = useState("");
   const [estimate, setEstimate] = useState<Planned | null>(null);
+  const [settling, setSettling] = useState<PlannedLine | null>(null);
   const planned = plannedLines(trip);
   const myShare = plannedShare(planned, me.id);
   const forWhom = (l: PlannedLine) => (l.people.length === trip.people.length ? "everyone" : names(l.people.map((p) => you(p))));
@@ -33,19 +34,20 @@ export function Costs() {
         })}</ul></section>}
       </div>
       {open && <CostSheet cost={open === "new" ? undefined : open} onClose={() => setOpen(null)} />}
-      {estimate && <PlannedSheet planned={estimate} onClose={() => setEstimate(null)} />}
+      {estimate && <PlannedSheet planned={estimate} onPaid={() => { setSettling(planned.find((l) => l.id === estimate.id) ?? null); setEstimate(null); }} onClose={() => setEstimate(null)} />}
+      {settling && <CostSheet paying={settling} onClose={() => setSettling(null)} />}
     </>
   );
 }
 
-function CostSheet({ cost, onClose }: { cost?: Cost; onClose: () => void }) {
+function CostSheet({ cost, paying, onClose }: { cost?: Cost; paying?: PlannedLine; onClose: () => void }) {
   const { trip, me, planner, act, say } = useTrip();
   const [later, setLater] = useState(false);
-  const [title, setTitle] = useState(cost?.title ?? "");
-  const [amount, setAmount] = useState(centsText(cost?.cents ?? null));
-  const [currency, setCurrency] = useState(cost?.currency ?? trip.costs[0]?.currency ?? ("CAD" as const));
+  const [title, setTitle] = useState(cost?.title ?? paying?.title ?? "");
+  const [amount, setAmount] = useState(centsText(cost?.cents ?? paying?.cents ?? null));
+  const [currency, setCurrency] = useState(cost?.currency ?? paying?.currency ?? trip.costs[0]?.currency ?? ("CAD" as const));
   const [paidBy, setPaidBy] = useState(cost?.paidBy ?? me.id);
-  const [split, setSplit] = useState(cost?.split ?? trip.people.map((p) => p.id));
+  const [split, setSplit] = useState(cost?.split ?? paying?.people ?? trip.people.map((p) => p.id));
   const [uneven, setUneven] = useState(Object.keys(cost?.amounts ?? {}).length > 0);
   const [typed, setTyped] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(cost?.amounts ?? {}).map(([id, n]) => [id, centsText(n)])));
   const remove = <Remove label="Delete it" sure="Delete this for everyone? What people owe will change." onRemove={async () => { if (await act("DELETE", `/costs/${cost?.id}`, undefined, "Deleted")) onClose(); }} />;
@@ -62,13 +64,14 @@ function CostSheet({ cost, onClose }: { cost?: Cost; onClose: () => void }) {
     if (filled.some((id) => toCents(typed[id]) == null)) return say("Type each amount as a number, like 45.50.", true);
     const wrong = amountsProblem({ cents, split, amounts }, currency);
     if (wrong) return say(wrong, true);
-    if (await act(cost ? "PATCH" : "POST", cost ? `/costs/${cost.id}` : "/costs", { title, cents, currency, paidBy, split, amounts }, cost ? "Saved" : "Added")) onClose();
+    if (await act(cost ? "PATCH" : "POST", cost ? `/costs/${cost.id}` : "/costs", { title, cents, currency, paidBy, split, amounts, planned: paying?.id }, cost ? "Saved" : "Added")) onClose();
   };
-  const which = !cost && planner && <Choice value={later ? "planned" : "paid"} options={[["paid", "Already paid"], ["planned", "Planned"]]} onChange={(v) => setLater(v === "planned")} />;
+  const which = !cost && !paying && planner && <Choice value={later ? "planned" : "paid"} options={[["paid", "Already paid"], ["planned", "Planned"]]} onChange={(v) => setLater(v === "planned")} />;
   if (later) return <PlannedSheet which={which} onClose={onClose} />;
   return (
     <Sheet title={cost ? "Change this" : "Add a cost"} onClose={onClose}>
       {which}
+      {paying && <p>This takes {paying.title} off Planned.</p>}
       <Field label="What was it?" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Groceries" />
       <Field label="How much?" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="e.g. 84.20" />
       <Choice value={currency} options={[["CAD", "Canadian dollars"], ["USD", "US dollars"]]} onChange={setCurrency} />
@@ -84,7 +87,7 @@ function CostSheet({ cost, onClose }: { cost?: Cost; onClose: () => void }) {
 }
 
 /** Something the trip is expected to cost. Only planners get here. */
-function PlannedSheet({ planned, which, onClose }: { planned?: Planned; which?: ReactNode; onClose: () => void }) {
+function PlannedSheet({ planned, which, onPaid, onClose }: { planned?: Planned; which?: ReactNode; onPaid?: () => void; onClose: () => void }) {
   const { trip, me, act, say } = useTrip();
   const [title, setTitle] = useState(planned?.title ?? "");
   const [amount, setAmount] = useState(centsText(planned?.cents ?? null));
@@ -107,6 +110,7 @@ function PlannedSheet({ planned, which, onClose }: { planned?: Planned; which?: 
       <Choice value={currency} options={[["CAD", "Canadian dollars"], ["USD", "US dollars"]]} onChange={setCurrency} />
       <div className="field" role="group" aria-label="Who is it for?"><span className="label">Who is it for?</span><div className="choice wrap">{trip.people.map((p) => <button type="button" key={p.id} aria-pressed={split.includes(p.id)} onClick={() => setSplit(split.includes(p.id) ? split.filter((x) => x !== p.id) : [...split, p.id])}>{p.id === me.id ? "Me" : p.name}</button>)}</div>{!each && cents != null && split.length > 0 && <p className="hint">About {money(Math.round(cents / split.length), currency)} each</p>}</div>
       <Btn kind="main" onClick={save}>{planned ? "Save" : "Add"}</Btn>
+      {onPaid && <Btn onClick={onPaid}>Paid it</Btn>}
       {planned && <Remove label="Delete it" sure="Delete this for everyone?" onRemove={async () => { if (await act("DELETE", `/planned/${planned.id}`, undefined, "Deleted")) onClose(); }} />}
     </Sheet>
   );

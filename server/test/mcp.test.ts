@@ -186,6 +186,37 @@ describe("what Claude changes", () => {
     expect(await s.stay(s.robin, id)).toMatchObject({ around: "alone", neighbors: "far", aroundNote: "Trees on three sides.", shown: false });
   });
 
+  it("says who can see a new place that was added already shown", async () => {
+    const s = await trip();
+    const c = await connect(s, s.robin);
+    const made = await c.tool("save_house", { trip_id: s.id, title: "Red cottage", shown: true });
+    expect(made.text).toContain("Everyone can see it.");
+    expect(made.data.next).toBeUndefined();
+    expect((await s.stay(s.pat, made.data.id)).shown).toBe(true);
+  });
+
+  it("marks something booked from that one field", async () => {
+    const s = await trip();
+    const c = await connect(s, s.robin);
+    const made = await c.tool("save_plan_item", { trip_id: s.id, items: [{ title: "Boat tour", day: "2027-07-11", at: "10:00", note: "Bring hats", still_to_book: true, book_by: "2027-02-20" }] });
+    const item_id = made.data.items[0].id;
+    const r = await c.tool("save_plan_item", { trip_id: s.id, items: [{ item_id, still_to_book: false }] });
+    expect(r.data.items[0]).toEqual({ id: item_id, kind: "do", title: "Boat tour", day: "2027-07-11", at: "10:00", note: "Bring hats", saidTheyreIn: undefined, saidNotForThem: undefined });
+  });
+
+  it("reads a list sent as a string, and says what it wants when it gets something else", async () => {
+    const s = await trip();
+    const c = await connect(s, s.robin);
+    const sent = await c.tool("save_plan_item", { trip_id: s.id, items: JSON.stringify([{ title: "Swim at the point, and bring the big blue towels" }]) });
+    expect(sent.error, sent.text).toBe(false);
+    for (const items of ["Swim", { title: "Swim" }, undefined]) {
+      const r = await c.tool("save_plan_item", { trip_id: s.id, items });
+      expect(r.error).toBe(true);
+      expect(r.text).toContain("Send this as a list");
+      expect(r.text).not.toContain("characters");
+    }
+  });
+
   it("leaves what it wasn't sent, keeps who's in each room, and says whose answers no longer count", async () => {
     const s = await trip();
     const c = await connect(s, s.robin);
@@ -242,6 +273,18 @@ describe("what Claude changes", () => {
     expect(v.costs).toMatchObject([{ title: "Gas", cents: 4310, paidBy: s.ids.robin, split: [s.ids.robin, s.ids.pat] }]);
     expect(v.packing.map((p) => [p.title, p.buy])).toEqual([["Coffee", true], ["Bread", true]]);
     expect(v.notes).toBe("Car help: 555-0100\nFerry: 555-0101");
+  });
+
+  it("says how firm something is, and doesn't count a skipped one", async () => {
+    const s = await trip();
+    const c = await connect(s, s.robin);
+    const [made] = (await c.tool("save_plan_item", { trip_id: s.id, items: [{ title: "Warm-up", day: "2027-07-11", status: "skipped", still_to_book: true }] })).data.items;
+    expect(made).toMatchObject({ status: "skipped" });
+    expect(made.stillToBook).toBeUndefined();
+    const { data } = await c.tool("whats_left", { trip_id: s.id, today: "2027-03-01" });
+    expect(data.stillToBook ?? []).toEqual([]);
+    expect(data.daysWithNothingPlanned).toContain("2027-07-11");
+    expect((await c.tool("save_plan_item", { trip_id: s.id, items: [{ title: "Kayaks", status: "optional" }] })).error).toBe(true);
   });
 
   it("saves several things at once, or none of them", async () => {
