@@ -244,6 +244,72 @@ describe("what Claude changes", () => {
     expect(v.notes).toBe("Car help: 555-0100\nFerry: 555-0101");
   });
 
+  it("fixes and deletes costs, list things and notes, and records a payback", async () => {
+    const s = await trip();
+    const c = await connect(s, s.robin);
+    const ok = async (name: string, args: object) => { const r = await c.tool(name, { trip_id: s.id, ...args }); expect(r.error, r.text).toBe(false); return r; };
+    await ok("add_cost", { title: "Gas", amount: 60, currency: "CAD", paid_by: "me", for: ["Robin", "Pat"] });
+    await ok("add_cost", { title: "Paid back", amount: 30, currency: "CAD", paid_by: "Pat", for: ["Robin"], payback: true });
+    const costs = async () => (await s.view(s.robin)).costs.sort((x, y) => Number(x.payback) - Number(y.payback));
+    const [gas, back] = await costs();
+    await ok("change_cost", { cost_id: gas.id, amount: 43.1 });
+    await ok("change_cost", { cost_id: back.id, amount: 21.55 });
+    expect(await costs()).toMatchObject([
+      { title: "Gas", cents: 4310, currency: "CAD", paidBy: s.ids.robin, split: [s.ids.robin, s.ids.pat], payback: false },
+      { cents: 2155, paidBy: s.ids.pat, split: [s.ids.robin], payback: true },
+    ]);
+    await ok("remove_cost", { cost_id: back.id });
+    expect((await s.view(s.robin)).costs).toHaveLength(1);
+
+    await ok("add_to_list", { list: "buy", things: ["Coffee", "Bread"] });
+    await ok("remove_from_list", { thing_id: (await s.view(s.robin)).packing[0].id });
+    expect((await s.view(s.robin)).packing.map((p) => p.title)).toEqual(["Bread"]);
+
+    for (const line of ["Car help: 555-0100", "Ferry: 555-0101"]) await ok("add_good_to_know", { line });
+    await ok("change_good_to_know", { line: "Car help: 555-0100", new_line: "Car help: 555-0199" });
+    await ok("change_good_to_know", { line: "Ferry: 555-0101", new_line: null });
+    expect((await s.view(s.robin)).notes).toBe("Car help: 555-0199");
+    expect((await c.tool("change_good_to_know", { trip_id: s.id, line: "Not there", new_line: null })).error).toBe(true);
+  });
+
+  it("settles and deletes a question, and takes dates off the list", async () => {
+    const s = await trip();
+    const c = await connect(s, s.robin);
+    const ok = async (name: string, args: object) => { const r = await c.tool(name, { trip_id: s.id, ...args }); expect(r.error, r.text).toBe(false); return r; };
+    await ok("ask_question", { title: "Dinner?", options: ["Fish", "Pizza"] });
+    const [q] = (await s.view(s.robin)).questions;
+    expect((await c.tool("settle_question", { trip_id: s.id, question_id: q.id, decided: "Soup" })).text).toContain("Fish, Pizza");
+    await ok("settle_question", { question_id: q.id, decided: "pizza" });
+    expect((await s.view(s.robin)).questions[0].settled).toBe(1);
+    await ok("settle_question", { question_id: q.id, decided: null });
+    expect((await s.view(s.robin)).questions[0].settled).toBeNull();
+    await ok("remove_question", { question_id: q.id });
+    expect((await s.view(s.robin)).questions).toEqual([]);
+
+    await ok("add_dates", { choices: [{ from: "2027-10-01", to: "2027-10-04" }] });
+    const [choice] = (await ok("get_trip", {})).data.datesPeopleAreChoosingFrom.bestFirst;
+    await ok("remove_dates", { choice_id: choice.id });
+    expect((await s.view(s.robin)).dates.choices).toEqual([]);
+  });
+
+  it("only lets someone who isn't planning fix what's theirs", async () => {
+    const s = await trip();
+    const [robin, pat] = [await connect(s, s.robin), await connect(s, s.pat)];
+    await robin.tool("add_cost", { trip_id: s.id, title: "Gas", amount: 60, currency: "CAD", paid_by: "me" });
+    await robin.tool("ask_question", { trip_id: s.id, title: "Dinner?", options: ["Fish", "Pizza"] });
+    await robin.tool("add_good_to_know", { trip_id: s.id, line: "Hello" });
+    await robin.tool("add_dates", { trip_id: s.id, choices: [{ from: "2027-10-01", to: "2027-10-04" }] });
+    const v = await s.view(s.robin);
+    const refused = async (name: string, args: object) => expect((await pat.tool(name, { trip_id: s.id, ...args })).error, name).toBe(true);
+    await refused("change_cost", { cost_id: v.costs[0].id, amount: 1 });
+    await refused("remove_cost", { cost_id: v.costs[0].id });
+    await refused("settle_question", { question_id: v.questions[0].id, decided: "Fish" });
+    await refused("remove_question", { question_id: v.questions[0].id });
+    await refused("remove_dates", { choice_id: v.dates.choices[0].id });
+    await refused("change_good_to_know", { line: "Hello", new_line: null });
+    expect(await s.view(s.robin)).toEqual(v);
+  });
+
   it("adds dates to choose from on a trip without any, and can't answer or pick", async () => {
     const s = setup();
     const robin = s.browser();
@@ -257,7 +323,7 @@ describe("what Claude changes", () => {
     expect((await c.tool("add_dates", { trip_id: id, choices: [...choices, { from: "2027-10-16", to: "2027-10-17" }] })).text).toContain("Added 1. 2 already on the list.");
     const t = (await c.tool("get_trip", { trip_id: id })).data;
     expect([t.startsOn, t.days, t.nightsWithNothingBooked, t.datesPeopleAreChoosingFrom.answerBy]).toEqual([null, [], [], "2027-08-01"]);
-    expect(t.datesPeopleAreChoosingFrom.bestFirst[0]).toEqual({ from: "2027-10-01", to: "2027-10-04", works: [], couldMakeItWork: [], cant: [], hasntAnswered: ["Robin", "Pat"] });
+    expect(t.datesPeopleAreChoosingFrom.bestFirst[0]).toEqual({ id: expect.any(String), from: "2027-10-01", to: "2027-10-04", works: [], couldMakeItWork: [], cant: [], hasntAnswered: ["Robin", "Pat"] });
     const left = (await c.tool("whats_left", { trip_id: id, today: "2027-06-01" })).data;
     expect([left.waitingForYou.sayWhichDatesWork, left.waitingForOthers[0].left]).toEqual([true, ["Which dates work", "What they want in a place to stay"]]);
     expect((await (await connect(s, pat)).tool("add_dates", { trip_id: id, choices })).error).toBe(true);
@@ -292,7 +358,7 @@ describe("what Claude changes", () => {
     const s = await trip();
     const c = await connect(s, s.robin);
     const { json } = await rpc(s, c.tokens.access_token, "tools/list");
-    expect(json.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(["add_cost", "add_dates", "add_good_to_know", "add_to_list", "ask_question", "check_off", "get_house", "get_lists_and_costs", "get_trip", "get_trips", "remove_plan_item", "save_house", "save_plan_item", "set_coming", "whats_left"]);
+    expect(json.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(["add_cost", "add_dates", "add_good_to_know", "add_to_list", "ask_question", "change_cost", "change_good_to_know", "check_off", "get_house", "get_lists_and_costs", "get_trip", "get_trips", "remove_cost", "remove_dates", "remove_from_list", "remove_plan_item", "remove_question", "save_house", "save_plan_item", "set_coming", "settle_question", "whats_left"]);
     const fields = Object.keys(json.result.tools.find((t: { name: string }) => t.name === "save_house").inputSchema.properties);
     expect(fields).not.toContain("shown");
   });
