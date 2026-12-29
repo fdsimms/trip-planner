@@ -48,8 +48,6 @@ export function cleanFacts(old: StayFacts, b: Body): StayFacts {
   if (f.checkIn && f.checkOut && f.checkOut <= f.checkIn) throw new HttpError(400, "The day you leave has to be after the first night.");
   if (has("booked")) f.booked = yes(b.booked);
   if (has("shown")) f.shown = yes(b.shown);
-  // The whole point: nobody is shown a house before somebody has found out what's around it.
-  if (f.shown && f.around === "unknown") throw new HttpError(400, "Say what's around the place before you show it to everyone.");
   if (!f.title) throw new HttpError(400, "Give the place a name first.");
   return f;
 }

@@ -17,13 +17,13 @@ npm run verify       # tsc, vitest (also in UTC+14), vite build, removed decisio
 
 ## Why it exists
 
-A group can agree on a house from its listing without anyone having seen the street it's on. These are what prevent that, so don't weaken one
+A group can agree on a place to stay without everyone having looked at what they're agreeing to. These are what prevent that, so don't weaken one
 without asking the owner:
 
-- **There's no way to say yes to a whole house.** Each part is shown and answered by itself (`web/src/screens/Look.tsx`), and pictures from the
-  road and from above have to be seen first.
-- **What isn't known is said** ("We don't know what's around it yet"), never left out or guessed (`shared/parts.ts`). A drawing says it's a drawing.
-- **A house can't be shown to everyone before somebody says what's around it** (`cleanFacts`, `server/src/stays.ts`).
+- **There's no way to say yes to a whole place.** Each part is shown and answered by itself (`web/src/screens/Look.tsx`).
+- **What isn't known is said**, never left out or guessed (`shared/parts.ts`). A drawing says it's a drawing.
+- **What's around a place is one fact like any other** (the owner's choice, 29 December 2026, over requiring it before a place is shown to
+  everyone, and requiring road and aerial pictures to be viewed before answering). Don't add either back, or copy that stresses it.
 - **An answer only counts for what that person saw.** `partKey` (`server/src/stays.ts`) names everything a part shows them, so anything new
   shown in a part goes in it, or a changed fact would keep an old yes. `server/test/looking.test.ts`.
 - **Nothing floats over a warning.** The answer buttons come after everything they're about.
@@ -43,8 +43,8 @@ without asking the owner:
 - **A trip may have no dates yet** (`startsOn` and `endsOn` are null), so anything about days has to work without them. Which dates to ask about, how
   they're ranked and what a pick disturbs is `shared/when.ts`. Silence is never a yes, and a planner sees who can't come before picking.
 - **Claude acts as the person who connected it** (`server/src/mcp.ts`): every tool goes through `onTripAs`, `tripView` and the functions the app's
-  routes call. It's never given anyone's link, and it can't answer about a house or dates, pick the dates, vote, say what's around a house or show one to everyone: it would take
-  that from the listing, which is the mistake this app exists to prevent. Something new for planners to fill in gets a field in `save_house` or
+  routes call. It's never given anyone's link, and it can't answer about a house or dates, pick the dates, vote or show a place to everyone. It may say
+  what's around a place (the owner's choice, 29 December 2026). Something new for planners to fill in gets a field in `save_house` or
   `save_plan_item`, unless somebody has to have looked first.
 - **Who a browser is on a trip comes from the `places` view** (`server/src/db.ts`): a link it opened, or the email it's signed in with. Ask it, never `devices` or
   `sessions` alone. `server/src/accounts.ts` has the rest: an email is seen by its person and the planners and never by Claude, asking for a code says the same thing to

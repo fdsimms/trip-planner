@@ -8,8 +8,7 @@ Everyone else opens a link: no password, nothing to install, and an email addres
 - **Home** says the one thing that's waiting for you. During the trip it's today's plan, tonight's address, door code and Wi-Fi,
   and tomorrow. Everyone is a house along the harbor, and your lights come on when nothing is waiting for you.
 - **Stays** are looked at one part at a time: what's around it, your bedroom, stairs and showers, what's nearby, what it costs. Each part
-  gets its own answer. Pictures from the road and from above come first and have to be seen, because listing photos leave the
-  neighbors out. What you said you want is checked against every house, and what nobody knows is said out loud.
+  gets its own answer. What you said you want is checked against every house, and what nobody knows is said out loud.
   If a part changes after you answered, you're asked again.
 - **Choosing dates.** A trip can start before anyone knows when it is. A planner adds sets of dates of any length, or has every weekend between two days
   listed, and everyone says which ones work, which they could make work and which they can't. Everyone sees the answers, best dates first, and a
@@ -22,7 +21,7 @@ Everyone else opens a link: no password, nothing to install, and an email addres
 - **More** has questions with a few choices, good-to-know notes, lists (to bring, to buy, and your own), who paid for what and who owes whom,
   and who's coming.
 - **Use it from Claude** (More) gives an address to add to Claude as a connector. Then Claude can add a flight from its confirmation email, fill in a
-  house from its listing, add dates to choose from, say what's left to do and draft reminders, as whoever connected it. It can't answer about a house or dates, say what's around one,
+  house from its listing, add dates to choose from, say what's left to do and draft reminders, as whoever connected it. It can't answer about a house or dates,
   show one to everyone or see anyone's link.
 
 With no signal, the last copy of the trip and the pictures you've seen still open. You can check off the lists, add to them, add a cost and say

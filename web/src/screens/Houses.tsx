@@ -124,7 +124,7 @@ export function HousePage({ id }: { id: string }) {
           <p className={`note ${happy ? "good" : ""}`}>{happy ? <><b>Everyone looked at all of it, and it works for everyone.</b> {s.booked ? "Keep it." : "You can book it."}</> : <>{unfinished.length > 0 && <>Waiting for {names(unfinished)}. </>}{worried.length > 0 && <>{names(worried)} {worried.length === 1 ? "isn't" : "aren't"} happy with it yet.</>}</>}</p>
         </section>}
         {planner && <section className="stack tight">
-          {!s.shown && <div className="note"><p><b>Only planners see this.</b> Show it once you know what's around it.</p><Btn kind="main" onClick={() => act("PATCH", `/stays/${s.id}`, { shown: true }, "Everyone can see it now")}>Show it to everyone</Btn></div>}
+          {!s.shown && <div className="note"><p><b>Only planners see this.</b></p><Btn kind="main" onClick={() => act("PATCH", `/stays/${s.id}`, { shown: true }, "Everyone can see it now")}>Show it to everyone</Btn></div>}
           <Btn onClick={() => go(`/t/${trip.id}/edit/${s.id}`)}>Change the details or add pictures</Btn>
           {!s.booked && <Btn onClick={() => act("PATCH", `/stays/${s.id}`, { booked: true }, "Marked as booked")}>I've booked it</Btn>}
         </section>}

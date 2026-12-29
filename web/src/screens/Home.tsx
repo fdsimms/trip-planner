@@ -53,7 +53,7 @@ function ForYou() {
     if (!me.wants) todo.push({ title: `${me.name}, what do you want in a place to stay?`, text: "Four quick choices. We'll check every place for them.", label: "Say what you want", href: `${T}/wants` });
     for (const s of waitingOn(trip, me, today).stays) {
       const again = s.answers.some((a) => a.personId === me.id && a.stale);
-      todo.push({ title: s.title, text: `${again ? "Something changed since you looked." : "See what's around it, and if it's right for you."}${s.answerBy && s.answerBy >= today ? ` Please answer by ${dayText(s.answerBy)}.` : ""}`, label: again ? "Look again" : "Look around", href: `${T}/look/${s.id}` });
+      todo.push({ title: s.title, text: `${again ? "Something changed since you looked." : "See if it's right for you."}${s.answerBy && s.answerBy >= today ? ` Please answer by ${dayText(s.answerBy)}.` : ""}`, label: again ? "Look again" : "Take a look", href: `${T}/look/${s.id}` });
     }
     const open = trip.questions.filter((q) => q.mine == null && q.settled == null);
     if (open.length) todo.push({ title: open.length === 1 ? open[0].title : `${open.length} quick questions`, text: open.length === 1 ? "One tap." : "One tap each.", label: "Answer", href: `${T}/questions` });
