@@ -4,7 +4,7 @@ const ICONS = {
   home: "M4 11 12 4l8 7v9h-5v-6H9v6H4z", days: "M5 6h14v14H5zM5 10h14M9 3v4M15 3v4", houses: "M3 20V11l5-4 5 4v9zM13 20V8l4-3 4 3v12M7 20v-4h2v4", ideas: "M12 20s-8-4.6-8-10.4A4.4 4.4 0 0 1 12 7a4.4 4.4 0 0 1 8 2.600C20 15.400 12 20 12 20z", more: "M5 7h14M5 12h14M5 17h14",
   travel: "M7 8h10a1 1 0 0 1 1 1v10H6V9a1 1 0 0 1 1-1zM9 8V5h6v3M9 19v2M15 19v2",
   plus: "M12 5v14M5 12h14", back: "M15 5l-7 7 7 7", next: "M9 5l7 7-7 7", down: "M5 9l7 7 7-7", close: "M6 6l12 12M18 6 6 18", check: "M5 13l5 5 9-11", trash: "M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13",
-  do: "M3 19 9 8l4 7 3-5 5 9z", eat: "M7 4v7a2 2 0 0 0 4 0V4M9 13v7M17 20v-7c-2 0-3-2-3-5s1-4 3-4z", drive: "M4 16v-4l2-5h12l2 5v4zM4 12h16M7 16v2M17 16v2", flight: "M3 14l18-7-6 13-3-5zM12 15l9-8", car: "M8 14a4 4 0 1 1 3.500-2H20v3h-2v2h-3v-3h-3.500", other: "M6 4h9l4 4v12H6zM9 12h7M9 16h5", bed: "M3 19v-9M3 15h18v4M21 15v-2a3 3 0 0 0-3-3H8v5",
+  do: "M3 19 9 8l4 7 3-5 5 9z", eat: "M7 4v7a2 2 0 0 0 4 0V4M9 13v7M17 20v-7c-2 0-3-2-3-5s1-4 3-4z", drive: "M4 16v-4l2-5h12l2 5v4zM4 12h16M7 16v2M17 16v2", flight: "M3 14l18-7-6 13-3-5zM12 15l9-8", train: "M7 4h10a1 1 0 0 1 1 1v11H6V5a1 1 0 0 1 1-1zM6 11h12M9 16l-2 4M15 16l2 4", bus: "M5 5h14v12H5zM5 11h14M8 17v3M16 17v3", boat: "M4 14l8-3 8 3-2 5H6zM7 13V8h10v5M12 8V4", car: "M8 14a4 4 0 1 1 3.500-2H20v3h-2v2h-3v-3h-3.500", other: "M6 4h9l4 4v12H6zM9 12h7M9 16h5", bed: "M3 19v-9M3 15h18v4M21 15v-2a3 3 0 0 0-3-3H8v5",
 } as const;
 export type IconName = keyof typeof ICONS;
 export const Icon = ({ name, size = 24 }: { name: IconName; size?: number }) => (

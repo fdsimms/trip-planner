@@ -317,12 +317,12 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     day: DAY.nullable().optional().describe("YYYY-MM-DD, within the trip. null makes it an idea again"),
     draft_day: z.number().int().min(1).max(90).nullable().optional().describe("Only while the trip has no dates: which day of the draft, from 1. null makes it an idea again"),
     at: z.string().nullable().optional().describe("When it starts, e.g. 16:20, on the clock there"),
-    until: z.string().nullable().optional().describe("When it ends, on the clock there. For a flight, when it lands, on the clock where it lands"),
-    from: z.string().optional().describe("Flights only: the city or airport it leaves"),
-    to: z.string().optional().describe("Flights only: the city or airport it lands at"),
-    airline: z.string().optional().describe("Flights only"),
-    flight_number: z.string().optional().describe('Flights only, e.g. "AC 123"'),
-    lands_days_later: z.number().int().min(0).max(2).optional().describe("Flights only: how many days after it leaves it lands, on the calendar there. 0 is the same day, 1 the next"),
+    until: z.string().nullable().optional().describe("When it ends, on the clock there. For a flight, train, bus or boat, when it arrives, on the clock where it arrives"),
+    from: z.string().optional().describe("Flights, trains, buses and boats only: the city, airport, station or port it leaves"),
+    to: z.string().optional().describe("Flights, trains, buses and boats only: where it arrives"),
+    airline: z.string().optional().describe("Flights, trains, buses and boats only: the airline or company"),
+    flight_number: z.string().optional().describe('Flights, trains, buses and boats only: the flight, train or sailing number, e.g. "AC 123"'),
+    lands_days_later: z.number().int().min(0).max(2).optional().describe("Flights, trains, buses and boats only: how many days after it leaves it arrives, on the calendar there. 0 is the same day, 1 the next"),
     place: z.string().optional().describe("Somewhere a map can find"),
     note: z.string().optional(),
     url: z.string().optional(),
@@ -350,7 +350,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     return id;
   };
 
-  tool("save_plan_item", "Add to the plan or change it", "Adds flights, drives, meals, things to do or ideas, or changes ones already there (item_id). Send several at once: if one is refused, none are saved. With a day, or a draft_day while there are no dates, it's on the plan, which only planners can change; without one it's an idea, which anyone can add, and whoever adds an idea is put down as in for it. Send only what you know: what you leave out stays as it was, and null clears it, so marking something booked is just its item_id and still_to_book: false. A flight there and a flight back are two. Everyone on the trip sees them at once.", write, {
+  tool("save_plan_item", "Add to the plan or change it", "Adds flights, trains, buses, boats, drives, meals, things to do or ideas, or changes ones already there (item_id). Send several at once: if one is refused, none are saved. With a day, or a draft_day while there are no dates, it's on the plan, which only planners can change; without one it's an idea, which anyone can add, and whoever adds an idea is put down as in for it. Send only what you know: what you leave out stays as it was, and null clears it, so marking something booked is just its item_id and still_to_book: false. A flight there and a flight back are two. Everyone on the trip sees them at once.", write, {
     trip_id: TRIP,
     items: z.array(PLAN_ITEM).min(1).max(50),
   }, ({ trip_id, items }) => {

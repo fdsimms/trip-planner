@@ -178,7 +178,7 @@ li.line > .grow:has(+ .round:last-child) { min-width: 0; }
 li.line.leg > .grow { min-width: min(7rem, 60%); }
 .day time { flex: none; font-variant-numeric: tabular-nums; }
 .dot { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--gray); color: var(--ink); }
-.dot.do { background: #5d8f7b; color: #fff; } .dot.eat { background: #e58a3c; color: #13262d; } .dot.drive, .dot.car { background: #2f7f9b; color: #fff; } .dot.flight { background: #c23b2a; color: #fff; } .dot.sleep { background: #13262d; color: #ffd75e; }
+.dot.do { background: #5d8f7b; color: #fff; } .dot.eat { background: #e58a3c; color: #13262d; } .dot.drive, .dot.car { background: #2f7f9b; color: #fff; } .dot.flight, .dot.train, .dot.bus, .dot.boat { background: #c23b2a; color: #fff; } .dot.sleep { background: #13262d; color: #ffd75e; }
 
 /* Houses */
 .grid { display: grid; gap: var(--s4); grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); }

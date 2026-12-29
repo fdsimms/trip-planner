@@ -1,4 +1,4 @@
-import { endsAfter } from "./flights.ts";
+import { endsAfter, isTravel } from "./flights.ts";
 import { addDays, dayText, daysBetween } from "./dates.ts";
 import { PARTS, type Answer, type Away, type GivenAnswer, type Item, type Part, type Person, type Stay, type StayFacts, type Wants } from "./types.ts";
 
@@ -156,12 +156,12 @@ export const outsideDays = <I extends Pick<Item, "day" | "draftDay">>(items: I[]
   return items.filter((i) => (i.day ? i.day < from || i.day > to : !!i.draftDay && i.draftDay > days));
 };
 
-/** The flights that land on this day after leaving on an earlier one, as they are for one person: what they're on, not what's
+/** The flights, trains, buses and boats that arrive on this day after leaving on an earlier one, as they are for one person: what they're on, not what's
  *  left to others. Someone arriving that day wasn't on the trip when it left, so that doesn't count against it. */
 export function landingsOn<I extends Item>(items: I[], person: Guest, on: { day: string } | { draftDay: number }): I[] {
   const anytime = { ...person, arrives: null, leaves: null };
   return items.filter((i) => {
-    const after = i.kind === "flight" && !isSkipped(i) ? endsAfter(i) : 0;
+    const after = isTravel(i.kind) && !isSkipped(i) ? endsAfter(i) : 0;
     if (!after) return false;
     const lands = "day" in on ? !!i.day && addDays(i.day, after) === on.day : !!i.draftDay && i.draftDay + after === on.draftDay;
     return lands && yourDay(items.filter((o) => o.day === i.day && o.draftDay === i.draftDay), anytime).mine.includes(i);
