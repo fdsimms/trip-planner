@@ -10,7 +10,7 @@ import { KINDS, PARTS, PHOTO_KINDS, type Answer, type Away, type Part, type Phot
 export const BLANK: StayFacts = {
   title: "", town: "", url: "", kind: "unknown", via: "", address: "", lat: null, lng: null, spot: "rough", around: "unknown", neighbors: "unknown", aroundNote: "",
   doorSteps: null, stairsNote: "", nearby: [], nearbyNote: "", totalCents: null, currency: "CAD", cancelPolicy: "", cancelBy: null, partBy: null, partPercent: null, costNote: "",
-  arriveNote: "", confirmation: "", checkIn: null, checkOut: null, answerBy: null, booked: false, who: [], shown: false,
+  doorCode: "", arriveNote: "", confirmation: "", checkIn: null, checkOut: null, answerBy: null, booked: false, who: [], shown: false,
 };
 
 const coord = (v: unknown, max: number) => {
@@ -38,6 +38,7 @@ export function cleanFacts(old: StayFacts, b: Body): StayFacts {
   if (has("around")) f.around = oneOf(b.around, ["town", "edge", "alone", "unknown"], "What's around it");
   if (has("neighbors")) f.neighbors = oneOf(b.neighbors, ["next", "near", "far", "unknown"], "The nearest house");
   for (const k of ["aroundNote", "stairsNote", "nearbyNote", "costNote", "arriveNote"] as const) if (has(k)) f[k] = text(b[k], "That note", 600);
+  if (has("doorCode")) f.doorCode = text(b.doorCode, "The door code", 40);
   if (has("confirmation")) f.confirmation = text(b.confirmation, "The confirmation number", 60);
   if (has("doorSteps")) f.doorSteps = whole(b.doorSteps, "The number of steps", 200);
   if (has("nearby")) {

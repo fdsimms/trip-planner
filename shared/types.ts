@@ -54,7 +54,9 @@ export interface StayFacts {
   partBy: string | null;
   partPercent: number | null;
   costNote: string;
-  /** What people need once they're there: when to arrive, the door code, the Wi-Fi. */
+  /** The code for the door or the lockbox. */
+  doorCode: string;
+  /** What people need once they're there: when to arrive, the Wi-Fi. */
   arriveNote: string;
   confirmation: string;
   checkIn: string | null;

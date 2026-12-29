@@ -113,3 +113,17 @@ it("refuses what isn't a picture, a web link or a real date", async () => {
   expect((await t.robin.call("PATCH", `${t.T}/stays/${h}`, { checkIn: "2027-07-12", checkOut: "2027-07-12" })).status).toBe(400);
   expect((await t.robin.ok("PATCH", `${t.T}/stays/${h}`, { url: "airbnb.ca/rooms/1" })).stays[0].url).toBe("https://airbnb.ca/rooms/1");
 });
+
+describe("the door code", () => {
+  it("is saved for getting in, and doesn't undo anyone's yes", async () => {
+    const t = await trip();
+    const h = await t.house();
+    for (const p of PARTS) expect((await t.answer(t.pat, h, p)).status).toBe(200);
+    await t.robin.ok("PATCH", `${t.T}/stays/${h}`, { doorCode: "4821#" });
+    const stay = await t.stay(t.pat, h);
+    expect(stay.doorCode).toBe("4821#");
+    expect(standing(stay, t.people[1]).left).toEqual([]);
+    await t.robin.ok("PATCH", `${t.T}/stays/${h}`, { booked: true });
+    expect((await t.stay(t.robin, h)).doorCode).toBe("4821#");
+  });
+});

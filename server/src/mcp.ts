@@ -202,7 +202,8 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     answer_by: DAY.nullable().optional().describe("The day people should have answered by"),
     booked: z.boolean().optional(),
     confirmation: z.string().optional(),
-    arrive_note: z.string().optional().describe("What people need when they get there: when to arrive, the door code, the Wi-Fi"),
+    door_code: z.string().optional().describe("The code for the door or the lockbox. Everyone who can see the place can see it"),
+    arrive_note: z.string().optional().describe("What else people need when they get there: when to arrive, the Wi-Fi. The door code goes in door_code"),
     who: z.array(z.string()).optional().describe('Who\'s staying there, by name or "me", when the group is split between places. [] is everyone. Left out, it stays as it was'),
     shown: z.boolean().optional().describe("true: everyone sees it. false: only planners"),
     map_spot: z.object({ lat: z.number(), lng: z.number() }).strict().nullable().optional().describe("Where it is on the map, only from the listing's map, the booking or the person. null takes it off"),
@@ -221,7 +222,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     set("around", a.around); set("neighbors", a.neighbors); set("aroundNote", a.around_note);
     set("doorSteps", a.door_steps); set("stairsNote", a.stairs_note); set("nearby", a.nearby); set("nearbyNote", a.nearby_note); set("totalCents", toCents(a.total)); set("currency", a.currency);
     set("cancelPolicy", a.refund_policy); set("cancelBy", a.cancel_by); set("partBy", a.part_back_by); set("partPercent", a.part_back_percent); set("costNote", a.cost_note); set("checkIn", a.check_in); set("checkOut", a.check_out); set("answerBy", a.answer_by);
-    set("booked", a.booked); set("confirmation", a.confirmation); set("arriveNote", a.arrive_note); set("shown", a.shown);
+    set("booked", a.booked); set("confirmation", a.confirmation); set("doorCode", a.door_code); set("arriveNote", a.arrive_note); set("shown", a.shown);
     if (a.map_spot !== undefined) { b.lat = a.map_spot?.lat ?? null; b.lng = a.map_spot?.lng ?? null; }
     if (a.rooms || a.remove_rooms) {
       let rooms = (before?.rooms ?? []).map((r) => ({ ...r }) as Body & { people?: string[] });
