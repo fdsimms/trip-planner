@@ -39,6 +39,8 @@ it("finds the spot in what's pasted from Google Maps", () => {
   expect(spotIn("https://www.google.com/maps/@51.1,-55.1,3a,75y")).toEqual({ lat: 51.1, lng: -55.1 });
   expect(spotIn("https://maps.google.com/?q=51.1,-55.1")).toEqual({ lat: 51.1, lng: -55.1 });
   for (const no of ["https://maps.app.goo.gl/abc", "12 Harbour Road", "99.5, 10.5"]) expect(spotIn(no)).toBeNull();
+  // As Google Maps writes it when a pin is opened.
+  expect(spotIn(`51°21'24.1"N 55°33'50.5"W`)).toEqual({ lat: 51.356694, lng: -55.564028 });
 });
 it("keeps days as days", () => {
   expect(addDays("2027-03-13", 2)).toBe("2027-03-15");

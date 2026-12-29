@@ -71,7 +71,7 @@ function Edit({ stay }: { stay: Stay }) {
   const save = async (done?: string) => {
     const cents = f.price.trim() ? toCents(f.price) : null;
     if (f.price.trim() && cents == null) { say("The price should be a number, like 1200.", true); return false; }
-    if (f.spotText.trim() && !spot) { say("Couldn't find the spot in that. Paste the long Google Maps address, or two numbers like 47.57, -52.68.", true); return false; }
+    if (f.spotText.trim() && !spot) { say("Couldn't read that location. Paste the numbers from Google Maps, or the long Google Maps link.", true); return false; }
     const { price: _p, door: _d, spotText: _s, nearby, rooms, ...rest } = f;
     return act("PATCH", `/stays/${stay.id}`, { ...rest, lat: spot?.lat ?? null, lng: spot?.lng ?? null, totalCents: cents, doorSteps: num(f.door), nearby: nearby.filter((n) => n.what.trim()).map((n) => ({ ...n, minutes: num(n.minutes) ?? 0 })), rooms: rooms.map((r) => ({ ...r, steps: num(r.steps) })) }, done);
   };
@@ -84,7 +84,7 @@ function Edit({ stay }: { stay: Stay }) {
           <Choice label="Do you know exactly where it is?" value={f.spot} options={[["rough", "Only the rough area"], ["exact", "Yes, exactly"]]} onChange={(v) => setF({ ...f, spot: v })} />
           {f.spot === "rough" ? <AskHost /> : <>
             {text("address", "Address", "e.g. 12 Harbour Road, Gull Cove")}
-            <Field label="The spot on Google Maps" optional value={f.spotText} onChange={set("spotText")} placeholder="e.g. 47.57, -52.68" hint="Press and hold the building on Google Maps, then copy the two numbers. Then everyone can walk down the street and fly over it." />
+            <Field label="Map location" optional value={f.spotText} onChange={set("spotText")} placeholder="e.g. 47.57, -52.68" hint="In Google Maps, press and hold the building, then copy the numbers it shows. This lets everyone see the street and the view from above." />
             {spot && <div className="row"><a className="btn small" href={streetViewLink(spot.lat, spot.lng)} target="_blank" rel="noreferrer">Try the street</a><a className="btn small" href={fromAboveLink(spot.lat, spot.lng)} target="_blank" rel="noreferrer">Try from above</a></div>}
           </>}
           <Choice label="What's around it?" value={f.around} options={AROUND} onChange={(around) => setF({ ...f, around })} />
