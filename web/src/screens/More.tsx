@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { settleUp } from "../../../shared/costs.ts";
 import { money } from "../../../shared/parts.ts";
-import { datesText, useTrip } from "../ctx.ts";
-import { Btn, Field, Head, Icon, Sheet } from "../ui.tsx";
+import { api } from "../api.ts";
+import { datesText, go, useTrip } from "../ctx.ts";
+import { Btn, Field, Head, Icon, Remove, Sheet } from "../ui.tsx";
 import { Face } from "../art.tsx";
 import { ScenePicker } from "../ScenePicker.tsx";
 
@@ -41,7 +42,7 @@ export function More() {
 }
 
 function TripSheet({ onClose }: { onClose: () => void }) {
-  const { trip, act } = useTrip();
+  const { trip, act, say } = useTrip();
   const [f, setF] = useState({ title: trip.title, startsOn: trip.startsOn ?? "", endsOn: trip.endsOn ?? "" });
   const [scene, setScene] = useState(trip.scene);
   const clears = !trip.startsOn && !f.startsOn && !f.endsOn;
@@ -54,6 +55,8 @@ function TripSheet({ onClose }: { onClose: () => void }) {
       {clears && <p className="hint">Leave the days empty while you're still choosing dates.</p>}
       {lost > 0 && <p className="note off">{lost === 1 ? "1 thing is" : `${lost} things are`} planned outside these days. {lost === 1 ? "It" : "They"} will go back to Ideas, keeping {lost === 1 ? "its" : "their"} times.</p>}
       <Btn kind="main" onClick={async () => { if (await act("PATCH", "", { ...f, scene }, "Saved")) onClose(); }}>Save</Btn>
+      <Remove label="Delete this trip" sure={`Delete ${trip.title}${trip.people.length > 1 ? ` for all ${trip.people.length} people` : ""}? The places, the plan, the lists and the costs go with it, and it can't be brought back.`}
+        onRemove={async () => { try { await api("DELETE", `/trips/${trip.id}`); go("/"); } catch (e) { say((e as Error).message, true); } }} />
     </Sheet>
   );
 }
