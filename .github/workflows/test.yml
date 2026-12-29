@@ -1,4 +1,4 @@
-name: Test
+name: Test and deploy
 on:
   pull_request:
   push:
@@ -9,8 +9,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -30,7 +30,7 @@ jobs:
       # Whether there's a token, for the steps to check. Only the deploy itself gets the token.
       HAS_FLY_TOKEN: ${{ secrets.FLY_API_TOKEN != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         if: env.HAS_FLY_TOKEN == 'true'
       - uses: superfly/flyctl-actions/setup-flyctl@bbcd1a56a152a17ba6a0f72011ea586b7364cbaa # master, December 2026. Pinned because this job holds the deploy token.
         if: env.HAS_FLY_TOKEN == 'true'
