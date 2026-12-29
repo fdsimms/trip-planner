@@ -2,9 +2,7 @@
   "name": "trip-planner",
   "private": true,
   "type": "module",
-  "engines": {
-    "node": ">=22.18"
-  },
+  "engines": { "node": ">=22.18" },
   "scripts": {
     "dev:api": "node --watch server/src/index.ts",
     "dev:web": "vite",
