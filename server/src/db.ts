@@ -379,6 +379,8 @@ export const MIGRATIONS: string[] = [
   `,
   // Where the clock changes partway through a trip: [{ from, zone }] in order of day.
   `ALTER TABLE trips ADD COLUMN time_changes TEXT NOT NULL DEFAULT '[]';`,
+  // 1 when something sent in was handed to Claude, which is what the daily limits count (inbox.ts).
+  `ALTER TABLE sent ADD COLUMN asked INTEGER NOT NULL DEFAULT 0;`,
 ];
 
 export function openDb(path: string): DB {
