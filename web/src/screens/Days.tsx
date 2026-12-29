@@ -3,7 +3,7 @@ import { useState } from "react";
 import { STATUSES, STATUS_NAMES, type Item, type ItemKind, type Status } from "../../../shared/types.ts";
 import { addDays, daysBetween, weekdayText, dayText, zoneCity } from "../../../shared/dates.ts";
 import { isIdea, isSkipped, needsBooking, notPicked, stayOn, yourDay, sleepsOn, thereOn, sleepers, landingsOn } from "../../../shared/rules.ts";
-import { endsAfter } from "../../../shared/flights.ts";
+import { arrivesWord, endsAfter, isTravel } from "../../../shared/flights.ts";
 import { FlightLines } from "../Flight.tsx";
 import { directions, driveText, mapOf, names, nameOf, site, timeText, useTrip } from "../ctx.ts";
 import { BookIt, bookText, bookerText } from "../Booking.tsx";
@@ -14,7 +14,7 @@ import { FirmOnly, StatusTag, isFirm } from "../Status.tsx";
 import { Comments } from "../Comments.tsx";
 import { Btn, Choice, Field, Head, Icon, Remove, Sheet } from "../ui.tsx";
 
-export const KINDS: [ItemKind, string][] = [["do", "Something to do"], ["eat", "A meal"], ["drive", "A drive"], ["flight", "A flight"], ["car", "A rental car"], ["other", "Something else"]];
+export const KINDS: [ItemKind, string][] = [["do", "Something to do"], ["eat", "A meal"], ["drive", "A drive"], ["flight", "A flight"], ["train", "A train"], ["bus", "A bus"], ["boat", "A boat or ferry"], ["car", "A rental car"], ["other", "Something else"]];
 
 export function Days() {
   const { trip, planner, there } = useTrip();
@@ -100,8 +100,8 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now 
           ); }
           if (e.kind === "land") { const i = e.item; return (
           <li key={`land-${i.id}`} className={state}><button type="button" className={`line ${i.status}`} onClick={() => setOpen(i.id)}>
-            <span className="dot flight"><Icon name="flight" size={20} /></span>
-            <span className="grow"><b>{i.to ? `Land in ${i.to}` : "Land"}</b><span className="soft">{i.title}</span><StatusTag item={i} />{e.next && <span className="tag next">Next</span>}</span>
+            <span className={`dot ${i.kind}`}><Icon name={i.kind} size={20} /></span>
+            <span className="grow"><b>{i.to ? `${arrivesWord(i.kind)} in ${i.to}` : arrivesWord(i.kind)}</b><span className="soft">{i.title}</span><StatusTag item={i} />{e.next && <span className="tag next">Next</span>}</span>
             {i.until && <time>{timeText(i.until)}</time>}
           </button></li>
           ); }
@@ -143,7 +143,7 @@ export function ItemSheet({ item, onClose }: { item: Item; onClose: () => void }
   const mine = planner || (isIdea(item) && item.addedBy === me.id);
   return (
     <Sheet title={item.title} onClose={onClose}>
-      <div>{item.day && <p><b>{weekdayText(item.day)}</b></p>}{item.draftDay && <p><b>Day {item.draftDay}</b></p>}{item.kind === "flight" ? <FlightLines item={item} leaves /> : item.at && <p>{timeText(item.at)}{item.until ? ` to ${timeText(item.until)}` : ""}</p>}{item.driveMinutes ? <p>{driveText(item.driveMinutes)} of driving</p> : null}<StatusTag item={item} /></div>
+      <div>{item.day && <p><b>{weekdayText(item.day)}</b></p>}{item.draftDay && <p><b>Day {item.draftDay}</b></p>}{isTravel(item.kind) ? <FlightLines item={item} leaves /> : item.at && <p>{timeText(item.at)}{item.until ? ` to ${timeText(item.until)}` : ""}</p>}{item.driveMinutes ? <p>{driveText(item.driveMinutes)} of driving</p> : null}<StatusTag item={item} /></div>
       {needsBooking(item) && <BookIt item={item} />}
       {item.note && <p className="pre">{item.note}</p>}
       {item.confirmation && <p>Confirmation number<br /><b className="code">{item.confirmation}</b></p>}
@@ -208,27 +208,28 @@ export function ItemForm({ item, day, draft, kind: first = "do", from, onClose }
   const save = async () => {
     const { drive, draft, from: leaving, to, airline, flightNumber, ...shared } = f;
     // Something that isn't a flight has none of these.
-    const fields = { ...shared, ...(f.kind === "flight" ? { from: leaving, to, airline, flightNumber, daysLater } : {}) };
+    const fields = { ...shared, ...(isTravel(f.kind) ? { from: leaving, to, airline, flightNumber, daysLater } : {}) };
     const rest = trip.startsOn ? fields : { ...fields, draftDay: draft ? Number(draft) : null };
     const sent = from && { sent: { id: from.id, draft: from.start?.id }, who };
     if (await act(item ? "PATCH" : "POST", item ? `/items/${item.id}` : "/items", { ...rest, status: idea ? "firm" : f.status, book: f.book && f.kind !== "drive", driveMinutes: drive ? Number(drive) : null, ...sent }, item ? "Saved" : "Added")) onClose();
   };
-  const booked = f.kind === "flight" || f.kind === "car";
-  const flying = !idea && f.kind === "flight";
+  const booked = isTravel(f.kind) || f.kind === "car";
+  const travelling = !idea && isTravel(f.kind);
+  const flying = f.kind === "flight";
   const daysLater = later ?? endsAfter({ kind: "drive", at: f.at || null, until: f.until || null });
   return (
     <Sheet title={from ? `Sent in by ${from.by}` : item ? "Change this" : day ? `Add to ${weekdayText(day)}` : draft ? `Add to Day ${draft}` : "Add an idea"} onClose={onClose}>
       {!idea && <Choice label="What is it?" value={f.kind} options={KINDS} onChange={(kind) => setF({ ...f, kind })} />}
       {idea && <Choice value={f.kind} options={[["do", "Something to do"], ["eat", "Somewhere to eat"]]} onChange={(kind) => setF({ ...f, kind })} />}
-      <Field label={f.kind === "flight" ? "Which flight?" : "What is it?"} value={f.title} onChange={set("title")} placeholder={{ do: "e.g. Boat tour of the fjord", eat: "e.g. Fish and chips by the harbor", drive: "e.g. Drive up the coast", flight: "e.g. Fly to Gull Cove, AC 123", car: "e.g. Pick up the car", other: "e.g. Laundry" }[f.kind]} />
+      <Field label={isTravel(f.kind) ? `Which ${f.kind}?` : "What is it?"} value={f.title} onChange={set("title")} placeholder={{ do: "e.g. Boat tour of the fjord", eat: "e.g. Fish and chips by the harbor", drive: "e.g. Drive up the coast", flight: "e.g. Fly to Gull Cove, AC 123", train: "e.g. Night train to the coast", bus: "e.g. Bus to the old town", boat: "e.g. Ferry to the island", car: "e.g. Pick up the car", other: "e.g. Laundry" }[f.kind]} />
       {planner && trip.startsOn && trip.endsOn && <Field label="Day" type="date" optional min={trip.startsOn} max={trip.endsOn} value={f.day} onChange={set("day")} hint={idea ? "Without a day it stays an idea." : undefined} />}
       {drafting && <label className="field"><span className="label">Day (optional)</span><select value={f.draft} onChange={set("draft")}><option value="">No day, keep it as an idea</option>{Array.from({ length: trip.draftDays }, (_, i) => <option key={i} value={i + 1}>Day {i + 1}</option>)}</select></label>}
-      {flying && <>
+      {travelling && <>
         <div className="two"><Field label="From" optional value={f.from} onChange={set("from")} placeholder="e.g. Halifax" /><Field label="To" optional value={f.to} onChange={set("to")} placeholder="e.g. Gull Cove" /></div>
-        <div className="two"><Field label="Airline" optional value={f.airline} onChange={set("airline")} placeholder="e.g. Air Canada" /><Field label="Flight number" optional value={f.flightNumber} onChange={set("flightNumber")} placeholder="e.g. AC 123" /></div>
+        <div className="two"><Field label={flying ? "Airline" : "Company"} optional value={f.airline} onChange={set("airline")} placeholder={flying ? "e.g. Air Canada" : "e.g. Gull Cove Lines"} /><Field label={flying ? "Flight number" : "Number"} optional value={f.flightNumber} onChange={set("flightNumber")} placeholder={flying ? "e.g. AC 123" : "e.g. 42"} /></div>
       </>}
-      {!idea && <div className="two"><Field label={flying ? "Leaves" : "Starts"} optional type="time" value={f.at} onChange={set("at")} />{(more || booked) && <Field label={flying ? "Lands" : "Ends"} optional type="time" value={f.until} onChange={set("until")} />}</div>}
-      {flying && <><Choice label="Which day does it land?" value={daysLater} options={[[0, "Same day"], [1, "Next day"], [2, "2 days later"]]} onChange={setLater} /><p className="hint">Times are the clock at each airport.{f.day && daysLater > 0 ? ` It lands ${weekdayText(addDays(f.day, daysLater))}.` : ""}</p></>}
+      {!idea && <div className="two"><Field label={travelling ? "Leaves" : "Starts"} optional type="time" value={f.at} onChange={set("at")} />{(more || booked) && <Field label={travelling ? `${arrivesWord(f.kind)}s` : "Ends"} optional type="time" value={f.until} onChange={set("until")} />}</div>}
+      {travelling && <><Choice label={`Which day does it ${arrivesWord(f.kind).toLowerCase()}?`} value={daysLater} options={[[0, "Same day"], [1, "Next day"], [2, "2 days later"]]} onChange={setLater} /><p className="hint">Times are the clock at each {flying ? "airport" : "end"}.{f.day && daysLater > 0 ? ` It ${arrivesWord(f.kind).toLowerCase()}s ${weekdayText(addDays(f.day, daysLater))}.` : ""}</p></>}
       {planner && !idea && <div className="firmness"><Choice label="How firm is it?" value={f.status} options={STATUSES.map((s) => [s, STATUS_NAMES[s]] as const)} onChange={(status) => setF({ ...f, status })} /></div>}
       {planner && f.kind !== "drive" && <Choice label="Does it need booking?" value={f.book ? "yes" : "no"} options={[["no", "No, or it's booked"], ["yes", "Still to book"]]} onChange={(v) => setF({ ...f, book: v === "yes" })} />}
       {planner && f.book && f.kind !== "drive" && <Field label="Book it by" type="date" optional value={f.bookBy} onChange={set("bookBy")} />}

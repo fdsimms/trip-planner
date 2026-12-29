@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import type { Item, PackItem } from "../../../shared/types.ts";
 import { addDays, daysBetween, weekdayText, zoneCity } from "../../../shared/dates.ts";
 import { needsBooking, sleepsOn, stayOn, thereOn, yourDay, landingsOn } from "../../../shared/rules.ts";
-import { endsAfter } from "../../../shared/flights.ts";
+import { arrivesWord, endsAfter, isTravel } from "../../../shared/flights.ts";
 import { FlightLines } from "../Flight.tsx";
 import { datesText, driveText, nameOf, timeText, useTrip } from "../ctx.ts";
 import { Btn, Choice, Head, Nothing } from "../ui.tsx";
@@ -49,7 +49,7 @@ function Plan({ short, codes }: { short: boolean; codes: boolean }) {
       {needsBooking(i) && <span className="block">Still to book</span>}
       {needsBooking(i) && i.booker && <span className="block">{bookerText(i, trip)}</span>}
       {!short && <>
-        {i.kind === "flight" ? <FlightLines item={i} block /> : i.until && <span className="block">Until {timeText(i.until)}{endsAfter(i) ? " the next day" : ""}</span>}
+        {isTravel(i.kind) ? <FlightLines item={i} block /> : i.until && <span className="block">Until {timeText(i.until)}{endsAfter(i) ? " the next day" : ""}</span>}
         {i.place && <span className="block">{i.place}</span>}
         {!!i.driveMinutes && <span className="block">{driveText(i.driveMinutes)} of driving</span>}
         {i.note && <span className="block pre">{i.note}</span>}
@@ -82,7 +82,7 @@ function Plan({ short, codes }: { short: boolean; codes: boolean }) {
             {zone && <p>Times from here are {zoneCity(zone)} time.</p>}
             <ul className={short ? "short" : ""}>
               {away && <li><span className="clock" /><div>{away}</div></li>}
-              {landed.map((i) => <Row key={`land-${i.id}`} time={i.until ? timeText(i.until) : ""} name={i.to ? `Land in ${i.to}` : "Land"}><span className="block">{i.title}</span></Row>)}
+              {landed.map((i) => <Row key={`land-${i.id}`} time={i.until ? timeText(i.until) : ""} name={i.to ? `${arrivesWord(i.kind)} in ${i.to}` : arrivesWord(i.kind)}><span className="block">{i.title}</span></Row>)}
               {items.map(row)}
               {tonight && <Row time="Tonight" name={tonight.title}>
                 {!short && arriving && <>

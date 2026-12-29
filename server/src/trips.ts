@@ -1,4 +1,4 @@
-import { MOST_DAYS_LATER } from "../../shared/flights.ts";
+import { MOST_DAYS_LATER, isTravel } from "../../shared/flights.ts";
 import { CURRENCIES, type Currency } from "../../shared/types.ts";
 import { HANDLES, PAY_KINDS, PAY_NAMES, type PayWays } from "../../shared/pay.ts";
 import { amountsProblem } from "../../shared/costs.ts";
@@ -351,13 +351,13 @@ export function saveItem(db: DB, on: Me, id: string | null, b: Body): string {
   // An idea that was on the plan keeps its times.
   const timed = placed || !!old?.at;
   const kind = oneOf(v("kind") ?? "do", ITEM_KINDS, "What it is");
-  const flying = kind === "flight";
-  // Said rather than dropped. What a flight had goes when it becomes something else.
-  if (!flying && (["from", "to", "airline", "flightNumber", "daysLater"] as const).some((k) => b[k])) throw new HttpError(400, "Only a flight has a from, a to, an airline, a flight number or a later day it lands.");
-  const flight = <K extends "from" | "to" | "airline" | "flightNumber">(k: K, what: string, max: number) => (flying ? text(v(k), what, max) : "");
+  const travelling = isTravel(kind);
+  // Said rather than dropped. What a flight or a train had goes when it becomes something else.
+  if (!travelling && (["from", "to", "airline", "flightNumber", "daysLater"] as const).some((k) => b[k])) throw new HttpError(400, "Only a flight, train, bus or boat has a from, a to, a company, a number or a later day it arrives.");
+  const flight = <K extends "from" | "to" | "airline" | "flightNumber">(k: K, what: string, max: number) => (travelling ? text(v(k), what, max) : "");
   // A page from before flights said which day sends none: earlier on the clock than it left meant the next day.
-  const later = !flying ? 0 : (whole(v("daysLater") ?? (at && until && until <= at ? 1 : 0), "The days until it lands", MOST_DAYS_LATER) ?? 0);
-  const row = [kind, text(v("title"), "What it is", 100, true), on_, timed ? at : null, timed ? until : null, text(v("place"), "Where it is", 200), text(v("note"), "The note", 600), link(v("url")), text(v("confirmation"), "The confirmation number", 60), whole(v("driveMinutes"), "The driving time", 1440), book ? 1 : 0, bookBy, draft, placed ? status : "firm", flight("from", "Where it's from", 60), flight("to", "Where it's to", 60), flight("airline", "The airline", 60), flight("flightNumber", "The flight number", 20), later] as const;
+  const later = !travelling ? 0 : (whole(v("daysLater") ?? (at && until && until <= at ? 1 : 0), "The days until it arrives", MOST_DAYS_LATER) ?? 0);
+  const row = [kind, text(v("title"), "What it is", 100, true), on_, timed ? at : null, timed ? until : null, text(v("place"), "Where it is", 200), text(v("note"), "The note", 600), link(v("url")), text(v("confirmation"), "The confirmation number", 60), whole(v("driveMinutes"), "The driving time", 1440), book ? 1 : 0, bookBy, draft, placed ? status : "firm", flight("from", "Where it's from", 60), flight("to", "Where it's to", 60), flight("airline", "The company", 60), flight("flightNumber", "The number", 20), later] as const;
   if (id) {
     tx(db, () => {
       db.prepare("UPDATE items SET kind = ?, title = ?, day = ?, at = ?, until = ?, place = ?, note = ?, url = ?, confirmation = ?, drive_minutes = ?, book = ?, book_by = ?, draft_day = ?, status = ?, from_place = ?, to_place = ?, airline = ?, flight_number = ?, days_later = ? WHERE id = ?").run(...row, id);
