@@ -236,6 +236,8 @@ export function openDb(path: string): DB {
   return db;
 }
 export function tx<T>(db: DB, fn: () => T): T {
+  // Inside another one, it's saved or undone with that one.
+  if (db.isTransaction) return fn();
   db.exec("BEGIN IMMEDIATE");
   try {
     const out = fn();
