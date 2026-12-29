@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import type { Stay, DateAnswer, DateChoice } from "../../../shared/types.ts";
 import { asDate, dayKey, dayText, monthText, nightsBetween, rangeText, weekdayText } from "../../../shared/dates.ts";
 import { bestFirst, datesLeft, holidayIn, nightsText, spansIn, upsets, tooLong, weekdaysText, whoSaid, MOST_CHOICES, type Span } from "../../../shared/when.ts";
@@ -11,7 +11,7 @@ const SAID: [DateAnswer, string][] = [["works", "Works"], ["maybe", "Could make 
 const Facts = ({ span }: { span: Span }) => <>{[weekdaysText(span), nightsText(span), holidayIn(span)].filter(Boolean).map((t) => <span key={t} className="soft">{t}</span>)}</>;
 
 /** Agreeing on when to go. While nobody knows, this is what the Days tab shows too. */
-export function Dates() {
+export function Dates({ under }: { under?: ReactNode }) {
   const { trip, me, planner, act } = useTrip();
   const { asking, choices, answerBy } = trip.dates;
   const left = datesLeft(trip, me.id).length;
@@ -23,6 +23,7 @@ export function Dates() {
   if (!choices.length) return (
     <>
       <Head title={dated ? "Trip dates" : "When should we go?"} back={dated ? `#/t/${trip.id}/more` : undefined} />
+      {under}
       {dated && <p className="note good"><b>{dated}</b></p>}
       {planner ? <Nothing title={dated ? "Thinking of other dates?" : "Which dates could work?"}><p>Add a few, and everyone says which ones work for them. It can be a weekend, a week or anything else.</p><Btn kind="main" onClick={() => setAdding(true)}>Add dates</Btn></Nothing>
         : !dated && <Nothing title="No dates to choose from yet"><p>You'll see them here when there are some.</p></Nothing>}
@@ -32,6 +33,7 @@ export function Dates() {
   return (
     <>
       <Head title={dated ? "Trip dates" : "When should we go?"} back={dated ? `#/t/${trip.id}/more` : undefined}>{asking && add}</Head>
+      {under}
       {!asking && <p className="note good"><b>We're going {dated}.</b></p>}
       {asking && dated && <p className="note">The trip is {dated} for now. That stays until other dates are picked.</p>}
       {asking && <div className="stack narrow tight">
