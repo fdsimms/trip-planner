@@ -17,6 +17,7 @@ import { partText } from "../../shared/parts.ts";
 import { isWaiting, reminder, toBook, waitingLines, waitingOn } from "../../shared/remind.ts";
 import { bestFirst, isOver, MOST_CHOICES, whoSaid } from "../../shared/when.ts";
 import { addDates, answerDates, askAgain, pickDates, removeDates } from "./dates.ts";
+import { problemLine } from "../../shared/news.ts";
 import { ANSWERS, isIdea, openNights, share, sleepers, stayProblems, hasPlan, needsBooking } from "../../shared/rules.ts";
 import { ITEM_KINDS, STATUSES, PARTS, PHOTO_KINDS, SCENES, type Item, type Stay, type TripView } from "../../shared/types.ts";
 import type { Comment } from "../../shared/types.ts";
@@ -144,6 +145,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
       draft: t.draftDays ? Array.from({ length: t.draftDays }, (_, i) => ({ draftDay: i + 1, plan: t.items.filter((x) => x.draftDay === i + 1).map((x) => planItem(t, x)) })) : undefined,
       ideas: t.items.filter(isIdea).map((i) => planItem(t, i)),
       questions: t.questions.map((q) => trim({ id: q.id, title: q.title, options: q.options, answerBy: q.answerBy, decided: q.settled == null ? null : q.options[q.settled], yourAnswer: q.mine == null ? null : q.options[q.mine], answered: q.answered, votes: q.votes?.map((v) => `${n(v.personId)}: ${q.options[v.option]}`) })),
+      newSinceTheyLooked: t.news?.map((x) => (x.kind === "dates" ? `${n(x.personId)} answered about the dates: ${x.works} of ${x.total} work` : trim({ what: problemLine(n(x.personId), x.part, x.answer), house_id: x.stayId, note: x.note }))),
       goodToKnow: t.notes,
     });
   });
@@ -391,7 +393,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     answers: z.array(z.object({ choice_id: z.string().describe("From get_trip's datesPeopleAreChoosingFrom"), answer: z.enum(["works", "maybe", "no"]).describe('"maybe" is that they could make it work') }).strict()).max(MOST_CHOICES),
     note: z.string().optional().describe("Anything they want said about dates. It replaces their note, and empty clears it"),
   }, ({ trip_id, answers, note }) => {
-    answerDates(db, on(trip_id), { answers: Object.fromEntries(answers.map((a) => [a.choice_id, a.answer])), ...(note === undefined ? {} : { note }) });
+    answerDates(db, on(trip_id), { answers: Object.fromEntries(answers.map((a) => [a.choice_id, a.answer])), ...(note === undefined ? {} : { note }) }, at());
     return done("Saved.");
   });
 
@@ -469,9 +471,9 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     return done(`Added. ${NOT_SEEN}`);
   });
 
-  tool("change_person", "Change someone's name, days or planning", "Anyone can change their own name, and the days they're there if they arrive late or leave early. Only planners can change someone else's, or who's planning.", write, { trip_id: TRIP, person: z.string().describe('Their name, or "me"'), name: z.string().optional(), planner: z.boolean().optional(), arrives: DAY.nullable().optional().describe("Their first day. null: the trip's first day"), leaves: DAY.nullable().optional().describe("Their last day, the one they go home on. null: the trip's last day") }, ({ trip_id, person, name, planner, arrives, leaves }) => {
+  tool("change_person", "Change someone's name, days or planning", "Anyone can change their own name, the days they're there if they arrive late or leave early, and whether they're emailed. Only planners can change someone else's, or who's planning.", write, { trip_id: TRIP, person: z.string().describe('Their name, or "me"'), name: z.string().optional(), planner: z.boolean().optional(), arrives: DAY.nullable().optional().describe("Their first day. null: the trip's first day"), leaves: DAY.nullable().optional().describe("Their last day, the one they go home on. null: the trip's last day"), email_me_about_problems: z.boolean().optional().describe("Their own only, for a planner: an email when part of a place doesn't work for someone") }, ({ trip_id, person, name, planner, arrives, leaves, email_me_about_problems: alerts }) => {
     const o = on(trip_id);
-    T.changePerson(db, o, who(o, person), { ...(name === undefined ? {} : { name }), ...(planner === undefined ? {} : { planner }), ...(arrives === undefined ? {} : { arrives }), ...(leaves === undefined ? {} : { leaves }) });
+    T.changePerson(db, o, who(o, person), { ...(name === undefined ? {} : { name }), ...(planner === undefined ? {} : { planner }), ...(arrives === undefined ? {} : { arrives }), ...(leaves === undefined ? {} : { leaves }), ...(alerts === undefined ? {} : { alerts }) });
     return done("Saved.");
   });
 

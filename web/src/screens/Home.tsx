@@ -9,6 +9,7 @@ import { Icon } from "../ui.tsx";
 import { Banner, Face } from "../art.tsx";
 import { DayPlan, ItemSheet } from "./Days.tsx";
 import { useState } from "react";
+import { NewNews } from "../NewNews.tsx";
 import { StillToBook } from "../Booking.tsx";
 import { TripSwitch } from "../TripSwitch.tsx";
 import { isWaiting, waitingOn } from "../../../shared/remind.ts";
@@ -35,6 +36,7 @@ export function Home() {
           </div>
           {during && <><DayPlan day={today} title="Today" /><Tonight night={today} /></>}
           <ForYou />
+          <NewNews />
           <NewComments />
           <Problems />
           <EmailOffer />

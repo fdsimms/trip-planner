@@ -78,11 +78,11 @@ export function removeDates(db: DB, on: Me, id: string) {
   db.prepare("DELETE FROM date_choices WHERE id = ?").run(id);
 }
 /** Always your own answers. Any number at once, so "the others all work" is one change. */
-export function answerDates(db: DB, on: Me, b: Body) {
+export function answerDates(db: DB, on: Me, b: Body, at: string) {
   if (!on.trip.asking) throw new HttpError(409, "The dates have been picked.");
   const given = Object.entries(b.answers && typeof b.answers === "object" ? (b.answers as Body) : {}).map(([id, a]) => [choiceIn(db, on, id).id, oneOf(a, ["works", "maybe", "no"], "Your answer")] as const);
   tx(db, () => {
-    for (const [id, a] of given) db.prepare("INSERT INTO date_answers (choice_id, person_id, answer) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET answer = excluded.answer").run(id, on.me.id, a);
+    for (const [id, a] of given) db.prepare("INSERT INTO date_answers (choice_id, person_id, answer, at) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET at = CASE WHEN answer = excluded.answer THEN at ELSE excluded.at END, answer = excluded.answer").run(id, on.me.id, a, at);
     if ("note" in b) db.prepare("UPDATE people SET dates_note = ? WHERE id = ?").run(text(b.note, "Your note", 300), on.me.id);
   });
 }

@@ -1,3 +1,4 @@
+import { useSawNews } from "../NewNews.tsx";
 import type { Person, Stay } from "../../../shared/types.ts";
 import { refundShort } from "../../../shared/refunds.ts";
 import { dayText, rangeText } from "../../../shared/dates.ts";
@@ -108,6 +109,7 @@ function Arriving({ stay: s }: { stay: Stay }) {
 export function HousePage({ id }: { id: string }) {
   const { trip, me, planner, act, say } = useTrip();
   const s = trip.stays.find((x) => x.id === id);
+  useSawNews(id);
   if (!s) return <Nothing title="That place isn't here anymore"><a className="btn" href={`#/t/${trip.id}/houses`}>See the places</a></Nothing>;
   const T = `#/t/${trip.id}`;
   const mine = standing(s, me);
