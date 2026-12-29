@@ -260,6 +260,16 @@ dl > div { display: flex; justify-content: space-between; gap: var(--s3); paddin
 .rows .tag { display: inline-block; margin-top: var(--s1); } .message textarea { min-height: 13rem; }
 .plain { padding-left: 1.4em; display: grid; gap: var(--s2); } ul.plain { list-style: disc; } ol.plain { list-style: decimal; } .address { overflow-wrap: anywhere; font-weight: 700; }
 
+/* Something sent in by email: who sent it, each thing read from it, then what was sent. */
+.sent { border: 1px solid var(--line); border-radius: var(--box); } .sent > * { padding: var(--s3) var(--s4); } .sent > * + * { border-top: 1px solid var(--line); }
+.sent .line { align-items: flex-start; min-height: 0; padding: 0; flex-wrap: wrap; }
+/* Under the words, past the picture: its 38px and the gap. */
+.sent-acts { padding: var(--s2) 0 0 calc(38px + var(--s3)); gap: var(--s2) var(--s4); } .sent-acts > .note { flex: 1; }
+.sent-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--s3); font-size: var(--small); }
+.sent-foot summary { display: flex; align-items: center; min-height: 44px; list-style: none; cursor: pointer; color: var(--sea); } .sent-foot summary::-webkit-details-marker { display: none; }
+.sent-foot details[open] { flex-basis: 100%; } .sent-foot details > p { font-size: 1rem; padding-bottom: var(--s2); }
+.sent-foot > .btn { margin-left: auto; font-size: var(--small); } .sent-foot > .note { flex-basis: 100%; font-size: 1rem; }
+
 /* Choosing dates */
 .when { display: grid; gap: var(--s3); padding: var(--s4) 0; }
 .datespan { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); max-width: 20rem; }

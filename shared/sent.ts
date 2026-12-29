@@ -63,3 +63,6 @@ export interface SentIn {
 }
 
 export const draftLine = (d: Draft) => (d.what === "stay" ? d.title || "A place to stay" : d.title);
+
+/** An email's subject as a heading: without the "Fwd:" and "Re:" that forwarding puts in front. */
+export const subjectLine = (subject: string) => subject.replace(/^(\s*(fwd?|re|subject)\s*:)+\s*/i, "").trim() || "No subject";
