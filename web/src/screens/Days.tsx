@@ -11,12 +11,11 @@ import { directions, driveText, mapOf, names, nameOf, site, timeText, useTrip } 
 import { BookIt, bookText, bookerText } from "../Booking.tsx";
 import { Dates } from "./Dates.tsx";
 import { DaysSwitch } from "../DaysSwitch.tsx";
+import { KindPick } from "../KindPick.tsx";
 import { timeline } from "../../../shared/timeline.ts";
 import { FirmOnly, StatusTag, isFirm } from "../Status.tsx";
 import { Comments } from "../Comments.tsx";
 import { Btn, Choice, Field, Head, Icon, Remove, Sheet } from "../ui.tsx";
-
-export const KINDS: [ItemKind, string][] = [["do", "Something to do"], ["eat", "A meal"], ["drive", "A drive"], ["flight", "A flight"], ["train", "A train"], ["bus", "A bus"], ["boat", "A boat or ferry"], ["car", "A rental car"], ["other", "Something else"]];
 
 export function Days() {
   const { trip, planner, there } = useTrip();
@@ -229,9 +228,9 @@ export function ItemForm({ item, day, draft, kind: first = "do", from, onClose }
   const daysLater = later ?? endsAfter({ kind: "drive", at: f.at || null, until: f.until || null });
   return (
     <Sheet title={from ? `Sent in by ${from.by}` : item ? "Change this" : day ? `Add to ${weekdayText(day)}` : draft ? `Add to Day ${draft}` : "Add an idea"} onClose={onClose}>
-      {!idea && <Choice label="What is it?" value={f.kind} options={KINDS} onChange={(kind) => setF({ ...f, kind })} />}
+      {!idea && <KindPick value={f.kind} onChange={(kind) => setF({ ...f, kind })} />}
       {idea && <Choice value={f.kind} options={[["do", "Something to do"], ["eat", "Somewhere to eat"]]} onChange={(kind) => setF({ ...f, kind })} />}
-      <Field label={isTravel(f.kind) ? `Which ${f.kind}?` : "What is it?"} value={f.title} onChange={set("title")} placeholder={{ do: "e.g. Boat tour of the fjord", eat: "e.g. Fish and chips by the harbor", drive: "e.g. Drive up the coast", flight: "e.g. Fly to Gull Cove, AC 123", train: "e.g. Night train to the coast", bus: "e.g. Bus to the old town", boat: "e.g. Ferry to the island", car: "e.g. Pick up the car", other: "e.g. Laundry" }[f.kind]} />
+      <Field label="Name" value={f.title} onChange={set("title")} placeholder={{ do: "e.g. Boat tour of the fjord", eat: "e.g. Fish and chips by the harbor", drive: "e.g. Drive up the coast", flight: "e.g. Fly to Gull Cove, AC 123", train: "e.g. Night train to the coast", bus: "e.g. Bus to the old town", boat: "e.g. Ferry to the island", car: "e.g. Pick up the car", other: "e.g. Laundry" }[f.kind]} />
       {planner && trip.startsOn && trip.endsOn && <Field label="Day" type="date" optional min={trip.startsOn} max={trip.endsOn} value={f.day} onChange={set("day")} hint={idea ? "Without a day it stays an idea." : undefined} />}
       {planner && f.day && !isTravel(f.kind) && trip.endsOn && f.day < trip.endsOn && <Field label="Last day" type="date" optional min={addDays(f.day, 1)} max={trip.endsOn} value={f.lastDay} onChange={set("lastDay")} hint="For something that runs more than one day." />}
       {drafting && <label className="field"><span className="label">Day (optional)</span><select value={f.draft} onChange={set("draft")}><option value="">No day, keep it as an idea</option>{Array.from({ length: trip.draftDays }, (_, i) => <option key={i} value={i + 1}>Day {i + 1}</option>)}</select></label>}
