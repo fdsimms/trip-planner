@@ -7,6 +7,8 @@ import { createApp } from "./app.ts";
 import { emailOf } from "./accounts.ts";
 import { type Mail, resend } from "./mail.ts";
 import { APP_NAME } from "../../shared/app.ts";
+import { resendInbox } from "./resendInbox.ts";
+import { claudeReader } from "./reader.ts";
 
 const env = process.env;
 const path = env.DATABASE_PATH ?? "./data/trips.db";
@@ -18,7 +20,11 @@ if (missing.length) throw new Error(`Set ${missing.join(" and ")} first. Without
 // Without a key, an email is printed here instead of sent.
 const send = env.RESEND_API_KEY ? resend(env.RESEND_API_KEY, env.MAIL_FROM ?? "") : async (m: Mail) => console.log(`\nEmail to ${m.to}: ${m.subject}\n${m.text}\n`);
 
-const app = createApp(openDb(path), { starters, url: env.WEB_URL ?? "http://localhost:5173", send, secureCookies: online, now: () => new Date() });
+// Sending things in by email takes all three. Reading them also takes a Claude key: without it they wait to be read by hand.
+const inbox = env.INBOUND_DOMAIN && env.RESEND_WEBHOOK_SECRET && env.RESEND_READ_KEY
+  ? { domain: env.INBOUND_DOMAIN, secret: env.RESEND_WEBHOOK_SECRET, fetch: resendInbox(env.RESEND_READ_KEY), read: env.ANTHROPIC_API_KEY ? claudeReader(env.ANTHROPIC_API_KEY) : undefined }
+  : undefined;
+const app = createApp(openDb(path), { starters, url: env.WEB_URL ?? "http://localhost:5173", send, secureCookies: online, now: () => new Date(), inbox });
 app.use("*", async (c, next) => {
   await next();
   // The page itself is checked each time, so a new version arrives. Its files have a hash in their names.

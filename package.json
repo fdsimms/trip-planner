@@ -2,7 +2,9 @@
   "name": "trip-planner",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.18" },
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
     "dev:api": "node --watch server/src/index.ts",
     "dev:web": "vite",
@@ -13,6 +15,7 @@
     "prepare": "git config core.hooksPath .githooks || true"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@hono/node-server": "^1.13.7",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "hono": "^4.6.14",

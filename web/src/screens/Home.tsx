@@ -4,6 +4,7 @@ import { isIdea, openNights, stayProblems, hasPlan } from "../../../shared/rules
 import { bestFirst, datesLeft, isOver } from "../../../shared/when.ts";
 import { settleUp } from "../../../shared/costs.ts";
 import { money } from "../../../shared/parts.ts";
+import { draftLine } from "../../../shared/sent.ts";
 import { datesText, nameOf, names, useTrip } from "../ctx.ts";
 import { Icon } from "../ui.tsx";
 import { Banner, Face } from "../art.tsx";
@@ -74,6 +75,13 @@ function ForYou() {
     }
     const open = trip.questions.filter((q) => q.mine == null && q.settled == null);
     if (open.length) todo.push({ title: open.length === 1 ? open[0].title : `${open.length} quick questions`, text: open.length === 1 ? "One tap." : "One tap each.", label: "Answer", href: `${T}/questions` });
+  }
+  // What's been forwarded in waits for a planner to check it.
+  const sent = planner ? (trip.sent ?? []).filter((s) => !s.reading) : [];
+  if (sent.length) {
+    const from = names([...new Set(sent.map((s) => nameOf(trip, s.personId)))]);
+    const one = sent.length === 1 && sent[0].drafts.length === 1 ? sent[0].drafts[0] : null;
+    todo.unshift({ title: `${from} sent something in`, text: one ? draftLine(one) : `${sent.length} to check`, label: "Check it", href: `${T}/send` });
   }
   const owe = isOver(trip, today) ? settleUp(trip.costs).filter((o) => o.from === me.id) : [];
   for (const o of owe) todo.push({ title: `You owe ${nameOf(trip, o.to)} ${money(o.cents, o.currency)}`, text: "Once you've paid, mark it so everyone knows.", label: "See the costs", href: `${T}/costs` });

@@ -151,11 +151,29 @@ describe("who may change what", () => {
     const v = await t.robin.ok("PATCH", t.T, { title: "The coast", startsOn: "2027-07-10", endsOn: "2027-07-16" });
     expect(v.items[0]).toMatchObject({ title: "Ferry", day: null, at: "09:00" });
   });
+  it("sends what was forwarded in to its sender and the planners only, and never anyone's address for it", async () => {
+    const t = await trip();
+    t.db.prepare("INSERT INTO sent (id, trip_id, person_id, email_id, at, subject, body, drafts) VALUES ('s1', ?, ?, 'e1', '2027-03-01T12:00:00Z', 'Flight', 'AB12CD', '[]')").run(t.id, t.ids.pat);
+    t.db.prepare("UPDATE people SET inbox = 'pat-abc' WHERE id = ?").run(t.ids.pat);
+    for (const b of [t.robin, t.pat]) expect((await t.view(b)).sent).toHaveLength(1);
+    expect((await t.view(t.lee)).sent).toEqual([]);
+    for (const b of [t.robin, t.pat, t.lee]) expect(JSON.stringify(await t.view(b))).not.toContain("pat-abc");
+  });
   it("always has a planner", async () => {
     const t = await trip();
     expect((await t.robin.call("PATCH", `${t.T}/people/${t.ids.robin}`, { planner: false })).status).toBe(400);
     await t.robin.ok("PATCH", `${t.T}/people/${t.ids.pat}`, { planner: true });
     await t.robin.ok("PATCH", `${t.T}/people/${t.ids.robin}`, { planner: false });
     expect((await t.pat.call("POST", `${t.T}/people`, { name: "Sam" })).status).toBe(200);
+  });
+});
+
+describe("travel and cars", () => {
+  it("shows everyone on the trip how others are getting there, and who's in which car", async () => {
+    const t = await trip();
+    await t.pat.ok("PUT", `${t.T}/travel/${t.ids.pat}`, { way: "there", how: "fly", note: "AC 123" });
+    await t.pat.ok("POST", `${t.T}/cars`, { title: "The van", driver: t.ids.pat, seats: 5 });
+    const v = await t.view(t.lee);
+    expect([v.travel[0].note, v.cars[0].title]).toEqual(["AC 123", "The van"]);
   });
 });

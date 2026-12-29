@@ -7,15 +7,19 @@ import { HttpError } from "./errors.ts";
 import type { Body } from "./check.ts";
 import { addPhoto, MAX_PHOTO, removePhoto, removeStay, saveAnswer, saveStay, stayIn } from "./stays.ts";
 import * as T from "./trips.ts";
+import * as V from "./travel.ts";
 import { removePlanned, savePlanned } from "./planned.ts";
 import { accountOf, askToSignIn, emailLimit, emailOf, signIn, signOut } from "./accounts.ts";
 import type { Mail } from "./mail.ts";
 import type { Front } from "../../shared/types.ts";
+import { APP_NAME } from "../../shared/app.ts";
 import { addDates, answerDates, askAgain, pickDates, removeDates } from "./dates.ts";
 import { mountConnect } from "./connect.ts";
 import { checkAuthorize, connectionsOf, denyRedirect, disconnect, issueCode, OAuthError } from "./oauth.ts";
 import { calendarFile } from "./calendar.ts";
 import { problemMails, sawNews } from "./news.ts";
+import { adding, addressOf, fileOf, type Inbox, receive, removeSent } from "./inbox.ts";
+import { signed } from "./resendInbox.ts";
 import { addTodo, checkTodo, connectedTrip, forgetConnected, removeTodo, saveConnected } from "./todos.ts";
 import { dayKey } from "../../shared/dates.ts";
 import { keyForAccessToken } from "./oauth.ts";
@@ -29,6 +33,8 @@ export interface Config {
   send: (mail: Mail) => Promise<unknown>;
   secureCookies: boolean;
   now: () => Date;
+  /** Sending things in by email (inbox.ts). Left out until it's set up, and then nothing offers it. */
+  inbox?: Inbox;
 }
 const COOKIE = "trip_key";
 
@@ -71,12 +77,13 @@ export function createApp(db: DB, cfg: Config) {
   };
   const at = () => cfg.now().toISOString();
   const on = (c: Context) => T.onTrip(db, key(c), c.req.param("trip")!);
+  const view = (o: T.Me) => ({ ...T.tripView(db, o), sendsIn: !!cfg.inbox });
   /** A change to a trip, answered with the trip as it is now, so the screen always shows what was saved. */
   const change = (fn: (on: T.Me, b: Body, c: Context) => unknown) => async (c: Context) => {
     on(c);
     const b = c.req.method === "DELETE" ? {} : await body(c);
     fn(on(c), b, c);
-    return c.json(T.tripView(db, on(c)));
+    return c.json(view(on(c)));
   };
   const id = (c: Context) => c.req.param("id")!;
 
@@ -108,13 +115,13 @@ export function createApp(db: DB, cfg: Config) {
   api.post("/group", async (c) => c.json(T.lookAtGroupLink(db, await body(c))));
   api.post("/join", async (c) => { const b = await body(c); return c.json({ id: T.joinByGroupLink(db, newKey(c), b, at()) }); });
 
-  api.get("/trips/:trip", (c) => c.json(T.tripView(db, on(c))));
+  api.get("/trips/:trip", (c) => c.json(view(on(c))));
   api.patch("/trips/:trip", change((o, b) => T.changeTrip(db, T.planning(o), b)));
   api.delete("/trips/:trip", (c) => { T.removeTrip(db, on(c)); return c.json({ deleted: true }); });
   api.post("/trips/:trip/switch", change((o, b, c) => T.switchTo(db, key(c)!, o, b, at())));
   api.get("/trips/:trip/calendar.ics", (c) => {
-    const view = T.tripView(db, on(c));
-    return c.body(calendarFile(view, cfg.now()), 200, { "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": 'attachment; filename="trip.ics"' });
+    const trip = view(on(c));
+    return c.body(calendarFile(trip, cfg.now()), 200, { "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": 'attachment; filename="trip.ics"' });
   });
 
   api.post("/trips/:trip/dates", change((o, b) => addDates(db, T.planning(o), b, at())));
@@ -129,8 +136,8 @@ export function createApp(db: DB, cfg: Config) {
   api.post("/trips/:trip/people/:id/link", change((o, _, c) => T.freshLink(db, key(c)!, o, id(c))));
 
   const ids = (o: T.Me) => new Set(o.people.map((p) => p.id));
-  api.post("/trips/:trip/stays", async (c) => { const o = T.planning(on(c)); const made = saveStay(db, o.trip.id, null, await body(c), ids(o), at()); return c.json({ made, trip: T.tripView(db, on(c)) }); });
-  api.patch("/trips/:trip/stays/:id", change((o, b, c) => saveStay(db, T.planning(o).trip.id, id(c), b, ids(o), at())));
+  api.post("/trips/:trip/stays", async (c) => { const o = T.planning(on(c)); const b = await body(c); const made = adding(db, o, b.sent, () => saveStay(db, o.trip.id, null, b, ids(o), at())); return c.json({ made, trip: view(on(c)) }); });
+  api.patch("/trips/:trip/stays/:id", change((o, b, c) => adding(db, T.planning(o), b.sent, () => saveStay(db, o.trip.id, id(c), b, ids(o), at()))));
   api.delete("/trips/:trip/stays/:id", change((o, _, c) => removeStay(db, T.planning(o).trip.id, id(c))));
   api.put("/trips/:trip/stays/:id/answers", change((o, b, c) => {
     const when = at(), part = saveAnswer(db, o.trip.id, id(c), o.me, b, o.people, when);
@@ -141,7 +148,7 @@ export function createApp(db: DB, cfg: Config) {
   api.post("/trips/:trip/stays/:id/photos", async (c) => {
     const o = T.planning(on(c));
     addPhoto(db, o.trip.id, id(c), c.req.query("kind"), c.req.query("room"), Buffer.from(await c.req.arrayBuffer()));
-    return c.json(T.tripView(db, on(c)));
+    return c.json(view(on(c)));
   });
   const photo = (o: T.Me, photoId: string) => {
     const p = db.prepare("SELECT p.id, p.stay_id, p.type, p.bytes FROM photos p JOIN stays s ON s.id = p.stay_id WHERE p.id = ? AND s.trip_id = ?").get(photoId, o.trip.id) as { id: string; stay_id: string; type: string; bytes: Uint8Array } | undefined;
@@ -152,7 +159,11 @@ export function createApp(db: DB, cfg: Config) {
   api.get("/trips/:trip/photos/:id", (c) => { const p = photo(on(c), id(c)); return c.body(new Uint8Array(p.bytes), 200, { "Content-Type": p.type, "Cache-Control": "private, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff" }); });
   api.delete("/trips/:trip/photos/:id", change((o, _, c) => removePhoto(db, T.planning(o).trip.id, id(c))));
 
-  api.post("/trips/:trip/items", change((o, b) => T.saveItem(db, o, null, b)));
+  // Something sent in by email is a planner's to add, idea or not.
+  api.post("/trips/:trip/items", change((o, b) => adding(db, b.sent ? T.planning(o) : o, b.sent, () => {
+    const made = T.saveItem(db, o, null, b);
+    if (b.sent && Array.isArray(b.who)) for (const person of b.who) T.setComing(db, o, made, { person, coming: true });
+  })));
   api.patch("/trips/:trip/items/:id", change((o, b, c) => T.saveItem(db, o, id(c), b)));
   api.delete("/trips/:trip/items/:id", change((o, _, c) => T.removeItem(db, o, id(c))));
   api.put("/trips/:trip/items/:id/booker", change((o, b, c) => T.setBooker(db, o, id(c), b)));
@@ -164,6 +175,11 @@ export function createApp(db: DB, cfg: Config) {
   api.post("/trips/:trip/comments", change((o, b) => T.comment(db, o, b, at())));
   api.put("/trips/:trip/comments/seen", change((o, b) => T.seeComments(db, o, b)));
   api.delete("/trips/:trip/comments/:id", change((o, _, c) => T.uncomment(db, o, id(c))));
+  api.put("/trips/:trip/travel/:id", change((o, b, c) => V.setTravel(db, o, id(c), b)));
+  api.post("/trips/:trip/cars", change((o, b) => V.saveCar(db, o, null, b)));
+  api.patch("/trips/:trip/cars/:id", change((o, b, c) => V.saveCar(db, o, id(c), b)));
+  api.delete("/trips/:trip/cars/:id", change((o, _, c) => V.removeCar(db, o, id(c))));
+  api.put("/trips/:trip/cars/:id/riding", change((o, b, c) => V.setRiding(db, o, id(c), b)));
   api.post("/trips/:trip/packing", change((o, b) => T.addPacking(db, o, b)));
   api.patch("/trips/:trip/packing/:id", change((o, b, c) => T.changePacking(db, o, id(c), b)));
   api.delete("/trips/:trip/packing/:id", change((o, _, c) => T.removePacking(db, o, id(c))));
@@ -176,6 +192,19 @@ export function createApp(db: DB, cfg: Config) {
   api.patch("/trips/:trip/planned/:id", change((o, b, c) => savePlanned(db, T.planning(o), id(c), b)));
   api.delete("/trips/:trip/planned/:id", change((o, _, c) => removePlanned(db, T.planning(o), id(c))));
 
+  api.get("/trips/:trip/inbox", (c) => { const o = on(c); return c.json({ address: cfg.inbox ? addressOf(db, o, cfg.inbox.domain) : null }); });
+  // Saved as a contact, so typing the app's name fills the address in.
+  api.get("/trips/:trip/inbox.vcf", (c) => {
+    const o = on(c);
+    if (!cfg.inbox) throw new HttpError(404, "There's nothing here.");
+    const card = ["BEGIN:VCARD", "VERSION:3.0", `FN:${APP_NAME}`, `ORG:${APP_NAME}`, `EMAIL;TYPE=INTERNET:${addressOf(db, o, cfg.inbox.domain)}`, "END:VCARD", ""].join("\r\n");
+    return c.body(card, 200, { "Content-Type": "text/vcard; charset=utf-8", "Content-Disposition": `attachment; filename="${APP_NAME}.vcf"` });
+  });
+  api.delete("/trips/:trip/sent/:id", change((o, _, c) => removeSent(db, o, id(c), c.req.query("draft"))));
+  api.get("/trips/:trip/sent-files/:id", (c) => {
+    const f = fileOf(db, on(c), id(c));
+    return c.body(new Uint8Array(f.bytes), 200, { "Content-Type": f.type, "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(f.name)}`, "X-Content-Type-Options": "nosniff" });
+  });
   api.post("/trips/:trip/todos", change((o, b) => addTodo(db, o, b)));
   api.patch("/trips/:trip/todos/:id", change((o, b, c) => checkTodo(db, o, id(c), b)));
   api.delete("/trips/:trip/todos/:id", change((o, _, c) => removeTodo(db, o, id(c))));
@@ -209,6 +238,18 @@ export function createApp(db: DB, cfg: Config) {
   api.all("*", () => { throw new HttpError(404, "There's nothing here."); });
 
   app.route("/api", api);
+  // Resend's webhook. It isn't under /api: it comes from their server, with no cookie, and proves itself by its signature.
+  app.post("/inbound/resend", bodyLimit({ maxSize: 200_000 }), async (c) => {
+    if (!cfg.inbox) return c.text("Not set up", 404);
+    const raw = await c.req.text();
+    if (!signed(cfg.inbox.secret, { id: c.req.header("svix-id"), timestamp: c.req.header("svix-timestamp"), signature: c.req.header("svix-signature") }, raw, cfg.now())) return c.text("Bad signature", 401);
+    const event = JSON.parse(raw) as { type?: string; data?: { email_id?: string } };
+    if (event.type !== "email.received" || !event.data?.email_id) return c.text("ok");
+    // Answered once it's saved. A failure before that is a 500, so Resend sends it again. Reading goes on by itself.
+    const { reading } = await receive(db, cfg.inbox, event.data.email_id, { url: cfg.url, now: cfg.now(), send: cfg.send });
+    void reading.catch((e) => console.error(e));
+    return c.text("ok");
+  });
   mountConnect(app, db, { https: cfg.secureCookies, now: cfg.now });
   app.get("/health", (c) => c.text("ok"));
   return app;

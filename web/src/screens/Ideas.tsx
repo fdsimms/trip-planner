@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { nameOf, useTrip } from "../ctx.ts";
 import { Btn, Head, Icon, Nothing } from "../ui.tsx";
+import { DaysSwitch } from "../DaysSwitch.tsx";
 import { bookText, bookerText } from "../Booking.tsx";
 import { isIdea } from "../../../shared/rules.ts";
 import { Coming, ItemForm, ItemSheet } from "./Days.tsx";
@@ -14,7 +15,8 @@ export function Ideas() {
   const shown = trip.items.find((i) => i.id === open);
   return (
     <>
-      <Head title="Ideas" sub="Things to do and places to eat"><Btn kind="small dark" onClick={() => setAdding(true)}><Icon name="plus" size={20} />Add</Btn></Head>
+      <Head title="Days" sub="Things to do and places to eat"><Btn kind="small dark" onClick={() => setAdding(true)}><Icon name="plus" size={20} />Add</Btn></Head>
+      <DaysSwitch on="ideas" />
       {!ideas.length && <Nothing title="What would you like to do?"><p>Add anything. Nobody has to do all of it, and it's fine to split up for an afternoon.</p><Btn kind="main" onClick={() => setAdding(true)}>Add an idea</Btn></Nothing>}
       <ul className="cards">
         {ideas.map((i) => (

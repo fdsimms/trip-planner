@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { settleUp } from "../../../shared/costs.ts";
+import { offeredCurrencies, settleUp, usedCurrencies } from "../../../shared/costs.ts";
 import { outsideDays } from "../../../shared/rules.ts";
+import { CURRENCIES, CURRENCY_NAMES } from "../../../shared/types.ts";
 import { money } from "../../../shared/parts.ts";
 import { api } from "../api.ts";
 import { datesText, go, useTrip } from "../ctx.ts";
@@ -11,7 +12,7 @@ import { ZonePicker } from "../ZonePicker.tsx";
 
 export function More() {
   const { trip, me, planner, act } = useTrip();
-  const [sheet, setSheet] = useState<"trip" | "switch" | null>(null);
+  const [sheet, setSheet] = useState<"trip" | "switch" | "currencies" | null>(null);
   const T = `#/t/${trip.id}`;
   const open = trip.questions.filter((q) => q.mine == null && q.settled == null).length;
   const needed = trip.packing.filter((p) => !p.mine && !p.buy && !p.broughtBy).length;
@@ -27,19 +28,37 @@ export function More() {
     ["email", "Your email", me.email ?? "Add it to get back in from any phone"],
     ["claude", "Use it from Claude", ""],
   ];
+  if (trip.sendsIn) rows.splice(-2, 0, ["send", "Send things in", trip.sent?.length ? `${trip.sent.length} waiting` : "Forward a booking or a screenshot"]);
   const others = trip.people.filter((p) => p.id !== me.id && !p.planner);
   return (
     <>
       <Head title="More" />
       <div className="stack narrow">
-        <ul className="rows">{rows.map(([p, a, b]) => <li key={p}><a className="line" href={`${T}/${p}`}><span className="grow"><b>{a}</b>{b && <span className="soft">{b}</span>}</span><Icon name="next" /></a></li>)}</ul>
+        <ul className="rows">{rows.map(([p, a, b]) => <li key={p}><a className="line" href={`${T}/${p}`}><span className="grow"><b>{a}</b>{b && <span className="soft">{b}</span>}</span><Icon name="next" /></a></li>)}
+          {planner && <li><button type="button" className="line" onClick={() => setSheet("currencies")}><span className="grow"><b>Currencies</b><span className="soft">{offeredCurrencies(trip).join(", ")}</span></span><Icon name="next" /></button></li>}</ul>
         <div className="line"><Face person={me} size={44} /><span className="grow">You're <b>{me.name}</b></span>{!planner && others.length > 0 && <Btn kind="small" onClick={() => setSheet("switch")}>Not you?</Btn>}</div>
         {planner && <Btn onClick={() => setSheet("trip")}>Change the trip's name, dates or drawing</Btn>}
         <a href="#/">See all your trips</a>
       </div>
       {sheet === "switch" && <Sheet title="Who's using this?" onClose={() => setSheet(null)}><div className="who">{others.map((p) => <Btn key={p.id} onClick={async () => { if (await act("POST", "/switch", { personId: p.id })) { setSheet(null); location.hash = T; } }}><Face person={p} size={44} />{p.name}</Btn>)}</div></Sheet>}
+      {sheet === "currencies" && <CurrencySheet onClose={() => setSheet(null)} />}
       {sheet === "trip" && <TripSheet onClose={() => setSheet(null)} />}
     </>
+  );
+}
+
+function CurrencySheet({ onClose }: { onClose: () => void }) {
+  const { trip, act } = useTrip();
+  const used = usedCurrencies(trip);
+  const [picked, setPicked] = useState(offeredCurrencies(trip));
+  return (
+    <Sheet title="Currencies" onClose={onClose}>
+      <p>Pick the ones you'll pay in. Money forms offer only these.</p>
+      <div className="choice wrap">{CURRENCIES.map((c) => <button type="button" key={c} aria-label={CURRENCY_NAMES[c]} aria-pressed={picked.includes(c)} disabled={used.includes(c)} onClick={() => setPicked(picked.includes(c) ? picked.filter((x) => x !== c) : [...picked, c])}>{c}</button>)}</div>
+      <ul>{CURRENCIES.map((c) => <li key={c} className="soft">{c}: {CURRENCY_NAMES[c]}</li>)}</ul>
+      {used.length > 0 && <p className="hint">{used.join(", ")} can't be turned off, because something on the trip is already in {used.length === 1 ? "it" : "them"}.</p>}
+      <Btn kind="main" disabled={!picked.length} onClick={async () => { if (await act("PATCH", "", { currencies: picked }, "Saved")) onClose(); }}>Save</Btn>
+    </Sheet>
   );
 }
 

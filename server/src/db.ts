@@ -294,6 +294,69 @@ export const MIGRATIONS: string[] = [
   `,
   // Where the trip's clock is, such as America/Halifax. '' uses each phone's own.
   `ALTER TABLE trips ADD COLUMN time_zone TEXT NOT NULL DEFAULT '';`,
+  // How each person gets there and home, and the cars people are in (travel.ts). seats counts the driver's.
+  `
+  CREATE TABLE travel (
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    way TEXT NOT NULL,
+    how TEXT NOT NULL,
+    at TEXT,
+    note TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (person_id, way)
+  );
+  CREATE TABLE cars (
+    id TEXT PRIMARY KEY,
+    trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    driver_id TEXT REFERENCES people(id) ON DELETE SET NULL,
+    seats INTEGER NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    added_by TEXT REFERENCES people(id) ON DELETE SET NULL
+  );
+  CREATE INDEX cars_trip ON cars(trip_id);
+  CREATE TABLE car_people (
+    car_id TEXT NOT NULL REFERENCES cars(id) ON DELETE CASCADE,
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    PRIMARY KEY (car_id, person_id)
+  );
+  `,
+  // Sending things in by email (inbox.ts). inbox is the start of someone's own address. A row that's been dealt with
+  // keeps only email_id, so the same email delivered again isn't taken twice. drafts is null until it's been read.
+  `
+  ALTER TABLE people ADD COLUMN inbox TEXT;
+  CREATE UNIQUE INDEX people_inbox ON people(inbox);
+  CREATE TABLE sent (
+    id TEXT PRIMARY KEY,
+    trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    email_id TEXT NOT NULL,
+    at TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    body TEXT NOT NULL,
+    drafts TEXT,
+    done INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (person_id, email_id)
+  );
+  CREATE INDEX sent_trip ON sent(trip_id);
+  CREATE TABLE sent_files (
+    id TEXT PRIMARY KEY,
+    sent_id TEXT NOT NULL REFERENCES sent(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    type TEXT NOT NULL,
+    bytes BLOB NOT NULL
+  );
+  `,
+  // A flight's own details, and the currencies a trip's money forms offer. A flight already landing earlier on the clock than it
+  // left was taken to land the next day, so it says so now.
+  `
+  ALTER TABLE items ADD COLUMN from_place TEXT NOT NULL DEFAULT '';
+  ALTER TABLE items ADD COLUMN to_place TEXT NOT NULL DEFAULT '';
+  ALTER TABLE items ADD COLUMN airline TEXT NOT NULL DEFAULT '';
+  ALTER TABLE items ADD COLUMN flight_number TEXT NOT NULL DEFAULT '';
+  ALTER TABLE items ADD COLUMN days_later INTEGER NOT NULL DEFAULT 0;
+  UPDATE items SET days_later = 1 WHERE kind = 'flight' AND until IS NOT NULL AND at IS NOT NULL AND until <= at;
+  ALTER TABLE trips ADD COLUMN currencies TEXT NOT NULL DEFAULT '["CAD","USD"]';
+  `,
   // Someone's own to-dos on a trip (todos.ts), and where the to-do app they connected keeps each thing. Nobody else is sent either.
   `
   CREATE TABLE todos (

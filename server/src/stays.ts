@@ -5,7 +5,8 @@ import { namedOn, share, staysHere } from "../../shared/rules.ts";
 import { partText } from "../../shared/parts.ts";
 import { CANCEL_POLICIES, LONG_STAY, policyDays, policySite } from "../../shared/refunds.ts";
 import { nightsBetween } from "../../shared/dates.ts";
-import { KINDS, PARTS, PHOTO_KINDS, type Answer, type Away, type Part, type Photo, type PhotoKind, type Room, type StayFacts } from "../../shared/types.ts";
+import { amountProblem } from "../../shared/costs.ts";
+import { CURRENCIES, KINDS, PARTS, PHOTO_KINDS, type Answer, type Away, type Part, type Photo, type PhotoKind, type Room, type StayFacts } from "../../shared/types.ts";
 
 export const BLANK: StayFacts = {
   title: "", town: "", url: "", kind: "unknown", via: "", address: "", lat: null, lng: null, spot: "rough", around: "unknown", neighbors: "unknown", aroundNote: "",
@@ -48,7 +49,9 @@ export function cleanFacts(old: StayFacts, b: Body): StayFacts {
     f.nearby = b.nearby.map((n: Body) => ({ what: text(n?.what, "What's nearby", 60, true), minutes: whole(n?.minutes, "The minutes", 1440) ?? 0, how: oneOf(n?.how, ["walk", "drive"], "How you get there") }));
   }
   if (has("totalCents")) f.totalCents = whole(b.totalCents, "The price", 100_000_000);
-  if (has("currency")) f.currency = oneOf(b.currency, ["CAD", "USD"], "The currency");
+  if (has("currency")) f.currency = oneOf(b.currency, CURRENCIES, "The currency");
+  const parts = f.totalCents == null ? null : amountProblem(f.totalCents, f.currency);
+  if (parts) throw new HttpError(400, parts);
   if (has("checkIn")) f.checkIn = day(b.checkIn, "The first night");
   if (has("checkOut")) f.checkOut = day(b.checkOut, "The day you leave");
   if (has("answerBy")) f.answerBy = day(b.answerBy, "The day to answer by");

@@ -1,7 +1,13 @@
 import type { News } from "./news.ts";
 import type { PayWays } from "./pay.ts";
+import type { SentIn } from "./sent.ts";
 import type { CancelPolicy } from "./refunds.ts";
 // What the server sends and the web app shows.
+
+/** What money can be in. Each is totaled by itself: nobody agreed on a rate. */
+export const CURRENCIES = ["CAD", "USD", "MXN", "THB", "EUR", "GBP", "JPY"] as const;
+export type Currency = (typeof CURRENCIES)[number];
+export const CURRENCY_NAMES: Record<Currency, string> = { CAD: "Canadian dollars", USD: "US dollars", MXN: "Mexican pesos", THB: "Thai baht", EUR: "Euros", GBP: "British pounds", JPY: "Japanese yen" };
 
 /** The parts of a house people look at, one at a time, in this order. What's around it is always first. */
 export const PARTS = ["around", "room", "stairs", "nearby", "cost"] as const;
@@ -47,7 +53,7 @@ export interface StayFacts {
   nearby: Nearby[];
   nearbyNote: string;
   totalCents: number | null;
-  currency: "CAD" | "USD";
+  currency: Currency;
   /** Which refund policy it has (shared/refunds.ts). A named one sets the three fields under it from the first night. */
   cancelPolicy: CancelPolicy;
   /** The last day to cancel and get everything back. */
@@ -163,6 +169,31 @@ export interface Person extends Away {
   token?: string;
 }
 
+/** How someone is getting to the trip, or home from it. */
+export const HOWS = ["fly", "drive", "ride", "train", "bus", "ferry", "other"] as const;
+export type How = (typeof HOWS)[number];
+export const WAYS = ["there", "home"] as const;
+export type Way = (typeof WAYS)[number];
+export interface Travel {
+  personId: string;
+  way: Way;
+  how: How;
+  /** When they get there, or when they leave for home. The day is the person's `arrives` or `leaves`. */
+  at: string | null;
+  note: string;
+}
+export interface Car {
+  id: string;
+  title: string;
+  driver: string | null;
+  /** The driver's included. */
+  seats: number;
+  note: string;
+  /** Everyone in it but the driver. */
+  riders: string[];
+  addedBy: string | null;
+}
+
 export const ITEM_KINDS = ["do", "eat", "drive", "flight", "car", "other"] as const;
 export type ItemKind = (typeof ITEM_KINDS)[number];
 
@@ -188,6 +219,13 @@ export interface Item {
   url: string;
   confirmation: string;
   driveMinutes: number | null;
+  /** Only a flight has these four: where it's from and to, and who flies it. */
+  from: string;
+  to: string;
+  airline: string;
+  flightNumber: string;
+  /** How many days after it leaves a flight lands (shared/flights.ts). */
+  daysLater: number;
   /** It still has to be booked, and by when. */
   book: boolean;
   bookBy: string | null;
@@ -229,7 +267,7 @@ export interface Cost {
   id: string;
   title: string;
   cents: number;
-  currency: "CAD" | "USD";
+  currency: Currency;
   paidBy: string;
   /** Who it was for, the payer included when it was for them too. */
   split: string[];
@@ -247,7 +285,7 @@ export interface Planned {
   cents: number;
   /** cents is for each person, rather than all of it. */
   each: boolean;
-  currency: "CAD" | "USD";
+  currency: Currency;
   /** Who it's for. Empty is everyone, whoever joins later included. */
   split: string[];
 }
@@ -257,6 +295,10 @@ export type DateAnswer = "works" | "maybe" | "no";
 export interface DateChoice { id: string; from: string; to: string; answers: { personId: string; answer: DateAnswer }[] }
 
 export interface TripView {
+  /** Things can be sent in by email here. */
+  sendsIn?: boolean;
+  /** What's been sent in and not dealt with: everyone's for a planner, your own otherwise. */
+  sent?: SentIn[];
   /** For a planner: what they haven't seen (news.ts), newest first. */
   news?: News[];
   /** For a planner: whether they're emailed when something doesn't work for someone. */
@@ -281,6 +323,8 @@ export interface TripView {
   stays: Stay[];
   /** The time zone where the trip is, such as "America/Halifax". "" uses each phone's own. */
   timeZone: string;
+  /** Which currencies the planners picked for the trip (offeredCurrencies, shared/costs.ts). */
+  currencies?: Currency[];
   /** Good to know: what everyone may need to look up. */
   notes: string;
   items: Item[];
@@ -288,6 +332,8 @@ export interface TripView {
   draftDays: number;
   planned: Planned[];
   questions: Question[];
+  travel: Travel[];
+  cars: Car[];
   packing: PackItem[];
   costs: Cost[];
   /** The link for a group text. Only the planner is sent it. */

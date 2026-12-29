@@ -1,3 +1,4 @@
+import { offeredCurrencies } from "../../../shared/costs.ts";
 import { useRef, useState, type ReactNode } from "react";
 import type { PhotoKind, Room, Stay, StayFacts, TripView } from "../../../shared/types.ts";
 import { spotIn, streetViewLink, fromAboveLink } from "../../../shared/maps.ts";
@@ -64,7 +65,7 @@ const start = (s: Stay): Draft => ({ ...s, percent: s.partPercent?.toString() ??
 function Edit({ stay }: { stay: Stay }) {
   const { trip, act, say } = useTrip();
   // Someone taken off the trip since isn't picked anymore.
-  const [f, setF] = useState(() => ({ ...start(stay), who: stay.who.filter((id) => trip.people.some((p) => p.id === id)) }));
+  const [f, setF] = useState(() => ({ ...start(stay), currency: stay.totalCents == null && !offeredCurrencies(trip).includes(stay.currency) ? offeredCurrencies(trip)[0] : stay.currency, who: stay.who.filter((id) => trip.people.some((p) => p.id === id)) }));
   const staying = (id: string) => !f.some || f.who.includes(id);
   const back = `/t/${trip.id}/house/${stay.id}`;
   const set = (k: keyof Draft) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
@@ -137,7 +138,7 @@ function Edit({ stay }: { stay: Stay }) {
         <Part title="Dates and cost">
           <div className="two"><Field label="First night" optional type="date" value={f.checkIn ?? ""} onChange={set("checkIn")} /><Field label="Day you leave" optional type="date" min={f.checkIn ?? undefined} value={f.checkOut ?? ""} onChange={set("checkOut")} /></div>
           <Field label="Price for the whole place" optional inputMode="decimal" value={f.price} onChange={set("price")} placeholder="e.g. 1200" hint="With cleaning and taxes. It's split evenly between everyone staying here." />
-          <Choice label="Currency" value={f.currency} options={[["CAD", "Canadian dollars"], ["USD", "US dollars"]]} onChange={(currency) => setF({ ...f, currency })} />
+          <Choice label="Currency" value={f.currency} options={offeredCurrencies(trip).map((c) => [c, c] as const)} onChange={(currency) => setF({ ...f, currency })} />
           <RefundPicker value={f} via={f.via} url={f.url} checkIn={f.checkIn} onChange={(v) => setF({ ...f, ...v })} />
           <Field label="When should people answer by?" optional type="date" value={f.answerBy ?? ""} onChange={set("answerBy")} hint="Leave a few days before you'd have to cancel." />
           {text("costNote", "Note", "e.g. Half is due in May", true)}
