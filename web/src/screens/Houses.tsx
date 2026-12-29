@@ -7,6 +7,7 @@ import { directions, go, names, send, site, useTrip } from "../ctx.ts";
 import { Btn, Head, Icon, Nothing } from "../ui.tsx";
 import { AroundArt, Face } from "../art.tsx";
 import { linkFor } from "./People.tsx";
+import { Comments } from "../Comments.tsx";
 
 export const photoUrl = (trip: string, id: string) => `/api/trips/${trip}/photos/${id}`;
 export function Cover({ stay }: { stay: Stay }) {
@@ -126,6 +127,7 @@ export function HousePage({ id }: { id: string }) {
         {s.url && <a href={s.url} target="_blank" rel="noreferrer">See the listing on {site(s.url)}</a>}
       </div><div className="stack">
         {inIt && s.shown && !mine.left.length && (<section><h2>What you said</h2><ul className="rows">{s.answers.filter((a) => a.personId === me.id).map((a) => <li key={a.part} className="line"><span className="grow">{PART_TITLES[a.part]}</span><b className={`tag ${a.answer}`}>{ANSWERS[a.answer]}</b></li>)}</ul><a className="btn" href={`${T}/look/${s.id}`}>Look again, or change an answer</a></section>)}
+        {s.shown && <Comments key={s.id} talk={s.talk} about={{ stayId: s.id }} placeholder="e.g. I love the porch" />}
         {planner && s.shown && <section>
           <h2>Who has looked at everything</h2>
           <ul className="rows">{others.map((o) => (

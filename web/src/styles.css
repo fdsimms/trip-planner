@@ -152,6 +152,7 @@ div.line, li.line { flex-wrap: wrap; } div.line > .grow, li.line > .grow { min-w
 .note { border-radius: var(--r); padding: var(--s3) var(--s4); background: var(--gray); display: grid; gap: var(--s2); } p.note { display: block; }
 .note .big { font: 800 var(--title) var(--head); line-height: 1.15; }
 .note.off { background: var(--flag); } .note.good { background: var(--good); }
+.comment { display: flex; gap: var(--s3); align-items: start; } .comment .btn.ghost { min-height: 44px; }
 .quote { border-left: 3px solid var(--line); padding-left: var(--s3); }
 .call { background: var(--sun); color: var(--on-sun); border-radius: 20px; padding: var(--s4) var(--s4) var(--s4); display: grid; gap: var(--s2); justify-items: start; } .call .btn { margin-top: var(--s2); } .call .btn.dark { background: var(--navy); color: #fff; }
 .call.calm { background: var(--good); color: var(--ink); } .call.calm .btn.dark { background: var(--ink); color: var(--ground); }

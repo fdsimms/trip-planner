@@ -95,7 +95,24 @@ export interface GivenAnswer {
   stale: boolean;
 }
 
+export interface Comment {
+  id: string;
+  personId: string;
+  text: string;
+  at: string;
+}
+
+/** What's been said about one thing, as far as this person may see it. */
+export interface Talk {
+  count: number;
+  /** Null for a place you're staying at and haven't answered all of yet. */
+  comments: Comment[] | null;
+  /** Who wrote each one you haven't been shown, oldest first. */
+  unread: string[];
+}
+
 export interface Stay extends StayFacts {
+  talk: Talk;
   id: string;
   rooms: Room[];
   photos: Photo[];
@@ -159,6 +176,7 @@ export interface Item {
   /** The planner who's going to book it. */
   booker: string | null;
   addedBy: string | null;
+  talk: Talk;
   /** Who's in, and who'd rather not. Anyone not here hasn't said. */
   in: string[];
   out: string[];
