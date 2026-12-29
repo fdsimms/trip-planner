@@ -7,7 +7,8 @@ import { money } from "../../../shared/parts.ts";
 import { datesText, nameOf, names, useTrip } from "../ctx.ts";
 import { Icon } from "../ui.tsx";
 import { Banner, Face } from "../art.tsx";
-import { DayPlan } from "./Days.tsx";
+import { DayPlan, ItemSheet } from "./Days.tsx";
+import { useState } from "react";
 import { StillToBook } from "../Booking.tsx";
 import { TripSwitch } from "../TripSwitch.tsx";
 import { isWaiting, waitingOn } from "../../../shared/remind.ts";
@@ -34,6 +35,7 @@ export function Home() {
           </div>
           {during && <><DayPlan day={today} title="Today" /><Tonight night={today} /></>}
           <ForYou />
+          <NewComments />
           <Problems />
           <EmailOffer />
         </div>
@@ -76,6 +78,29 @@ function ForYou() {
       <div className="call"><h2>{first.title}</h2><p>{first.text}</p><a className="btn dark" href={first.href}>{first.label}</a></div>
       {rest.length > 0 && <ul className="rows">{rest.map((t) => <li key={t.title}><a className="line" href={t.href}><span className="grow">{t.title}<span className="soft">{t.text}</span></span><Icon name="next" /></a></li>)}</ul>}
     </section>
+  );
+}
+
+/** What others have said since this person last looked. It isn't something they have to do. */
+function NewComments() {
+  const { trip } = useTrip();
+  const [open, setOpen] = useState<string | null>(null);
+  const items = trip.items.filter((i) => i.talk?.unread.length);
+  const stays = trip.stays.filter((s) => s.talk?.unread.length);
+  const shown = trip.items.find((i) => i.id === open);
+  if (!items.length && !stays.length && !shown) return null;
+  const words = (title: string, from: string[]) => {
+    const first = trip.people.find((p) => p.id === from[0]);
+    return <>{first && <Face person={first} />}<span className="grow"><b>{title}</b><span className="soft">{from.length} from {names([...new Set(from)].map((p) => nameOf(trip, p)))}</span></span><Icon name="next" /></>;
+  };
+  return (
+    <>
+      {(items.length > 0 || stays.length > 0) && <section><h2>New comments</h2><ul className="rows">
+        {stays.map((s) => <li key={s.id}><a className="line" href={`#/t/${trip.id}/house/${s.id}`}>{words(s.title, s.talk.unread)}</a></li>)}
+        {items.map((i) => <li key={i.id}><button type="button" className="line" onClick={() => setOpen(i.id)}>{words(i.title, i.talk.unread)}</button></li>)}
+      </ul></section>}
+      {shown && <ItemSheet item={shown} onClose={() => setOpen(null)} />}
+    </>
   );
 }
 

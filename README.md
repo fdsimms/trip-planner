@@ -21,6 +21,8 @@ Everyone else opens a link: no password, nothing to install, and an email addres
   was paid and never change who owes whom.
 - **Days** is the plan: flights, the car, drives, meals and things to do, with times, directions and confirmation numbers. It goes into any
   calendar app as a file.
+- **Comments** go on a place to stay, and on anything on the plan or in Ideas. Whoever is staying somewhere sees what was said about it once they've
+  answered all five parts. Home lists the ones you haven't seen.
 - **Printing** (on Days, its draft included, and on Lists, in a browser) puts your own plan on paper, in full or as a short list of times and names, and a packing and shopping
   list with boxes to check. Arrival notes and confirmation numbers are left off unless you tick them.
 - **Ideas** come from anyone, and people say which ones they're in for. A planner puts them on a day.
