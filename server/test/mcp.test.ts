@@ -168,12 +168,12 @@ describe("what Claude sees", () => {
     expect(data.cancelBy).toEqual([{ house: "Blue house", booked: true, lastDayToCancelForFree: "2027-05-01" }]);
     expect(data.daysWithNothingPlanned).toHaveLength(7);
     expect(data.waitingForOthers.map((w: { person: string }) => w.person)).toEqual(["Pat", "Lee"]);
-    expect(data.waitingForOthers[0].reminder).toBe("Hi Pat! When you get a chance, could you open our trip and say what you'd like in a house and look at Blue house?");
+    expect(data.waitingForOthers[0].reminder).toBe("Hi Pat! When you get a chance, could you open our trip and say what you'd like in a place to stay and look at Blue house?");
   });
 });
 
 describe("what Claude changes", () => {
-  it("fills in a house, but can't say what's around it or show it to everyone", async () => {
+  it("fills in a place to stay, but can't say what's around it or show it to everyone", async () => {
     const s = await trip();
     const c = await connect(s, s.robin);
     const made = await c.tool("save_house", { trip_id: s.id, title: "Red cottage", url: "https://stays.example/1", total: 812.5, currency: "CAD", rooms: [{ name: "Loft", bed: "Queen" }] });
@@ -258,7 +258,7 @@ describe("what Claude changes", () => {
     expect([t.startsOn, t.days, t.nightsWithNothingBooked, t.datesPeopleAreChoosingFrom.answerBy]).toEqual([null, [], [], "2027-08-01"]);
     expect(t.datesPeopleAreChoosingFrom.bestFirst[0]).toEqual({ from: "2027-10-01", to: "2027-10-04", works: [], couldMakeItWork: [], cant: [], hasntAnswered: ["Robin", "Pat"] });
     const left = (await c.tool("whats_left", { trip_id: id, today: "2027-06-01" })).data;
-    expect([left.waitingForYou.sayWhichDatesWork, left.waitingForOthers[0].left]).toEqual([true, ["Which dates work", "What they want in a house"]]);
+    expect([left.waitingForYou.sayWhichDatesWork, left.waitingForOthers[0].left]).toEqual([true, ["Which dates work", "What they want in a place to stay"]]);
     expect((await (await connect(s, pat)).tool("add_dates", { trip_id: id, choices })).error).toBe(true);
   });
 

@@ -6,16 +6,16 @@ import { centsText, go, send, toCents, useTrip } from "../ctx.ts";
 import { Btn, Choice, Field, Head, Icon, Nothing, Remove } from "../ui.tsx";
 import { photoUrl } from "./Houses.tsx";
 
-const ASK_HOST = "Hi! Is the house in a town or on its own? How close are the nearest houses? Could you send a photo from the front door, looking out?";
+const ASK_HOST = "Hi! Is it in a town or on its own? How close are the nearest houses? Could you send a photo from the front door, looking out?";
 const AROUND = [["town", "In a town"], ["edge", "Edge of a town"], ["alone", "On its own"], ["unknown", "Don't know"]] as const;
 const CLOSE = [["next", "Next door"], ["near", "In sight"], ["far", "Out of sight"], ["unknown", "Don't know"]] as const;
 
 export function EditHouse({ id }: { id: string }) {
   const { trip, planner } = useTrip();
-  if (!planner) return <Nothing title="Only someone planning the trip can change houses"><a className="btn" href={`#/t/${trip.id}/houses`}>See the houses</a></Nothing>;
+  if (!planner) return <Nothing title="Only someone planning the trip can change places to stay"><a className="btn" href={`#/t/${trip.id}/houses`}>See the places</a></Nothing>;
   if (id === "new") return <NewHouse />;
   const s = trip.stays.find((x) => x.id === id);
-  return s ? <Edit stay={s} /> : <Nothing title="That house isn't here anymore"><a className="btn" href={`#/t/${trip.id}/houses`}>See the houses</a></Nothing>;
+  return s ? <Edit stay={s} /> : <Nothing title="That place isn't here anymore"><a className="btn" href={`#/t/${trip.id}/houses`}>See the places</a></Nothing>;
 }
 
 const AskHost = () => {
@@ -26,26 +26,26 @@ const AskHost = () => {
 /** Starts with what's around it, because that's what everyone will be shown first. */
 function NewHouse() {
   const { trip, take, say } = useTrip();
-  const [f, setF] = useState<Pick<StayFacts, "title" | "town" | "url" | "booked" | "spot" | "around">>({ title: "", town: "", url: "", booked: false, spot: "rough", around: "unknown" });
+  const [f, setF] = useState<Pick<StayFacts, "title" | "town" | "url" | "booked" | "spot" | "address" | "around">>({ title: "", town: "", url: "", booked: false, spot: "rough", address: "", around: "unknown" });
   const save = async () => {
     try {
-      const r = await api<{ made: string; trip: TripView }>("POST", `/trips/${trip.id}/stays`, f);
+      const r = await api<{ made: string; trip: TripView }>("POST", `/trips/${trip.id}/stays`, { ...f, address: f.spot === "exact" ? f.address : "" });
       take(r.trip);
       go(`/t/${trip.id}/edit/${r.made}`);
     } catch (e) { say((e as Error).message, true); }
   };
   return (
     <>
-      <Head title="Add a house" back={`#/t/${trip.id}/houses`} />
+      <Head title="Add a place to stay" back={`#/t/${trip.id}/houses`} />
       <div className="stack narrow">
         <Field label="What to call it" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="e.g. The yellow house" />
         <Field label="Town, or nearest town" optional value={f.town} onChange={(e) => setF({ ...f, town: e.target.value })} placeholder="e.g. Gull Cove" />
         <Field label="Link to the listing" optional inputMode="url" value={f.url} onChange={(e) => setF({ ...f, url: e.target.value })} placeholder="e.g. airbnb.ca/rooms/123456" />
         <Choice label="Is it booked?" value={f.booked ? "yes" : "no"} options={[["no", "Thinking about it"], ["yes", "Booked"]]} onChange={(v) => setF({ ...f, booked: v === "yes", spot: v === "yes" ? "exact" : f.spot })} />
         <Choice label="Do you know exactly where it is?" value={f.spot} options={[["rough", "Only the rough area"], ["exact", "Yes, exactly"]]} onChange={(spot) => setF({ ...f, spot })} />
-        {f.spot === "rough" && <AskHost />}
+        {f.spot === "rough" ? <AskHost /> : <Field label="Address" optional value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} placeholder="e.g. 12 Harbour Road, Gull Cove" />}
         <Choice label="What's around it?" value={f.around} options={AROUND} onChange={(around) => setF({ ...f, around })} />
-        <Btn kind="main" onClick={save}>Add the house</Btn>
+        <Btn kind="main" onClick={save}>Add the place</Btn>
         <p className="soft">Nobody else sees it until you show it to them.</p>
       </div>
     </>
@@ -71,7 +71,7 @@ function Edit({ stay }: { stay: Stay }) {
   const save = async (done?: string) => {
     const cents = f.price.trim() ? toCents(f.price) : null;
     if (f.price.trim() && cents == null) { say("The price should be a number, like 1200.", true); return false; }
-    if (f.spotText.trim() && !spot) { say("Couldn't find the spot in that. Paste the long Google Maps address, or two numbers like 47.57, -52.68.", true); return false; }
+    if (f.spotText.trim() && !spot) { say("Couldn't read that location. Paste the numbers from Google Maps, or the long Google Maps link.", true); return false; }
     const { price: _p, door: _d, spotText: _s, nearby, rooms, ...rest } = f;
     return act("PATCH", `/stays/${stay.id}`, { ...rest, lat: spot?.lat ?? null, lng: spot?.lng ?? null, totalCents: cents, doorSteps: num(f.door), nearby: nearby.filter((n) => n.what.trim()).map((n) => ({ ...n, minutes: num(n.minutes) ?? 0 })), rooms: rooms.map((r) => ({ ...r, steps: num(r.steps) })) }, done);
   };
@@ -84,7 +84,7 @@ function Edit({ stay }: { stay: Stay }) {
           <Choice label="Do you know exactly where it is?" value={f.spot} options={[["rough", "Only the rough area"], ["exact", "Yes, exactly"]]} onChange={(v) => setF({ ...f, spot: v })} />
           {f.spot === "rough" ? <AskHost /> : <>
             {text("address", "Address", "e.g. 12 Harbour Road, Gull Cove")}
-            <Field label="The spot on Google Maps" optional value={f.spotText} onChange={set("spotText")} placeholder="e.g. 47.57, -52.68" hint="Press and hold the house on Google Maps, then copy the two numbers. Then everyone can walk down the street and fly over it." />
+            <Field label="Map location" optional value={f.spotText} onChange={set("spotText")} placeholder="e.g. 47.57, -52.68" hint="In Google Maps, press and hold the building, then copy the numbers it shows. This lets everyone see the street and the view from above." />
             {spot && <div className="row"><a className="btn small" href={streetViewLink(spot.lat, spot.lng)} target="_blank" rel="noreferrer">Try the street</a><a className="btn small" href={fromAboveLink(spot.lat, spot.lng)} target="_blank" rel="noreferrer">Try from above</a></div>}
           </>}
           <Choice label="What's around it?" value={f.around} options={AROUND} onChange={(around) => setF({ ...f, around })} />
@@ -123,14 +123,14 @@ function Edit({ stay }: { stay: Stay }) {
         </Part>
         <Part title="Dates and cost">
           <div className="two"><Field label="First night" optional type="date" value={f.checkIn ?? ""} onChange={set("checkIn")} /><Field label="Day you leave" optional type="date" min={f.checkIn ?? undefined} value={f.checkOut ?? ""} onChange={set("checkOut")} /></div>
-          <Field label="Price for the whole house" optional inputMode="decimal" value={f.price} onChange={set("price")} placeholder="e.g. 1200" hint="With cleaning and taxes. It's split evenly between everyone." />
+          <Field label="Price for the whole place" optional inputMode="decimal" value={f.price} onChange={set("price")} placeholder="e.g. 1200" hint="With cleaning and taxes. It's split evenly between everyone." />
           <Choice label="Currency" value={f.currency} options={[["CAD", "Canadian dollars"], ["USD", "US dollars"]]} onChange={(currency) => setF({ ...f, currency })} />
           <Field label="Last day to cancel for free" optional type="date" value={f.cancelBy ?? ""} onChange={set("cancelBy")} />
           <Field label="When should people answer by?" optional type="date" value={f.answerBy ?? ""} onChange={set("answerBy")} hint="Leave a few days before you'd have to cancel." />
           {text("costNote", "Note", "e.g. Half is due in May", true)}
         </Part>
         <Part title="Getting in">
-          <p className="soft">Everyone sees this on the house's page, and on Home that day.</p>
+          <p className="soft">Everyone sees this on the place's page, and on Home that day.</p>
           {text("arriveNote", "What people need to know", "e.g. Arrive after 4 PM. The door code is 1234. The Wi-Fi is Harbor, password whale.", true)}
           {text("confirmation", "Confirmation number", "e.g. AB12CD")}
         </Part>
@@ -140,7 +140,7 @@ function Edit({ stay }: { stay: Stay }) {
           {text("url", "Link to the listing", "e.g. airbnb.ca/rooms/123456")}
           <Choice label="Is it booked?" value={f.booked ? "yes" : "no"} options={[["no", "Thinking about it"], ["yes", "Booked"]]} onChange={(v) => setF({ ...f, booked: v === "yes" })} />
           <Choice label="Who can see it?" value={f.shown ? "yes" : "no"} options={[["no", "Only planners"], ["yes", "Everyone"]]} onChange={(v) => setF({ ...f, shown: v === "yes" })} />
-          <Remove label="Delete this house" sure={`Delete ${stay.title}, its pictures and everyone's answers?`} onRemove={async () => { if (await act("DELETE", `/stays/${stay.id}`, undefined, "Deleted")) go(`/t/${trip.id}/houses`); }} />
+          <Remove label="Delete this place" sure={`Delete ${stay.title}, its pictures and everyone's answers?`} onRemove={async () => { if (await act("DELETE", `/stays/${stay.id}`, undefined, "Deleted")) go(`/t/${trip.id}/houses`); }} />
         </Part>
         <div className="savebar"><Btn kind="main" onClick={async () => { if (await save("Saved")) go(back); }}>Save</Btn></div>
       </div>

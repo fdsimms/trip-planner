@@ -45,8 +45,8 @@ export function Connect({ search }: { search: string }) {
         <ul className="plain">
           {asking.later && <li>It can use trips you join later, too.</li>}
           <li>It can see what you can, addresses and door codes too.</li>
-          <li>It can change what you can: the plan, houses, lists and costs.</li>
-          <li>It can't answer about a house for anyone, or show a house to everyone.</li>
+          <li>It can change what you can: the plan, places to stay, lists and costs.</li>
+          <li>It can't answer about a place to stay for anyone, or show one to everyone.</li>
           <li>It never gets anyone's link.</li>
         </ul>
         <p className="soft">You'll go back to {asking.host}. To disconnect it later, open More, then Use it from Claude.</p>
@@ -70,7 +70,7 @@ export function Claude() {
     <>
       <Head title="Use it from Claude" back={`#/t/${trip.id}/more`} />
       <div className="stack narrow">
-        <p>Ask Claude to add a flight from its confirmation email, fill in a house from its listing, or tell you what's left to do.</p>
+        <p>Ask Claude to add a flight from its confirmation email, fill in a place to stay from its listing, or tell you what's left to do.</p>
         <section className="stack tight"><h2>Connect it</h2>
           <ol className="plain"><li>In Claude, open Settings, then Connectors, and choose "Add custom connector".</li><li>Paste this address.</li><li>Press Allow when it brings you back here.</li></ol>
           <p className="address">{address}</p>

@@ -83,7 +83,7 @@ describe("a yes only counts for what someone saw", () => {
   });
   it("won't show a house before somebody knows what's around it", async () => {
     const t = await trip();
-    expect((await t.robin.call("POST", `${t.T}/stays`, { title: "Mystery", shown: true })).json.error).toBe("Say what's around the house before you show it to everyone.");
+    expect((await t.robin.call("POST", `${t.T}/stays`, { title: "Mystery", shown: true })).json.error).toBe("Say what's around the place before you show it to everyone.");
   });
   it("puts the house to answer about soonest first", async () => {
     const t = await trip();
