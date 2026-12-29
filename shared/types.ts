@@ -144,6 +144,8 @@ export interface Item {
   kind: ItemKind;
   title: string;
   day: string | null;
+  /** Which day of the draft it's on, from 1, while the trip has no dates. */
+  draftDay: number | null;
   at: string | null;
   until: string | null;
   place: string;
@@ -200,6 +202,18 @@ export interface Cost {
   addedBy: string | null;
 }
 
+/** Something the trip is expected to cost. Nobody has paid it here, so nobody owes anything for it. */
+export interface Planned {
+  id: string;
+  title: string;
+  cents: number;
+  /** cents is for each person, rather than all of it. */
+  each: boolean;
+  currency: "CAD" | "USD";
+  /** Who it's for. Empty is everyone, whoever joins later included. */
+  split: string[];
+}
+
 export type DateAnswer = "works" | "maybe" | "no";
 /** One set of dates the trip could be. Everyone sees everyone's answers: that's how a group settles on one. */
 export interface DateChoice { id: string; from: string; to: string; answers: { personId: string; answer: DateAnswer }[] }
@@ -226,6 +240,9 @@ export interface TripView {
   /** Good to know: what everyone may need to look up. */
   notes: string;
   items: Item[];
+  /** How many days the draft has. Only a trip with no dates has one. */
+  draftDays: number;
+  planned: Planned[];
   questions: Question[];
   packing: PackItem[];
   costs: Cost[];

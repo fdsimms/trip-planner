@@ -118,8 +118,8 @@ export const isReady = (person: Guest & { wants: Wants | string | null }, stays:
 
 const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3));
 /** Whether two things on the plan are at the same time. One with no end is taken to last an hour, and one with no start is at no time. */
-export function sameTime(a: Pick<Item, "day" | "at" | "until">, b: Pick<Item, "day" | "at" | "until">): boolean {
-  if (!a.day || a.day !== b.day || !a.at || !b.at) return false;
+export function sameTime(a: Pick<Item, "day" | "draftDay" | "at" | "until">, b: Pick<Item, "day" | "draftDay" | "at" | "until">): boolean {
+  if (isIdea(a) || a.day !== b.day || a.draftDay !== b.draftDay || !a.at || !b.at) return false;
   const span = (at: string, until: string | null) => [minutes(at), until ? minutes(until) + (until <= at ? 1440 : 0) : minutes(at) + 60];
   const [[from, to], [start, end]] = [span(a.at, a.until), span(b.at, b.until)];
   return from < end && start < to;
@@ -137,3 +137,11 @@ export function notPicked<P extends Guest>(items: Item[], people: P[]): P[] {
   const choices = items.map((i) => items.filter((o) => o === i || sameTime(i, o))).filter((c) => c.length > 1);
   return people.filter((p) => choices.some((c) => (!c[0].day || thereOn(p, c[0].day)) && !c.some((i) => i.in.includes(p.id)) && !c.every((i) => i.out.includes(p.id))));
 }
+
+/** Not on a day, neither a date nor one of the draft's. */
+export const isIdea = (i: Pick<Item, "day" | "draftDay">): boolean => !i.day && !i.draftDay;
+/** What's on a day that wouldn't be part of the trip on these dates: these go back to the ideas. */
+export const outsideDays = <I extends Pick<Item, "day" | "draftDay">>(items: I[], from: string, to: string): I[] => {
+  const days = daysBetween(from, to).length;
+  return items.filter((i) => (i.day ? i.day < from || i.day > to : !!i.draftDay && i.draftDay > days));
+};

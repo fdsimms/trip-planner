@@ -1,5 +1,7 @@
 import { addDays, asDate, dayText, daysBetween, nightsBetween, weekdayName } from "./dates.ts";
 import type { DateChoice, StayFacts, TripView } from "./types.ts";
+import { outsideDays } from "./rules.ts";
+import type { Item } from "./types.ts";
 
 // Agreeing on when to go. A choice is a first and last day of any length: one night, a long weekend or three weeks.
 
@@ -61,10 +63,10 @@ export function holidayIn({ from, to }: Span): string {
 }
 
 /** What picking these would disturb: booked houses with a night outside them, and plans on days that wouldn't be part of the trip. */
-export function upsets<S extends Pick<StayFacts, "booked" | "checkIn" | "checkOut">>(trip: { stays: S[]; items: { day: string | null }[] }, { from, to }: Span): { stays: S[]; plans: number } {
+export function upsets<S extends Pick<StayFacts, "booked" | "checkIn" | "checkOut">>(trip: { stays: S[]; items: Pick<Item, "day" | "draftDay">[] }, { from, to }: Span): { stays: S[]; plans: number } {
   return {
     stays: trip.stays.filter((s) => s.booked && s.checkIn && s.checkOut && (s.checkIn < from || s.checkOut > to)),
-    plans: trip.items.filter((i) => i.day && (i.day < from || i.day > to)).length,
+    plans: outsideDays(trip.items, from, to).length,
   };
 }
 export const tooLong = ({ from, to }: Span) => daysBetween(from, to).length > 90;

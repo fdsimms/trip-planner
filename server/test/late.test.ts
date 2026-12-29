@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { plannedLines, plannedShare } from "../../shared/costs.ts";
 import { openNights, share, stayOn, yourDay } from "../../shared/rules.ts";
 import type { TripView } from "../../shared/types.ts";
 import { guest, trip } from "./helpers.ts";
@@ -16,6 +17,17 @@ describe("arriving late and leaving early", () => {
     // Gone before the first night: they don't stay there, and pay nothing toward it.
     const gone = six.map((p) => (p.id === "a" ? { ...p, leaves: "2027-07-10" } : p));
     expect(share(stay, gone, "b")).toEqual({ cents: 12600, nights: 3, of: 3, uneven: false });
+  });
+
+  it("splits a house's planned price the same way", async () => {
+    const t = await trip();
+    const { robin, pat } = t.ids;
+    await t.house(nights);
+    await t.robin.ok("PATCH", `${t.T}/people/${pat}`, { arrives: "2027-07-11" });
+    const lines = plannedLines(await t.robin.ok("GET", t.T));
+    // Three people, 210 a night: two on the first night, three on the others.
+    expect(plannedShare(lines, pat)).toEqual([{ currency: "CAD", cents: 14000 }]);
+    expect(plannedShare(lines, robin)).toEqual([{ currency: "CAD", cents: 24500 }]);
   });
 
   it("follows someone's own days", async () => {
