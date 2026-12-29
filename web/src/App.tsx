@@ -43,7 +43,7 @@ export function App() {
   return <Front />;
 }
 
-const TABS: [string, IconName, string][] = [["", "home", "Home"], ["days", "days", "Days"], ["houses", "houses", "Houses"], ["ideas", "ideas", "Ideas"], ["more", "more", "More"]];
+const TABS: [string, IconName, string][] = [["", "home", "Home"], ["days", "days", "Days"], ["houses", "houses", "Stays"], ["ideas", "ideas", "Ideas"], ["more", "more", "More"]];
 const UNDER: Record<string, string> = { dates: "more", packing: "more", costs: "more", people: "more", questions: "more", wants: "more", notes: "more", claude: "more", email: "more", house: "houses", look: "houses", edit: "houses" };
 
 function Trip({ id, path }: { id: string; path: string[] }) {

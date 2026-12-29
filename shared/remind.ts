@@ -11,9 +11,9 @@ export function waitingOn(trip: Pick<TripView, "stays" | "endsOn" | "dates">, p:
 export const isWaiting = (w: ReturnType<typeof waitingOn>) => w.dates > 0 || w.wants || w.stays.length > 0 || w.questions > 0;
 export const waitingLines = (w: ReturnType<typeof waitingOn>): string[] => [
   w.dates ? "Which dates work" : "",
-  w.stays.length ? `${w.stays.length} ${w.stays.length === 1 ? "house" : "houses"} to look at` : "",
+  w.stays.length ? `${w.stays.length} ${w.stays.length === 1 ? "place" : "places"} to stay to look at` : "",
   w.questions ? `${w.questions} ${w.questions === 1 ? "question" : "questions"} to answer` : "",
-  w.wants ? "What they want in a house" : "",
+  w.wants ? "What they want in a place to stay" : "",
 ].filter(Boolean);
 
 /** A text from the planner, to change or send as it is. */
@@ -21,8 +21,8 @@ export function reminder(trip: Pick<TripView, "stays" | "endsOn" | "dates">, p: 
   const w = waitingOn(trip, p, today);
   const what = [
     w.dates ? "say which dates work for you" : "",
-    w.wants ? "say what you'd like in a house" : "",
-    w.stays.length ? `look at ${w.stays.length === 1 ? w.stays[0].title : `${w.stays.length} houses`}` : "",
+    w.wants ? "say what you'd like in a place to stay" : "",
+    w.stays.length ? `look at ${w.stays.length === 1 ? w.stays[0].title : `${w.stays.length} places to stay`}` : "",
     w.questions ? `answer ${w.questions === 1 ? "a quick question" : `${w.questions} quick questions`}` : "",
   ].filter(Boolean);
   const list = what.length < 3 ? what.join(" and ") : `${what.slice(0, -1).join(", ")} and ${what.at(-1)}`;

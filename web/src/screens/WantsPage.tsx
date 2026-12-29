@@ -19,10 +19,10 @@ export function WantsPage() {
   const planners = trip.people.filter((p) => p.planner && p.id !== me.id).map((p) => p.name).join(" and ");
   return (
     <>
-      <Head title="What do you want in a house?" back={`#/t/${trip.id}`} />
+      <Head title="What do you want in a place to stay?" back={`#/t/${trip.id}`} />
       <div className="stack narrow">
-        <p>We'll check every house for these and tell you when one doesn't match.{planners && ` Only ${planners} can see what you pick.`}</p>
-        <Choice label="Around the house" value={w.around} options={pairs("around")} onChange={(around) => setW({ ...w, around })} />
+        <p>We'll check every place for these and tell you when one doesn't match.{planners && ` Only ${planners} can see what you pick.`}</p>
+        <Choice label="Around the place" value={w.around} options={pairs("around")} onChange={(around) => setW({ ...w, around })} />
         <Choice label="Other houses" value={w.neighbors} options={pairs("neighbors")} onChange={(neighbors) => setW({ ...w, neighbors })} />
         <Choice label="Stairs" value={w.stairs} options={pairs("stairs")} onChange={(stairs) => setW({ ...w, stairs })} />
         <Choice label="Shower" value={w.shower} options={pairs("shower")} onChange={(shower) => setW({ ...w, shower })} />

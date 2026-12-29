@@ -90,7 +90,7 @@ export function partText(part: Part, stay: StayFacts, room: Room | null, wants: 
     if (each == null) flags.push({ kind: "unknown", title: "We don't know the price yet", text: "We're finding out." });
     else {
       const nights = stay.checkIn && stay.checkOut ? nightsBetween(stay.checkIn, stay.checkOut) : 0;
-      lines.push(`${money(each, stay.currency)} for each person${nights ? `, for ${nights === 1 ? "one night" : `all ${nights} nights`}` : ""}.`, `The whole house is ${money(stay.totalCents!, stay.currency)}.`);
+      lines.push(`${money(each, stay.currency)} for each person${nights ? `, for ${nights === 1 ? "one night" : `all ${nights} nights`}` : ""}.`, `The whole place is ${money(stay.totalCents!, stay.currency)}.`);
     }
     if (stay.cancelBy) lines.push(`If we cancel by ${dayText(stay.cancelBy)}, we get all of it back.`);
     lines.push(stay.costNote);

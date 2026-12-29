@@ -101,10 +101,10 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     });
   });
 
-  tool("get_house", "Read a house", "Everything known about one house, what isn't known yet, its rooms and who's in each, and the answers you may see (everyone's for a planner, your own otherwise). It can include the address and the door code: only repeat those to the person you're talking to.", read, { trip_id: TRIP, house_id: z.string() }, ({ trip_id, house_id }) => {
+  tool("get_house", "Read a place to stay", "Everything known about one house, what isn't known yet, its rooms and who's in each, and the answers you may see (everyone's for a planner, your own otherwise). It can include the address and the door code: only repeat those to the person you're talking to.", read, { trip_id: TRIP, house_id: z.string() }, ({ trip_id, house_id }) => {
     const t = see(trip_id);
     const s = t.stays.find((x) => x.id === house_id);
-    if (!s) throw new HttpError(404, "That house isn't here anymore.");
+    if (!s) throw new HttpError(404, "That place isn't here anymore.");
     const n = names(t);
     const { rooms, photos, answers, keys: _keys, totalCents, shown, lat, lng, ...facts } = s;
     return json({
@@ -146,7 +146,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     });
   });
 
-  tool("save_house", "Add or fill in a house", "Adds a house to think about, or changes one (house_id). Only planners can. A new one is seen only by planners. Send only what you know, from the listing, the booking email or the person: what you leave out stays as it was, and null clears it. If people have already answered about something you change, they're asked to look again. You can't set what's around it or show it to everyone: that's done in the app, by someone who has looked at the street.", write, {
+  tool("save_house", "Add or fill in a place to stay", "Adds a house to think about, or changes one (house_id). Only planners can. A new one is seen only by planners. Send only what you know, from the listing, the booking email or the person: what you leave out stays as it was, and null clears it. If people have already answered about something you change, they're asked to look again. You can't set what's around it or show it to everyone: that's done in the app, by someone who has looked at the street.", write, {
     trip_id: TRIP,
     house_id: z.string().optional().describe("Leave out to add a new house"),
     title: z.string().optional().describe('A short name people will know it by, e.g. "The red cottage"'),
@@ -172,8 +172,8 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
   }, (a) => {
     const o = T.planning(on(a.trip_id));
     const before = a.house_id ? T.tripView(db, o).stays.find((s) => s.id === a.house_id) : undefined;
-    if (a.house_id && !before) throw new HttpError(404, "That house isn't here anymore.");
-    if (!before && !a.title) throw new HttpError(400, "Give the house a name first.");
+    if (a.house_id && !before) throw new HttpError(404, "That place isn't here anymore.");
+    if (!before && !a.title) throw new HttpError(400, "Give the place a name first.");
     if (a.total != null && !a.currency) throw new HttpError(400, "Say if the price is in CAD or USD.");
     const b: Body = {};
     const set = (k: string, v: unknown) => { if (v !== undefined) b[k] = v; };

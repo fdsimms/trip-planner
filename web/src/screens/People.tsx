@@ -8,7 +8,7 @@ import { isWaiting, waitingLines, waitingOn } from "../../../shared/remind.ts";
 import { WANTS_TEXT } from "./WantsPage.tsx";
 
 export const linkFor = (token: string) => `${location.origin}/#/p/${token}`;
-const wantsLines = (w: Wants) => [["Around the house", WANTS_TEXT.around[w.around]], ["Other houses", WANTS_TEXT.neighbors[w.neighbors]], ["Stairs", WANTS_TEXT.stairs[w.stairs]], ["Shower", WANTS_TEXT.shower[w.shower]]];
+const wantsLines = (w: Wants) => [["Around the place", WANTS_TEXT.around[w.around]], ["Other houses", WANTS_TEXT.neighbors[w.neighbors]], ["Stairs", WANTS_TEXT.stairs[w.stairs]], ["Shower", WANTS_TEXT.shower[w.shower]]];
 
 export function People() {
   const { trip, me, planner, act, say, today } = useTrip();
@@ -47,7 +47,7 @@ function PersonSheet({ person: p, invite, onClose }: { person: Person; invite: (
       <div className="paints" role="group" aria-label="House color">{PAINTS.map((_, i) => <button type="button" key={i} aria-label={PAINT_NAMES[i]} aria-pressed={p.color === i} onClick={() => act("PATCH", `/people/${p.id}`, { color: i })}><Face person={{ color: i, ready: true }} size={44} /></button>)}</div>
       <Field label="Name" value={name} onChange={(e) => setName(e.target.value)} />
       <Btn kind="main" disabled={name.trim() === p.name} onClick={() => act("PATCH", `/people/${p.id}`, { name }, "Saved")}>Save the name</Btn>
-      {planner && !mine && (p.wants ? <section><h3>What they want in a house</h3><dl>{wantsLines(p.wants).map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}</dl>{p.wants.more && <p className="quote">{p.wants.more}</p>}</section> : <p className="soft">They haven't said what they want in a house.</p>)}
+      {planner && !mine && (p.wants ? <section><h3>What they want in a place to stay</h3><dl>{wantsLines(p.wants).map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}</dl>{p.wants.more && <p className="quote">{p.wants.more}</p>}</section> : <p className="soft">They haven't said what they want in a place to stay.</p>)}
       {planner && !mine && p.joined && <p className="soft">{p.email ? `Signs in with ${p.email}` : "Hasn't added an email. Their link is how they get in."}</p>}
       {planner && mine && !p.email && <section className="stack tight"><h3>Your link</h3><p>Open it on your other phone or computer. Anyone with it can change the trip, so don't share it.</p><Btn onClick={() => send(linkFor(p.token!), say)}>Copy my link</Btn></section>}
       {planner && !mine && <Btn onClick={invite}>Send {p.name} their link</Btn>}

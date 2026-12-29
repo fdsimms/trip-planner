@@ -34,12 +34,12 @@ export function Houses() {
   };
   return (
     <>
-      <Head title="Houses">{planner && add}</Head>
-      {!trip.stays.length && <Nothing title="No houses yet"><p>{planner ? "Add one you've booked, or one you're thinking about." : "You'll see them here as soon as there's one to look at."}</p>{planner && <a className="btn main" href={`${T}/edit/new`}>Add a house</a>}</Nothing>}
+      <Head title="Stays">{planner && add}</Head>
+      {!trip.stays.length && <Nothing title="No places to stay yet"><p>{planner ? "Add one you've booked, or one you're thinking about." : "You'll see them here as soon as there's one to look at."}</p>{planner && <a className="btn main" href={`${T}/edit/new`}>Add a place</a>}</Nothing>}
       {booked.length > 0 && <section><h2>Booked</h2><ul className="grid">{booked.map(card)}</ul></section>}
       {ideas.length > 0 && <section><h2>Thinking about</h2><ul className="grid">{ideas.map(card)}</ul></section>}
       {rivals(trip.stays).map((g) => <Compare key={g[0].id} stays={g} />)}
-      {trip.stays.length > 0 && <a href={`${T}/wants`}>Change what you want in a house</a>}
+      {trip.stays.length > 0 && <a href={`${T}/wants`}>Change what you want in a place to stay</a>}
     </>
   );
 }
@@ -66,7 +66,7 @@ function Compare({ stays }: { stays: Stay[] }) {
     <section>
       <h2>Compared for you</h2>
       <p><mark>Yellow</mark> isn't what you asked for. <mark className="unknown">Gray</mark> means we don't know yet.</p>
-      <div className="scroll" tabIndex={0} role="region" aria-label="Houses compared"><table>
+      <div className="scroll" tabIndex={0} role="region" aria-label="Places compared"><table>
         <thead><tr><td />{stays.map((s) => <th key={s.id} scope="col"><a href={`#/t/${trip.id}/house/${s.id}`}>{s.title}</a></th>)}</tr></thead>
         <tbody>{ROWS.map(([k, label]) => <tr key={k}><th scope="row">{label}</th>{cells.map((c, i) => <td key={stays[i].id} className={c[k].flag ?? ""}>{c[k].text}</td>)}</tr>)}</tbody>
       </table></div>
@@ -96,7 +96,7 @@ function Arriving({ stay: s }: { stay: Stay }) {
 export function HousePage({ id }: { id: string }) {
   const { trip, me, planner, act, say } = useTrip();
   const s = trip.stays.find((x) => x.id === id);
-  if (!s) return <Nothing title="That house isn't here anymore"><a className="btn" href={`#/t/${trip.id}/houses`}>See the houses</a></Nothing>;
+  if (!s) return <Nothing title="That place isn't here anymore"><a className="btn" href={`#/t/${trip.id}/houses`}>See the places</a></Nothing>;
   const T = `#/t/${trip.id}`;
   const mine = standing(s, me);
   const others = trip.people.map((p) => standing(s, p));

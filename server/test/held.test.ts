@@ -48,6 +48,6 @@ it("tells only a planner who hasn't answered a question, and never what anyone p
   const pat = seen.people.find((p) => p.name === "Pat")!;
   expect([pat.unanswered, seen.questions[0].votes]).toEqual([1, null]);
   expect((await t.view(t.pat)).people.some((p) => "unanswered" in p)).toBe(false);
-  expect(reminder(seen, pat, "2027-03-01", "LINK")).toBe("Hi Pat! When you get a chance, could you open our trip and say what you'd like in a house and answer a quick question? This is your link: LINK");
+  expect(reminder(seen, pat, "2027-03-01", "LINK")).toBe("Hi Pat! When you get a chance, could you open our trip and say what you'd like in a place to stay and answer a quick question? This is your link: LINK");
   expect(waitingOn(seen, pat, "2027-07-18")).toEqual({ dates: 0, wants: false, stays: [], questions: 0 });
 });
