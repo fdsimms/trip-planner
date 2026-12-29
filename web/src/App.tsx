@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TripView } from "../../shared/types.ts";
 import { APP_NAME } from "../../shared/app.ts";
-import { dayKey } from "../../shared/dates.ts";
+import { dayKey, nowIn } from "../../shared/dates.ts";
 import { waitingFor } from "../../shared/rules.ts";
 import { datesLeft } from "../../shared/when.ts";
 import { api, ApiError, fromKept } from "./api.ts";
@@ -18,6 +18,7 @@ import { Houses, HousePage } from "./screens/Houses.tsx";
 import { Look } from "./screens/Look.tsx";
 import { EditHouse } from "./screens/EditHouse.tsx";
 import { Ideas } from "./screens/Ideas.tsx";
+import { Travel } from "./screens/Travel.tsx";
 import { More, Notes } from "./screens/More.tsx";
 import { Packing } from "./screens/Packing.tsx";
 import { Costs } from "./screens/Costs.tsx";
@@ -48,23 +49,25 @@ export function App() {
   return <Front />;
 }
 
-const TABS: [string, IconName, string][] = [["", "home", "Home"], ["days", "days", "Days"], ["houses", "houses", "Stays"], ["ideas", "ideas", "Ideas"], ["more", "more", "More"]];
+// Five tabs, with Ideas inside Days: the owner's choice, 29 December 2026, over a sixth tab for Travel.
+const TABS: [string, IconName, string][] = [["", "home", "Home"], ["days", "days", "Days"], ["houses", "houses", "Stays"], ["travel", "travel", "Travel"], ["more", "more", "More"]];
 /** Pages that are one column of things to read. */
 const COLUMN = ["more", "notes", "packing", "costs", "people", "questions", "wants", "claude", "email", "send", "dates", "draft", "edit", "print"];
-const UNDER: Record<string, string> = { draft: "days", dates: "more", packing: "more", costs: "more", people: "more", questions: "more", wants: "more", notes: "more", claude: "more", email: "more", send: "more", house: "houses", look: "houses", edit: "houses" };
+const UNDER: Record<string, string> = { draft: "days", ideas: "days", dates: "more", packing: "more", costs: "more", people: "more", questions: "more", wants: "more", notes: "more", claude: "more", email: "more", send: "more", house: "houses", look: "houses", edit: "houses" };
 
 function Trip({ id, path }: { id: string; path: string[] }) {
   const [saved, setTrip] = useState<TripView | null>(null);
   const [failed, setFailed] = useState<ApiError | null>(null);
   const [kept, setKept] = useState(false);
-  const [today, setToday] = useState(() => dayKey(new Date()));
+  const [now, setNow] = useState(() => new Date());
+  const today = dayKey(now);
   const [toast, setToast] = useState<{ text: string; bad: boolean; n: number } | null>(null);
   // A change that lands while the trip is being read again wins over that older copy.
   const turn = useRef(0);
 
   const load = useCallback(async () => {
     const mine = ++turn.current;
-    setToday(dayKey(new Date()));
+    setNow(new Date());
     try {
       const t = await api<TripView>("GET", `/trips/${id}`);
       if (mine === turn.current) { setTrip(t); setFailed(null); setKept(fromKept); }
@@ -117,14 +120,14 @@ function Trip({ id, path }: { id: string; path: string[] }) {
   if (failed?.status === 401) return <main className="page"><Nothing title="You're not signed in here"><p>{failed.message}</p><a className="btn" href="#/">Sign in with your email</a></Nothing></main>;
   if (!trip) return failed ? <main className="page"><Nothing title="Couldn't open the trip"><p>{failed.message}</p><Btn onClick={load}>Try again</Btn></Nothing></main> : <Loading />;
   const me = trip.people.find((p) => p.id === trip.me)!;
-  const ctx: Ctx = { trip, me, planner: me.planner, today, act, take, say };
+  const ctx: Ctx = { trip, me, planner: me.planner, today, there: nowIn(trip.timeZone, now), act, take, say };
   const [page = "", arg] = path;
   // Until there are dates, choosing them is what the Days tab is for.
   const at = page === "dates" && !trip.startsOn ? "days" : page === "print" ? (arg === "lists" ? "more" : "days") : UNDER[page] ?? page;
   const choosing = datesLeft(trip, me.id).length > 0;
   const waiting: Record<string, boolean> = { days: choosing && !trip.startsOn, houses: waitingFor(trip.stays, me).length > 0, more: (choosing && !!trip.startsOn) || trip.questions.some((q) => q.mine == null && q.settled == null) };
   const screen = {
-    "": <Home />, days: <Days />, draft: <Draft />, dates: <Dates />, houses: <Houses />, house: <HousePage id={arg} />, look: <Look key={arg} id={arg} />, edit: <EditHouse key={arg} id={arg} />, ideas: <Ideas />,
+    "": <Home />, days: <Days />, draft: <Draft />, dates: <Dates />, houses: <Houses />, house: <HousePage id={arg} />, look: <Look key={arg} id={arg} />, edit: <EditHouse key={arg} id={arg} />, ideas: <Ideas />, travel: <Travel />,
     more: <More />, notes: <Notes />, packing: <Packing />, costs: <Costs />, people: <People />, wants: <WantsPage />, questions: <Questions />, claude: <Claude />, email: <Email />, send: <SendIn />, print: <Print key={arg} what={arg} />,
   }[page] ?? <Home />;
   return (

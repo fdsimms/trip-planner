@@ -1,6 +1,6 @@
 import { type DB, newId, sha256, tx } from "./db.ts";
 import { HttpError } from "./errors.ts";
-import { type Body, day, link, notPast, oneOf, text, whole, yes } from "./check.ts";
+import { type Body, clock, day, link, notPast, oneOf, text, whole, yes } from "./check.ts";
 import { namedOn, share, staysHere } from "../../shared/rules.ts";
 import { partText } from "../../shared/parts.ts";
 import { CANCEL_POLICIES, LONG_STAY, policyDays, policySite } from "../../shared/refunds.ts";
@@ -10,7 +10,7 @@ import { KINDS, PARTS, PHOTO_KINDS, type Answer, type Away, type Part, type Phot
 export const BLANK: StayFacts = {
   title: "", town: "", url: "", kind: "unknown", via: "", address: "", lat: null, lng: null, spot: "rough", around: "unknown", neighbors: "unknown", aroundNote: "",
   doorSteps: null, stairsNote: "", nearby: [], nearbyNote: "", totalCents: null, currency: "CAD", cancelPolicy: "", cancelBy: null, partBy: null, partPercent: null, costNote: "",
-  doorCode: "", arriveNote: "", confirmation: "", checkIn: null, checkOut: null, answerBy: null, booked: false, who: [], shown: false,
+  doorCode: "", arriveNote: "", checkInFrom: "", checkOutBy: "", leaveNote: "", confirmation: "", checkIn: null, checkOut: null, answerBy: null, booked: false, who: [], shown: false,
 };
 
 const coord = (v: unknown, max: number) => {
@@ -37,7 +37,9 @@ export function cleanFacts(old: StayFacts, b: Body): StayFacts {
   if (has("spot")) f.spot = oneOf(b.spot, ["exact", "rough"], "Where it is");
   if (has("around")) f.around = oneOf(b.around, ["town", "edge", "alone", "unknown"], "What's around it");
   if (has("neighbors")) f.neighbors = oneOf(b.neighbors, ["next", "near", "far", "unknown"], "The nearest house");
-  for (const k of ["aroundNote", "stairsNote", "nearbyNote", "costNote", "arriveNote"] as const) if (has(k)) f[k] = text(b[k], "That note", 600);
+  for (const k of ["aroundNote", "stairsNote", "nearbyNote", "costNote", "arriveNote", "leaveNote"] as const) if (has(k)) f[k] = text(b[k], "That note", 600);
+  if (has("checkInFrom")) f.checkInFrom = clock(b.checkInFrom, "The check-in time") ?? "";
+  if (has("checkOutBy")) f.checkOutBy = clock(b.checkOutBy, "The check-out time") ?? "";
   if (has("doorCode")) f.doorCode = text(b.doorCode, "The door code", 40);
   if (has("confirmation")) f.confirmation = text(b.confirmation, "The confirmation number", 60);
   if (has("doorSteps")) f.doorSteps = whole(b.doorSteps, "The number of steps", 200);

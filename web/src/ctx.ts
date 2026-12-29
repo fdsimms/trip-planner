@@ -8,6 +8,8 @@ export interface Ctx {
   planner: boolean;
   /** Today where this phone is, "2027-07-10". */
   today: string;
+  /** The day and time where the trip is, for what's on the plan now. `today` is the phone's, for deadlines. */
+  there: { day: string; time: string };
   /** Sends a change to the trip and shows what came back. False when it didn't work, and the reason is on the screen. */
   act: (method: string, path: string, body?: unknown, done?: string) => Promise<boolean>;
   /** The same for a request that answers with something else too. */

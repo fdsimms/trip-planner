@@ -61,6 +61,11 @@ export interface StayFacts {
   doorCode: string;
   /** What people need once they're there: when to arrive, the Wi-Fi. */
   arriveNote: string;
+  /** The earliest to check in and the latest to check out, "16:00", on the clock where the place is. "" when nobody knows. */
+  checkInFrom: string;
+  checkOutBy: string;
+  /** What to do on the way out: where the keys go, the trash. */
+  leaveNote: string;
   confirmation: string;
   checkIn: string | null;
   checkOut: string | null;
@@ -157,6 +162,31 @@ export interface Person extends Away {
   unanswered?: number;
   /** Their own link, which signs them in. Only the planner is sent it. */
   token?: string;
+}
+
+/** How someone is getting to the trip, or home from it. */
+export const HOWS = ["fly", "drive", "ride", "train", "bus", "ferry", "other"] as const;
+export type How = (typeof HOWS)[number];
+export const WAYS = ["there", "home"] as const;
+export type Way = (typeof WAYS)[number];
+export interface Travel {
+  personId: string;
+  way: Way;
+  how: How;
+  /** When they get there, or when they leave for home. The day is the person's `arrives` or `leaves`. */
+  at: string | null;
+  note: string;
+}
+export interface Car {
+  id: string;
+  title: string;
+  driver: string | null;
+  /** The driver's included. */
+  seats: number;
+  note: string;
+  /** Everyone in it but the driver. */
+  riders: string[];
+  addedBy: string | null;
 }
 
 export const ITEM_KINDS = ["do", "eat", "drive", "flight", "car", "other"] as const;
@@ -279,6 +309,8 @@ export interface TripView {
   signedIn: boolean;
   people: Person[];
   stays: Stay[];
+  /** The time zone where the trip is, such as "America/Halifax". "" uses each phone's own. */
+  timeZone: string;
   /** Good to know: what everyone may need to look up. */
   notes: string;
   items: Item[];
@@ -286,6 +318,8 @@ export interface TripView {
   draftDays: number;
   planned: Planned[];
   questions: Question[];
+  travel: Travel[];
+  cars: Car[];
   packing: PackItem[];
   costs: Cost[];
   /** The link for a group text. Only the planner is sent it. */

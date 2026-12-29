@@ -47,7 +47,7 @@ const h1 = await stay({
   title: "The harbor house", town: "Gull Cove", booked: true, shown: true, spot: "exact", address: "12 Water Street, Gull Cove", lat: 47.5706, lng: -52.6819, around: "town", neighbors: "next",
   aroundNote: "It's on the main road, with a store across from it. You can see the water from the upstairs windows.", doorSteps: 4, stairsNote: "The stairs inside have a railing on one side.",
   nearby: [{ what: "Groceries", minutes: 3, how: "walk" }, { what: "The lighthouse", minutes: 12, how: "drive" }, { what: "Whale boats", minutes: 25, how: "drive" }], totalCents: 128000, via: "Airbnb", cancelPolicy: "airbnb-limited", answerBy: from > today ? d(-20) : undefined,
-  checkIn: d(0), checkOut: d(3), doorCode: "1234", arriveNote: "Arrive after 4 PM.\nThe Wi-Fi is Harbor, and the password is whale-tail.", confirmation: "HX42K",
+  checkIn: d(0), checkOut: d(3), doorCode: "1234", checkInFrom: "16:00", checkOutBy: "10:00", leaveNote: "Leave the keys on the kitchen table.", arriveNote: "Arrive after 4 PM.\nThe Wi-Fi is Harbor, and the password is whale-tail.", confirmation: "HX42K",
   rooms: [room("the front bedroom", "a queen", 13, "shared", [p, l], "The window faces the street."), room("the back bedroom", "a queen", 13, "shared", [r, s]), room("the den", "a sofa bed", 0, "shared", [a, j])],
 });
 const h2 = await stay({
@@ -55,7 +55,7 @@ const h2 = await stay({
   nearby: [{ what: "Groceries", minutes: 20, how: "drive" }, { what: "The trail to the falls", minutes: 5, how: "walk" }], totalCents: 164000, cancelPolicy: "custom", cancelBy: d(-10), answerBy: from > today ? d(-25) : undefined, checkIn: d(3), checkOut: d(6),
   rooms: [room("the downstairs bedroom", "a king", 0, "own", [p, l]), room("the loft", "two singles", 11, "shared", [a, j]), room("the bunk room", "a queen", 0, "shared", [r, s])],
 });
-await stay({ title: "The red cottage", town: "Gull Cove", around: "edge", neighbors: "near", checkIn: d(3), checkOut: d(6) });
+await stay({ title: "The red cottage", checkInFrom: "16:00", checkOutBy: "11:00", town: "Gull Cove", around: "edge", neighbors: "near", checkIn: d(3), checkOut: d(6) });
 
 const answers = async (b: typeof robin, h: string, over: Partial<Record<(typeof PARTS)[number], [string, string]>> = {}) => {
   for (const part of PARTS) {
@@ -106,6 +106,10 @@ for (const title of ["Bug spray", "First aid kit", "Binoculars", "A deck of card
 const packing = ((await robin("GET", T)) as TripView).packing;
 await lee("PATCH", `${T}/packing/${packing[2].id}`, { bring: true });
 for (const title of ["Coffee", "Bread", "Propane"]) await robin("POST", `${T}/packing`, { title, buy: true });
+for (const [i, way, how, at] of [[r, "there", "fly", "12:40"], [p, "there", "fly", "12:40"], [l, "there", "fly", "15:05"], [s, "there", "drive", "18:00"], [r, "home", "fly", "16:20"]] as const) await robin("PUT", `${T}/travel/${i}`, { way, how, at });
+const { cars: [van] } = (await robin("POST", `${T}/cars`, { title: "The van", driver: r, seats: 6, note: "Pick up at Gull Cove Airport at 1:15" })) as TripView;
+for (const person of [p, l]) await robin("PUT", `${T}/cars/${van.id}/riding`, { person, riding: true });
+await sam("POST", `${T}/cars`, { title: "Sam's car", driver: s, seats: 5 });
 await robin("PATCH", T, { notes: "Rental car help: 555-0100\nWhale boats, if it's stormy: 555-0142\nPut your photos here: https://photos.example.com/north-shore" });
 await robin("POST", `${T}/packing`, { title: "Rain jacket", mine: true });
 await robin("POST", `${T}/planned`, { title: "Rental van", cents: 64000, currency: "CAD", split: [] });

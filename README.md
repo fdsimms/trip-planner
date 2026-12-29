@@ -6,7 +6,8 @@ Everyone else opens a link: no password, nothing to install, and an email addres
 ## What it does
 
 - **Home** says the one thing that's waiting for you. During the trip it's today's plan, tonight's address, door code and Wi-Fi,
-  and tomorrow. It shows who's coming,
+  and tomorrow. On a day you change places, checking out and arriving are on the day with their times. What's next is
+  marked and what's passed fades. It shows who's coming,
   and tells a planner in words who hasn't done their part. The drawing across the top is the kind of place you're going: harbor,
   mountains, beach, city, lake and woods, or desert.
 - **Stays** are looked at one part at a time: what's around it, your bedroom, stairs and showers, what's nearby, what it costs. Each part
@@ -24,13 +25,15 @@ Everyone else opens a link: no password, nothing to install, and an email addres
   which moves it there.
 - **Each thing on a day** is firm, optional, probably skipping or skipped, which planners set. A skipped one stays on its day and isn't booked,
   counted or put in the calendar. Days can show only what's firm.
+- **The time where you're going** can be set by a planner, so today is the right day on a phone set somewhere else.
 - **Days** is the plan: flights, the car, drives, meals and things to do, with times, directions and confirmation numbers. It goes into any
   calendar app as a file.
 - **Comments** go on a place to stay, and on anything on the plan or in Ideas. Whoever is staying somewhere sees what was said about it once they've
   answered all five parts. Home lists the ones you haven't seen.
 - **Printing** (on Days, its draft included, and on Lists, in a browser) puts your own plan on paper, in full or as a short list of times and names, and a packing and shopping
   list with boxes to check. Arrival notes and confirmation numbers are left off unless you tick them.
-- **Ideas** come from anyone, and people say which ones they're in for. A planner puts them on a day.
+- **Travel** is its own tab: how each person gets there and home, your flights, the drives, and cars with their drivers and open seats. You say your own, and a planner can say anyone's.
+- **Ideas**, under Days, come from anyone, and people say which ones they're in for. A planner puts them on a day.
 - **Splitting up** is two things on the plan at the same time with different people in them. Each person's day shows their own in full and the others' as one
   line, and so does their calendar file. A planner can pick for someone else, and sees who hasn't picked.
 - **Deleting a trip** is at the bottom of the sheet where a planner changes its name and dates. It takes everything on it, for everyone, and there is no
