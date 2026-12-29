@@ -1,6 +1,6 @@
 // Keeps the app and the last copy of the trip on the phone, for the long stretches with no signal.
 // The network always comes first for the trip, so what's kept is only used when there's nothing newer to be had.
-const SHELL = "shell-v1";
+const SHELL = "shell-v2";
 // Signing out deletes this one (web/src/SignIn.tsx).
 const DATA = "data-v1";
 

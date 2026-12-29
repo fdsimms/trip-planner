@@ -97,17 +97,21 @@ export interface Stay extends StayFacts {
   keys: Record<Part, string>;
 }
 
+/** What the drawing at the top of a trip shows (web/src/art.tsx). A planner picks it. */
+export const SCENES = ["harbor", "mountains", "beach", "city", "lake", "desert"] as const;
+export type Scene = (typeof SCENES)[number];
+
 export interface Person {
   id: string;
   name: string;
-  /** The color of their house in the row at the top (web/src/art.tsx). */
+  /** Their color, behind their initial wherever they're shown (web/src/art.tsx). */
   color: number;
   planner: boolean;
   /** Has opened their link. */
   joined: boolean;
   /** What they sign in with, once they've added it. Only they and the planners are sent it. */
   email: string | null;
-  /** Nothing is waiting for them. Everyone sees this (it lights their windows), but not what they answered. */
+  /** Nothing is waiting for them. The web app no longer draws it, but a page that was already open still reads it. */
   ready: boolean;
   /** Only the planner is sent anyone else's. */
   wants: Wants | null;
@@ -187,6 +191,7 @@ export interface DateChoice { id: string; from: string; to: string; answers: { p
 export interface TripView {
   id: string;
   title: string;
+  scene: Scene;
   /** Both or neither: a trip can start before anyone knows when it is. */
   startsOn: string | null;
   endsOn: string | null;

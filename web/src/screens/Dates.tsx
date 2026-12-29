@@ -93,7 +93,7 @@ function Everyone() {
         const said = (l: typeof trip.people, yes: string, some = yes) => l.length > 0 && <span>{l.length < 4 ? names(l.map((p) => p.name)) : `${l.length} people`} {l.length === 1 ? yes : some}</span>;
         return <li key={c.id}><button type="button" className="line whenline" onClick={() => setOpen(c.id)}>
           <span className="grow"><b>{rangeText(c.from, c.to)}</b><Facts span={c} />
-            <span className="faces" aria-hidden="true">{trip.people.map((p) => { const a = c.answers.find((x) => x.personId === p.id)?.answer; return <i key={p.id} className={a}><Face person={{ color: p.color, ready: a === "works" }} size={30} />{a && <svg viewBox="0 0 12 12"><path d={{ works: "M2.500 6.500 5 9l4.500-6", maybe: "M2.500 6h7", no: "M3 3l6 6M9 3 3 9" }[a]} /></svg>}</i>; })}</span>
+            <span className="faces" aria-hidden="true">{trip.people.map((p) => { const a = c.answers.find((x) => x.personId === p.id)?.answer; return <i key={p.id} className={a}><Face person={p} size={30} />{a && <svg viewBox="0 0 12 12"><path d={{ works: "M2.500 6.500 5 9l4.500-6", maybe: "M2.500 6h7", no: "M3 3l6 6M9 3 3 9" }[a]} /></svg>}</i>; })}</span>
             {all ? <span className="tag works">Works for everyone</span> : <span className="block">{said(w.no, "can't")}{said(w.maybe, "could make it work")}{!w.no.length && !w.maybe.length && <span>{w.works.length ? `Works for ${w.works.length} so far` : "No answers yet"}</span>}</span>}
           </span><Icon name="next" /></button></li>;
       })}</ul></section>

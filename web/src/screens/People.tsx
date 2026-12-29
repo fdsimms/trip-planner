@@ -44,7 +44,7 @@ function PersonSheet({ person: p, invite, onClose }: { person: Person; invite: (
   const mine = p.id === me.id;
   return (
     <Sheet title={mine ? "You" : p.name} onClose={onClose}>
-      <div className="paints" role="group" aria-label="House color">{PAINTS.map((_, i) => <button type="button" key={i} aria-label={PAINT_NAMES[i]} aria-pressed={p.color === i} onClick={() => act("PATCH", `/people/${p.id}`, { color: i })}><Face person={{ color: i, ready: true }} size={44} /></button>)}</div>
+      <div className="paints" role="group" aria-label="Color">{PAINTS.map((_, i) => <button type="button" key={i} aria-label={PAINT_NAMES[i]} aria-pressed={p.color === i} onClick={() => act("PATCH", `/people/${p.id}`, { color: i })}><Face person={{ color: i, name }} size={44} /></button>)}</div>
       <Field label="Name" value={name} onChange={(e) => setName(e.target.value)} />
       <Btn kind="main" disabled={name.trim() === p.name} onClick={() => act("PATCH", `/people/${p.id}`, { name }, "Saved")}>Save the name</Btn>
       {planner && !mine && (p.wants ? <section><h3>What they want in a place to stay</h3><dl>{wantsLines(p.wants).map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}</dl>{p.wants.more && <p className="quote">{p.wants.more}</p>}</section> : <p className="soft">They haven't said what they want in a place to stay.</p>)}

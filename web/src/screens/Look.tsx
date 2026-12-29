@@ -69,7 +69,7 @@ function Pictures({ stay, part, roomId }: { stay: Stay; part: Part; roomId?: str
     }
     if (part === "cost" || part === "nearby") return null;
     const room = stay.rooms.find((r) => r.id === roomId);
-    return <figure className="frame">{part === "around" ? <AroundArt around={stay.around} /> : part === "room" ? <RoomArt /> : <StairsArt steps={room?.steps == null ? stay.doorSteps : room.steps + (stay.doorSteps ?? 0)} />}<figcaption>A drawing, not the real place</figcaption></figure>;
+    return <figure className="frame">{part === "around" ? <AroundArt around={stay.around} scene={trip.scene} /> : part === "room" ? <RoomArt /> : <StairsArt steps={room?.steps == null ? stay.doorSteps : room.steps + (stay.doorSteps ?? 0)} />}<figcaption>A drawing, not the real place</figcaption></figure>;
   }
   const count = (k: PhotoKind) => pics.filter((p) => p.kind === k).length;
   return (
@@ -87,7 +87,7 @@ function Done({ stay, onOpen, back }: { stay: Stay; onOpen: (step: number) => vo
   const planners = trip.people.filter((p) => p.planner && p.id !== me.id).map((p) => p.name);
   return (
     <div className="stack narrow done-page">
-      {!worries && <span className="pop"><Face person={{ color: me.color, ready: true }} size={96} /></span>}
+      {!worries && <span className="pop"><Face person={me} size={96} /></span>}
       <div><h1>{worries ? "Thanks for looking closely" : "You'd stay here"}</h1><p>{worries ? (planners.length ? `${planners.join(" and ")} will see what's bothering you${stay.booked && stay.cancelBy ? ", and there's time to change it" : ""}.` : "It's on the place's page.") : "You looked at all five parts, and they all work for you."}</p></div>
       <ul className="rows">{PARTS.map((p, i) => { const a = mine.find((x) => x.part === p); return <li key={p}><button type="button" className="line" onClick={() => onOpen(i)}><span className="grow">{PART_TITLES[p]}</span><b className={`tag ${a?.answer ?? ""}`}>{a ? (a.stale ? "Look again" : ANSWERS[a.answer]) : "Not looked at"}</b></button></li>; })}</ul>
       <p className="soft">Tap any of these to change it.</p>

@@ -1,14 +1,13 @@
 import { useEffect, useState } from "react";
-import type { Front as FrontView } from "../../../shared/types.ts";
-import { APP_NAME } from "../../../shared/app.ts";
+import type { Front as FrontView, Scene } from "../../../shared/types.ts";
 import { api } from "../api.ts";
 import { datesText, go } from "../ctx.ts";
 import { Btn, Choice, Field, Icon, Nothing } from "../ui.tsx";
-import { Face, Harbor } from "../art.tsx";
+import { Banner, Face } from "../art.tsx";
+import { Logo } from "../Logo.tsx";
+import { ScenePicker } from "../ScenePicker.tsx";
 import { SignInSteps, signOut } from "../SignIn.tsx";
 import { Loading } from "../App.tsx";
-
-const ROW = [0, 1, 2, 3, 4, 5].map((color) => ({ id: String(color), name: "", color, planner: false, joined: true, ready: color % 2 === 0, wants: null, email: null }));
 
 /** Without a link: signing in, then your trips, or a new one. */
 export function Front() {
@@ -32,9 +31,9 @@ export function Front() {
   );
   return (
     <main className="page front">
-      <Harbor people={ROW} />
+      <Banner />
       <div className="stack">
-        <div><h1>{trips.length || email ? "Your trips" : APP_NAME}</h1>{!trips.length && !email && <p>Plan a trip together.</p>}</div>
+        <div className="stack tight"><Logo />{trips.length || email ? <h2>Your trips</h2> : <p>Plan a trip together.</p>}</div>
         {trips.length > 0 && <ul className="rows">{trips.map((t) => <li key={t.id}><a className="line" href={`#/t/${t.id}`}><span className="grow"><b>{t.title}</b><span className="soft">{datesText(t)}</span></span><Icon name="next" /></a></li>)}</ul>}
         {!trips.length && email && <p>None yet. If somebody sent you a link to one, open it here.</p>}
         {!trips.length && needsEmail
@@ -55,6 +54,7 @@ export function SignInLink({ token }: { token: string }) {
 }
 
 function Start({ name }: { name: string }) {
+  const [scene, setScene] = useState<Scene>("harbor");
   const [f, setF] = useState({ title: "", startsOn: "", endsOn: "", name, others: "" });
   const [known, setKnown] = useState<boolean | undefined>();
   const [error, setError] = useState("");
@@ -65,7 +65,7 @@ function Start({ name }: { name: string }) {
       const others = f.others.split(/[\n,]/).map((s) => s.trim()).filter(Boolean);
       if (known == null) return setError("Say whether you know the dates.");
       if (known && (!f.startsOn || !f.endsOn)) return setError("Pick the first and last day.");
-      const { id } = await api<{ id: string }>("POST", "/trips", { ...f, ...(known ? {} : { startsOn: "", endsOn: "" }), others });
+      const { id } = await api<{ id: string }>("POST", "/trips", { ...f, scene, ...(known ? {} : { startsOn: "", endsOn: "" }), others });
       go(`/t/${id}${known ? "" : "/dates"}`);
     } catch (e) { setError((e as Error).message); }
   };
@@ -73,6 +73,7 @@ function Start({ name }: { name: string }) {
     <main className="page narrow"><div className="stack">
       <h1>Start a trip</h1>
       <Field label="Where are you going?" value={f.title} onChange={set("title")} placeholder="e.g. Nova Scotia" />
+      <ScenePicker value={scene} onChange={setScene} />
       <Choice label="Do you know the dates?" value={known === undefined ? undefined : known ? "yes" : "no"} options={[["yes", "Yes"], ["no", "Not yet"]]} onChange={(v) => setKnown(v === "yes")} />
       {known === false && <p className="hint">You can ask everyone which dates work for them next.</p>}
       {known && <div className="two"><Field label="First day" type="date" value={f.startsOn} onChange={set("startsOn")} /><Field label="Last day" type="date" min={f.startsOn} value={f.endsOn} onChange={set("endsOn")} /></div>}
@@ -94,7 +95,7 @@ export function Personal({ token }: { token: string }) {
 
 /** The link for a group text: which of these are you? */
 export function Group({ token }: { token: string }) {
-  const [got, setGot] = useState<{ title: string; startsOn: string | null; endsOn: string | null; people: { id: string; name: string; color: number }[] } | null>(null);
+  const [got, setGot] = useState<{ title: string; scene: Scene; startsOn: string | null; endsOn: string | null; people: { id: string; name: string; color: number }[] } | null>(null);
   const [error, setError] = useState("");
   useEffect(() => { api<NonNullable<typeof got>>("POST", "/group", { token }).then(setGot, (e: Error) => setError(e.message)); }, [token]);
   if (error && !got) return <main className="page"><Nothing title="Couldn't open the trip"><p>{error}</p></Nothing></main>;
@@ -104,12 +105,12 @@ export function Group({ token }: { token: string }) {
   };
   return (
     <main className="page front">
-      <Harbor people={got.people.map((p) => ({ ...p, planner: false, joined: true, ready: false, wants: null, email: null }))} />
+      <Banner scene={got.scene} />
       <div className="stack">
         <div><h1>{got.title}</h1><p className="soft">{datesText(got)}</p></div>
         <h2>Which one is you?</h2>
         {error && <p className="note off" role="alert">{error}</p>}
-        <div className="who">{got.people.map((p) => <Btn key={p.id} onClick={() => join(p.id)}><Face person={{ color: p.color, ready: true }} size={44} />{p.name}</Btn>)}</div>
+        <div className="who">{got.people.map((p) => <Btn key={p.id} onClick={() => join(p.id)}><Face person={p} size={44} />{p.name}</Btn>)}</div>
         {!got.people.length && <p>Nobody has been added yet. Ask whoever is planning the trip.</p>}
       </div>
     </main>
