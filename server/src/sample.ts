@@ -106,6 +106,10 @@ for (const title of ["Bug spray", "First aid kit", "Binoculars", "A deck of card
 const packing = ((await robin("GET", T)) as TripView).packing;
 await lee("PATCH", `${T}/packing/${packing[2].id}`, { bring: true });
 for (const title of ["Coffee", "Bread", "Propane"]) await robin("POST", `${T}/packing`, { title, buy: true });
+for (const [i, way, how, at] of [[r, "there", "fly", "12:40"], [p, "there", "fly", "12:40"], [l, "there", "fly", "15:05"], [s, "there", "drive", "18:00"], [r, "home", "fly", "16:20"]] as const) await robin("PUT", `${T}/travel/${i}`, { way, how, at });
+const { cars: [van] } = (await robin("POST", `${T}/cars`, { title: "The van", driver: r, seats: 6, note: "Pick up at Gull Cove Airport at 1:15" })) as TripView;
+for (const person of [p, l]) await robin("PUT", `${T}/cars/${van.id}/riding`, { person, riding: true });
+await sam("POST", `${T}/cars`, { title: "Sam's car", driver: s, seats: 5 });
 await robin("PATCH", T, { notes: "Rental car help: 555-0100\nWhale boats, if it's stormy: 555-0142\nPut your photos here: https://photos.example.com/north-shore" });
 await robin("POST", `${T}/packing`, { title: "Rain jacket", mine: true });
 await robin("POST", `${T}/planned`, { title: "Rental van", cents: 64000, currency: "CAD", split: [] });

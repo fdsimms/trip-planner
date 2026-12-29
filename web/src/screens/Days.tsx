@@ -2,9 +2,10 @@ import { useState } from "react";
 import { STATUSES, STATUS_NAMES, type Item, type ItemKind, type Status } from "../../../shared/types.ts";
 import { daysBetween, weekdayText } from "../../../shared/dates.ts";
 import { isIdea, isSkipped, needsBooking, notPicked, stayOn, yourDay, sleepsOn, thereOn, sleepers } from "../../../shared/rules.ts";
-import { directions, driveText, go, mapOf, names, nameOf, site, timeText, useTrip } from "../ctx.ts";
+import { directions, driveText, mapOf, names, nameOf, site, timeText, useTrip } from "../ctx.ts";
 import { BookIt, bookText, bookerText } from "../Booking.tsx";
 import { Dates } from "./Dates.tsx";
+import { DaysSwitch } from "../DaysSwitch.tsx";
 import { timeline } from "../../../shared/timeline.ts";
 import { FirmOnly, StatusTag, isFirm } from "../Status.tsx";
 import { Comments } from "../Comments.tsx";
@@ -17,22 +18,18 @@ export function Days() {
   const [only, setOnly] = useState(false);
   const mixed = trip.items.some((i) => i.day && !isFirm(i));
   // With no dates there are no days yet, so this is where they're agreed on, beside a draft by day number.
-  if (!trip.startsOn || !trip.endsOn) return <Dates under={<WhichDays on="days" />} />;
+  if (!trip.startsOn || !trip.endsOn) return <Dates under={<DaysSwitch on="days" />} />;
   const days = daysBetween(trip.startsOn, trip.endsOn);
   return (
     <>
       <Head title="Day by day"><div className="row"><a className="btn small" href={`#/t/${trip.id}/print/days`}>Print</a><a className="btn small" href={`/api/trips/${trip.id}/calendar.ics`} download>Add to calendar</a></div></Head>
       {!planner && !trip.items.some((i) => i.day) && <p>Nothing is planned yet. <a href={`#/t/${trip.id}/ideas`}>Add an idea</a> for something you'd like to do.</p>}
+      <DaysSwitch on="days" />
       {mixed && <FirmOnly only={only} onChange={setOnly} />}
       <div className="days">{days.map((d) => <DayPlan key={d} day={d} title={weekdayText(d)} past={d < there.day} firm={mixed && only} sleep />)}</div>
     </>
   );
 }
-
-const WhichDays = ({ on }: { on: "days" | "draft" }) => {
-  const { trip } = useTrip();
-  return <div className="narrow"><Choice value={on} options={[["days", "Choose dates"], ["draft", "Draft plan"]]} onChange={(v) => go(`/t/${trip.id}/${v}`)} /></div>;
-};
 
 /** A plan by day number, for before there are dates. Picking them turns Day 1 into the first day. */
 export function Draft() {
@@ -47,7 +44,7 @@ export function Draft() {
   return (
     <>
       <Head title="Days">{count > 0 && <a className="btn small" href={`#/t/${trip.id}/print/days`}>Print</a>}</Head>
-      <WhichDays on="draft" />
+      <DaysSwitch on="draft" />
       <p className="soft">{count || planner ? "No dates yet. Day 1 becomes the first day of the dates you pick." : "Nothing is drafted yet."}</p>
       {mixed && <FirmOnly only={only} onChange={setOnly} />}
       <div className="days">{days.map((n) => <DayPlan key={n} draft={n} title={`Day ${n}`} firm={mixed && only} />)}</div>
@@ -177,9 +174,9 @@ function ForOthers({ item }: { item: Item }) {
 }
 
 /** Adds something, or changes it. With no day it's an idea. */
-export function ItemForm({ item, day, draft, onClose }: { item?: Item; day: string | null; draft?: number | null; onClose: () => void }) {
+export function ItemForm({ item, day, draft, kind: first = "do", onClose }: { item?: Item; day: string | null; draft?: number | null; /** What a new one starts as. */ kind?: ItemKind; onClose: () => void }) {
   const { trip, planner, act } = useTrip();
-  const [f, setF] = useState({ status: item?.status ?? ("firm" as Status), kind: item?.kind ?? ("do" as ItemKind), title: item?.title ?? "", day: day ?? "", draft: draft ? String(draft) : "", at: item?.at ?? "", until: item?.until ?? "", place: item?.place ?? "", note: item?.note ?? "", url: item?.url ?? "", confirmation: item?.confirmation ?? "", book: item?.book ?? false, bookBy: item?.bookBy ?? "", drive: item?.driveMinutes == null ? "" : String(item.driveMinutes) });
+  const [f, setF] = useState({ status: item?.status ?? ("firm" as Status), kind: item?.kind ?? first, title: item?.title ?? "", day: day ?? "", draft: draft ? String(draft) : "", at: item?.at ?? "", until: item?.until ?? "", place: item?.place ?? "", note: item?.note ?? "", url: item?.url ?? "", confirmation: item?.confirmation ?? "", book: item?.book ?? false, bookBy: item?.bookBy ?? "", drive: item?.driveMinutes == null ? "" : String(item.driveMinutes) });
   const [more, setMore] = useState(!!(item?.url || item?.confirmation || item?.driveMinutes || item?.until));
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const idea = !f.day && !f.draft;

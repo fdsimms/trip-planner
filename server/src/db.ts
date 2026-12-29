@@ -294,6 +294,32 @@ export const MIGRATIONS: string[] = [
   `,
   // Where the trip's clock is, such as America/Halifax. '' uses each phone's own.
   `ALTER TABLE trips ADD COLUMN time_zone TEXT NOT NULL DEFAULT '';`,
+  // How each person gets there and home, and the cars people are in (travel.ts). seats counts the driver's.
+  `
+  CREATE TABLE travel (
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    way TEXT NOT NULL,
+    how TEXT NOT NULL,
+    at TEXT,
+    note TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (person_id, way)
+  );
+  CREATE TABLE cars (
+    id TEXT PRIMARY KEY,
+    trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    driver_id TEXT REFERENCES people(id) ON DELETE SET NULL,
+    seats INTEGER NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    added_by TEXT REFERENCES people(id) ON DELETE SET NULL
+  );
+  CREATE INDEX cars_trip ON cars(trip_id);
+  CREATE TABLE car_people (
+    car_id TEXT NOT NULL REFERENCES cars(id) ON DELETE CASCADE,
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    PRIMARY KEY (car_id, person_id)
+  );
+  `,
 ];
 
 export function openDb(path: string): DB {

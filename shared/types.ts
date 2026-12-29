@@ -163,6 +163,31 @@ export interface Person extends Away {
   token?: string;
 }
 
+/** How someone is getting to the trip, or home from it. */
+export const HOWS = ["fly", "drive", "ride", "train", "bus", "ferry", "other"] as const;
+export type How = (typeof HOWS)[number];
+export const WAYS = ["there", "home"] as const;
+export type Way = (typeof WAYS)[number];
+export interface Travel {
+  personId: string;
+  way: Way;
+  how: How;
+  /** When they get there, or when they leave for home. The day is the person's `arrives` or `leaves`. */
+  at: string | null;
+  note: string;
+}
+export interface Car {
+  id: string;
+  title: string;
+  driver: string | null;
+  /** The driver's included. */
+  seats: number;
+  note: string;
+  /** Everyone in it but the driver. */
+  riders: string[];
+  addedBy: string | null;
+}
+
 export const ITEM_KINDS = ["do", "eat", "drive", "flight", "car", "other"] as const;
 export type ItemKind = (typeof ITEM_KINDS)[number];
 
@@ -288,6 +313,8 @@ export interface TripView {
   draftDays: number;
   planned: Planned[];
   questions: Question[];
+  travel: Travel[];
+  cars: Car[];
   packing: PackItem[];
   costs: Cost[];
   /** The link for a group text. Only the planner is sent it. */

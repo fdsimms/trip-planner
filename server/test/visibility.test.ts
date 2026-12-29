@@ -159,3 +159,13 @@ describe("who may change what", () => {
     expect((await t.pat.call("POST", `${t.T}/people`, { name: "Sam" })).status).toBe(200);
   });
 });
+
+describe("travel and cars", () => {
+  it("shows everyone on the trip how others are getting there, and who's in which car", async () => {
+    const t = await trip();
+    await t.pat.ok("PUT", `${t.T}/travel/${t.ids.pat}`, { way: "there", how: "fly", note: "AC 123" });
+    await t.pat.ok("POST", `${t.T}/cars`, { title: "The van", driver: t.ids.pat, seats: 5 });
+    const v = await t.view(t.lee);
+    expect([v.travel[0].note, v.cars[0].title]).toEqual(["AC 123", "The van"]);
+  });
+});
