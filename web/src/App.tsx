@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TripView } from "../../shared/types.ts";
+import { APP_NAME } from "../../shared/app.ts";
 import { dayKey } from "../../shared/dates.ts";
 import { waitingFor } from "../../shared/rules.ts";
 import { datesLeft } from "../../shared/when.ts";
@@ -7,6 +8,7 @@ import { api, ApiError, fromKept } from "./api.ts";
 import { canHold, withHeld } from "../../shared/held.ts";
 import { madeId, useHeld } from "./held.ts";
 import { TripContext, type Ctx } from "./ctx.ts";
+import { Mark, TopBar } from "./Logo.tsx";
 import { Btn, Icon, type IconName, Nothing } from "./ui.tsx";
 import { Front, Personal, Group, SignInLink } from "./screens/Front.tsx";
 import { Home } from "./screens/Home.tsx";
@@ -125,9 +127,11 @@ function Trip({ id, path }: { id: string; path: string[] }) {
   }[page] ?? <Home />;
   return (
     <TripContext.Provider value={ctx}>
+      <TopBar href={`#/t/${id}/`} />
       {kept && <p className="offline" role="status">No connection. {held.length ? `${held.length} ${held.length === 1 ? "change" : "changes"} will be sent when you have a signal.` : "This is the last copy on this device."}</p>}
       <main className={`page ${page === "" ? "front" : COLUMN.includes(page) || (page === "days" && !trip.startsOn) ? "column" : ""}`}>{screen}</main>
       <nav className="tabs" aria-label="Trip">
+        <a className="home-mark" href={`#/t/${id}/`} aria-label={`${APP_NAME}: Home`}><Mark size={36} /></a>
         <strong><TripSwitch /></strong>
         {TABS.map(([p, icon, label]) => <a key={p} href={`#/t/${id}/${p}`} aria-current={at === p ? "page" : undefined}><span className="tabicon"><Icon name={icon} />{waiting[p] && <i title="Something is waiting for you" />}</span>{label}</a>)}
       </nav>
