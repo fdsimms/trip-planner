@@ -59,10 +59,14 @@ without asking the owner:
 
 ## Screens
 
-- White, ink, one gray, and the paint on the houses. Yellow means "for you" or "not what you asked for". Colors and sizes come from the top of
+- White, ink, one gray, and paint for people and buildings. Yellow means "for you" or "not what you asked for". Colors and sizes come from the top of
   `web/src/styles.css`, never a literal in a screen.
 - A screen has one main action. Something new goes under More or in a sheet before it gets a tab.
-- People are houses in their own color (`Face`, `Harbor` in `web/src/art.tsx`), and lit windows mean nothing is waiting for them. That's the decoration.
+- People are a circle with their initial in their own color (`Face`, `web/src/art.tsx`). Who's waiting is said in words.
+- The decoration is the trip's scene (`Banner`, picked by a planner). Its buildings are scenery: never one per person, and every window is lit
+  (the owner's choice, 29 December 2026, over a house each whose lights showed who was waiting). Something new about a person goes beside their initial.
+- The logo is `Mark` (`web/src/Logo.tsx`), a W drawn as a route (the owner's pick, 29 December 2026). `web/public/icon.svg`, both PNG icons and
+  `client/assets/icon.png` are the same drawing, so change them together.
 - There are no tests for screens. Check a change at 320px, 390px and 1280px, dark, and with large text (`html { font-size: 24px }`).
 - Mock up a new screen or a layout change and let the owner pick before building it. The PR says `Mock: <shown and picked>` or `Mock: skipped, <why>`.
 - "The owner's choice" in a comment marks a decision: ask before changing what it describes.

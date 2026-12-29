@@ -106,7 +106,7 @@ for (const x of v.people) console.log(`${x.name}: http://localhost:5173/#/p/${x.
 
 // The same people, still choosing between long weekends in the fall. The fourth has a holiday on its Monday.
 const year = Number(today.slice(0, 4)) + (today.slice(5) > "08-15" ? 1 : 0);
-const weekend = await robin("POST", "/trips", { title: "A long weekend in the hills", name: "Robin", others: ["Pat", "Lee", "Sam", "Alex", "Jo"] });
+const weekend = await robin("POST", "/trips", { title: "A long weekend in the hills", scene: "mountains", name: "Robin", others: ["Pat", "Lee", "Sam", "Alex", "Jo"] });
 const W = `/trips/${weekend.id}`;
 const w: TripView = await robin("POST", `${W}/dates`, { choices: spansIn(5, 3, `${year}-09-17`, `${year}-11-10`).slice(0, 8), answerBy: addDays(today, 10) });
 const alex = browser();

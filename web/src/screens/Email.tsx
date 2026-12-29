@@ -30,7 +30,7 @@ export function Email() {
 
 const PUT_OFF = "no-email-yet";
 const wasPutOff = () => { try { return localStorage.getItem(PUT_OFF) === "1"; } catch { return false; } };
-/** On Home, once, for someone who only has their link. It's an offer, so it never keeps their lights off. */
+/** On Home, once, for someone who only has their link. It's an offer, so it never counts as something waiting for them. */
 export function EmailOffer() {
   const { trip, me } = useTrip();
   const [gone, setGone] = useState(wasPutOff);

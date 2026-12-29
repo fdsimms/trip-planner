@@ -11,7 +11,7 @@ export const photoUrl = (trip: string, id: string) => `/api/trips/${trip}/photos
 export function Cover({ stay }: { stay: Stay }) {
   const { trip } = useTrip();
   const p = stay.photos.find((x) => x.kind === "road") ?? stay.photos.find((x) => x.kind === "above") ?? stay.photos.find((x) => x.kind === "listing");
-  return <div className="cover">{p ? <img src={photoUrl(trip.id, p.id)} alt={`The outside of ${stay.title}`} loading="lazy" /> : <AroundArt around={stay.around} />}</div>;
+  return <div className="cover">{p ? <img src={photoUrl(trip.id, p.id)} alt={`The outside of ${stay.title}`} loading="lazy" /> : <AroundArt around={stay.around} scene={trip.scene} />}</div>;
 }
 const roomOf = (s: Stay, me: string) => s.rooms.find((r) => r.people.includes(me)) ?? null;
 

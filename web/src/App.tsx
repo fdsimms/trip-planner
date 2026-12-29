@@ -44,6 +44,8 @@ export function App() {
 }
 
 const TABS: [string, IconName, string][] = [["", "home", "Home"], ["days", "days", "Days"], ["houses", "houses", "Stays"], ["ideas", "ideas", "Ideas"], ["more", "more", "More"]];
+/** Pages that are one column of things to read. */
+const COLUMN = ["more", "notes", "packing", "costs", "people", "questions", "wants", "claude", "email", "dates", "edit"];
 const UNDER: Record<string, string> = { dates: "more", packing: "more", costs: "more", people: "more", questions: "more", wants: "more", notes: "more", claude: "more", email: "more", house: "houses", look: "houses", edit: "houses" };
 
 function Trip({ id, path }: { id: string; path: string[] }) {
@@ -123,7 +125,7 @@ function Trip({ id, path }: { id: string; path: string[] }) {
   return (
     <TripContext.Provider value={ctx}>
       {kept && <p className="offline" role="status">No connection. {held.length ? `${held.length} ${held.length === 1 ? "change" : "changes"} will be sent when you have a signal.` : "This is the last copy on this device."}</p>}
-      <main className={`page ${page === "" ? "front" : ""}`}>{screen}</main>
+      <main className={`page ${page === "" ? "front" : COLUMN.includes(page) || (page === "days" && !trip.startsOn) ? "column" : ""}`}>{screen}</main>
       <nav className="tabs" aria-label="Trip">
         <strong>{trip.title}</strong>
         {TABS.map(([p, icon, label]) => <a key={p} href={`#/t/${id}/${p}`} aria-current={at === p ? "page" : undefined}><span className="tabicon"><Icon name={icon} />{waiting[p] && <i title="Something is waiting for you" />}</span>{label}</a>)}

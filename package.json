@@ -2,7 +2,9 @@
   "name": "trip-planner",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.18" },
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
     "dev:api": "node --watch server/src/index.ts",
     "dev:web": "vite",
@@ -20,6 +22,7 @@
   },
   "devDependencies": {
     "@fontsource/atkinson-hyperlegible": "^5.1.0",
+    "@fontsource/bricolage-grotesque": "^6.0.2",
     "@types/node": "^22.18.0",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",

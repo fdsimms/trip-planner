@@ -2,13 +2,13 @@ import { type DB, newId, newToken, sha256, tx } from "./db.ts";
 import { HttpError } from "./errors.ts";
 import { type Body, clock, day, link, oneOf, text, whole, yes } from "./check.ts";
 import { partKey, photosOf, roomsOf, staysOf } from "./stays.ts";
-import { ITEM_KINDS, PARTS, type Answer, type Cost, type Item, type Part, type Person, type TripCard, type TripView, type Wants } from "../../shared/types.ts";
+import { ITEM_KINDS, PARTS, SCENES, type Answer, type Cost, type Item, type Part, type Person, type Scene, type TripCard, type TripView, type Wants } from "../../shared/types.ts";
 import { datesOf, setDates, span } from "./dates.ts";
 import { datesLeft } from "../../shared/when.ts";
 import { type Account, accountOf, keep } from "./accounts.ts";
 import { isReady } from "../../shared/rules.ts";
 
-export interface TripRow { id: string; title: string; /** '' for both until the dates are picked. */ starts_on: string; ends_on: string; asking: number; dates_by: string | null; token: string; notes: string }
+export interface TripRow { id: string; title: string; /** '' for both until the dates are picked. */ starts_on: string; ends_on: string; asking: number; dates_by: string | null; token: string; notes: string; scene: Scene }
 export interface PersonRow { id: string; trip_id: string; name: string; color: number; planner: number; token: string; wants: string | null; joined_at: string | null; dates_note: string; account_id: string | null; email: string | null }
 export interface Me { trip: TripRow; me: { id: string; name: string; planner: boolean }; person: PersonRow; people: PersonRow[]; /** Who this browser is signed in as, if anyone. */ account?: Account }
 
@@ -53,15 +53,18 @@ const remember = (db: DB, key: string, tripId: string, personId: string, at: str
   if (account) keep(db, account.id, personId);
 };
 
+const sceneOf = (v: unknown) => oneOf(v, SCENES, "The kind of place");
+
 export function startTrip(db: DB, key: string, b: Body, at: string): string {
   const title = text(b.title, "Where you're going", 60, true);
   // Without either, the dates are still to be agreed on.
   const [from, to] = b.startsOn || b.endsOn ? span(b) : ["", ""];
+  const scene = sceneOf(b.scene ?? "harbor");
   const names = [b.name, ...(Array.isArray(b.others) ? b.others : [])];
   if (names.length > 30) throw new HttpError(400, "A trip can have up to 30 people.");
   return tx(db, () => {
     const id = newId();
-    db.prepare("INSERT INTO trips (id, title, starts_on, ends_on, asking, token, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(id, title, from, to, from ? 0 : 1, newToken(), at);
+    db.prepare("INSERT INTO trips (id, title, starts_on, ends_on, asking, token, created_at, scene) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(id, title, from, to, from ? 0 : 1, newToken(), at, scene);
     names.forEach((n, i) => {
       const person = insertPerson(db, id, nameOf(n, peopleOf(db, id)), i, i === 0);
       if (i === 0) remember(db, key, id, person, at);
@@ -73,8 +76,10 @@ export function changeTrip(db: DB, on: Me, b: Body) {
   if ("notes" in b) return void db.prepare("UPDATE trips SET notes = ? WHERE id = ?").run(text(b.notes, "Good to know", 4000), on.trip.id);
   const [from, to] = on.trip.starts_on || b.startsOn || b.endsOn ? span(b) : ["", ""];
   const title = text(b.title, "Where you're going", 60, true);
+  // A page from before there was a choice doesn't send one.
+  const scene = b.scene === undefined ? on.trip.scene : sceneOf(b.scene);
   tx(db, () => {
-    db.prepare("UPDATE trips SET title = ? WHERE id = ?").run(title, on.trip.id);
+    db.prepare("UPDATE trips SET title = ?, scene = ? WHERE id = ?").run(title, scene, on.trip.id);
     // The same dates again is only a new name, so people who are being asked still are.
     if (from !== on.trip.starts_on || to !== on.trip.ends_on) setDates(db, on.trip.id, from, to);
   });
@@ -96,7 +101,7 @@ const byGroupLink = (db: DB, token: unknown) => {
 /** What the group's link shows before someone says who they are. Planners aren't offered: that takes their own link. */
 export function lookAtGroupLink(db: DB, b: Body) {
   const t = byGroupLink(db, b.token);
-  return { title: t.title, startsOn: t.starts_on || null, endsOn: t.ends_on || null, people: peopleOf(db, t.id).filter((p) => !p.planner).map(({ id, name, color }) => ({ id, name, color })) };
+  return { title: t.title, scene: t.scene, startsOn: t.starts_on || null, endsOn: t.ends_on || null, people: peopleOf(db, t.id).filter((p) => !p.planner).map(({ id, name, color }) => ({ id, name, color })) };
 }
 export function joinByGroupLink(db: DB, key: string, b: Body, at: string): string {
   const t = byGroupLink(db, b.token);
@@ -213,7 +218,7 @@ export function tripView(db: DB, on: Me): TripView {
   const packing = (db.prepare("SELECT * FROM packing WHERE trip_id = ? AND (owner_id IS NULL OR owner_id = ?) ORDER BY rowid").all(trip.id, me.id) as { id: string; title: string; owner_id: string | null; brought_by: string | null; buy: number; packed: number }[]).map((p) => ({
     id: p.id, title: p.title, mine: !!p.owner_id, buy: !!p.buy, broughtBy: p.brought_by, packed: !!p.packed }));
   return {
-    id: trip.id, title: trip.title, startsOn: trip.starts_on || null, endsOn: trip.ends_on || null, dates, notes: trip.notes, me: me.id, signedIn: !!on.person.account_id && on.account?.id === on.person.account_id,
+    id: trip.id, title: trip.title, scene: trip.scene, startsOn: trip.starts_on || null, endsOn: trip.ends_on || null, dates, notes: trip.notes, me: me.id, signedIn: !!on.person.account_id && on.account?.id === on.person.account_id,
     people: people.map((p): Person => ({ id: p.id, name: p.name, color: p.color, planner: !!p.planner, joined: !!p.joined_at, email: sees(p.id) ? p.email : null, ready: isReady(p, all, unanswered(p.id), datesLeft({ dates }, p.id).length), wants: sees(p.id) && p.wants ? JSON.parse(p.wants) : null, ...(me.planner ? { unanswered: unanswered(p.id), token: p.token } : {}) })),
     stays: all.map((s) => ({ ...s, answers: s.answers.filter((a) => sees(a.personId)) })), items: itemsOf(db, trip.id), questions, packing, costs: costsOf(db, trip.id),
     ...(me.planner ? { token: trip.token } : {}),
