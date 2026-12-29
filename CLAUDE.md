@@ -43,8 +43,8 @@ without asking the owner:
 - **A trip may have no dates yet** (`startsOn` and `endsOn` are null), so anything about days has to work without them. Which dates to ask about, how
   they're ranked and what a pick disturbs is `shared/when.ts`. Silence is never a yes, and a planner sees who can't come before picking.
 - **Claude acts as the person who connected it** (`server/src/mcp.ts`): every tool goes through `onTripAs`, `tripView` and the functions the app's
-  routes call. It's never given anyone's link, and it can't answer about a house or dates, pick the dates, vote, say what's around a house or show one to everyone: it would take
-  that from the listing, which is the mistake this app exists to prevent. Something new for planners to fill in gets a field in `save_house` or
+  routes call. It's never given anyone's link, and it can't answer about a house or dates, pick the dates, vote or show a place to everyone. It may say
+  what's around a place (the owner's choice, 29 December 2026). Something new for planners to fill in gets a field in `save_house` or
   `save_plan_item`, unless somebody has to have looked first.
 - **Who a browser is on a trip comes from the `places` view** (`server/src/db.ts`): a link it opened, or the email it's signed in with. Ask it, never `devices` or
   `sessions` alone. `server/src/accounts.ts` has the rest: an email is seen by its person and the planners and never by Claude, asking for a code says the same thing to

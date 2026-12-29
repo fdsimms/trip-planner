@@ -173,7 +173,7 @@ describe("what Claude sees", () => {
 });
 
 describe("what Claude changes", () => {
-  it("fills in a place to stay, but can't say what's around it or show it to everyone", async () => {
+  it("fills in a place to stay, but can't show it to everyone", async () => {
     const s = await trip();
     const c = await connect(s, s.robin);
     const made = await c.tool("save_house", { trip_id: s.id, title: "Red cottage", url: "https://stays.example/1", total: 812.5, currency: "CAD", rooms: [{ name: "Loft", bed: "Queen" }] });
@@ -181,12 +181,13 @@ describe("what Claude changes", () => {
     expect(made.data.next).toContain("shown to everyone from the app");
     expect(made.data.notKnownYet).toContain("We don't know what's around it yet");
     expect(await s.stay(s.robin, id)).toMatchObject({ around: "unknown", neighbors: "unknown", spot: "rough", shown: false, booked: false, totalCents: 81250, rooms: [{ name: "Loft", bed: "Queen", shower: "unknown", steps: null }] });
-    for (const more of [{ around: "alone" }, { shown: true }, { neighbors: "far" }]) {
+    for (const more of [{ shown: true }]) {
       const r = await rpc(s, c.tokens.access_token, "tools/call", { name: "save_house", arguments: { trip_id: s.id, house_id: id, ...more } });
       expect(JSON.stringify(r.json)).toContain(Object.keys(more)[0]);
       expect(r.json.result?.isError ?? !!r.json.error).toBe(true);
     }
-    expect(await s.stay(s.robin, id)).toMatchObject({ around: "unknown", neighbors: "unknown", shown: false });
+    await c.tool("save_house", { trip_id: s.id, house_id: id, around: "alone", neighbors: "far", around_note: "Trees on three sides." });
+    expect(await s.stay(s.robin, id)).toMatchObject({ around: "alone", neighbors: "far", aroundNote: "Trees on three sides.", shown: false });
   });
 
   it("leaves what it wasn't sent, keeps who's in each room, and says whose answers no longer count", async () => {
@@ -293,6 +294,6 @@ describe("what Claude changes", () => {
     const { json } = await rpc(s, c.tokens.access_token, "tools/list");
     expect(json.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(["add_cost", "add_dates", "add_good_to_know", "add_to_list", "ask_question", "check_off", "get_house", "get_lists_and_costs", "get_trip", "get_trips", "remove_plan_item", "save_house", "save_plan_item", "set_coming", "whats_left"]);
     const fields = Object.keys(json.result.tools.find((t: { name: string }) => t.name === "save_house").inputSchema.properties);
-    for (const f of ["around", "neighbors", "around_note", "shown"]) expect(fields).not.toContain(f);
+    expect(fields).not.toContain("shown");
   });
 });
