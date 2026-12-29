@@ -1,5 +1,6 @@
 import type { News } from "./news.ts";
 import type { PayWays } from "./pay.ts";
+import type { SentIn } from "./sent.ts";
 import type { CancelPolicy } from "./refunds.ts";
 // What the server sends and the web app shows.
 
@@ -252,6 +253,10 @@ export type DateAnswer = "works" | "maybe" | "no";
 export interface DateChoice { id: string; from: string; to: string; answers: { personId: string; answer: DateAnswer }[] }
 
 export interface TripView {
+  /** Things can be sent in by email here. */
+  sendsIn?: boolean;
+  /** What's been sent in and not dealt with: everyone's for a planner, your own otherwise. */
+  sent?: SentIn[];
   /** For a planner: what they haven't seen (news.ts), newest first. */
   news?: News[];
   /** For a planner: whether they're emailed when something doesn't work for someone. */

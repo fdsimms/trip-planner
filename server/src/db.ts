@@ -292,6 +292,32 @@ export const MIGRATIONS: string[] = [
     PRIMARY KEY (planner_id, person_id, stay_id)
   );
   `,
+  // Sending things in by email (inbox.ts). inbox is the start of someone's own address. A row that's been dealt with
+  // keeps only email_id, so the same email delivered again isn't taken twice. drafts is null until it's been read.
+  `
+  ALTER TABLE people ADD COLUMN inbox TEXT;
+  CREATE UNIQUE INDEX people_inbox ON people(inbox);
+  CREATE TABLE sent (
+    id TEXT PRIMARY KEY,
+    trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    email_id TEXT NOT NULL,
+    at TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    body TEXT NOT NULL,
+    drafts TEXT,
+    done INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (person_id, email_id)
+  );
+  CREATE INDEX sent_trip ON sent(trip_id);
+  CREATE TABLE sent_files (
+    id TEXT PRIMARY KEY,
+    sent_id TEXT NOT NULL REFERENCES sent(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    type TEXT NOT NULL,
+    bytes BLOB NOT NULL
+  );
+  `,
 ];
 
 export function openDb(path: string): DB {

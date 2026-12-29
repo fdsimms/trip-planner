@@ -3,6 +3,7 @@ import { amountsProblem } from "../../shared/costs.ts";
 import { type DB, newId, newToken, sha256, tx } from "./db.ts";
 import { HttpError } from "./errors.ts";
 import { type Body, clock, day, link, notPast, oneOf, text, whole, yes } from "./check.ts";
+import { sentOf } from "./inbox.ts";
 import { partKey, photosOf, roomsOf, staysOf } from "./stays.ts";
 import { ITEM_KINDS, PARTS, SCENES, STATUSES, type Answer, type Cost, type Item, type Part, type Person, type Scene, type TripCard, type TripView, type Wants } from "../../shared/types.ts";
 import { datesOf, setDates, span } from "./dates.ts";
@@ -210,7 +211,7 @@ export function setPay(db: DB, on: Me, b: Body) {
 export function freshLink(db: DB, key: string, on: Me, id: string) {
   personIn(planning(on), id);
   tx(db, () => {
-    db.prepare("UPDATE people SET token = ? WHERE id = ?").run(newToken(), id);
+    db.prepare("UPDATE people SET token = ?, inbox = NULL WHERE id = ?").run(newToken(), id);
     const mine = id === on.me.id, hash = sha256(key);
     db.prepare("DELETE FROM devices WHERE person_id = ? AND key_hash != ?").run(id, mine ? hash : "");
     // Whoever had the old link could have added an email of their own, so for anyone else that goes too.
@@ -283,7 +284,7 @@ export function tripView(db: DB, on: Me): TripView {
   return {
     id: trip.id, title: trip.title, scene: trip.scene, startsOn: trip.starts_on || null, endsOn: trip.ends_on || null, dates, notes: trip.notes, me: me.id, signedIn: !!on.person.account_id && on.account?.id === on.person.account_id,
     people: people.map((p): Person => ({ id: p.id, name: p.name, color: p.color, planner: !!p.planner, joined: !!p.joined_at, pay: p.pay ? JSON.parse(p.pay) : {}, arrives: p.arrives, leaves: p.leaves, email: sees(p.id) ? p.email : null, ready: isReady(p, all, unanswered(p.id), datesLeft({ dates }, p.id).length), wants: sees(p.id) && p.wants ? JSON.parse(p.wants) : null, ...(me.planner ? { unanswered: unanswered(p.id), token: p.token } : {}) })),
-    stays: all.map((s) => ({ ...s, answers: s.answers.filter((a) => sees(a.personId)) })), items, questions, packing, costs: costsOf(db, trip.id), planned: plannedOf(db, trip.id),
+    stays: all.map((s) => ({ ...s, answers: s.answers.filter((a) => sees(a.personId)) })), items, questions, packing, costs: costsOf(db, trip.id), planned: plannedOf(db, trip.id), sent: sentOf(db, on),
     draftDays: trip.starts_on ? 0 : Math.max(trip.draft_days, ...items.map((i) => i.draftDay ?? 0)),
     ...(me.planner ? { token: trip.token, news: newsFor(db, on, all, dates), alerts: !on.person.no_alerts } : {}),
   };
