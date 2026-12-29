@@ -3,6 +3,7 @@ import { get } from "node:https";
 import { isIP, type LookupFunction } from "node:net";
 import { HttpError } from "./errors.ts";
 import { MAX_PHOTO } from "./stays.ts";
+import { APP_NAME } from "../../shared/app.ts";
 
 // A picture from an address, for Claude to add to a place (mcp.ts). The server fetches whatever it's given, so it must never
 // reach anything private: Fly's internal network (fdaa::/16), localhost, the LAN ranges. The check runs inside the connection's
@@ -50,7 +51,7 @@ export function fetchPicture(raw: string, hops = 0): Promise<Buffer> {
     const host = url.hostname.replace(/^\[|\]$/g, "");
     // An address written straight in has no name to look up, so it's checked here.
     if (url.protocol !== "https:" || url.port || (isIP(host) && !isPublicAddress(host))) return no();
-    const req = get(url, { lookup: publicLookup, signal: AbortSignal.timeout(10_000), headers: { Accept: "image/jpeg,image/png,image/webp" } }, (res) => {
+    const req = get(url, { lookup: publicLookup, signal: AbortSignal.timeout(10_000), headers: { Accept: "image/jpeg,image/png,image/webp", "User-Agent": `${APP_NAME}/1.0` } }, (res) => {
       const status = res.statusCode ?? 0;
       if (status >= 300 && status < 400 && res.headers.location) {
         res.destroy();

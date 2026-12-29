@@ -142,7 +142,7 @@ describe("who may change what", () => {
     const t = await trip();
     await t.robin.ok("POST", `${t.T}/items`, { title: "Ferry", day: "2027-07-17", at: "09:00" });
     const v = await t.robin.ok("PATCH", t.T, { title: "The coast", startsOn: "2027-07-10", endsOn: "2027-07-16" });
-    expect(v.items[0]).toMatchObject({ title: "Ferry", day: null, at: null });
+    expect(v.items[0]).toMatchObject({ title: "Ferry", day: null, at: "09:00" });
   });
   it("always has a planner", async () => {
     const t = await trip();

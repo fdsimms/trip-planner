@@ -52,7 +52,7 @@ function TripSheet({ onClose }: { onClose: () => void }) {
       <ScenePicker value={scene} onChange={setScene} />
       <div className="two"><Field label="First day" type="date" value={f.startsOn} onChange={(e) => setF({ ...f, startsOn: e.target.value })} /><Field label="Last day" type="date" min={f.startsOn} value={f.endsOn} onChange={(e) => setF({ ...f, endsOn: e.target.value })} /></div>
       {clears && <p className="hint">Leave the days empty while you're still choosing dates.</p>}
-      {lost > 0 && <p className="note off">{lost === 1 ? "1 thing is" : `${lost} things are`} planned outside these days. {lost === 1 ? "It" : "They"} will go back to Ideas.</p>}
+      {lost > 0 && <p className="note off">{lost === 1 ? "1 thing is" : `${lost} things are`} planned outside these days. {lost === 1 ? "It" : "They"} will go back to Ideas, keeping {lost === 1 ? "its" : "their"} times.</p>}
       <Btn kind="main" onClick={async () => { if (await act("PATCH", "", { ...f, scene }, "Saved")) onClose(); }}>Save</Btn>
     </Sheet>
   );

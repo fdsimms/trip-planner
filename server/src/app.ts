@@ -111,7 +111,7 @@ export function createApp(db: DB, cfg: Config) {
     return c.body(calendarFile(view, cfg.now()), 200, { "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": 'attachment; filename="trip.ics"' });
   });
 
-  api.post("/trips/:trip/dates", change((o, b) => addDates(db, T.planning(o), b)));
+  api.post("/trips/:trip/dates", change((o, b) => addDates(db, T.planning(o), b, at())));
   api.put("/trips/:trip/dates/answers", change((o, b) => answerDates(db, o, b)));
   api.post("/trips/:trip/dates/again", change((o) => askAgain(db, T.planning(o))));
   api.post("/trips/:trip/dates/:id/pick", change((o, _, c) => pickDates(db, T.planning(o), id(c))));
@@ -145,7 +145,7 @@ export function createApp(db: DB, cfg: Config) {
   api.patch("/trips/:trip/items/:id", change((o, b, c) => T.saveItem(db, o, id(c), b)));
   api.delete("/trips/:trip/items/:id", change((o, _, c) => T.removeItem(db, o, id(c))));
   api.put("/trips/:trip/items/:id/coming", change((o, b, c) => T.setComing(db, o, id(c), b)));
-  api.post("/trips/:trip/questions", change((o, b) => T.askQuestion(db, o, b)));
+  api.post("/trips/:trip/questions", change((o, b) => T.askQuestion(db, o, b, at())));
   api.put("/trips/:trip/questions/:id/vote", change((o, b, c) => T.vote(db, o, id(c), b)));
   api.put("/trips/:trip/questions/:id/settled", change((o, b, c) => T.settleQuestion(db, o, id(c), b)));
   api.delete("/trips/:trip/questions/:id", change((o, _, c) => T.removeQuestion(db, o, id(c))));

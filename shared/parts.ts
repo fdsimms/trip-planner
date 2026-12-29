@@ -86,7 +86,7 @@ export function partText(part: Part, stay: StayFacts, room: Room | null, wants: 
       if (!room.bed) flags.push({ kind: "unknown", title: "We don't know what bed it has", text: "We're finding out." });
     }
   } else if (part === "stairs") {
-    if (stay.doorSteps != null) lines.push(`There are ${steps(stay.doorSteps)} at the front door.`);
+    if (stay.doorSteps != null) lines.push(`There ${stay.doorSteps === 1 ? "is" : "are"} ${steps(stay.doorSteps)} at the front door.`);
     if (room?.steps != null) lines.push(room.steps ? `Then ${steps(room.steps)} up to your room.` : "Your room is on the same floor as the front door.");
     if (room && room.shower !== "unknown") lines.push(room.shower === "own" ? "You'd have your own shower." : "You'd share a shower.");
     lines.push(stay.stairsNote);

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { addDays, dayText, daysBetween, rangeText, weekdayText } from "../../../shared/dates.ts";
-import { openNights } from "../../../shared/rules.ts";
+import { openNights, stayProblems } from "../../../shared/rules.ts";
 import { bestFirst, datesLeft, isOver } from "../../../shared/when.ts";
 import { settleUp } from "../../../shared/costs.ts";
 import { money } from "../../../shared/parts.ts";
@@ -34,6 +34,7 @@ export function Home() {
           </div>
           {during && <><DayPlan day={today} title="Today" /><Tonight night={today} /></>}
           <ForYou />
+          <Problems />
           <EmailOffer />
         </div>
         <div className="stack"><Coming /></div>
@@ -76,6 +77,14 @@ function ForYou() {
       {rest.length > 0 && <ul className="rows">{rest.map((t) => <li key={t.title}><a className="line" href={t.href}><span className="grow">{t.title}<span className="soft">{t.text}</span></span><Icon name="next" /></a></li>)}</ul>}
     </section>
   );
+}
+
+/** For a planner: bookings and rooms that don't add up. */
+function Problems() {
+  const { trip, planner, today } = useTrip();
+  const list = planner && !isOver(trip, today) ? stayProblems(trip) : [];
+  if (!list.length) return null;
+  return <section><h2>Check these</h2><ul className="rows">{list.map((p) => <li key={p.text}><a className="line" href={`#/t/${trip.id}/houses/${p.stayId}`}><span className="grow">{p.text}</span><Icon name="next" /></a></li>)}</ul></section>;
 }
 
 /** Who's on the trip, and for a planner, who hasn't done their part, in words. */

@@ -1,6 +1,6 @@
 import { type DB, newId, tx } from "./db.ts";
 import { HttpError } from "./errors.ts";
-import { type Body, day, oneOf, text } from "./check.ts";
+import { type Body, day, notPast, oneOf, text } from "./check.ts";
 import type { Me } from "./trips.ts";
 import type { DateAnswer, TripView } from "../../shared/types.ts";
 import { MOST_CHOICES, tooLong } from "../../shared/when.ts";
@@ -17,10 +17,11 @@ export function span(b: Body): [string, string] {
   return [from, to];
 }
 /** The trip is on these days now, and nobody is being asked anymore. */
-export function setDates(db: DB, tripId: string, from: string, to: string) {
+export function setDates(db: DB, tripId: string, from: string, to: string): number {
   db.prepare("UPDATE trips SET starts_on = ?, ends_on = ?, asking = 0 WHERE id = ?").run(from, to, tripId);
-  // A plan on a day that isn't part of the trip anymore would be on no screen, so it's an idea again.
-  db.prepare("UPDATE items SET day = NULL, at = NULL, until = NULL WHERE trip_id = ? AND day IS NOT NULL AND (day < ? OR day > ?)").run(tripId, from, to);
+  // A plan on a day that isn't part of the trip anymore would be on no screen, so it's an idea again. It keeps its times,
+  // for when it's put on a day again. Says how many went.
+  return Number(db.prepare("UPDATE items SET day = NULL WHERE trip_id = ? AND day IS NOT NULL AND (day < ? OR day > ?)").run(tripId, from, to).changes);
 }
 
 export function datesOf(db: DB, { trip, people }: Me): TripView["dates"] {
@@ -34,18 +35,25 @@ export function datesOf(db: DB, { trip, people }: Me): TripView["dates"] {
 }
 
 /** Adds what isn't there yet, and starts asking. */
-export function addDates(db: DB, on: Me, b: Body) {
+export function addDates(db: DB, on: Me, b: Body, at: string): string[] {
   const wanted = (Array.isArray(b.choices) ? b.choices : []).map((c) => span({ startsOn: (c as Body | null)?.from, endsOn: (c as Body | null)?.to }));
   if (!wanted.length) throw new HttpError(400, "Pick at least one set of dates.");
   const here = datesOf(db, on).choices;
   const fresh = wanted.filter(([f, t], i) => !here.some((c) => c.from === f && c.to === t) && wanted.findIndex(([x, y]) => x === f && y === t) === i);
   if (!fresh.length) throw new HttpError(409, "Those dates are already on the list.");
   if (here.length + fresh.length > MOST_CHOICES) throw new HttpError(400, `You can ask about up to ${MOST_CHOICES} dates at once. Take some off first.`);
+  for (const [f] of fresh) notPast(f, at, "The first day");
   // Left out, the day to answer by stays as it was. Empty clears it.
   const by = "answerBy" in b ? day(b.answerBy, "The day to answer by") : on.trip.dates_by;
-  tx(db, () => {
-    for (const [f, t] of fresh) db.prepare("INSERT INTO date_choices (id, trip_id, starts_on, ends_on) VALUES (?, ?, ?, ?)").run(newId(), on.trip.id, f, t);
+  if (by !== on.trip.dates_by) notPast(by, at, "The day to answer by");
+  return tx(db, () => {
+    const ids = fresh.map(([f, t]) => {
+      const id = newId();
+      db.prepare("INSERT INTO date_choices (id, trip_id, starts_on, ends_on) VALUES (?, ?, ?, ?)").run(id, on.trip.id, f, t);
+      return id;
+    });
     db.prepare("UPDATE trips SET asking = 1, dates_by = ? WHERE id = ?").run(by, on.trip.id);
+    return ids;
   });
 }
 const choiceIn = (db: DB, on: Me, id: string) => {
@@ -66,9 +74,9 @@ export function answerDates(db: DB, on: Me, b: Body) {
     if ("note" in b) db.prepare("UPDATE people SET dates_note = ? WHERE id = ?").run(text(b.note, "Your note", 300), on.me.id);
   });
 }
-export function pickDates(db: DB, on: Me, id: string) {
+export function pickDates(db: DB, on: Me, id: string): number {
   const c = choiceIn(db, on, id);
-  tx(db, () => setDates(db, on.trip.id, c.starts_on, c.ends_on));
+  return tx(db, () => setDates(db, on.trip.id, c.starts_on, c.ends_on));
 }
 /** Everyone's answers are kept, so only what changed has to be said again. */
 export const askAgain = (db: DB, on: Me) => void db.prepare("UPDATE trips SET asking = 1 WHERE id = ?").run(on.trip.id);
