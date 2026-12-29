@@ -9,6 +9,9 @@
 }
 @media (prefers-color-scheme: dark) {
   :root { --ground: #0e1b21; --ink: #eef4f5; --soft: #a9bdc4; --line: #27414b; --gray: #172a32; --sea: #8fd0de; --on-sea: #0b2028; --flag: #453a1c; --flag-line: #a98a2a; --good: #17404a; --bad: #ff9d8f; --on-bad: #2b0b06; }
+  /* The page is already dark, so a sheet is lighter than it, with an edge. Its grays and lines step up with it. */
+  dialog.sheet { --ground: #1b3039; --gray: #284450; --line: #3d5c69; border: 1px solid var(--line); }
+  dialog.sheet::backdrop { background: rgb(0 0 0 / .7); }
 }
 * { box-sizing: border-box; }
 html { font-size: 18px; -webkit-text-size-adjust: 100%; }
