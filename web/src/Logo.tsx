@@ -9,3 +9,8 @@ export const Mark = ({ size = 44 }: { size?: number }) => (
   </svg>
 );
 export const Logo = () => <h1 className="logo"><Mark />{APP_NAME}</h1>;
+/** The bar across the top. A wide window with tabs has the mark beside them instead (App.tsx). */
+export const TopBar = ({ href = "#/" }: { href?: string }) => (
+  // Starting a trip and signing in are at "#/" already, so going there means loading it again.
+  <header className="brand"><a href={href} onClick={() => { if (location.hash === href) location.reload(); }}><Mark size={32} />{APP_NAME}</a></header>
+);

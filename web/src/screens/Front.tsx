@@ -4,7 +4,7 @@ import { api } from "../api.ts";
 import { datesText, go } from "../ctx.ts";
 import { Btn, Choice, Field, Icon, Nothing } from "../ui.tsx";
 import { Banner, Face } from "../art.tsx";
-import { Logo } from "../Logo.tsx";
+import { Logo, TopBar } from "../Logo.tsx";
 import { ScenePicker } from "../ScenePicker.tsx";
 import { SignInSteps, signOut } from "../SignIn.tsx";
 import { Loading } from "../App.tsx";
@@ -23,11 +23,11 @@ export function Front() {
   const needsEmail = got.asks && !email;
   if (starting && !needsEmail) return <Start name={trips[0]?.name ?? ""} />;
   if (starting || signingIn) return (
-    <main className="page narrow"><div className="stack">
+    <><TopBar /><main className="page narrow"><div className="stack">
       <div className="stack tight"><h1>{starting ? "First, your email" : "Sign in"}</h1>{trips.length > 0 && <p>The {trips.length === 1 ? "trip" : "trips"} you've opened here will be kept under it, so you can open them on any phone or computer.</p>}</div>
       <SignInSteps done={async () => { await load(); setSigningIn(false); }} />
       <Btn kind="ghost" onClick={() => { setStarting(false); setSigningIn(false); }}>Cancel</Btn>
-    </div></main>
+    </div></main></>
   );
   return (
     <main className="page front">
@@ -70,7 +70,7 @@ function Start({ name }: { name: string }) {
     } catch (e) { setError((e as Error).message); }
   };
   return (
-    <main className="page narrow"><div className="stack">
+    <><TopBar /><main className="page narrow"><div className="stack">
       <h1>Start a trip</h1>
       <Field label="Where are you going?" value={f.title} onChange={set("title")} placeholder="e.g. Nova Scotia" />
       <ScenePicker value={scene} onChange={setScene} />
@@ -82,7 +82,7 @@ function Start({ name }: { name: string }) {
       {error && <p className="note off" role="alert">{error}</p>}
       <Btn kind="main" onClick={start}>Start the trip</Btn>
       <a className="btn ghost" href="#/" onClick={() => location.reload()}>Cancel</a>
-    </div></main>
+    </div></main></>
   );
 }
 
@@ -104,6 +104,7 @@ export function Group({ token }: { token: string }) {
     try { const { id } = await api<{ id: string }>("POST", "/join", { token, personId }); location.replace(`#/t/${id}`); } catch (e) { setError((e as Error).message); }
   };
   return (
+    <><TopBar />
     <main className="page front">
       <Banner scene={got.scene} />
       <div className="stack">
@@ -113,6 +114,6 @@ export function Group({ token }: { token: string }) {
         <div className="who">{got.people.map((p) => <Btn key={p.id} onClick={() => join(p.id)}><Face person={p} size={44} />{p.name}</Btn>)}</div>
         {!got.people.length && <p>Nobody has been added yet. Ask whoever is planning the trip.</p>}
       </div>
-    </main>
+    </main></>
   );
 }
