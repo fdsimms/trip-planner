@@ -1,4 +1,4 @@
-# Wanderful
+# Wanderment
 
 Plan a trip together, each in your own time, and then use the plan while you're on it. One person does most of the planning.
 Everyone else opens a link: no account, no password, nothing to install.
@@ -39,12 +39,12 @@ Delete the `data` folder to start over.
 
 It runs on [Fly.io](https://fly.io) as one small machine with a volume for the database. It sleeps when nobody has it open.
 
-1. The address is the `app` line in `fly.toml`: `https://wanderful.fly.dev`. Every address on Fly.io has to be different from everyone else's, so if
-   `fly apps create` says that one is taken, use another there and in the commands below. The app is still called Wanderful.
+1. The address is the `app` line in `fly.toml`: `https://wanderment.fly.dev`. Every address on Fly.io has to be different from everyone else's, so if
+   `fly apps create` says that one is taken, use another there and in the commands below. The app is still called Wanderment.
 2. Create it, with a code of your own for starting trips, so strangers can't:
 
    ```bash
-   fly apps create wanderful
+   fly apps create wanderment
    fly volumes create trips_data --region ewr --size 1
    fly secrets set START_CODE="something only you know"
    fly deploy --ha=false
