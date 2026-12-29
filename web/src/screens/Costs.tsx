@@ -8,6 +8,7 @@ import { Btn, Choice, Field, Head, Icon, Nothing, Remove, Sheet } from "../ui.ts
 export function Costs() {
   const { trip, me, planner, act } = useTrip();
   const [open, setOpen] = useState<Cost | "new" | null>(null);
+  const [paying, setPaying] = useState("");
   const mineFirst = (o: { from: string; to: string }) => Number(o.from !== me.id && o.to !== me.id);
   const owes = settleUp(trip.costs).sort((a, b) => mineFirst(a) - mineFirst(b));
   const you = (id: string, start = false) => (id === me.id ? (start ? "You" : "you") : nameOf(trip, id));
@@ -16,7 +17,7 @@ export function Costs() {
       <Head title="Costs" back={`#/t/${trip.id}/more`}><Btn kind="small dark" onClick={() => setOpen("new")}><Icon name="plus" size={20} />Add</Btn></Head>
       <div className="stack narrow">
         {!trip.costs.length && <Nothing title="Nothing to split yet"><p>Add what you pay for as you go. The app works out who owes whom.</p></Nothing>}
-        {trip.costs.length > 0 && <section><h2>{owes.length ? "To be even" : "Everyone is even"}</h2><ul className="rows">{owes.map((o) => <li key={o.from + o.to + o.currency} className="line"><span className="grow">{you(o.from, true)} {o.from === me.id ? "owe" : "owes"} {you(o.to)}<b className="block">{money(o.cents, o.currency)}</b></span>{(o.from === me.id || o.to === me.id || planner) && <Btn kind="small" onClick={() => act("POST", "/costs", { title: "Paid back", cents: o.cents, currency: o.currency, paidBy: o.from, split: [o.to], payback: true }, "Marked as paid")}>Paid</Btn>}</li>)}</ul></section>}
+        {trip.costs.length > 0 && <section><h2>{owes.length ? "To be even" : "Everyone is even"}</h2><ul className="rows">{owes.map((o) => paying === o.from + o.to + o.currency ? <li key={paying} className="stack tight"><p>Did {you(o.from)} pay {you(o.to)} {money(o.cents, o.currency)}?</p><div className="row"><Btn kind="small dark" onClick={async () => { if (await act("POST", "/costs", { title: "Paid back", cents: o.cents, currency: o.currency, paidBy: o.from, split: [o.to], payback: true }, "Marked as paid")) setPaying(""); }}>Yes, mark it paid</Btn><Btn kind="small" onClick={() => setPaying("")}>Not yet</Btn></div></li> : <li key={o.from + o.to + o.currency} className="line"><span className="grow">{you(o.from, true)} {o.from === me.id ? "owe" : "owes"} {you(o.to)}<b className="block">{money(o.cents, o.currency)}</b></span>{(o.from === me.id || o.to === me.id || planner) && <Btn kind="small" onClick={() => setPaying(o.from + o.to + o.currency)}>Paid</Btn>}</li>)}</ul></section>}
         {trip.costs.length > 0 && <section><h2>What was paid</h2><ul className="rows">{trip.costs.map((c) => {
           const mine = planner || c.addedBy === me.id || c.paidBy === me.id;
           const what = <><span className="grow"><b>{c.payback ? `${you(c.paidBy, true)} paid ${you(c.split[0])} back` : c.title}</b>{!c.payback && <span className="soft">{you(c.paidBy, true)} paid, for {c.split.length === trip.people.length ? "everyone" : names(c.split.map((p) => you(p)))}</span>}</span><span>{money(c.cents, c.currency)}</span></>;

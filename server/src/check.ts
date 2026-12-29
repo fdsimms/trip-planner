@@ -1,5 +1,5 @@
 import { HttpError } from "./errors.ts";
-import { isDay } from "../../shared/dates.ts";
+import { addDays, dayKey, isDay } from "../../shared/dates.ts";
 
 // Checks what a browser sends. Each refuses with words the person can act on, or gives back a clean value.
 export type Body = Record<string, unknown>;
@@ -27,9 +27,14 @@ export function day(v: unknown, what: string): string | null {
   if (!isDay(v)) throw bad(`${what} isn't a date.`);
   return v;
 }
+/** Refuses a day that's over. A day's grace, since the server's clock isn't the person's. `at` is the moment now. */
+export function notPast(d: string | null, at: string, what: string): string | null {
+  if (d && d < addDays(dayKey(new Date(at)), -1)) throw bad(`${what} has already passed.`);
+  return d;
+}
 export function clock(v: unknown, what: string): string | null {
   if (v == null || v === "") return null;
-  if (typeof v !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) throw bad(`${what} isn't a time.`);
+  if (typeof v !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) throw bad(`${what} isn't a time. Write it like 18:00.`);
   return v;
 }
 /** A web address, or nothing. Only http and https: anything else could run as code when it's tapped. */

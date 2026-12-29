@@ -1,6 +1,6 @@
 import { type DB, newId, sha256, tx } from "./db.ts";
 import { HttpError } from "./errors.ts";
-import { type Body, day, link, oneOf, text, whole, yes } from "./check.ts";
+import { type Body, day, link, notPast, oneOf, text, whole, yes } from "./check.ts";
 import { partText } from "../../shared/parts.ts";
 import { KINDS, PARTS, PHOTO_KINDS, type Answer, type Part, type Photo, type PhotoKind, type Room, type StayFacts } from "../../shared/types.ts";
 
@@ -92,13 +92,16 @@ export function partKey(part: Part, facts: StayFacts, rooms: Room[], photos: Pho
   const t = partText(part, facts, room, null, people);
   const pics = photos.filter((p) => PHOTOS_FOR[part].includes(p.kind) && (part !== "room" || p.roomId === room?.id)).map((p) => p.id);
   const more = part === "around" ? [facts.address, facts.lat, facts.lng] : part === "nearby" ? facts.nearby : [];
-  return sha256(JSON.stringify([t.lines, t.flags, pics, more])).slice(0, 16);
+  // A grammar fix alone ("There are 1 step") mustn't undo answers, so the key still reads the old words.
+  const lines = t.lines.map((l) => l.replace("There is 1 step at", "There are 1 step at"));
+  return sha256(JSON.stringify([lines, t.flags, pics, more])).slice(0, 16);
 }
 
 export function saveStay(db: DB, tripId: string, id: string | null, b: Body, people: ReadonlySet<string>, at: string): string {
   return tx(db, () => {
     const old = id ? stayIn(db, tripId, id).facts : BLANK;
     const facts = cleanFacts(old, b);
+    if (facts.answerBy !== old.answerBy) notPast(facts.answerBy, at, "The day to answer by");
     const stayId = id ?? newId();
     if (id) db.prepare("UPDATE stays SET facts = ? WHERE id = ?").run(JSON.stringify(facts), id);
     else db.prepare("INSERT INTO stays (id, trip_id, facts, created_at) VALUES (?, ?, ?, ?)").run(stayId, tripId, JSON.stringify(facts), at);

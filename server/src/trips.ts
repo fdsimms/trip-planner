@@ -1,6 +1,6 @@
 import { type DB, newId, newToken, sha256, tx } from "./db.ts";
 import { HttpError } from "./errors.ts";
-import { type Body, clock, day, link, oneOf, text, whole, yes } from "./check.ts";
+import { type Body, clock, day, link, notPast, oneOf, text, whole, yes } from "./check.ts";
 import { partKey, photosOf, roomsOf, staysOf } from "./stays.ts";
 import { ITEM_KINDS, PARTS, SCENES, type Answer, type Cost, type Item, type Part, type Person, type Scene, type TripCard, type TripView, type Wants } from "../../shared/types.ts";
 import { datesOf, setDates, span } from "./dates.ts";
@@ -74,16 +74,17 @@ export function startTripAs(db: DB, keyHash: string, b: Body, at: string): strin
     return id;
   });
 }
-export function changeTrip(db: DB, on: Me, b: Body) {
+/** Says how many things on the plan went back to the ideas. */
+export function changeTrip(db: DB, on: Me, b: Body): number | void {
   if ("notes" in b) return void db.prepare("UPDATE trips SET notes = ? WHERE id = ?").run(text(b.notes, "Good to know", 4000), on.trip.id);
   const [from, to] = on.trip.starts_on || b.startsOn || b.endsOn ? span(b) : ["", ""];
   const title = text(b.title, "Where you're going", 60, true);
   // A page from before there was a choice doesn't send one.
   const scene = b.scene === undefined ? on.trip.scene : sceneOf(b.scene);
-  tx(db, () => {
+  return tx(db, () => {
     db.prepare("UPDATE trips SET title = ?, scene = ? WHERE id = ?").run(title, scene, on.trip.id);
     // The same dates again is only a new name, so people who are being asked still are.
-    if (from !== on.trip.starts_on || to !== on.trip.ends_on) setDates(db, on.trip.id, from, to);
+    return from !== on.trip.starts_on || to !== on.trip.ends_on ? setDates(db, on.trip.id, from, to) : 0;
   });
 }
 
@@ -241,7 +242,12 @@ export function saveItem(db: DB, on: Me, id: string | null, b: Body): string {
   if (until && !at) throw new HttpError(400, "Say when it starts too.");
   const book = yes(v("book"));
   if (book && !on.me.planner) throw new HttpError(403, "Only someone planning the trip can say what needs booking.");
-  const row = [oneOf(v("kind") ?? "do", ITEM_KINDS, "What it is"), text(v("title"), "What it is", 100, true), on_, on_ ? at : null, on_ ? until : null, text(v("place"), "Where it is", 200), text(v("note"), "The note", 600), link(v("url")), text(v("confirmation"), "The confirmation number", 60), whole(v("driveMinutes"), "The driving time", 1440), book ? 1 : 0, book ? day(v("bookBy"), "The day to book it by") : null] as const;
+  const bookBy = book ? day(v("bookBy"), "The day to book it by") : null;
+  // Only checked when one of the two changes, so an older plan can still be edited.
+  if (bookBy && on_ && bookBy > on_ && (bookBy !== old?.bookBy || on_ !== old?.day)) throw new HttpError(400, "The day to book it by is after the day it's on.");
+  // An idea that was on the plan keeps its times.
+  const timed = !!on_ || !!old?.at;
+  const row = [oneOf(v("kind") ?? "do", ITEM_KINDS, "What it is"), text(v("title"), "What it is", 100, true), on_, timed ? at : null, timed ? until : null, text(v("place"), "Where it is", 200), text(v("note"), "The note", 600), link(v("url")), text(v("confirmation"), "The confirmation number", 60), whole(v("driveMinutes"), "The driving time", 1440), book ? 1 : 0, bookBy] as const;
   if (id) {
     db.prepare("UPDATE items SET kind = ?, title = ?, day = ?, at = ?, until = ?, place = ?, note = ?, url = ?, confirmation = ?, drive_minutes = ?, book = ?, book_by = ? WHERE id = ?").run(...row, id);
     return id;
@@ -273,12 +279,14 @@ export function setComing(db: DB, on: Me, id: string, b: Body) {
   else db.prepare("INSERT INTO item_people (item_id, person_id, coming) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET coming = excluded.coming").run(id, who, yes(b.coming) ? 1 : 0);
 }
 
-export function askQuestion(db: DB, on: Me, b: Body) {
+export function askQuestion(db: DB, on: Me, b: Body, at: string): string {
   planning(on);
   const options = (Array.isArray(b.options) ? b.options : []).map((o) => text(o, "Each choice", 80)).filter(Boolean);
   if (options.length < 2 || options.length > 6) throw new HttpError(400, "Give two to six choices.");
   if (new Set(options.map((o) => o.toLowerCase())).size !== options.length) throw new HttpError(400, "Two of the choices are the same.");
-  db.prepare("INSERT INTO questions (id, trip_id, title, options, answer_by) VALUES (?, ?, ?, ?, ?)").run(newId(), on.trip.id, text(b.title, "The question", 140, true), JSON.stringify(options), day(b.answerBy, "The day to answer by"));
+  const id = newId();
+  db.prepare("INSERT INTO questions (id, trip_id, title, options, answer_by) VALUES (?, ?, ?, ?, ?)").run(id, on.trip.id, text(b.title, "The question", 140, true), JSON.stringify(options), notPast(day(b.answerBy, "The day to answer by"), at, "The day to answer by"));
+  return id;
 }
 const questionIn = (db: DB, on: Me, id: string) => {
   const q = db.prepare("SELECT id, options, settled FROM questions WHERE id = ? AND trip_id = ?").get(id, on.trip.id) as { id: string; options: string; settled: number | null } | undefined;
@@ -311,11 +319,12 @@ function named(db: DB, table: "packing" | "costs", id: unknown): string | null {
   if (typeof id !== "string" || !/^[\w-]{12}$/.test(id)) return newId();
   return db.prepare(`SELECT 1 FROM ${table} WHERE id = ?`).get(id) ? null : id;
 }
-export function addPacking(db: DB, on: Me, b: Body) {
+export function addPacking(db: DB, on: Me, b: Body): string | null {
   const n = (db.prepare("SELECT COUNT(*) AS n FROM packing WHERE trip_id = ?").get(on.trip.id) as { n: number }).n;
   if (n >= 1000) throw new HttpError(400, "The packing list is full.");
   const id = named(db, "packing", b.id);
   if (id) db.prepare("INSERT INTO packing (id, trip_id, title, owner_id, buy) VALUES (?, ?, ?, ?, ?)").run(id, on.trip.id, text(b.title, "What to bring", 80, true), yes(b.mine) ? on.me.id : null, yes(b.buy) && !yes(b.mine) ? 1 : 0);
+  return id;
 }
 const packIn = (db: DB, on: Me, id: string) => {
   const p = db.prepare("SELECT id, brought_by, owner_id, buy FROM packing WHERE id = ? AND trip_id = ? AND (owner_id IS NULL OR owner_id = ?)").get(id, on.trip.id, on.me.id) as { id: string; brought_by: string | null; owner_id: string | null; buy: number } | undefined;
@@ -338,7 +347,7 @@ export function removePacking(db: DB, on: Me, id: string) {
   db.prepare("DELETE FROM packing WHERE id = ?").run(id);
 }
 
-export function saveCost(db: DB, on: Me, id: string | null, b: Body) {
+export function saveCost(db: DB, on: Me, id: string | null, b: Body): string | null {
   if (id) mayChangeCost(db, on, id);
   const here = new Set(on.people.map((p) => p.id));
   const cents = whole(b.cents, "The amount", 100_000_000);
@@ -353,6 +362,7 @@ export function saveCost(db: DB, on: Me, id: string | null, b: Body) {
   if (id) db.prepare("UPDATE costs SET title = ?, cents = ?, currency = ?, paid_by = ?, split = ?, payback = ? WHERE id = ?").run(...row, id);
   const made = id ? null : named(db, "costs", b.id);
   if (made) db.prepare("INSERT INTO costs (title, cents, currency, paid_by, split, payback, id, trip_id, added_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").run(...row, made, on.trip.id, on.me.id);
+  return id ?? made;
 }
 function mayChangeCost(db: DB, on: Me, id: string) {
   const c = costsOf(db, on.trip.id).find((x) => x.id === id);

@@ -1,4 +1,4 @@
-import { addDays, daysBetween } from "./dates.ts";
+import { addDays, dayText, daysBetween } from "./dates.ts";
 import { PARTS, type Answer, type GivenAnswer, type Item, type Part, type Person, type Stay, type StayFacts, type Wants } from "./types.ts";
 
 /** How far someone has got with a house. An answer about something that has changed since doesn't count. */
@@ -35,6 +35,26 @@ export const stayOn = <S extends Pick<StayFacts, "booked" | "checkIn" | "checkOu
 /** The trip's nights with nothing booked. */
 export const openNights = (trip: { startsOn: string | null; endsOn: string | null; stays: Pick<StayFacts, "booked" | "checkIn" | "checkOut">[] }): string[] =>
   !trip.startsOn || !trip.endsOn || trip.startsOn >= trip.endsOn ? [] : daysBetween(trip.startsOn, addDays(trip.endsOn, -1)).filter((n) => !stayOn(trip.stays, n));
+
+/** Booked places that don't add up: two on the same night, nights that aren't part of the trip, and people with no room. */
+export function stayProblems(trip: { startsOn: string | null; endsOn: string | null; people: { id: string; name: string }[]; stays: (Pick<Stay, "id" | "title" | "booked" | "checkIn" | "checkOut"> & { rooms: { people: string[] }[] })[] }): { stayId: string; text: string }[] {
+  const booked = trip.stays.filter((s) => s.booked);
+  return booked.flatMap((s, n) => {
+    const out: string[] = [];
+    const { checkIn, checkOut } = s;
+    if (checkIn && checkOut) {
+      for (const o of booked.slice(n + 1)) {
+        if (!o.checkIn || !o.checkOut || o.checkIn >= checkOut || checkIn >= o.checkOut) continue;
+        out.push(`${s.title} and ${o.title} are both booked for the night of ${dayText(checkIn > o.checkIn ? checkIn : o.checkIn)}.`);
+      }
+      if (trip.startsOn && trip.endsOn && (checkIn < trip.startsOn || checkOut > trip.endsOn)) out.push(`${s.title} is booked for nights that aren't part of the trip.`);
+    }
+    const without = trip.people.filter((p) => !s.rooms.some((r) => r.people.includes(p.id))).map((p) => p.name);
+    // No one in any room means rooms haven't been picked yet, which the app says elsewhere.
+    if (without.length && without.length < trip.people.length) out.push(`No room yet at ${s.title}: ${without.join(", ")}.`);
+    return out.map((text) => ({ stayId: s.id, text }));
+  });
+}
 
 export const ANSWERS: Record<Answer, string> = { works: "Works for me", unsure: "Not sure", no: "Doesn't work" };
 
