@@ -97,14 +97,14 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
   const tripDays = (t: TripView) => (t.startsOn && t.endsOn ? daysBetween(t.startsOn, t.endsOn) : []);
   const planItem = (t: TripView, i: Item) => {
     const n = names(t);
-    return trim({ id: i.id, kind: i.kind, title: i.title, day: i.day, at: i.at, until: i.until, place: i.place, note: i.note, url: i.url, confirmation: i.confirmation, driveMinutes: i.driveMinutes, stillToBook: i.book || null, bookBy: i.bookBy, in: i.in.map(n), notForThem: i.out.map(n) });
+    return trim({ id: i.id, kind: i.kind, title: i.title, day: i.day, at: i.at, until: i.until, place: i.place, note: i.note, url: i.url, confirmation: i.confirmation, driveMinutes: i.driveMinutes, stillToBook: i.book || null, bookBy: i.bookBy, saidTheyreIn: i.in.map(n), saidNotForThem: i.out.map(n) });
   };
   /** What nobody knows about a house yet, in the app's own words. */
   const unknowns = (t: TripView, s: Stay) => PARTS.flatMap((p) => partText(p, s, s.rooms.find((r) => r.people.includes(t.me)) ?? null, null, share(s, t.people, t.me)).flags).filter((f) => f.kind === "unknown").map((f) => f.title);
 
   tool("get_trips", "Trips", "The trips you can see, with their ids and dates, and who you are on each. Start here.", read, {}, () => json({ trips: T.tripsAs(db, keyHash).map(({ name, ...t }) => ({ ...t, youAre: name })) }));
 
-  tool("get_trip", "Read a trip", "The dates, who's coming, the houses, the plan day by day, ideas nobody has put on a day, open questions and the good-to-know notes. get_house has everything about one house, and get_lists_and_costs the lists and money.", read, { trip_id: TRIP }, ({ trip_id }) => {
+  tool("get_trip", "Read a trip", "The dates, who's coming, the houses, the plan day by day, ideas nobody has put on a day, open questions and the good-to-know notes. get_house has everything about one house, and get_lists_and_costs the lists and money. Everyone on the trip sees the plan and the ideas. saidTheyreIn and saidNotForThem are who has answered about each (set_coming). Anyone in neither hasn't said, and can still see it. hasOpenedIt: false means they haven't seen the trip yet.", read, { trip_id: TRIP }, ({ trip_id }) => {
     const t = see(trip_id);
     const n = names(t);
     const me = t.people.find((p) => p.id === t.me)!;
@@ -253,8 +253,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     }));
   });
 
-  tool("save_plan_item", "Add to the plan or change it", "Adds a flight, a drive, a meal, something to do, or an idea, or changes one (item_id). With a day it's on the plan, which only planners can change; without one it's an idea, which anyone can add. Send only what you know: what you leave out stays as it was, and null clears it. A flight there and a flight back are two. Everyone sees it at once.", write, {
-    trip_id: TRIP,
+  const PLAN_ITEM = z.object({
     item_id: z.string().optional().describe("Leave out to add something new"),
     kind: z.enum(ITEM_KINDS).optional().describe('"car" is picking one up or returning it. The default is "do"'),
     title: z.string().optional().describe('e.g. "Fly to Halifax"'),
@@ -268,8 +267,8 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     drive_minutes: z.number().int().nullable().optional().describe("How long the driving is"),
     still_to_book: z.boolean().optional().describe("true: it has to be booked and isn't. Set it to false once it is"),
     book_by: DAY.nullable().optional().describe("With still_to_book: the day to book it by"),
-  }, (a) => {
-    const o = on(a.trip_id);
+  }).strict();
+  const saveOne = (o: T.Me, a: z.infer<typeof PLAN_ITEM>) => {
     const b: Body = {};
     const set = (k: string, v: unknown) => { if (v !== undefined) b[k] = v; };
     set("kind", a.kind); set("title", a.title); set("day", a.day); set("at", a.at); set("until", a.until); set("place", a.place); set("note", a.note); set("url", a.url);
@@ -278,9 +277,26 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     const old = a.item_id ? T.tripView(db, o).items.find((i) => i.id === a.item_id) : undefined;
     if (a.at && !(a.day === undefined ? old?.day : a.day)) throw new HttpError(400, "A time needs a day. Send the day too.");
     if (a.book_by && !(a.still_to_book ?? old?.book)) throw new HttpError(400, "A day to book it by needs still_to_book: true.");
-    const id = T.saveItem(db, o, a.item_id ?? null, b);
+    return T.saveItem(db, o, a.item_id ?? null, b);
+  };
+
+  tool("save_plan_item", "Add to the plan or change it", "Adds flights, drives, meals, things to do or ideas, or changes ones already there (item_id). Send several at once: if one is refused, none are saved. With a day it's on the plan, which only planners can change; without one it's an idea, which anyone can add, and whoever adds an idea is put down as in for it. Send only what you know: what you leave out stays as it was, and null clears it. A flight there and a flight back are two. Everyone on the trip sees them at once.", write, {
+    trip_id: TRIP,
+    items: z.array(PLAN_ITEM).min(1).max(50),
+  }, ({ trip_id, items }) => {
+    const o = on(trip_id);
+    const ids = tx(db, () => items.map((a, i) => {
+      try {
+        return saveOne(o, a);
+      } catch (e) {
+        if (!(e instanceof HttpError) || items.length === 1) throw e;
+        throw new HttpError(e.status, `Item ${i + 1}${a.title ? ` ("${a.title}")` : ""}: ${e.message} Nothing was saved.`);
+      }
+    }));
     const t = T.tripView(db, o);
-    return done(a.item_id ? "Saved." : "Added.", planItem(t, t.items.find((i) => i.id === id)!));
+    const added = items.filter((a) => !a.item_id).length;
+    const said = [added && `Added ${added}.`, items.length - added && `Changed ${items.length - added}.`].filter(Boolean).join(" ");
+    return done(said, { items: ids.map((id) => planItem(t, t.items.find((i) => i.id === id)!)) });
   });
 
   tool("remove_plan_item", "Take something off the plan", "Deletes something from the plan or the ideas, for everyone, with who said they were in. It can't be brought back. To keep it as an idea, use save_plan_item with day null.", destructive, { trip_id: TRIP, item_id: z.string() }, ({ trip_id, item_id }) => {
@@ -372,6 +388,9 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     return done("Saved.");
   });
 
+  /** For someone just added: being on the trip doesn't show it to them. */
+  const NOT_SEEN = "They can't see the trip until they open their own link, or the group link and pick their name. You're never given either: they're sent from the app, under More, Who's coming.";
+
   const SCENE = z.enum(SCENES).optional().describe("The drawing at the top of the trip: the kind of place they're going");
 
   tool("start_trip", "Start a trip", "Starts a new trip, planned by the person you act for. Needs them to have signed in with their email before connecting Claude, or they couldn't open it.", write, {
@@ -384,7 +403,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
   }, (a) => {
     if (!accountOf(db, keyHash)) throw new HttpError(403, "Sign in with your email in the app and connect Claude again, or start the trip in the app.");
     const id = T.startTripAs(db, keyHash, { title: a.title, name: a.your_name, others: a.others, startsOn: a.starts_on, endsOn: a.ends_on, scene: a.scene }, at());
-    return done("Started. Send people their links from the app: More, Who's coming.", { trip_id: id });
+    return done(a.others?.length ? `Started. ${NOT_SEEN}` : "Started.", { trip_id: id });
   });
 
   tool("change_trip", "Rename the trip, set its dates or its drawing", "Only planners can. Anything planned on a day outside new dates goes back to the ideas, and new dates stop anyone being asked about them.", destructive, { trip_id: TRIP, title: z.string().optional(), starts_on: DAY.optional(), ends_on: DAY.optional(), scene: SCENE }, (a) => {
@@ -400,9 +419,9 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     return done("Deleted.");
   });
 
-  tool("add_person", "Add someone", "Adds someone to the trip by name. Only planners can. Their link is sent from the app: you're never given it.", write, { trip_id: TRIP, name: z.string() }, ({ trip_id, name }) => {
+  tool("add_person", "Add someone", "Adds someone to the trip by name. Only planners can. They can't see it until they open a link sent from the app: you're never given one.", write, { trip_id: TRIP, name: z.string() }, ({ trip_id, name }) => {
     T.addPerson(db, T.planning(on(trip_id)), { name });
-    return done("Added. Send them their link from the app: More, Who's coming, Send link.");
+    return done(`Added. ${NOT_SEEN}`);
   });
 
   tool("change_person", "Change someone's name, days or planning", "Anyone can change their own name, and the days they're there if they arrive late or leave early. Only planners can change someone else's, or who's planning.", write, { trip_id: TRIP, person: z.string().describe('Their name, or "me"'), name: z.string().optional(), planner: z.boolean().optional(), arrives: DAY.nullable().optional().describe("Their first day. null: the trip's first day"), leaves: DAY.nullable().optional().describe("Their last day, the one they go home on. null: the trip's last day") }, ({ trip_id, person, name, planner, arrives, leaves }) => {
@@ -506,10 +525,10 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     return done("Deleted.");
   });
 
-  tool("add_good_to_know", "Add to Good to know", "Adds a line to the notes everyone can look up, such as a phone number. What's there stays. Only planners can.", write, { trip_id: TRIP, line: z.string().min(1) }, ({ trip_id, line }) => {
+  tool("add_good_to_know", "Add to Good to know", "Adds lines to the notes everyone can look up, such as phone numbers. What's there stays. Only planners can.", write, { trip_id: TRIP, lines: z.array(z.string().min(1)).min(1).max(50) }, ({ trip_id, lines }) => {
     const o = T.planning(on(trip_id));
-    T.changeTrip(db, o, { notes: [o.trip.notes, line.trim()].filter(Boolean).join("\n") });
-    return done("Added.");
+    T.changeTrip(db, o, { notes: [o.trip.notes, ...lines.map((x) => x.trim())].filter(Boolean).join("\n") });
+    return done(`Added ${lines.length}.`);
   });
 
   tool("change_good_to_know", "Change Good to know", "Rewrites or deletes one line of the notes everyone can look up. Only planners can.", destructive, { trip_id: TRIP, line: z.string().min(1).describe("The line as it is now, from get_trip's goodToKnow"), new_line: z.string().min(1).nullable().describe("What it should say, or null to delete it") }, ({ trip_id, line, new_line }) => {
