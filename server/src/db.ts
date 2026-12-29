@@ -226,6 +226,8 @@ export const MIGRATIONS: string[] = [
   `
   ALTER TABLE trips ADD COLUMN scene TEXT NOT NULL DEFAULT 'harbor';
   `,
+  // What some people owe of a cost when it isn't the same each: {person id: cents}.
+  `ALTER TABLE costs ADD COLUMN amounts TEXT NOT NULL DEFAULT '{}';`,
 ];
 
 export function openDb(path: string): DB {

@@ -185,6 +185,8 @@ export interface Cost {
   paidBy: string;
   /** Who it was for, the payer included when it was for them too. */
   split: string[];
+  /** What some of them owe, in cents, when it isn't the same each. Whoever in `split` isn't here shares the rest evenly. */
+  amounts: Record<string, number>;
   /** One person paying another back, rather than something bought. */
   payback: boolean;
   addedBy: string | null;

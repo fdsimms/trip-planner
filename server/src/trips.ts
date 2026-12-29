@@ -1,3 +1,4 @@
+import { amountsProblem } from "../../shared/costs.ts";
 import { type DB, newId, newToken, sha256, tx } from "./db.ts";
 import { HttpError } from "./errors.ts";
 import { type Body, clock, day, link, notPast, oneOf, text, whole, yes } from "./check.ts";
@@ -180,8 +181,8 @@ export function removePerson(db: DB, on: Me, id: string) {
 }
 
 const costsOf = (db: DB, tripId: string): Cost[] =>
-  (db.prepare("SELECT * FROM costs WHERE trip_id = ? ORDER BY rowid DESC").all(tripId) as unknown as { id: string; title: string; cents: number; currency: "CAD" | "USD"; paid_by: string; split: string; payback: number; added_by: string | null }[]).map((c) => ({
-    id: c.id, title: c.title, cents: c.cents, currency: c.currency, paidBy: c.paid_by, split: JSON.parse(c.split), payback: !!c.payback, addedBy: c.added_by }));
+  (db.prepare("SELECT * FROM costs WHERE trip_id = ? ORDER BY rowid DESC").all(tripId) as unknown as { id: string; title: string; cents: number; currency: "CAD" | "USD"; paid_by: string; split: string; amounts: string; payback: number; added_by: string | null }[]).map((c) => ({
+    id: c.id, title: c.title, cents: c.cents, currency: c.currency, paidBy: c.paid_by, split: JSON.parse(c.split), amounts: JSON.parse(c.amounts), payback: !!c.payback, addedBy: c.added_by }));
 
 function itemsOf(db: DB, tripId: string): Item[] {
   const who = db.prepare("SELECT ip.* FROM item_people ip JOIN items i ON i.id = ip.item_id WHERE i.trip_id = ? ORDER BY ip.rowid").all(tripId) as { item_id: string; person_id: string; coming: number }[];
@@ -355,6 +356,7 @@ export function removePacking(db: DB, on: Me, id: string) {
 
 export function saveCost(db: DB, on: Me, id: string | null, b: Body): string | null {
   if (id) mayChangeCost(db, on, id);
+  const old = id ? costsOf(db, on.trip.id).find((c) => c.id === id) : undefined;
   const here = new Set(on.people.map((p) => p.id));
   const cents = whole(b.cents, "The amount", 100_000_000);
   if (!cents) throw new HttpError(400, "Type how much it was.");
@@ -364,10 +366,16 @@ export function saveCost(db: DB, on: Me, id: string | null, b: Body): string | n
   if (!here.has(paidBy) || split.some((p) => !here.has(p))) throw new HttpError(400, "Pick people who are on the trip.");
   const payback = yes(b.payback);
   if (payback && (split.length !== 1 || split[0] === paidBy)) throw new HttpError(400, "Pick one other person who was paid back.");
-  const row = [text(b.title, "What it was", 80, true), cents, oneOf(b.currency, ["CAD", "USD"], "The currency"), paidBy, JSON.stringify(split), payback ? 1 : 0] as const;
-  if (id) db.prepare("UPDATE costs SET title = ?, cents = ?, currency = ?, paid_by = ?, split = ?, payback = ? WHERE id = ?").run(...row, id);
+  const currency = oneOf(b.currency, ["CAD", "USD"], "The currency");
+  // A page from before this sends no amounts, so what was typed stays. Sending {} clears them.
+  const sent = Object.entries((b.amounts ?? old?.amounts ?? {}) as Record<string, unknown>).filter(([p]) => split.includes(p) && !payback);
+  const amounts = Object.fromEntries(sent.map(([p, n]) => [p, whole(n, "Each amount", 100_000_000)!]).filter(([, n]) => n != null));
+  const wrong = amountsProblem({ cents, split, amounts }, currency);
+  if (wrong) throw new HttpError(400, wrong);
+  const row = [text(b.title, "What it was", 80, true), cents, currency, paidBy, JSON.stringify(split), JSON.stringify(amounts), payback ? 1 : 0] as const;
+  if (id) db.prepare("UPDATE costs SET title = ?, cents = ?, currency = ?, paid_by = ?, split = ?, amounts = ?, payback = ? WHERE id = ?").run(...row, id);
   const made = id ? null : named(db, "costs", b.id);
-  if (made) db.prepare("INSERT INTO costs (title, cents, currency, paid_by, split, payback, id, trip_id, added_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").run(...row, made, on.trip.id, on.me.id);
+  if (made) db.prepare("INSERT INTO costs (title, cents, currency, paid_by, split, amounts, payback, id, trip_id, added_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(...row, made, on.trip.id, on.me.id);
   return id ?? made;
 }
 function mayChangeCost(db: DB, on: Me, id: string) {
