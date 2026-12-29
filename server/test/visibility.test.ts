@@ -1,0 +1,163 @@
+import { describe, expect, it } from "vitest";
+import { PNG, setup, trip } from "./helpers.ts";
+
+const NATURE = { around: "nature", neighbors: "far", stairs: "few", shower: "own", more: "no hot tub, please" };
+
+describe("getting in", () => {
+  it("shows nothing to a browser that hasn't opened a link, and doesn't say the trip exists", async () => {
+    const t = await trip();
+    const stranger = t.browser();
+    const real = await stranger.call("GET", t.T);
+    const made = await stranger.call("GET", "/trips/nope");
+    expect(real).toEqual(made);
+    expect(real.status).toBe(401);
+    for (const [m, p] of [["POST", "/items"], ["POST", "/stays"], ["POST", "/costs"], ["POST", "/packing"], ["PATCH", ""], ["GET", "/calendar.ics"]]) expect((await stranger.call(m, t.T + p, m === "GET" ? undefined : {})).status).toBe(401);
+  });
+  it("lets the group's link in as anyone but a planner", async () => {
+    const t = await trip();
+    const b = t.browser();
+    const g = await b.ok("POST", "/group", { token: t.token });
+    expect(g.people.map((p: any) => p.name)).toEqual(["Pat", "Lee"]);
+    expect(JSON.stringify(g)).not.toContain("Robin");
+    expect((await b.call("POST", "/join", { token: t.token, personId: t.ids.robin })).status).toBe(403);
+    await b.ok("POST", "/join", { token: t.token, personId: t.ids.lee });
+    expect((await t.view(b)).me).toBe(t.ids.lee);
+  });
+  it("lets two people share a computer, but not into a planner's place", async () => {
+    const t = await trip();
+    expect((await t.pat.ok("POST", `${t.T}/switch`, { personId: t.ids.lee })).me).toBe(t.ids.lee);
+    expect((await t.pat.call("POST", `${t.T}/switch`, { personId: t.ids.robin })).status).toBe(403);
+  });
+  it("signs everyone out of an old link when there's a new one", async () => {
+    const t = await trip();
+    await t.robin.ok("POST", `${t.T}/people/${t.ids.pat}/link`, {});
+    expect((await t.pat.call("GET", t.T)).status).toBe(401);
+    expect((await t.browser().call("POST", "/enter", { token: t.people[1].token })).status).toBe(404);
+  });
+  it("needs the code to start a trip, and slows down guessing", async () => {
+    const s = setup("lighthouse");
+    const b = s.browser();
+    const trip = { title: "X", startsOn: "2027-07-10", endsOn: "2027-07-11", name: "A" };
+    expect((await b.call("POST", "/trips", { ...trip, code: "lighthous" })).status).toBe(403);
+    expect((await b.call("POST", "/trips", { ...trip, code: " lighthouse " })).status).toBe(200);
+    for (let i = 0; i < 19; i++) await b.call("POST", "/trips", { ...trip, code: "no" });
+    expect((await b.call("POST", "/trips", { ...trip, code: "lighthouse" })).status).toBe(429);
+  });
+  it("refuses a change sent from another site", async () => {
+    const t = await trip();
+    for (const Origin of ["https://evil.example", "null"]) expect((await t.robin.raw("PATCH", t.T, { title: "Hi", startsOn: "2027-07-10", endsOn: "2027-07-11" }, { Origin })).status).toBe(403);
+  });
+});
+
+describe("what each person is sent", () => {
+  it("keeps links for planners", async () => {
+    const t = await trip();
+    const pat = JSON.stringify(await t.view(t.pat));
+    for (const secret of [t.token, ...t.people.map((p) => p.token!)]) expect(pat).not.toContain(secret);
+  });
+  it("tells only planners what someone wants and how they answered", async () => {
+    const t = await trip();
+    const h = await t.house();
+    await t.pat.ok("PATCH", `${t.T}/people/${t.ids.pat}`, { wants: NATURE });
+    await t.answer(t.pat, h, "around", "no", "too close to the road");
+    const lee = JSON.stringify(await t.view(t.lee));
+    expect(lee).not.toContain("hot tub");
+    expect(lee).not.toContain("too close to the road");
+    expect((await t.stay(t.lee, h)).answers).toEqual([]);
+    const robin = await t.view(t.robin);
+    expect(robin.people[1].wants).toEqual(NATURE);
+    expect(robin.stays[0].answers[0]).toMatchObject({ personId: t.ids.pat, note: "too close to the road", stale: false });
+    expect((await t.view(t.pat)).stays[0].answers).toHaveLength(1);
+  });
+  it("lets everyone see who has nothing left to do, and not why", async () => {
+    const t = await trip();
+    const ready = async () => (await t.view(t.lee)).people.map((p) => p.ready);
+    expect(await ready()).toEqual([false, false, false]);
+    await t.pat.ok("PATCH", `${t.T}/people/${t.ids.pat}`, { wants: NATURE });
+    expect(await ready()).toEqual([false, true, false]);
+    const h = await t.house();
+    expect(await ready()).toEqual([false, false, false]);
+    for (const p of ["around", "room", "stairs", "nearby", "cost"] as const) await t.answer(t.pat, h, p, "no");
+    expect(await ready()).toEqual([false, true, false]);
+  });
+  it("hides a house, and its pictures, until it's shown", async () => {
+    const t = await trip();
+    const h = await t.house({ shown: false });
+    const v = await t.robin.ok("POST", `${t.T}/stays/${h}/photos?kind=road`, PNG);
+    const photo = `${t.T}/photos/${v.stays[0].photos[0].id}`;
+    expect((await t.view(t.pat)).stays).toEqual([]);
+    expect((await t.pat.raw("GET", photo)).status).toBe(404);
+    expect((await t.pat.call("PUT", `${t.T}/stays/${h}/answers`, { part: "around", answer: "works", key: "" })).status).toBe(404);
+    await t.robin.ok("PATCH", `${t.T}/stays/${h}`, { shown: true });
+    expect((await t.pat.raw("GET", photo)).headers.get("Content-Type")).toBe("image/png");
+  });
+  it("keeps your own packing yours, from planners too", async () => {
+    const t = await trip();
+    const v = await t.pat.ok("POST", `${t.T}/packing`, { title: "Anniversary present", mine: true });
+    expect(JSON.stringify(await t.view(t.robin))).not.toContain("Anniversary");
+    expect((await t.robin.call("PATCH", `${t.T}/packing/${v.packing[0].id}`, { packed: true })).status).toBe(404);
+    expect((await t.robin.call("DELETE", `${t.T}/packing/${v.packing[0].id}`)).status).toBe(404);
+  });
+  it("lets anyone check off shopping, but only whoever is bringing something pack it", async () => {
+    const t = await trip();
+    await t.robin.ok("POST", `${t.T}/packing`, { title: "Bread", buy: true });
+    const [bread, tent] = (await t.robin.ok("POST", `${t.T}/packing`, { title: "Tent" })).packing;
+    expect((await t.pat.ok("PATCH", `${t.T}/packing/${bread.id}`, { packed: true })).packing[0].packed).toBe(true);
+    await t.pat.ok("PATCH", `${t.T}/packing/${tent.id}`, { bring: true });
+    expect((await t.lee.call("PATCH", `${t.T}/packing/${tent.id}`, { packed: true })).status).toBe(403);
+    expect((await t.lee.call("PATCH", `${t.T}/packing/${tent.id}`, { bring: true })).status).toBe(409);
+  });
+  it("shows how others answered a question only once you have", async () => {
+    const t = await trip();
+    const q = (await t.robin.ok("POST", `${t.T}/questions`, { title: "One base or two?", options: ["One", "Two"] })).questions[0].id;
+    await t.pat.ok("PUT", `${t.T}/questions/${q}/vote`, { option: 1 });
+    expect((await t.view(t.lee)).questions[0]).toMatchObject({ votes: null, answered: 1, mine: null });
+    expect((await t.view(t.robin)).questions[0].votes).toBeNull();
+    expect((await t.lee.ok("PUT", `${t.T}/questions/${q}/vote`, { option: 0 })).questions[0].votes).toHaveLength(2);
+    await t.robin.ok("PUT", `${t.T}/questions/${q}/settled`, { option: 1 });
+    expect((await t.pat.call("PUT", `${t.T}/questions/${q}/vote`, { option: 0 })).status).toBe(409);
+  });
+  it("never reaches into another trip", async () => {
+    const t = await trip();
+    const h = await t.house();
+    const item = (await t.pat.ok("POST", `${t.T}/items`, { title: "Whales" })).items[0].id;
+    const other = t.browser();
+    const { id } = await other.ok("POST", "/trips", { title: "Other", startsOn: "2027-07-10", endsOn: "2027-07-11", name: "Sky" });
+    for (const [m, p, b] of [["PATCH", `/stays/${h}`, { title: "Mine" }], ["DELETE", `/stays/${h}`], ["PATCH", `/items/${item}`, { title: "Mine" }], ["DELETE", `/items/${item}`], ["PATCH", `/people/${t.ids.pat}`, { name: "Mine" }], ["PUT", `/items/${item}/coming`, { coming: true }]] as const)
+      expect((await other.call(m, `/trips/${id}${p}`, b)).status, `${m} ${p}`).toBe(404);
+  });
+});
+
+describe("who may change what", () => {
+  it("keeps the houses, the days, people and questions with planners", async () => {
+    const t = await trip();
+    const h = await t.house();
+    const planned = (await t.robin.ok("POST", `${t.T}/items`, { title: "Ferry", day: "2027-07-11", at: "09:00" })).items[0].id;
+    for (const [m, p, b] of [["PATCH", "", { title: "X", startsOn: "2027-07-10", endsOn: "2027-07-11" }], ["POST", "/stays", { title: "X" }], ["PATCH", `/stays/${h}`, { title: "X" }], ["DELETE", `/stays/${h}`], ["POST", "/people", { name: "X" }], ["DELETE", `/people/${t.ids.lee}`], ["PATCH", `/people/${t.ids.lee}`, { name: "X" }], ["PATCH", `/people/${t.ids.pat}`, { planner: true }], ["POST", `/people/${t.ids.robin}/link`, {}], ["POST", "/questions", { title: "X", options: ["a", "b"] }], ["PATCH", `/items/${planned}`, { title: "X" }], ["DELETE", `/items/${planned}`], ["POST", "/items", { title: "X", day: "2027-07-11" }]] as const)
+      expect((await t.pat.call(m, t.T + p, b)).status, `${m} ${p}`).toBe(403);
+  });
+  it("lets anyone add an idea and change only their own", async () => {
+    const t = await trip();
+    const v = await t.pat.ok("POST", `${t.T}/items`, { title: "Whales" });
+    expect(v.items[0]).toMatchObject({ day: null, in: [t.ids.pat] });
+    const p = `${t.T}/items/${v.items[0].id}`;
+    expect((await t.lee.call("PATCH", p, { title: "No" })).status).toBe(403);
+    await t.lee.ok("PUT", `${p}/coming`, { coming: false });
+    await t.pat.ok("PATCH", p, { title: "Whale watching" });
+    const planned = (await t.robin.ok("PATCH", p, { day: "2027-07-12", at: "10:00" })).items[0];
+    expect(planned).toMatchObject({ title: "Whale watching", day: "2027-07-12", in: [t.ids.pat], out: [t.ids.lee] });
+  });
+  it("puts what was planned on a dropped day back with the ideas", async () => {
+    const t = await trip();
+    await t.robin.ok("POST", `${t.T}/items`, { title: "Ferry", day: "2027-07-17", at: "09:00" });
+    const v = await t.robin.ok("PATCH", t.T, { title: "The coast", startsOn: "2027-07-10", endsOn: "2027-07-16" });
+    expect(v.items[0]).toMatchObject({ title: "Ferry", day: null, at: null });
+  });
+  it("always has a planner", async () => {
+    const t = await trip();
+    expect((await t.robin.call("PATCH", `${t.T}/people/${t.ids.robin}`, { planner: false })).status).toBe(400);
+    await t.robin.ok("PATCH", `${t.T}/people/${t.ids.pat}`, { planner: true });
+    await t.robin.ok("PATCH", `${t.T}/people/${t.ids.robin}`, { planner: false });
+    expect((await t.pat.call("POST", `${t.T}/people`, { name: "Sam" })).status).toBe(200);
+  });
+});

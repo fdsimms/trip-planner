@@ -1,0 +1,67 @@
+import { useState } from "react";
+import { settleUp } from "../../../shared/costs.ts";
+import { money } from "../../../shared/parts.ts";
+import { useTrip } from "../ctx.ts";
+import { Btn, Field, Head, Icon, Sheet } from "../ui.tsx";
+import { Face } from "../art.tsx";
+
+export function More() {
+  const { trip, me, planner, act } = useTrip();
+  const [sheet, setSheet] = useState<"trip" | "switch" | null>(null);
+  const T = `#/t/${trip.id}`;
+  const open = trip.questions.filter((q) => q.mine == null && q.settled == null).length;
+  const needed = trip.packing.filter((p) => !p.mine && !p.buy && !p.broughtBy).length;
+  const mine = settleUp(trip.costs).filter((o) => o.from === me.id || o.to === me.id);
+  const rows: [string, string, string][] = [
+    ["questions", "Questions", open ? `${open} waiting for you` : ""],
+    ["notes", "Good to know", ""],
+    ["packing", "Lists", needed ? `${needed} ${needed === 1 ? "thing" : "things"} nobody is bringing yet` : "To bring and to buy"],
+    ["costs", "Costs", mine.length === 1 ? (mine[0].from === me.id ? `You owe ${money(mine[0].cents, mine[0].currency)}` : `You're owed ${money(mine[0].cents, mine[0].currency)}`) : mine.length ? "Not even yet" : ""],
+    ["people", "Who's coming", `${trip.people.length} people`],
+    ["wants", "What you want in a house", me.wants ? "" : "Say what you want"],
+  ];
+  const others = trip.people.filter((p) => p.id !== me.id && !p.planner);
+  return (
+    <>
+      <Head title="More" />
+      <div className="stack narrow">
+        <ul className="rows">{rows.map(([p, a, b]) => <li key={p}><a className="line" href={`${T}/${p}`}><span className="grow"><b>{a}</b>{b && <span className="soft">{b}</span>}</span><Icon name="next" /></a></li>)}</ul>
+        <div className="line"><Face person={me} size={44} /><span className="grow">You're <b>{me.name}</b></span>{!planner && others.length > 0 && <Btn kind="small" onClick={() => setSheet("switch")}>Not you?</Btn>}</div>
+        {planner && <Btn onClick={() => setSheet("trip")}>Change the trip's name or dates</Btn>}
+        <a href="#/">See all your trips</a>
+      </div>
+      {sheet === "switch" && <Sheet title="Who's using this?" onClose={() => setSheet(null)}><div className="who">{others.map((p) => <Btn key={p.id} onClick={async () => { if (await act("POST", "/switch", { personId: p.id })) { setSheet(null); location.hash = T; } }}><Face person={p} size={44} />{p.name}</Btn>)}</div></Sheet>}
+      {sheet === "trip" && <TripSheet onClose={() => setSheet(null)} />}
+    </>
+  );
+}
+
+function TripSheet({ onClose }: { onClose: () => void }) {
+  const { trip, act } = useTrip();
+  const [f, setF] = useState({ title: trip.title, startsOn: trip.startsOn, endsOn: trip.endsOn });
+  const lost = trip.items.filter((i) => i.day && (i.day < f.startsOn || i.day > f.endsOn)).length;
+  return (
+    <Sheet title="Change the trip" onClose={onClose}>
+      <Field label="Where you're going" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
+      <div className="two"><Field label="First day" type="date" value={f.startsOn} onChange={(e) => setF({ ...f, startsOn: e.target.value })} /><Field label="Last day" type="date" min={f.startsOn} value={f.endsOn} onChange={(e) => setF({ ...f, endsOn: e.target.value })} /></div>
+      {lost > 0 && <p className="note off">{lost === 1 ? "1 thing is" : `${lost} things are`} planned outside these days. {lost === 1 ? "It" : "They"} will go back to Ideas.</p>}
+      <Btn kind="main" onClick={async () => { if (await act("PATCH", "", f, "Saved")) onClose(); }}>Save</Btn>
+    </Sheet>
+  );
+}
+
+/** Whatever doesn't belong to a day: phone numbers, where the photos go, what to do if the car breaks down. */
+export function Notes() {
+  const { trip, planner, act } = useTrip();
+  const [text, setText] = useState<string | null>(null);
+  const linked = trip.notes.split(/(https?:\/\/[^\s]+)/).map((t, i) => (i % 2 ? <a key={i} href={t} target="_blank" rel="noreferrer">{t}</a> : t));
+  return (
+    <>
+      <Head title="Good to know" back={`#/t/${trip.id}/more`} />
+      <div className="stack narrow">
+        {text != null ? <><Field label="What should everyone be able to look up?" area maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} placeholder={"e.g. Rental car help: 555-0100\nShared photo album: https://..."} /><Btn kind="main" onClick={async () => { if (await act("PATCH", "", { notes: text }, "Saved")) setText(null); }}>Save</Btn></>
+          : <>{trip.notes ? <p className="pre">{linked}</p> : <p>{planner ? "Phone numbers, the photo album, what to do if the car breaks down. It works without a signal." : "Nothing here yet."}</p>}{planner && <Btn onClick={() => setText(trip.notes)}>{trip.notes ? "Change this" : "Add something"}</Btn>}</>}
+      </div>
+    </>
+  );
+}

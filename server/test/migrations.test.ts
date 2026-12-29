@@ -1,0 +1,12 @@
+import { expect, it } from "vitest";
+import { createHash } from "node:crypto";
+import { MIGRATIONS } from "../src/db.ts";
+
+// A database online only remembers how many of these it has run, so one that has shipped can't change or move.
+// When you add one at the end of MIGRATIONS, add the hash this test prints for it at the end.
+const SHIPPED: string[] = ["b38878975b9a"];
+
+it("keeps every shipped migration as it was", () => {
+  const now = MIGRATIONS.map((m) => createHash("sha256").update(m.replace(/\s+/g, " ").trim()).digest("hex").slice(0, 12));
+  expect(now).toEqual(SHIPPED);
+});

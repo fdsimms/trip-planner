@@ -1,0 +1,29 @@
+// Days are written "2027-07-10" everywhere. They're calendar days, not moments: never cut one out of toISOString().
+
+export const isDay = (s: unknown): s is string => {
+  if (typeof s !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  return dayKey(asDate(s)) === s;
+};
+export const asDate = (day: string) => {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(y, m - 1, d, 12);
+};
+export const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+export const addDays = (day: string, n: number) => {
+  const d = asDate(day);
+  d.setDate(d.getDate() + n);
+  return dayKey(d);
+};
+/** Every day from one to the other, both included. */
+export function daysBetween(from: string, to: string): string[] {
+  const out: string[] = [];
+  for (let d = from; d <= to && out.length < 400; d = addDays(d, 1)) out.push(d);
+  return out;
+}
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+export const dayText = (day: string) => `${MONTHS[asDate(day).getMonth()]} ${asDate(day).getDate()}`;
+export const weekdayText = (day: string) => `${WEEKDAYS[asDate(day).getDay()]}, ${dayText(day)}`;
+export const rangeText = (from: string, to: string) =>
+  from.slice(0, 7) === to.slice(0, 7) ? `${dayText(from)} to ${asDate(to).getDate()}` : `${dayText(from)} to ${dayText(to)}`;
+export const nightsBetween = (from: string, to: string) => Math.max(0, daysBetween(from, to).length - 1);

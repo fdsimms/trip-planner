@@ -1,0 +1,65 @@
+# CLAUDE.md
+
+A trip planner for a family or a group of friends. README.md says what it does and how it's put online.
+
+**Never suggest a name for the app.** The owner doesn't use names an AI came up with. `APP_NAME` is a placeholder until they pick one.
+
+## Commands
+
+```bash
+npm install
+npm run sample       # a made-up trip in data/, and everyone's links
+npm run dev:api      # the server on :8787
+npm run dev:web      # the app at http://localhost:5173
+npm run verify       # tsc, vitest (also in UTC+14), vite build, removed decision marks, git status: before every commit
+```
+
+## Why it exists
+
+A group can agree on a house from its listing without anyone having seen the street it's on. These are what prevent that, so don't weaken one
+without asking the owner:
+
+- **There's no way to say yes to a whole house.** Each part is shown and answered by itself (`web/src/screens/Look.tsx`), and pictures from the
+  road and from above have to be seen first.
+- **What isn't known is said** ("We don't know what's around it yet"), never left out or guessed (`shared/parts.ts`). A drawing says it's a drawing.
+- **A house can't be shown to everyone before somebody says what's around it** (`cleanFacts`, `server/src/stays.ts`).
+- **An answer only counts for what that person saw.** `partKey` (`server/src/stays.ts`) names everything a part shows them, so anything new
+  shown in a part goes in it, or a changed fact would keep an old yes. `server/test/looking.test.ts`.
+- **Nothing floats over a warning.** The answer buttons come after everything they're about.
+
+## Rules
+
+- **`tripView` (`server/src/trips.ts`) is the only place that decides who sees what**: answers and wants go to their person and the planners,
+  links to planners only, your own list to you only, votes once you've voted. Anything new gets a case in `server/test/visibility.test.ts`.
+- **Every change checks permission on the server**, starting from `onTrip` and `planning`. The app only hides buttons.
+- **A screen that shows what a rule decides calls it** (`shared/rules.ts`, `shared/costs.ts`), never a second copy.
+- **Days are "2027-07-10"** and go through `shared/dates.ts`. Never cut one out of `toISOString()` (UTC). Times on the plan have no zone: 9:00 is
+  9:00 wherever they are.
+- **Money is whole cents**, and the two currencies are never added together.
+- **Links to a person's own place go in a request's body, never its address**, so they don't end up in a log.
+- **Migrations** (`server/src/db.ts`) are append-only once the app is online: add yours at the end and its hash at the end of `SHIPPED` in
+  `server/test/migrations.test.ts`.
+- **Node runs the server's TypeScript directly**: `.ts` in imports, `import type` for types, no enums or parameter properties.
+- **Never define a component inside another one's render.** It's a new component every time, so it forgets what it was doing (an upload under way).
+- **A page can be a day old, and offline** (`web/public/sw.js`), so don't rename what an open page sends or reads while one could still need it.
+- **This repo is public.** No real names, emails, addresses, stories or trip details in code, tests, docs, commits or PRs. Use made-up ones.
+
+## Screens
+
+- White, ink, one gray, and the paint on the houses. Yellow means "for you" or "not what you asked for". Colors and sizes come from the top of
+  `web/src/styles.css`, never a literal in a screen.
+- A screen has one main action. Something new goes under More or in a sheet before it gets a tab.
+- People are houses in their own color (`Face`, `Harbor` in `web/src/art.tsx`), and lit windows mean nothing is waiting for them. That's the decoration.
+- There are no tests for screens. Check a change at 320px, 390px and 1280px, dark, and with large text (`html { font-size: 24px }`).
+- Mock up a new screen or a layout change and let the owner pick before building it. The PR says `Mock: <shown and picked>` or `Mock: skipped, <why>`.
+- "The owner's choice" in a comment marks a decision: ask before changing what it describes.
+
+## Copy
+
+Plain enough for someone who doesn't like apps. Say what happened, then what to do. Buttons say what they do. American English, no em dashes, no
+emoji, one fact per line and never joined with a dot. An optional field says "(optional)", and its placeholder is only an example ("e.g. ...").
+
+## Pull requests
+
+Open every PR against `main`, never against another PR's branch. Merge `origin/main` into your branch and run `npm run verify` before every push.
+`.githooks/pre-push` refuses a push to a branch whose PR has already merged.

@@ -1,0 +1,99 @@
+// Fills an empty database with a made-up trip and prints a link for each person, so every screen has something on it:
+//   npm run sample            then npm run dev:api and npm run dev:web
+//   npm run sample -- today   the same trip, happening now
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+import { openDb } from "./db.ts";
+import { createApp } from "./app.ts";
+import { addDays, dayKey } from "../../shared/dates.ts";
+import { PARTS, type TripView } from "../../shared/types.ts";
+
+const path = process.env.DATABASE_PATH ?? "./data/trips.db";
+mkdirSync(dirname(path), { recursive: true });
+const app = createApp(openDb(path), { startCode: "", secureCookies: false, now: () => new Date() });
+
+function browser() {
+  let cookie = "";
+  return async (method: string, p: string, body?: unknown): Promise<any> => {
+    const res = await app.request(`http://localhost/api${p}`, { method, headers: { "Content-Type": "application/json", Cookie: cookie }, body: body === undefined ? undefined : JSON.stringify(body) });
+    cookie = res.headers.get("Set-Cookie")?.split(";")[0] ?? cookie;
+    const json = (await res.json()) as { error?: string };
+    if (!res.ok) throw new Error(`${method} ${p}: ${json.error}`);
+    return json;
+  };
+}
+const today = dayKey(new Date());
+const from = process.argv.includes("today") ? addDays(today, -2) : addDays(today, 40);
+const d = (n: number) => addDays(from, n);
+
+const robin = browser();
+const { id } = await robin("POST", "/trips", { title: "The North Shore", startsOn: from, endsOn: d(7), name: "Robin", others: ["Pat", "Lee", "Sam", "Alex", "Jo"] });
+const T = `/trips/${id}`;
+const v: TripView = await robin("GET", T);
+const [r, p, l, s, a, j] = v.people.map((x) => x.id);
+const [pat, lee, sam] = [browser(), browser(), browser()];
+for (const [b, i] of [[pat, 1], [lee, 2], [sam, 3]] as const) await b("POST", "/enter", { token: v.people[i].token });
+
+const nature = { around: "nature", neighbors: "far", stairs: "few", shower: "own", more: "Somewhere quiet, with a view of the water" };
+await robin("PATCH", `${T}/people/${r}`, { wants: { around: "either", neighbors: "fine", stairs: "fine", shower: "fine", more: "" } });
+await lee("PATCH", `${T}/people/${l}`, { wants: nature });
+await sam("PATCH", `${T}/people/${s}`, { wants: { ...nature, stairs: "fine", more: "" } });
+
+const room = (name: string, bed: string, steps: number, shower: string, people: string[], note = "") => ({ name, bed, steps, shower, note, people });
+const stay = async (body: object) => (await robin("POST", `${T}/stays`, body)).made as string;
+const h1 = await stay({
+  title: "The harbor house", town: "Gull Cove", booked: true, shown: true, spot: "exact", address: "12 Water Street, Gull Cove", lat: 47.5706, lng: -52.6819, around: "town", neighbors: "next",
+  aroundNote: "It's on the main road, with a store across from it. You can see the water from the upstairs windows.", doorSteps: 4, stairsNote: "The stairs inside have a railing on one side.",
+  nearby: [{ what: "Groceries", minutes: 3, how: "walk" }, { what: "The lighthouse", minutes: 12, how: "drive" }, { what: "Whale boats", minutes: 25, how: "drive" }], totalCents: 128000, cancelBy: d(-14), answerBy: d(-20),
+  checkIn: d(0), checkOut: d(3), arriveNote: "Arrive after 4 PM.\nThe door code is 1234.\nThe Wi-Fi is Harbor, and the password is whale-tail.", confirmation: "HX42K",
+  rooms: [room("the front bedroom", "a queen", 13, "shared", [p, l], "The window faces the street."), room("the back bedroom", "a queen", 13, "shared", [r, s]), room("the den", "a sofa bed", 0, "shared", [a, j])],
+});
+const h2 = await stay({
+  title: "The cabin on the pond", town: "Birch Pond", shown: true, spot: "rough", around: "alone", neighbors: "far", aroundNote: "It's at the end of a gravel road, with trees on three sides.", doorSteps: 1,
+  nearby: [{ what: "Groceries", minutes: 20, how: "drive" }, { what: "The trail to the falls", minutes: 5, how: "walk" }], totalCents: 164000, cancelBy: d(-10), answerBy: d(-25), checkIn: d(3), checkOut: d(6),
+  rooms: [room("the downstairs bedroom", "a king", 0, "own", [p, l]), room("the loft", "two singles", 11, "shared", [a, j]), room("the bunk room", "a queen", 0, "shared", [r, s])],
+});
+await stay({ title: "The red cottage", town: "Gull Cove", around: "edge", neighbors: "near", checkIn: d(3), checkOut: d(6) });
+
+const answers = async (b: typeof robin, h: string, over: Partial<Record<(typeof PARTS)[number], [string, string]>> = {}) => {
+  for (const part of PARTS) {
+    const key = ((await b("GET", T)) as TripView).stays.find((x) => x.id === h)!.keys[part];
+    await b("PUT", `${T}/stays/${h}/answers`, { part, key, answer: over[part]?.[0] ?? "works", note: over[part]?.[1] ?? "" });
+  }
+};
+await answers(robin, h1);
+await answers(robin, h2);
+await answers(sam, h1);
+await answers(sam, h2);
+await answers(lee, h1, { around: ["unsure", "I thought it would be on its own. Is the road loud at night?"] });
+
+const item = async (b: typeof robin, body: object) => b("POST", `${T}/items`, body);
+await item(robin, { kind: "flight", title: "Fly to Gull Cove", day: d(0), at: "09:15", until: "12:40", confirmation: "QX7T2L", note: "Be at the airport by 7:15." });
+await item(robin, { kind: "car", title: "Pick up the van", day: d(0), at: "13:15", place: "Gull Cove Airport", confirmation: "88213" });
+await item(robin, { kind: "do", title: "Lighthouse walk", day: d(1), at: "10:00", place: "Gull Cove Lighthouse", note: "Bring a warm coat. It's windy even in July.", driveMinutes: 12 });
+await item(robin, { kind: "do", title: "Whale boat", day: d(2), at: "09:30", until: "12:00", place: "Gull Cove Wharf", confirmation: "WB-331", driveMinutes: 25 });
+await item(robin, { kind: "eat", title: "Fish and chips on the wharf", day: d(2), at: "18:00", place: "Gull Cove Wharf" });
+await item(robin, { kind: "drive", title: "Drive to the cabin", day: d(3), at: "11:00", driveMinutes: 190, note: "Get gas and groceries before leaving. There's nothing for the last hour." });
+await item(lee, { title: "Hike to the falls", place: "Birch Pond", note: "An easy hour each way." });
+await item(sam, { title: "Kayak on the pond" });
+await item(pat, { kind: "eat", title: "The bakery with the blue door", place: "Gull Cove" });
+const ideas = ((await robin("GET", T)) as TripView).items.filter((i) => !i.day);
+await robin("PUT", `${T}/items/${ideas[0].id}/coming`, { coming: true });
+await sam("PUT", `${T}/items/${ideas[0].id}/coming`, { coming: true });
+await lee("PUT", `${T}/items/${ideas[1].id}/coming`, { coming: false });
+
+await robin("POST", `${T}/questions`, { title: "Where should we spend the last night?", options: ["Near the airport", "One more night at the cabin", "I don't mind"], answerBy: d(-20) });
+const q = ((await robin("GET", T)) as TripView).questions[0].id;
+await robin("PUT", `${T}/questions/${q}/vote`, { option: 0 });
+await sam("PUT", `${T}/questions/${q}/vote`, { option: 1 });
+for (const title of ["Bug spray", "First aid kit", "Binoculars", "A deck of cards"]) await robin("POST", `${T}/packing`, { title });
+const packing = ((await robin("GET", T)) as TripView).packing;
+await lee("PATCH", `${T}/packing/${packing[2].id}`, { bring: true });
+for (const title of ["Coffee", "Bread", "Propane"]) await robin("POST", `${T}/packing`, { title, buy: true });
+await robin("PATCH", T, { notes: "Rental car help: 555-0100\nWhale boats, if it's stormy: 555-0142\nPut your photos here: https://photos.example.com/north-shore" });
+await robin("POST", `${T}/packing`, { title: "Rain jacket", mine: true });
+await robin("POST", `${T}/costs`, { title: "Deposit on the harbor house", cents: 64000, currency: "CAD", paidBy: r, split: [r, p, l, s, a, j] });
+await lee("POST", `${T}/costs`, { title: "Whale boat tickets", cents: 39000, currency: "CAD", paidBy: l, split: [r, p, l, s, a, j] });
+
+console.log(`A sample trip from ${from}. Open one of these with npm run dev:web:`);
+for (const x of v.people) console.log(`${x.name}: http://localhost:5173/#/p/${x.token}`);

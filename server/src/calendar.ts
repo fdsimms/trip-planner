@@ -1,0 +1,32 @@
+import { addDays } from "../../shared/dates.ts";
+import type { TripView } from "../../shared/types.ts";
+
+const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/\r?\n/g, "\\n").replace(/([,;])/g, "\\$1");
+/** Lines over 75 bytes are folded, without cutting a letter in two. */
+const fold = (line: string) => {
+  const out: string[] = [];
+  let cur = "";
+  for (const ch of line) {
+    if (Buffer.byteLength(cur + ch) > 73) { out.push(cur); cur = ch; } else cur += ch;
+  }
+  return [...out, cur].join("\r\n ");
+};
+const ymd = (d: string) => d.replaceAll("-", "");
+
+/** The trip as a calendar file. Times have no zone, so 9:00 is 9:00 wherever the phone is: that's what a plan means. */
+export function calendarFile(trip: TripView, stamp: Date): string {
+  const now = stamp.toISOString().replace(/[-:]|\.\d+/g, "");
+  const ev = (id: string, title: string, when: string[], place: string, note: string) =>
+    ["BEGIN:VEVENT", `UID:${id}@trip-planner`, `DTSTAMP:${now}`, ...when, `SUMMARY:${esc(title)}`, ...(place ? [`LOCATION:${esc(place)}`] : []), ...(note ? [`DESCRIPTION:${esc(note)}`] : []), "END:VEVENT"];
+  const days = (from: string, to: string) => [`DTSTART;VALUE=DATE:${ymd(from)}`, `DTEND;VALUE=DATE:${ymd(to)}`];
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Trip planner//EN", "CALSCALE:GREGORIAN", `X-WR-CALNAME:${esc(trip.title)}`];
+  for (const s of trip.stays) if (s.booked && s.checkIn && s.checkOut) lines.push(...ev(s.id, `Staying at ${s.title}`, days(s.checkIn, s.checkOut), s.address || s.town, [s.arriveNote, s.confirmation && `Confirmation: ${s.confirmation}`].filter(Boolean).join("\n")));
+  for (const i of trip.items) {
+    if (!i.day) continue;
+    const time = (day: string, t: string) => `${ymd(day)}T${t.replace(":", "")}00`;
+    // Ending earlier on the clock than it starts means the next day.
+    const when = !i.at ? days(i.day, addDays(i.day, 1)) : [`DTSTART:${time(i.day, i.at)}`, i.until ? `DTEND:${time(i.until <= i.at ? addDays(i.day, 1) : i.day, i.until)}` : "DURATION:PT1H"];
+    lines.push(...ev(i.id, i.title, when, i.place, [i.note, i.confirmation && `Confirmation: ${i.confirmation}`, i.url].filter(Boolean).join("\n")));
+  }
+  return [...lines, "END:VCALENDAR", ""].map(fold).join("\r\n");
+}

@@ -1,0 +1,195 @@
+// What the server sends and the web app shows.
+
+/** The parts of a house people look at, one at a time, in this order. What's around it is always first. */
+export const PARTS = ["around", "room", "stairs", "nearby", "cost"] as const;
+export type Part = (typeof PARTS)[number];
+
+export type Answer = "works" | "unsure" | "no";
+
+/** What someone wants from a house. Every house is checked against it (parts.ts). */
+export interface Wants {
+  around: "nature" | "town" | "either";
+  neighbors: "far" | "fine";
+  stairs: "few" | "fine";
+  shower: "own" | "fine";
+  more: string;
+}
+
+export interface Nearby {
+  what: string;
+  minutes: number;
+  how: "walk" | "drive";
+}
+
+/** What the planner knows about a house. "unknown" and null mean nobody knows yet, and the app says so. */
+export interface StayFacts {
+  title: string;
+  town: string;
+  url: string;
+  address: string;
+  lat: number | null;
+  lng: number | null;
+  /** Whether the address is the real one. Airbnb gives it only after booking. */
+  spot: "exact" | "rough";
+  around: "town" | "edge" | "alone" | "unknown";
+  neighbors: "next" | "near" | "far" | "unknown";
+  aroundNote: string;
+  doorSteps: number | null;
+  stairsNote: string;
+  nearby: Nearby[];
+  nearbyNote: string;
+  totalCents: number | null;
+  currency: "CAD" | "USD";
+  /** The last day to cancel and get everything back. */
+  cancelBy: string | null;
+  costNote: string;
+  /** What people need once they're there: when to arrive, the door code, the Wi-Fi. */
+  arriveNote: string;
+  confirmation: string;
+  checkIn: string | null;
+  checkOut: string | null;
+  answerBy: string | null;
+  booked: boolean;
+  /** Off while the planner is still filling it in: nobody else sees it. */
+  shown: boolean;
+}
+
+export interface Room {
+  id: string;
+  name: string;
+  bed: string;
+  /** Steps from the front door's floor up to it. */
+  steps: number | null;
+  shower: "own" | "shared" | "unknown";
+  note: string;
+  people: string[];
+}
+
+export const PHOTO_KINDS = ["road", "above", "listing", "room", "stairs", "nearby"] as const;
+export type PhotoKind = (typeof PHOTO_KINDS)[number];
+export interface Photo {
+  id: string;
+  kind: PhotoKind;
+  roomId: string | null;
+}
+
+export interface GivenAnswer {
+  personId: string;
+  part: Part;
+  answer: Answer;
+  note: string;
+  /** What they looked at has changed since, so it doesn't count until they look again. */
+  stale: boolean;
+}
+
+export interface Stay extends StayFacts {
+  id: string;
+  rooms: Room[];
+  photos: Photo[];
+  /** Everyone's for the planner, and only your own for anyone else. */
+  answers: GivenAnswer[];
+  /** Names what you're being shown of each part. It's sent back with an answer, so nobody answers about something else. */
+  keys: Record<Part, string>;
+}
+
+export interface Person {
+  id: string;
+  name: string;
+  /** The color of their house in the row at the top (web/src/art.tsx). */
+  color: number;
+  planner: boolean;
+  /** Has opened their link. */
+  joined: boolean;
+  /** Nothing is waiting for them. Everyone sees this (it lights their windows), but not what they answered. */
+  ready: boolean;
+  /** Only the planner is sent anyone else's. */
+  wants: Wants | null;
+  /** Their own link, which signs them in. Only the planner is sent it. */
+  token?: string;
+}
+
+export const ITEM_KINDS = ["do", "eat", "drive", "flight", "car", "other"] as const;
+export type ItemKind = (typeof ITEM_KINDS)[number];
+
+/** Something to do. Without a day it's an idea; with one it's on the plan. */
+export interface Item {
+  id: string;
+  kind: ItemKind;
+  title: string;
+  day: string | null;
+  at: string | null;
+  until: string | null;
+  place: string;
+  note: string;
+  url: string;
+  confirmation: string;
+  driveMinutes: number | null;
+  addedBy: string | null;
+  /** Who's in, and who'd rather not. Anyone not here hasn't said. */
+  in: string[];
+  out: string[];
+}
+
+export interface Question {
+  id: string;
+  title: string;
+  options: string[];
+  answerBy: string | null;
+  /** The option it was settled on. */
+  settled: number | null;
+  /** Your own answer. */
+  mine: number | null;
+  /** Everyone's, once you've answered. Before that, only how many have. */
+  votes: { personId: string; option: number }[] | null;
+  answered: number;
+}
+
+/** Something to bring or buy. `mine` ones are your own list, and nobody else is sent them. */
+export interface PackItem {
+  id: string;
+  title: string;
+  mine: boolean;
+  /** On the shopping list, which anyone can check off. */
+  buy: boolean;
+  broughtBy: string | null;
+  packed: boolean;
+}
+
+export interface Cost {
+  id: string;
+  title: string;
+  cents: number;
+  currency: "CAD" | "USD";
+  paidBy: string;
+  /** Who it was for, the payer included when it was for them too. */
+  split: string[];
+  /** One person paying another back, rather than something bought. */
+  payback: boolean;
+  addedBy: string | null;
+}
+
+export interface TripView {
+  id: string;
+  title: string;
+  startsOn: string;
+  endsOn: string;
+  me: string;
+  people: Person[];
+  stays: Stay[];
+  /** Good to know: what everyone may need to look up. */
+  notes: string;
+  items: Item[];
+  questions: Question[];
+  packing: PackItem[];
+  costs: Cost[];
+  /** The link for a group text. Only the planner is sent it. */
+  token?: string;
+}
+
+export interface TripCard {
+  id: string;
+  title: string;
+  startsOn: string;
+  endsOn: string;
+  name: string;
+}

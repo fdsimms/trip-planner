@@ -1,0 +1,154 @@
+import { type DB, newId, sha256, tx } from "./db.ts";
+import { HttpError } from "./errors.ts";
+import { type Body, day, link, oneOf, text, whole, yes } from "./check.ts";
+import { partText } from "../../shared/parts.ts";
+import { PARTS, PHOTO_KINDS, type Answer, type Part, type Photo, type PhotoKind, type Room, type StayFacts } from "../../shared/types.ts";
+
+export const BLANK: StayFacts = {
+  title: "", town: "", url: "", address: "", lat: null, lng: null, spot: "rough", around: "unknown", neighbors: "unknown", aroundNote: "",
+  doorSteps: null, stairsNote: "", nearby: [], nearbyNote: "", totalCents: null, currency: "CAD", cancelBy: null, costNote: "",
+  arriveNote: "", confirmation: "", checkIn: null, checkOut: null, answerBy: null, booked: false, shown: false,
+};
+
+const coord = (v: unknown, max: number) => {
+  if (v == null) return null;
+  if (typeof v !== "number" || !Number.isFinite(v) || Math.abs(v) > max) throw new HttpError(400, "That spot isn't on the map.");
+  return v;
+};
+
+/** What was sent over what's there, checked. A field that isn't sent stays as it was. */
+export function cleanFacts(old: StayFacts, b: Body): StayFacts {
+  const has = (k: keyof StayFacts) => k in b;
+  const f: StayFacts = { ...old };
+  if (has("title")) f.title = text(b.title, "The house's name", 80, true);
+  if (has("town")) f.town = text(b.town, "The town", 80);
+  if (has("url")) f.url = link(b.url);
+  if (has("address")) f.address = text(b.address, "The address", 200);
+  if (has("lat") || has("lng")) {
+    f.lat = coord(b.lat, 90);
+    f.lng = coord(b.lng, 180);
+    if ((f.lat == null) !== (f.lng == null)) throw new HttpError(400, "That spot isn't on the map.");
+  }
+  if (has("spot")) f.spot = oneOf(b.spot, ["exact", "rough"], "Where it is");
+  if (has("around")) f.around = oneOf(b.around, ["town", "edge", "alone", "unknown"], "What's around it");
+  if (has("neighbors")) f.neighbors = oneOf(b.neighbors, ["next", "near", "far", "unknown"], "The nearest house");
+  for (const k of ["aroundNote", "stairsNote", "nearbyNote", "costNote", "arriveNote"] as const) if (has(k)) f[k] = text(b[k], "That note", 600);
+  if (has("confirmation")) f.confirmation = text(b.confirmation, "The confirmation number", 60);
+  if (has("doorSteps")) f.doorSteps = whole(b.doorSteps, "The number of steps", 200);
+  if (has("nearby")) {
+    if (!Array.isArray(b.nearby) || b.nearby.length > 8) throw new HttpError(400, "List up to 8 things nearby.");
+    f.nearby = b.nearby.map((n: Body) => ({ what: text(n?.what, "What's nearby", 60, true), minutes: whole(n?.minutes, "The minutes", 1440) ?? 0, how: oneOf(n?.how, ["walk", "drive"], "How you get there") }));
+  }
+  if (has("totalCents")) f.totalCents = whole(b.totalCents, "The price", 100_000_000);
+  if (has("currency")) f.currency = oneOf(b.currency, ["CAD", "USD"], "The currency");
+  if (has("cancelBy")) f.cancelBy = day(b.cancelBy, "The last day to cancel");
+  if (has("checkIn")) f.checkIn = day(b.checkIn, "The first night");
+  if (has("checkOut")) f.checkOut = day(b.checkOut, "The day you leave");
+  if (has("answerBy")) f.answerBy = day(b.answerBy, "The day to answer by");
+  if (f.checkIn && f.checkOut && f.checkOut <= f.checkIn) throw new HttpError(400, "The day you leave has to be after the first night.");
+  if (has("booked")) f.booked = yes(b.booked);
+  if (has("shown")) f.shown = yes(b.shown);
+  // The whole point: nobody is shown a house before somebody has found out what's around it.
+  if (f.shown && f.around === "unknown") throw new HttpError(400, "Say what's around the house before you show it to everyone.");
+  if (!f.title) throw new HttpError(400, "Give the house a name first.");
+  return f;
+}
+
+export interface StayRow {
+  id: string;
+  facts: StayFacts;
+}
+export const staysOf = (db: DB, tripId: string): StayRow[] =>
+  (db.prepare("SELECT id, facts FROM stays WHERE trip_id = ? ORDER BY rowid").all(tripId) as { id: string; facts: string }[]).map((r) => ({ id: r.id, facts: { ...BLANK, ...JSON.parse(r.facts) } }));
+export function stayIn(db: DB, tripId: string, id: string): StayRow {
+  const s = staysOf(db, tripId).find((x) => x.id === id);
+  if (!s) throw new HttpError(404, "That house isn't here anymore.");
+  return s;
+}
+export function roomsOf(db: DB, stayId: string): Room[] {
+  const who = db.prepare("SELECT room_id, person_id FROM room_people WHERE stay_id = ? ORDER BY rowid").all(stayId) as { room_id: string; person_id: string }[];
+  return (db.prepare("SELECT id, name, bed, steps, shower, note FROM rooms WHERE stay_id = ? ORDER BY sort").all(stayId) as unknown as Omit<Room, "people">[]).map((r) => ({ ...r, people: who.filter((w) => w.room_id === r.id).map((w) => w.person_id) }));
+}
+export const photosOf = (db: DB, stayId: string): Photo[] =>
+  (db.prepare("SELECT id, kind, room_id FROM photos WHERE stay_id = ? ORDER BY rowid").all(stayId) as { id: string; kind: PhotoKind; room_id: string | null }[]).map((p) => ({ id: p.id, kind: p.kind, roomId: p.room_id }));
+
+const PHOTOS_FOR: Record<Part, PhotoKind[]> = { around: ["road", "above", "listing"], room: ["room"], stairs: ["stairs"], nearby: ["nearby"], cost: [] };
+
+/**
+ * One name for everything a part shows a person: its words, its pictures, the spot on the map. An answer keeps it, and
+ * once it's different the answer doesn't count, so nobody's yes covers something they never saw. What they want is left out:
+ * changing that doesn't change the house.
+ */
+export function partKey(part: Part, facts: StayFacts, rooms: Room[], photos: Photo[], personId: string, people: number): string {
+  const room = rooms.find((r) => r.people.includes(personId)) ?? null;
+  const t = partText(part, facts, room, null, people);
+  const pics = photos.filter((p) => PHOTOS_FOR[part].includes(p.kind) && (part !== "room" || p.roomId === room?.id)).map((p) => p.id);
+  const more = part === "around" ? [facts.address, facts.lat, facts.lng] : part === "nearby" ? facts.nearby : [];
+  return sha256(JSON.stringify([t.lines, t.flags, pics, more])).slice(0, 16);
+}
+
+export function saveStay(db: DB, tripId: string, id: string | null, b: Body, people: ReadonlySet<string>, at: string): string {
+  return tx(db, () => {
+    const old = id ? stayIn(db, tripId, id).facts : BLANK;
+    const facts = cleanFacts(old, b);
+    const stayId = id ?? newId();
+    if (id) db.prepare("UPDATE stays SET facts = ? WHERE id = ?").run(JSON.stringify(facts), id);
+    else db.prepare("INSERT INTO stays (id, trip_id, facts, created_at) VALUES (?, ?, ?, ?)").run(stayId, tripId, JSON.stringify(facts), at);
+    if ("rooms" in b) saveRooms(db, stayId, b.rooms, people);
+    return stayId;
+  });
+}
+
+function saveRooms(db: DB, stayId: string, sent: unknown, people: ReadonlySet<string>) {
+  if (!Array.isArray(sent) || sent.length > 20) throw new HttpError(400, "A house can have up to 20 rooms.");
+  const here = new Set(roomsOf(db, stayId).map((r) => r.id));
+  const kept = new Set<string>();
+  const placed = new Set<string>();
+  db.prepare("DELETE FROM room_people WHERE stay_id = ?").run(stayId);
+  sent.forEach((r: Body, i) => {
+    const row = [text(r?.name, "The room's name", 60, true), text(r.bed, "The bed", 60), whole(r.steps, "The number of steps", 200), oneOf(r.shower, ["own", "shared", "unknown"], "The shower"), text(r.note, "The room's note", 400), i] as const;
+    let id = typeof r.id === "string" && here.has(r.id) && !kept.has(r.id) ? r.id : null;
+    if (id) db.prepare("UPDATE rooms SET name = ?, bed = ?, steps = ?, shower = ?, note = ?, sort = ? WHERE id = ?").run(...row, id);
+    else db.prepare("INSERT INTO rooms (name, bed, steps, shower, note, sort, id, stay_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(...row, (id = newId()), stayId);
+    kept.add(id);
+    for (const p of Array.isArray(r.people) ? r.people : []) {
+      if (!people.has(p) || placed.has(p)) throw new HttpError(400, "Each person can only be in one room.");
+      placed.add(p);
+      db.prepare("INSERT INTO room_people (stay_id, person_id, room_id) VALUES (?, ?, ?)").run(stayId, p, id);
+    }
+  });
+  for (const id of here) if (!kept.has(id)) db.prepare("DELETE FROM rooms WHERE id = ?").run(id);
+}
+
+export function saveAnswer(db: DB, tripId: string, stayId: string, me: { id: string; planner: boolean }, b: Body, people: number) {
+  const { facts } = stayIn(db, tripId, stayId);
+  if (!facts.shown && !me.planner) throw new HttpError(404, "That house isn't here anymore.");
+  const part = oneOf(b.part, PARTS, "That part");
+  const answer: Answer = oneOf(b.answer, ["works", "unsure", "no"], "Your answer");
+  const key = partKey(part, facts, roomsOf(db, stayId), photosOf(db, stayId), me.id, people);
+  if (b.key !== key) throw new HttpError(409, "This part just changed. Take another look, then answer again.");
+  db.prepare("INSERT INTO answers (stay_id, person_id, part, answer, note, seen_key) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET answer = excluded.answer, note = excluded.note, seen_key = excluded.seen_key").run(
+    stayId, me.id, part, answer, answer === "works" ? "" : text(b.note, "Your note", 400), key);
+}
+
+export const MAX_PHOTO = 2_500_000;
+const MAX_PHOTOS = 40;
+/** What the bytes are, whatever the browser called them. Anything else, SVG above all, could run as a page. */
+function pictureType(b: Buffer): string | null {
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "image/png";
+  if (b.subarray(0, 4).toString("latin1") === "RIFF" && b.subarray(8, 12).toString("latin1") === "WEBP") return "image/webp";
+  return null;
+}
+export function addPhoto(db: DB, tripId: string, stayId: string, kind: string | undefined, roomId: string | undefined, bytes: Buffer): string {
+  stayIn(db, tripId, stayId);
+  const k = oneOf(kind, PHOTO_KINDS, "What the picture shows");
+  if (k === "room" && !roomsOf(db, stayId).some((r) => r.id === roomId)) throw new HttpError(400, "Save the room first, then add its picture.");
+  if (bytes.length > MAX_PHOTO) throw new HttpError(413, "That picture is too big. Try a smaller one.");
+  const type = pictureType(bytes);
+  if (!type) throw new HttpError(400, "That isn't a picture this app can show. Try a JPEG or PNG.");
+  if (photosOf(db, stayId).length >= MAX_PHOTOS) throw new HttpError(400, `A house can have ${MAX_PHOTOS} pictures. Take one off first.`);
+  const id = newId();
+  db.prepare("INSERT INTO photos (id, stay_id, kind, room_id, type, bytes) VALUES (?, ?, ?, ?, ?, ?)").run(id, stayId, k, k === "room" ? roomId! : null, type, bytes);
+  return id;
+}

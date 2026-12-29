@@ -1,0 +1,32 @@
+import { useState } from "react";
+import type { PackItem } from "../../../shared/types.ts";
+import { nameOf, useTrip } from "../ctx.ts";
+import { Btn, Choice, Field, Head, Icon } from "../ui.tsx";
+
+export function Packing() {
+  const { trip, me, act } = useTrip();
+  const [tab, setTab] = useState<"bring" | "buy" | "mine">("bring");
+  const [mine, buy] = [tab === "mine", tab === "buy"];
+  const [title, setTitle] = useState("");
+  const list = trip.packing.filter((p) => p.mine === mine && p.buy === buy);
+  const add = async () => { if (title.trim() && (await act("POST", "/packing", { title, mine, buy }))) setTitle(""); };
+  const check = (p: PackItem) => <button type="button" className={`check ${p.packed ? "on" : ""}`} role="checkbox" aria-checked={p.packed} aria-label={`${p.title}, ${p.buy ? "bought" : "packed"}`} onClick={() => act("PATCH", `/packing/${p.id}`, { packed: !p.packed })}>{p.packed && <Icon name="check" size={20} />}</button>;
+  return (
+    <>
+      <Head title="Lists" back={`#/t/${trip.id}/more`} />
+      <div className="stack narrow">
+        <Choice value={tab} options={[["bring", "To bring"], ["buy", "To buy"], ["mine", "Just mine"]]} onChange={setTab} />
+        <p className="soft">{mine ? "Only you can see this list." : buy ? "Groceries, gas and whatever else you need there. Anyone can check things off." : "Things the group needs one of. Say which ones you'll bring."}</p>
+        <ul className="rows">{list.map((p) => (
+          <li key={p.id} className="line">
+            {(p.mine || p.buy || p.broughtBy === me.id) && check(p)}
+            <span className="grow"><b className={p.packed ? "done" : ""}>{p.title}</b>{!p.mine && p.broughtBy && <span className="soft">{p.broughtBy === me.id ? "You're bringing it" : `${nameOf(trip, p.broughtBy)} is bringing it`}</span>}</span>
+            {!p.mine && !p.buy && !p.broughtBy && <Btn kind="small" onClick={() => act("PATCH", `/packing/${p.id}`, { bring: true })}>I'll bring it</Btn>}
+            {!p.mine && p.broughtBy === me.id && <Btn kind="small ghost" onClick={() => act("PATCH", `/packing/${p.id}`, { bring: false })}>I can't</Btn>}
+            {(p.mine || !p.broughtBy) && <button type="button" className="round" aria-label={`Take ${p.title} off the list`} onClick={() => act("DELETE", `/packing/${p.id}`)}><Icon name="close" size={18} /></button>}
+          </li>))}</ul>
+        <form className="addrow" onSubmit={(e) => { e.preventDefault(); void add(); }}><Field label="Add something" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={mine ? "e.g. Rain jacket" : buy ? "e.g. Coffee" : "e.g. Bug spray"} /><Btn kind="dark" type="submit">Add</Btn></form>
+      </div>
+    </>
+  );
+}

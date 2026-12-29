@@ -1,0 +1,55 @@
+// Keeps the app and the last copy of the trip on the phone, for the long stretches with no signal.
+// The network always comes first for the trip, so what's kept is only used when there's nothing newer to be had.
+const SHELL = "shell-v1";
+const DATA = "data-v1";
+
+self.addEventListener("install", (e) => {
+  self.skipWaiting();
+  e.waitUntil((async () => {
+    const cache = await caches.open(SHELL);
+    const page = await fetch("/", { cache: "no-store" });
+    const html = await page.clone().text();
+    await cache.put("/", page);
+    await cache.addAll([...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1]));
+  })());
+});
+self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
+
+const kept = (res) => {
+  const headers = new Headers(res.headers);
+  headers.set("X-Kept", "1");
+  return new Response(res.body, { status: res.status, headers });
+};
+async function newest(req, name, key = req) {
+  const cache = await caches.open(name);
+  try {
+    // On a weak signal a request can hang for a minute, so the kept copy is used after a few seconds.
+    const have = await cache.match(key);
+    const res = await fetch(req, have ? { signal: AbortSignal.timeout(6000) } : undefined);
+    if (res.ok) await cache.put(key, res.clone());
+    // Taken off the trip, or a new link: what was kept isn't theirs to read anymore.
+    else if (res.status === 401) await cache.delete(key);
+    else if (res.status >= 500 && have) return kept(have);
+    return res;
+  } catch (err) {
+    const have = await cache.match(key);
+    if (have) return kept(have);
+    throw err;
+  }
+}
+async function once(req, name) {
+  const cache = await caches.open(name);
+  const have = await cache.match(req);
+  if (have) return have;
+  const res = await fetch(req);
+  if (res.ok) await cache.put(req, res.clone());
+  return res;
+}
+self.addEventListener("fetch", (e) => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== "GET" || url.origin !== location.origin || url.pathname.endsWith(".ics")) return;
+  if (e.request.mode === "navigate") e.respondWith(newest(e.request, SHELL, "/"));
+  else if (/^\/api\/trips\/[^/]+\/photos\//.test(url.pathname)) e.respondWith(once(e.request, DATA));
+  else if (url.pathname.startsWith("/api/")) e.respondWith(newest(e.request, DATA));
+  else e.respondWith(url.pathname.startsWith("/assets/") ? once(e.request, SHELL) : newest(e.request, SHELL));
+});

@@ -1,0 +1,161 @@
+import { DatabaseSync } from "node:sqlite";
+import { createHash, randomBytes } from "node:crypto";
+
+export type DB = DatabaseSync;
+
+// Each entry runs once, in order; PRAGMA user_version records how many have run. Once the app is online, never edit
+// one: add another at the end, and its hash at the end of SHIPPED in server/test/migrations.test.ts.
+export const MIGRATIONS: string[] = [
+  `
+  CREATE TABLE trips (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    starts_on TEXT NOT NULL,
+    ends_on TEXT NOT NULL,
+    token TEXT NOT NULL UNIQUE,
+    notes TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE people (
+    id TEXT PRIMARY KEY,
+    trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    color INTEGER NOT NULL,
+    planner INTEGER NOT NULL DEFAULT 0,
+    token TEXT NOT NULL UNIQUE,
+    wants TEXT,
+    joined_at TEXT
+  );
+  CREATE INDEX people_trip ON people(trip_id);
+  -- A browser that has opened someone's link. The key itself is only in its cookie.
+  CREATE TABLE devices (
+    key_hash TEXT NOT NULL,
+    trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    PRIMARY KEY (key_hash, trip_id)
+  );
+  -- facts is StayFacts (shared/types.ts) as JSON, checked by stays.ts on the way in.
+  CREATE TABLE stays (
+    id TEXT PRIMARY KEY,
+    trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    facts TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX stays_trip ON stays(trip_id);
+  CREATE TABLE rooms (
+    id TEXT PRIMARY KEY,
+    stay_id TEXT NOT NULL REFERENCES stays(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    bed TEXT NOT NULL,
+    steps INTEGER,
+    shower TEXT NOT NULL,
+    note TEXT NOT NULL,
+    sort INTEGER NOT NULL
+  );
+  CREATE TABLE room_people (
+    stay_id TEXT NOT NULL REFERENCES stays(id) ON DELETE CASCADE,
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+    PRIMARY KEY (stay_id, person_id)
+  );
+  CREATE TABLE photos (
+    id TEXT PRIMARY KEY,
+    stay_id TEXT NOT NULL REFERENCES stays(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    room_id TEXT REFERENCES rooms(id) ON DELETE CASCADE,
+    type TEXT NOT NULL,
+    bytes BLOB NOT NULL
+  );
+  CREATE INDEX photos_stay ON photos(stay_id);
+  -- seen_key is what the part said when they answered. When it says something else now, the answer doesn't count.
+  CREATE TABLE answers (
+    stay_id TEXT NOT NULL REFERENCES stays(id) ON DELETE CASCADE,
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    part TEXT NOT NULL,
+    answer TEXT NOT NULL,
+    note TEXT NOT NULL,
+    seen_key TEXT NOT NULL,
+    PRIMARY KEY (stay_id, person_id, part)
+  );
+  CREATE TABLE items (
+    id TEXT PRIMARY KEY,
+    trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL,
+    day TEXT,
+    at TEXT,
+    until TEXT,
+    place TEXT NOT NULL,
+    note TEXT NOT NULL,
+    url TEXT NOT NULL,
+    confirmation TEXT NOT NULL,
+    drive_minutes INTEGER,
+    added_by TEXT REFERENCES people(id) ON DELETE SET NULL
+  );
+  CREATE INDEX items_trip ON items(trip_id);
+  CREATE TABLE item_people (
+    item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    coming INTEGER NOT NULL,
+    PRIMARY KEY (item_id, person_id)
+  );
+  CREATE TABLE questions (
+    id TEXT PRIMARY KEY,
+    trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    options TEXT NOT NULL,
+    answer_by TEXT,
+    settled INTEGER
+  );
+  CREATE TABLE votes (
+    question_id TEXT NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    option INTEGER NOT NULL,
+    PRIMARY KEY (question_id, person_id)
+  );
+  -- owner_id set: someone's own list, which nobody else is sent. Otherwise it's for everyone.
+  CREATE TABLE packing (
+    id TEXT PRIMARY KEY,
+    trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    owner_id TEXT REFERENCES people(id) ON DELETE CASCADE,
+    buy INTEGER NOT NULL DEFAULT 0,
+    brought_by TEXT REFERENCES people(id) ON DELETE SET NULL,
+    packed INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE costs (
+    id TEXT PRIMARY KEY,
+    trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    cents INTEGER NOT NULL,
+    currency TEXT NOT NULL,
+    paid_by TEXT NOT NULL REFERENCES people(id),
+    split TEXT NOT NULL,
+    payback INTEGER NOT NULL DEFAULT 0,
+    added_by TEXT REFERENCES people(id) ON DELETE SET NULL
+  );
+  `,
+];
+
+export function openDb(path: string): DB {
+  const db = new DatabaseSync(path);
+  db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
+  const ran = (db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
+  for (let i = ran; i < MIGRATIONS.length; i++) tx(db, () => { db.exec(MIGRATIONS[i]); db.exec(`PRAGMA user_version = ${i + 1}`); });
+  return db;
+}
+export function tx<T>(db: DB, fn: () => T): T {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const out = fn();
+    db.exec("COMMIT");
+    return out;
+  } catch (e) {
+    db.exec("ROLLBACK");
+    throw e;
+  }
+}
+export const newId = () => randomBytes(9).toString("base64url");
+/** Long enough that nobody guesses one: links and cookies are the only thing that lets someone in. */
+export const newToken = () => randomBytes(18).toString("base64url");
+export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");

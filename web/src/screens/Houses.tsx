@@ -1,0 +1,134 @@
+import type { Stay } from "../../../shared/types.ts";
+import { dayText, rangeText } from "../../../shared/dates.ts";
+import { compareCells, PART_TITLES } from "../../../shared/parts.ts";
+import { ANSWERS, everyoneHappy, standing, stayOn } from "../../../shared/rules.ts";
+import { directions, go, names, send, site, useTrip } from "../ctx.ts";
+import { Btn, Head, Icon, Nothing } from "../ui.tsx";
+import { AroundArt, Face } from "../art.tsx";
+import { linkFor } from "./People.tsx";
+
+export const photoUrl = (trip: string, id: string) => `/api/trips/${trip}/photos/${id}`;
+export function Cover({ stay }: { stay: Stay }) {
+  const { trip } = useTrip();
+  const p = stay.photos.find((x) => x.kind === "road") ?? stay.photos.find((x) => x.kind === "above") ?? stay.photos.find((x) => x.kind === "listing");
+  return <div className="cover">{p ? <img src={photoUrl(trip.id, p.id)} alt={`The outside of ${stay.title}`} loading="lazy" /> : <AroundArt around={stay.around} />}</div>;
+}
+const roomOf = (s: Stay, me: string) => s.rooms.find((r) => r.people.includes(me)) ?? null;
+
+export function Houses() {
+  const { trip, me, planner } = useTrip();
+  const T = `#/t/${trip.id}`;
+  const booked = trip.stays.filter((s) => s.booked).sort((a, b) => (a.checkIn ?? "").localeCompare(b.checkIn ?? ""));
+  const ideas = trip.stays.filter((s) => !s.booked);
+  const add = <a className="btn small dark" href={`${T}/edit/new`}><Icon name="plus" size={20} />Add</a>;
+  const card = (s: Stay) => {
+    const left = s.shown ? standing(s, me).left.length : 0;
+    return (
+      <li key={s.id}><a className="house" href={`${T}/house/${s.id}`}><Cover stay={s} /><div>
+        <h3>{s.title}</h3>
+        {s.town && <p>{s.town}</p>}
+        {s.checkIn && s.checkOut && <p className="soft">{rangeText(s.checkIn, s.checkOut)}</p>}
+        {!s.shown ? <span className="tag">Only planners see this</span> : left ? <span className="tag you">Waiting for you</span> : null}
+      </div></a></li>
+    );
+  };
+  return (
+    <>
+      <Head title="Houses">{planner && add}</Head>
+      {!trip.stays.length && <Nothing title="No houses yet"><p>{planner ? "Add one you've booked, or one you're thinking about." : "You'll see them here as soon as there's one to look at."}</p>{planner && <a className="btn main" href={`${T}/edit/new`}>Add a house</a>}</Nothing>}
+      {booked.length > 0 && <section><h2>Booked</h2><ul className="grid">{booked.map(card)}</ul></section>}
+      {ideas.length > 0 && <section><h2>Thinking about</h2><ul className="grid">{ideas.map(card)}</ul></section>}
+      {rivals(trip.stays).map((g) => <Compare key={g[0].id} stays={g} />)}
+      {trip.stays.length > 0 && <a href={`${T}/wants`}>Change what you want in a house</a>}
+    </>
+  );
+}
+
+/** Houses for the same nights, together. Comparing Tuesday's house with Friday's would only be noise. */
+function rivals(stays: Stay[]): Stay[][] {
+  const clash = (a: Stay, b: Stay) => !a.checkIn || !a.checkOut || !b.checkIn || !b.checkOut || (a.checkIn < b.checkOut && b.checkIn < a.checkOut);
+  const left = [...stays];
+  const out: Stay[][] = [];
+  for (const s of stays.filter((x) => !x.booked)) {
+    if (!left.includes(s)) continue;
+    const group = left.filter((x) => x === s || clash(x, s));
+    group.forEach((x) => left.splice(left.indexOf(x), 1));
+    if (group.length > 1) out.push(group);
+  }
+  return out;
+}
+
+const ROWS = [["around", "Around it"], ["neighbors", "Nearest house"], ["spot", "Exact address"], ["steps", "Steps to your bed"], ["shower", "Shower"], ["cost", "Cost for you"], ["cancel", "Free to cancel"]] as const;
+function Compare({ stays }: { stays: Stay[] }) {
+  const { trip, me } = useTrip();
+  const cells = stays.map((s) => compareCells(s, roomOf(s, me.id), me.wants, trip.people.length));
+  return (
+    <section>
+      <h2>Compared for you</h2>
+      <p><mark>Yellow</mark> isn't what you asked for. <mark className="unknown">Gray</mark> means we don't know yet.</p>
+      <div className="scroll" tabIndex={0} role="region" aria-label="Houses compared"><table>
+        <thead><tr><td />{stays.map((s) => <th key={s.id} scope="col"><a href={`#/t/${trip.id}/house/${s.id}`}>{s.title}</a></th>)}</tr></thead>
+        <tbody>{ROWS.map(([k, label]) => <tr key={k}><th scope="row">{label}</th>{cells.map((c, i) => <td key={stays[i].id} className={c[k].flag ?? ""}>{c[k].text}</td>)}</tr>)}</tbody>
+      </table></div>
+    </section>
+  );
+}
+
+/** Everything needed to get in the door, for the night it's needed. */
+export function Tonight({ night }: { night: string }) {
+  const { trip } = useTrip();
+  const s = stayOn(trip.stays, night);
+  if (!s) return null;
+  return <section className="call calm"><h2>Tonight: {s.title}</h2><Arriving stay={s} /></section>;
+}
+function Arriving({ stay: s }: { stay: Stay }) {
+  const place = s.address || (s.lat != null ? `${s.lat},${s.lng}` : "");
+  return (
+    <div className="stack tight">
+      {s.address && <p>{s.address}</p>}
+      {s.arriveNote && <p className="pre">{s.arriveNote}</p>}
+      {s.confirmation && <p>Confirmation number<br /><b className="code">{s.confirmation}</b></p>}
+      {place && <a className="btn dark" href={directions(place)} target="_blank" rel="noreferrer">Directions</a>}
+    </div>
+  );
+}
+
+export function HousePage({ id }: { id: string }) {
+  const { trip, me, planner, act, say } = useTrip();
+  const s = trip.stays.find((x) => x.id === id);
+  if (!s) return <Nothing title="That house isn't here anymore"><a className="btn" href={`#/t/${trip.id}/houses`}>See the houses</a></Nothing>;
+  const T = `#/t/${trip.id}`;
+  const mine = standing(s, me);
+  const others = trip.people.map((p) => standing(s, p));
+  const happy = everyoneHappy(s, trip.people);
+  const unfinished = others.filter((o) => o.left.length).map((o) => o.person.name);
+  const worried = others.filter((o) => o.worries.length).map((o) => o.person.name);
+  const remind = (o: (typeof others)[number]) => send(`Hi ${o.person.name}! Could you look at ${s.title}${s.answerBy ? ` by ${dayText(s.answerBy)}` : ""}? It takes a few minutes: ${linkFor(o.person.token!)}`, say);
+  return (
+    <>
+      <Head title={s.title} sub={s.town} back={`${T}/houses`} />
+      <div className="split"><div className="stack">
+        <Cover stay={s} />
+        <div>{s.booked ? <p><b>Booked</b></p> : <p><b>Not booked</b></p>}{s.checkIn && s.checkOut && <p>{rangeText(s.checkIn, s.checkOut)}</p>}{s.cancelBy && <p className="soft">Free to cancel until {dayText(s.cancelBy)}</p>}</div>
+        {s.shown && mine.left.length > 0 && <div className="call"><h2>{mine.left.length === 5 ? "Look at it one part at a time" : `${mine.left.length} ${mine.left.length === 1 ? "part" : "parts"} left to look at`}</h2><p>{s.answerBy ? `Please answer by ${dayText(s.answerBy)}.` : "It takes a few minutes."}</p><a className="btn dark" href={`${T}/look/${s.id}`}>Look around</a></div>}
+        {s.booked && (s.address || s.arriveNote || s.confirmation) && <section><h2>Getting in</h2><Arriving stay={s} /></section>}
+        {s.url && <a href={s.url} target="_blank" rel="noreferrer">See the listing on {site(s.url)}</a>}
+      </div><div className="stack">
+        {s.shown && !mine.left.length && (<section><h2>What you said</h2><ul className="rows">{s.answers.filter((a) => a.personId === me.id).map((a) => <li key={a.part} className="line"><span className="grow">{PART_TITLES[a.part]}</span><b className={`tag ${a.answer}`}>{ANSWERS[a.answer]}</b></li>)}</ul><a className="btn" href={`${T}/look/${s.id}`}>Look again, or change an answer</a></section>)}
+        {planner && s.shown && <section>
+          <h2>Who has looked at everything</h2>
+          <ul className="rows">{others.map((o) => (
+            <li key={o.person.id} className="looker"><div className="line"><Face person={o.person} /><b className="grow">{o.person.name}</b><span className="soft">{o.left.length ? `${5 - o.left.length} of 5 parts` : o.worries.length ? "Not happy yet" : "Works"}</span>{o.left.length > 0 && o.person.id !== me.id && <Btn kind="small" onClick={() => remind(o)}>Remind</Btn>}</div>
+              {o.worries.map((w) => <p key={w.part} className="note off"><b>{PART_TITLES[w.part]}: {ANSWERS[w.answer].toLowerCase()}</b>{w.note && <><br />"{w.note}"</>}</p>)}
+            </li>))}</ul>
+          <p className={`note ${happy ? "good" : ""}`}>{happy ? <><b>Everyone looked at all of it, and it works for everyone.</b> {s.booked ? "Keep it." : "You can book it."}</> : <>{unfinished.length > 0 && <>Waiting for {names(unfinished)}. </>}{worried.length > 0 && <>{names(worried)} {worried.length === 1 ? "isn't" : "aren't"} happy with it yet.</>}</>}</p>
+        </section>}
+        {planner && <section className="stack tight">
+          {!s.shown && <div className="note"><p><b>Only planners see this.</b> Show it once you know what's around it.</p><Btn kind="main" onClick={() => act("PATCH", `/stays/${s.id}`, { shown: true }, "Everyone can see it now")}>Show it to everyone</Btn></div>}
+          <Btn onClick={() => go(`/t/${trip.id}/edit/${s.id}`)}>Change the details or add pictures</Btn>
+          {!s.booked && <Btn onClick={() => act("PATCH", `/stays/${s.id}`, { booked: true }, "Marked as booked")}>I've booked it</Btn>}
+        </section>}
+      </div></div>
+    </>
+  );
+}

@@ -1,0 +1,113 @@
+import { useState } from "react";
+import type { Item, ItemKind } from "../../../shared/types.ts";
+import { daysBetween, weekdayText } from "../../../shared/dates.ts";
+import { stayOn } from "../../../shared/rules.ts";
+import { directions, driveText, mapOf, names, nameOf, site, timeText, useTrip } from "../ctx.ts";
+import { Btn, Choice, Field, Head, Icon, Remove, Sheet } from "../ui.tsx";
+
+export const KINDS: [ItemKind, string][] = [["do", "Something to do"], ["eat", "A meal"], ["drive", "A drive"], ["flight", "A flight"], ["car", "A rental car"], ["other", "Something else"]];
+
+export function Days() {
+  const { trip, planner, today } = useTrip();
+  const days = daysBetween(trip.startsOn, trip.endsOn);
+  return (
+    <>
+      <Head title="Day by day"><a className="btn small" href={`/api/trips/${trip.id}/calendar.ics`} download>Add to calendar</a></Head>
+      {!planner && !trip.items.some((i) => i.day) && <p>Nothing is planned yet. <a href={`#/t/${trip.id}/ideas`}>Add an idea</a> for something you'd like to do.</p>}
+      <div className="days">{days.map((d) => <DayPlan key={d} day={d} title={weekdayText(d)} past={d < today} sleep />)}</div>
+    </>
+  );
+}
+
+export function DayPlan({ day, title, past, sleep }: { day: string; title: string; past?: boolean; sleep?: boolean }) {
+  const { trip, planner } = useTrip();
+  const [open, setOpen] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const items = trip.items.filter((i) => i.day === day);
+  const [from, to] = [stayOn(trip.stays, daysBetween(trip.startsOn, day).at(-2) ?? ""), stayOn(trip.stays, day)];
+  const shown = items.find((i) => i.id === open);
+  const drive = items.reduce((n, i) => n + (i.driveMinutes ?? 0), 0);
+  return (
+    <section className={`day ${past ? "past" : ""}`}>
+      <header><h2>{title}</h2>{drive > 0 && <span className="soft">{driveText(drive)} of driving</span>}</header>
+      <ul className="rows">
+        {items.map((i) => (
+          <li key={i.id}><button type="button" className="line" onClick={() => setOpen(i.id)}>
+            <span className={`dot ${i.kind}`}><Icon name={i.kind} size={20} /></span>
+            <span className="grow"><b>{i.title}</b>{i.place && <span className="soft">{i.place}</span>}</span>
+            {i.at && <time>{timeText(i.at)}</time>}
+          </button></li>
+        ))}
+        {sleep && day < trip.endsOn && <li>{to ? <a className="line" href={`#/t/${trip.id}/house/${to.id}`}><span className="dot sleep"><Icon name="bed" size={20} /></span><span className="grow">{from && from !== to ? "Move to " : from ? "Another night at " : "Sleep at "}<b>{to.title}</b></span></a> : <a className="line soft" href={`#/t/${trip.id}/houses`}><span className="dot"><Icon name="bed" size={20} /></span><span className="grow">Nowhere to sleep yet</span></a>}</li>}
+        {!sleep && !items.length && <li className="line soft">Nothing planned. Take it slow.</li>}
+      </ul>
+      {planner && <Btn kind="ghost" onClick={() => setAdding(true)}><Icon name="plus" size={20} />Add to this day</Btn>}
+      {shown && <ItemSheet item={shown} onClose={() => setOpen(null)} />}
+      {adding && <ItemForm day={day} onClose={() => setAdding(false)} />}
+    </section>
+  );
+}
+
+/** Everything about one thing on the plan, with what you'd need standing outside it. */
+export function ItemSheet({ item, onClose }: { item: Item; onClose: () => void }) {
+  const { trip, planner, me } = useTrip();
+  const [editing, setEditing] = useState(false);
+  if (editing) return <ItemForm item={item} day={item.day} onClose={() => setEditing(false)} />;
+  const mine = planner || (!item.day && item.addedBy === me.id);
+  return (
+    <Sheet title={item.title} onClose={onClose}>
+      <div>{item.day && <p><b>{weekdayText(item.day)}</b></p>}{item.at && <p>{timeText(item.at)}{item.until ? ` to ${timeText(item.until)}` : ""}</p>}{item.driveMinutes ? <p>{driveText(item.driveMinutes)} of driving</p> : null}</div>
+      {item.note && <p className="pre">{item.note}</p>}
+      {item.confirmation && <p>Confirmation number<br /><b className="code">{item.confirmation}</b></p>}
+      {item.place && <div className="row"><a className="btn" href={mapOf(item.place)} target="_blank" rel="noreferrer">See it on a map</a><a className="btn" href={directions(item.place)} target="_blank" rel="noreferrer">Directions</a></div>}
+      {item.url && <a href={item.url} target="_blank" rel="noreferrer">Open {site(item.url)}</a>}
+      <Coming item={item} />
+      {!item.day && item.addedBy && <p className="soft">{nameOf(trip, item.addedBy)}'s idea</p>}
+      {mine && <Btn onClick={() => setEditing(true)}>{item.day ? "Change this" : planner ? "Put it on a day, or change it" : "Change this"}</Btn>}
+    </Sheet>
+  );
+}
+
+export function Coming({ item }: { item: Item }) {
+  const { trip, me, act } = useTrip();
+  const mine = item.in.includes(me.id) ? true : item.out.includes(me.id) ? false : null;
+  const say = (coming: boolean) => act("PUT", `/items/${item.id}/coming`, { coming: mine === coming ? null : coming });
+  return (
+    <div className="stack tight">
+      <div className="choice"><button type="button" aria-pressed={mine === true} onClick={() => say(true)}>I'm in</button><button type="button" aria-pressed={mine === false} onClick={() => say(false)}>Not for me</button></div>
+      {item.in.length > 0 && <p className="soft">In: {item.in.length === trip.people.length ? "everyone" : names(item.in.map((p) => nameOf(trip, p)))}</p>}
+    </div>
+  );
+}
+
+/** Adds something, or changes it. With no day it's an idea. */
+export function ItemForm({ item, day, onClose }: { item?: Item; day: string | null; onClose: () => void }) {
+  const { trip, planner, act } = useTrip();
+  const [f, setF] = useState({ kind: item?.kind ?? ("do" as ItemKind), title: item?.title ?? "", day: day ?? "", at: item?.at ?? "", until: item?.until ?? "", place: item?.place ?? "", note: item?.note ?? "", url: item?.url ?? "", confirmation: item?.confirmation ?? "", drive: item?.driveMinutes == null ? "" : String(item.driveMinutes) });
+  const [more, setMore] = useState(!!(item?.url || item?.confirmation || item?.driveMinutes || item?.until));
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  const idea = !f.day;
+  const save = async () => {
+    const { drive, ...rest } = f;
+    if (await act(item ? "PATCH" : "POST", item ? `/items/${item.id}` : "/items", { ...rest, driveMinutes: drive ? Number(drive) : null }, item ? "Saved" : "Added")) onClose();
+  };
+  const booked = f.kind === "flight" || f.kind === "car";
+  return (
+    <Sheet title={item ? "Change this" : day ? `Add to ${weekdayText(day)}` : "Add an idea"} onClose={onClose}>
+      {!idea && <Choice label="What is it?" value={f.kind} options={KINDS} onChange={(kind) => setF({ ...f, kind })} />}
+      {idea && <Choice value={f.kind} options={[["do", "Something to do"], ["eat", "Somewhere to eat"]]} onChange={(kind) => setF({ ...f, kind })} />}
+      <Field label={f.kind === "flight" ? "Which flight?" : "What is it?"} value={f.title} onChange={set("title")} placeholder={{ do: "e.g. Boat tour of the fjord", eat: "e.g. Fish and chips by the harbor", drive: "e.g. Drive up the coast", flight: "e.g. Fly to Gull Cove, AC 123", car: "e.g. Pick up the car", other: "e.g. Laundry" }[f.kind]} />
+      {planner && <Field label="Day" type="date" optional min={trip.startsOn} max={trip.endsOn} value={f.day} onChange={set("day")} hint={idea ? "Without a day it stays an idea." : undefined} />}
+      {!idea && <div className="two"><Field label="Starts" optional type="time" value={f.at} onChange={set("at")} />{(more || booked) && <Field label="Ends" optional type="time" value={f.until} onChange={set("until")} />}</div>}
+      <Field label="Where" optional value={f.place} onChange={set("place")} placeholder="e.g. 5 Main Street, Gull Cove" />
+      <Field label="Note" area optional value={f.note} onChange={set("note")} placeholder="e.g. Bring a warm coat" />
+      {more || booked ? <>
+        {!idea && <Field label="Confirmation number" optional value={f.confirmation} onChange={set("confirmation")} placeholder="e.g. AB12CD" />}
+        <Field label="Link" optional inputMode="url" value={f.url} onChange={set("url")} placeholder="e.g. boattours.ca" />
+        {!idea && <Field label="Minutes of driving" optional inputMode="numeric" value={f.drive} onChange={(e) => setF({ ...f, drive: e.target.value.replace(/\D/g, "") })} placeholder="e.g. 45" />}
+      </> : <Btn kind="ghost" onClick={() => setMore(true)}>{idea ? "Add a link" : "Add a link, a confirmation number or driving time"}</Btn>}
+      <Btn kind="main" onClick={save}>{item ? "Save" : "Add"}</Btn>
+      {item && <Remove label="Delete it" sure={`Delete "${item.title}" for everyone?`} onRemove={async () => { if (await act("DELETE", `/items/${item.id}`, undefined, "Deleted")) onClose(); }} />}
+    </Sheet>
+  );
+}

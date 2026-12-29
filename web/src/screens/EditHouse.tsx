@@ -1,0 +1,171 @@
+import { useRef, useState, type ReactNode } from "react";
+import type { PhotoKind, Room, Stay, StayFacts, TripView } from "../../../shared/types.ts";
+import { spotIn, streetViewLink, fromAboveLink } from "../../../shared/maps.ts";
+import { api, shrink } from "../api.ts";
+import { centsText, go, send, toCents, useTrip } from "../ctx.ts";
+import { Btn, Choice, Field, Head, Icon, Nothing, Remove } from "../ui.tsx";
+import { photoUrl } from "./Houses.tsx";
+
+const ASK_HOST = "Hi! Is the house in a town or on its own? How close are the nearest houses? Could you send a photo from the front door, looking out?";
+const AROUND = [["town", "In a town"], ["edge", "Edge of a town"], ["alone", "On its own"], ["unknown", "Don't know"]] as const;
+const CLOSE = [["next", "Next door"], ["near", "In sight"], ["far", "Out of sight"], ["unknown", "Don't know"]] as const;
+
+export function EditHouse({ id }: { id: string }) {
+  const { trip, planner } = useTrip();
+  if (!planner) return <Nothing title="Only someone planning the trip can change houses"><a className="btn" href={`#/t/${trip.id}/houses`}>See the houses</a></Nothing>;
+  if (id === "new") return <NewHouse />;
+  const s = trip.stays.find((x) => x.id === id);
+  return s ? <Edit stay={s} /> : <Nothing title="That house isn't here anymore"><a className="btn" href={`#/t/${trip.id}/houses`}>See the houses</a></Nothing>;
+}
+
+const AskHost = () => {
+  const { say } = useTrip();
+  return <div className="note"><p><b>Ask the host before you book</b></p><p>Airbnb gives the exact address only after you book.</p><p className="quote">{ASK_HOST}</p><Btn onClick={() => send(ASK_HOST, say)}>Copy this message</Btn></div>;
+};
+
+/** Starts with what's around it, because that's what everyone will be shown first. */
+function NewHouse() {
+  const { trip, take, say } = useTrip();
+  const [f, setF] = useState<Pick<StayFacts, "title" | "town" | "url" | "booked" | "spot" | "around">>({ title: "", town: "", url: "", booked: false, spot: "rough", around: "unknown" });
+  const save = async () => {
+    try {
+      const r = await api<{ made: string; trip: TripView }>("POST", `/trips/${trip.id}/stays`, f);
+      take(r.trip);
+      go(`/t/${trip.id}/edit/${r.made}`);
+    } catch (e) { say((e as Error).message, true); }
+  };
+  return (
+    <>
+      <Head title="Add a house" back={`#/t/${trip.id}/houses`} />
+      <div className="stack narrow">
+        <Field label="What to call it" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="e.g. The yellow house" />
+        <Field label="Town, or nearest town" optional value={f.town} onChange={(e) => setF({ ...f, town: e.target.value })} placeholder="e.g. Gull Cove" />
+        <Field label="Link to the listing" optional inputMode="url" value={f.url} onChange={(e) => setF({ ...f, url: e.target.value })} placeholder="e.g. airbnb.ca/rooms/123456" />
+        <Choice label="Is it booked?" value={f.booked ? "yes" : "no"} options={[["no", "Thinking about it"], ["yes", "Booked"]]} onChange={(v) => setF({ ...f, booked: v === "yes", spot: v === "yes" ? "exact" : f.spot })} />
+        <Choice label="Do you know exactly where it is?" value={f.spot} options={[["rough", "Only the rough area"], ["exact", "Yes, exactly"]]} onChange={(spot) => setF({ ...f, spot })} />
+        {f.spot === "rough" && <AskHost />}
+        <Choice label="What's around it?" value={f.around} options={AROUND} onChange={(around) => setF({ ...f, around })} />
+        <Btn kind="main" onClick={save}>Add the house</Btn>
+        <p className="soft">Nobody else sees it until you show it to them.</p>
+      </div>
+    </>
+  );
+}
+
+type Draft = Omit<StayFacts, "totalCents" | "doorSteps" | "nearby"> & { price: string; door: string; spotText: string; nearby: { what: string; minutes: string; how: "walk" | "drive" }[]; rooms: (Omit<Room, "steps"> & { steps: string })[] };
+const num = (s: string) => (s.trim() === "" ? null : Number(s));
+const digits = (s: string) => s.replace(/\D/g, "");
+const start = (s: Stay): Draft => ({ ...s, price: centsText(s.totalCents), door: s.doorSteps?.toString() ?? "", spotText: s.lat == null ? "" : `${s.lat}, ${s.lng}`, nearby: s.nearby.map((n) => ({ ...n, minutes: String(n.minutes) })), rooms: s.rooms.map((r) => ({ ...r, steps: r.steps?.toString() ?? "" })) });
+
+function Edit({ stay }: { stay: Stay }) {
+  const { trip, act, say } = useTrip();
+  const [f, setF] = useState(() => start(stay));
+  const back = `/t/${trip.id}/house/${stay.id}`;
+  const set = (k: keyof Draft) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  const text = (k: keyof Draft, label: string, placeholder: string, area = false) => <Field label={label} optional area={area} value={f[k] as string} onChange={set(k)} placeholder={placeholder} />;
+  const room = (i: number, r: Partial<Draft["rooms"][number]>) => setF({ ...f, rooms: f.rooms.map((x, j) => (j === i ? { ...x, ...r } : x)) });
+  const near = (i: number, n: Partial<Draft["nearby"][number]>) => setF({ ...f, nearby: f.nearby.map((x, j) => (j === i ? { ...x, ...n } : x)) });
+  const spot = f.spotText.trim() ? spotIn(f.spotText) : null;
+
+  /** Saves everything on the page. Pictures are added to what's saved, so they call this first. */
+  const save = async (done?: string) => {
+    const cents = f.price.trim() ? toCents(f.price) : null;
+    if (f.price.trim() && cents == null) { say("The price should be a number, like 1200.", true); return false; }
+    if (f.spotText.trim() && !spot) { say("Couldn't find the spot in that. Paste the long Google Maps address, or two numbers like 47.57, -52.68.", true); return false; }
+    const { price: _p, door: _d, spotText: _s, nearby, rooms, ...rest } = f;
+    return act("PATCH", `/stays/${stay.id}`, { ...rest, lat: spot?.lat ?? null, lng: spot?.lng ?? null, totalCents: cents, doorSteps: num(f.door), nearby: nearby.filter((n) => n.what.trim()).map((n) => ({ ...n, minutes: num(n.minutes) ?? 0 })), rooms: rooms.map((r) => ({ ...r, steps: num(r.steps) })) }, done);
+  };
+  const pics = (kind: PhotoKind, label: string, roomId?: string) => <Photos stay={stay} kind={kind} roomId={roomId} label={label} />;
+  return (
+    <>
+      <Head title={stay.title} back={`#${back}`} />
+      <div className="stack narrow">
+        <Part title="What's around it" open>
+          <Choice label="Do you know exactly where it is?" value={f.spot} options={[["rough", "Only the rough area"], ["exact", "Yes, exactly"]]} onChange={(v) => setF({ ...f, spot: v })} />
+          {f.spot === "rough" ? <AskHost /> : <>
+            {text("address", "Address", "e.g. 12 Harbour Road, Gull Cove")}
+            <Field label="The spot on Google Maps" optional value={f.spotText} onChange={set("spotText")} placeholder="e.g. 47.57, -52.68" hint="Press and hold the house on Google Maps, then copy the two numbers. Then everyone can walk down the street and fly over it." />
+            {spot && <div className="row"><a className="btn small" href={streetViewLink(spot.lat, spot.lng)} target="_blank" rel="noreferrer">Try the street</a><a className="btn small" href={fromAboveLink(spot.lat, spot.lng)} target="_blank" rel="noreferrer">Try from above</a></div>}
+          </>}
+          <Choice label="What's around it?" value={f.around} options={AROUND} onChange={(around) => setF({ ...f, around })} />
+          <Choice label="Where's the nearest house?" value={f.neighbors} options={CLOSE} onChange={(neighbors) => setF({ ...f, neighbors })} />
+          {text("aroundNote", "What else will people notice?", "e.g. There's a gas station across the road", true)}
+          <p className="soft">Screenshots of Street View and the view from above work well here. People have to see them before they answer.</p>
+          {pics("road", "From the road")}{pics("above", "From above")}{pics("listing", "From the listing")}
+        </Part>
+        <Part title="Rooms">
+          {f.rooms.map((r, i) => (
+            <div key={r.id || i} className="card stack">
+              <Field label="Room" value={r.name} onChange={(e) => room(i, { name: e.target.value })} placeholder="e.g. the front bedroom" />
+              <Field label="Bed" optional value={r.bed} onChange={(e) => room(i, { bed: e.target.value })} placeholder="e.g. one queen" />
+              <Field label="Steps up to it" optional inputMode="numeric" value={r.steps} onChange={(e) => room(i, { steps: digits(e.target.value) })} placeholder="e.g. 13" hint="From the front door's floor. 0 if it's on the same floor." />
+              <Choice label="Shower" value={r.shower} options={[["own", "Their own"], ["shared", "Shared"], ["unknown", "Don't know"]]} onChange={(shower) => room(i, { shower })} />
+              <div className="field" role="group" aria-label="Who sleeps here"><span className="label">Who sleeps here?</span><div className="choice wrap">{trip.people.map((p) => <button type="button" key={p.id} aria-pressed={r.people.includes(p.id)} onClick={() => setF({ ...f, rooms: f.rooms.map((x, j) => ({ ...x, people: j === i && !x.people.includes(p.id) ? [...x.people, p.id] : x.people.filter((q) => q !== p.id) })) })}>{p.name}</button>)}</div></div>
+              <Field label="Note" optional value={r.note} onChange={(e) => room(i, { note: e.target.value })} placeholder="e.g. The window faces the street" />
+              {r.id ? pics("room", "Pictures of this room", r.id) : <p className="soft">Save, then add pictures of it.</p>}
+              <Btn kind="ghost" onClick={() => setF({ ...f, rooms: f.rooms.filter((_, j) => j !== i) })}>Take this room off</Btn>
+            </div>
+          ))}
+          <Btn onClick={() => setF({ ...f, rooms: [...f.rooms, { id: "", name: "", bed: "", steps: "", shower: "unknown", note: "", people: [] }] })}><Icon name="plus" size={20} />Add a room</Btn>
+        </Part>
+        <Part title="Stairs and showers">
+          <Field label="Steps at the front door" optional inputMode="numeric" value={f.door} onChange={(e) => setF({ ...f, door: digits(e.target.value) })} placeholder="e.g. 4" />
+          {text("stairsNote", "Note", "e.g. The railing is on one side only", true)}
+          {pics("stairs", "Pictures")}
+        </Part>
+        <Part title="What's nearby">
+          {f.nearby.map((n, i) => (
+            <div key={i} className="nearrow"><Field label="What" value={n.what} onChange={(e) => near(i, { what: e.target.value })} placeholder="e.g. Groceries" /><Field label="Minutes" inputMode="numeric" value={n.minutes} onChange={(e) => near(i, { minutes: digits(e.target.value) })} placeholder="e.g. 10" /><Choice value={n.how} options={[["walk", "Walk"], ["drive", "Drive"]]} onChange={(how) => near(i, { how })} /><Btn kind="ghost" aria-label={`Take ${n.what || "this"} off`} onClick={() => setF({ ...f, nearby: f.nearby.filter((_, j) => j !== i) })}><Icon name="trash" size={20} /></Btn></div>
+          ))}
+          {f.nearby.length < 8 && <Btn onClick={() => setF({ ...f, nearby: [...f.nearby, { what: "", minutes: "", how: "drive" }] })}><Icon name="plus" size={20} />Add a place</Btn>}
+          {text("nearbyNote", "Note", "e.g. You'd need the car for everything", true)}
+          {pics("nearby", "Pictures")}
+        </Part>
+        <Part title="Dates and cost">
+          <div className="two"><Field label="First night" optional type="date" value={f.checkIn ?? ""} onChange={set("checkIn")} /><Field label="Day you leave" optional type="date" min={f.checkIn ?? undefined} value={f.checkOut ?? ""} onChange={set("checkOut")} /></div>
+          <Field label="Price for the whole house" optional inputMode="decimal" value={f.price} onChange={set("price")} placeholder="e.g. 1200" hint="With cleaning and taxes. It's split evenly between everyone." />
+          <Choice label="Currency" value={f.currency} options={[["CAD", "Canadian dollars"], ["USD", "US dollars"]]} onChange={(currency) => setF({ ...f, currency })} />
+          <Field label="Last day to cancel for free" optional type="date" value={f.cancelBy ?? ""} onChange={set("cancelBy")} />
+          <Field label="When should people answer by?" optional type="date" value={f.answerBy ?? ""} onChange={set("answerBy")} hint="Leave a few days before you'd have to cancel." />
+          {text("costNote", "Note", "e.g. Half is due in May", true)}
+        </Part>
+        <Part title="Getting in">
+          <p className="soft">Everyone sees this on the house's page, and on Home that day.</p>
+          {text("arriveNote", "What people need to know", "e.g. Arrive after 4 PM. The door code is 1234. The Wi-Fi is Harbor, password whale.", true)}
+          {text("confirmation", "Confirmation number", "e.g. AB12CD")}
+        </Part>
+        <Part title="Name and link">
+          <Field label="What to call it" value={f.title} onChange={set("title")} />
+          {text("town", "Town, or nearest town", "e.g. Gull Cove")}
+          {text("url", "Link to the listing", "e.g. airbnb.ca/rooms/123456")}
+          <Choice label="Is it booked?" value={f.booked ? "yes" : "no"} options={[["no", "Thinking about it"], ["yes", "Booked"]]} onChange={(v) => setF({ ...f, booked: v === "yes" })} />
+          <Choice label="Who can see it?" value={f.shown ? "yes" : "no"} options={[["no", "Only planners"], ["yes", "Everyone"]]} onChange={(v) => setF({ ...f, shown: v === "yes" })} />
+          <Remove label="Delete this house" sure={`Delete ${stay.title}, its pictures and everyone's answers?`} onRemove={async () => { if (await act("DELETE", `/stays/${stay.id}`, undefined, "Deleted")) go(`/t/${trip.id}/houses`); }} />
+        </Part>
+        <div className="savebar"><Btn kind="main" onClick={async () => { if (await save("Saved")) go(back); }}>Save</Btn></div>
+      </div>
+    </>
+  );
+}
+
+const Part = ({ title, open, children }: { title: string; open?: boolean; children: ReactNode }) => <details className="part" open={open}><summary><h2>{title}</h2><Icon name="next" /></summary><div className="stack">{children}</div></details>;
+
+/** Pictures save as soon as they're picked, whatever else on the page hasn't been. */
+function Photos({ stay, kind, roomId, label }: { stay: Stay; kind: PhotoKind; roomId?: string; label: string }) {
+  const { trip, act, take, say } = useTrip();
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const pics = stay.photos.filter((p) => p.kind === kind && (p.roomId ?? undefined) === roomId);
+  const add = async (files: File[]) => {
+    setBusy(true);
+    try { for (const f of files) take(await api<TripView>("POST", `/trips/${trip.id}/stays/${stay.id}/photos?kind=${kind}${roomId ? `&room=${roomId}` : ""}`, await shrink(f))); } catch (e) { say((e as Error).message, true); }
+    setBusy(false);
+  };
+  return (
+    <div className="field"><span className="label">{label}</span><div className="thumbs">
+      {pics.map((p) => <div key={p.id}><img src={photoUrl(trip.id, p.id)} alt="" /><button type="button" className="round" aria-label="Take this picture off" onClick={() => act("DELETE", `/photos/${p.id}`)}><Icon name="close" size={18} /></button></div>)}
+      <button type="button" className={`addpic ${busy ? "busy" : ""}`} disabled={busy} onClick={() => input.current!.click()} aria-label={`Add a picture: ${label}`}><Icon name="plus" /></button>
+      <input ref={input} type="file" accept="image/*" multiple hidden onChange={(e) => { const files = [...e.target.files!]; e.target.value = ""; void add(files); }} />
+    </div></div>
+  );
+}

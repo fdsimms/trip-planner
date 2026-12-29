@@ -1,0 +1,340 @@
+import { type DB, newId, newToken, sha256, tx } from "./db.ts";
+import { HttpError } from "./errors.ts";
+import { type Body, clock, day, link, oneOf, text, whole, yes } from "./check.ts";
+import { partKey, photosOf, roomsOf, staysOf } from "./stays.ts";
+import { ITEM_KINDS, PARTS, type Answer, type Cost, type Item, type Part, type Person, type TripCard, type TripView, type Wants } from "../../shared/types.ts";
+import { daysBetween } from "../../shared/dates.ts";
+import { isReady } from "../../shared/rules.ts";
+
+export interface TripRow { id: string; title: string; starts_on: string; ends_on: string; token: string; notes: string }
+export interface PersonRow { id: string; trip_id: string; name: string; color: number; planner: number; token: string; wants: string | null; joined_at: string | null }
+export interface Me { trip: TripRow; me: { id: string; name: string; planner: boolean }; people: PersonRow[] }
+
+const NOT_ON_IT = "This trip doesn't exist, or you aren't on it. Open the link you were sent.";
+const peopleOf = (db: DB, tripId: string) => db.prepare("SELECT * FROM people WHERE trip_id = ? ORDER BY rowid").all(tripId) as unknown as PersonRow[];
+
+/** The trip and who's asking, or an error that doesn't say whether the trip exists. Every route on a trip starts here. */
+export function onTrip(db: DB, key: string | undefined, tripId: string): Me {
+  const place = key ? (db.prepare("SELECT person_id FROM devices WHERE key_hash = ? AND trip_id = ?").get(sha256(key), tripId) as { person_id: string } | undefined) : undefined;
+  if (!place) throw new HttpError(401, NOT_ON_IT);
+  const trip = db.prepare("SELECT * FROM trips WHERE id = ?").get(tripId) as unknown as TripRow;
+  const people = peopleOf(db, tripId);
+  const p = people.find((x) => x.id === place.person_id)!;
+  return { trip, me: { id: p.id, name: p.name, planner: !!p.planner }, people };
+}
+export function planning(on: Me): Me {
+  if (!on.me.planner) throw new HttpError(403, "Only someone planning the trip can change that.");
+  return on;
+}
+
+export const tripsFor = (db: DB, key: string | undefined): TripCard[] =>
+  key ? (db.prepare("SELECT t.id, t.title, t.starts_on AS startsOn, t.ends_on AS endsOn, p.name FROM devices d JOIN trips t ON t.id = d.trip_id JOIN people p ON p.id = d.person_id WHERE d.key_hash = ? ORDER BY t.starts_on DESC").all(sha256(key)) as unknown as TripCard[]) : [];
+
+function dates(b: Body): [string, string] {
+  const from = day(b.startsOn, "The first day");
+  const to = day(b.endsOn, "The last day");
+  if (!from || !to) throw new HttpError(400, "Pick the first and last day.");
+  if (to < from) throw new HttpError(400, "The last day has to be after the first.");
+  if (daysBetween(from, to).length > 90) throw new HttpError(400, "A trip can be up to 90 days.");
+  return [from, to];
+}
+const nameOf = (v: unknown, people: PersonRow[], except?: string) => {
+  const name = text(v, "The name", 30, true);
+  if (people.some((p) => p.id !== except && p.name.toLowerCase() === name.toLowerCase())) throw new HttpError(409, `There's already a ${name} on this trip. Add an initial to tell them apart.`);
+  return name;
+};
+const insertPerson = (db: DB, tripId: string, name: string, color: number, planner: boolean) => {
+  const id = newId();
+  db.prepare("INSERT INTO people (id, trip_id, name, color, planner, token) VALUES (?, ?, ?, ?, ?, ?)").run(id, tripId, name, color % 8, planner ? 1 : 0, newToken());
+  return id;
+};
+const remember = (db: DB, key: string, tripId: string, personId: string, at: string) => {
+  db.prepare("INSERT INTO devices (key_hash, trip_id, person_id) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET person_id = excluded.person_id").run(sha256(key), tripId, personId);
+  db.prepare("UPDATE people SET joined_at = COALESCE(joined_at, ?) WHERE id = ?").run(at, personId);
+};
+
+export function startTrip(db: DB, key: string, b: Body, at: string): string {
+  const title = text(b.title, "Where you're going", 60, true);
+  const [from, to] = dates(b);
+  const names = [b.name, ...(Array.isArray(b.others) ? b.others : [])];
+  if (names.length > 30) throw new HttpError(400, "A trip can have up to 30 people.");
+  return tx(db, () => {
+    const id = newId();
+    db.prepare("INSERT INTO trips (id, title, starts_on, ends_on, token, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(id, title, from, to, newToken(), at);
+    names.forEach((n, i) => {
+      const person = insertPerson(db, id, nameOf(n, peopleOf(db, id)), i, i === 0);
+      if (i === 0) remember(db, key, id, person, at);
+    });
+    return id;
+  });
+}
+export function changeTrip(db: DB, on: Me, b: Body) {
+  if ("notes" in b) return void db.prepare("UPDATE trips SET notes = ? WHERE id = ?").run(text(b.notes, "Good to know", 4000), on.trip.id);
+  const [from, to] = dates(b);
+  const title = text(b.title, "Where you're going", 60, true);
+  tx(db, () => {
+    db.prepare("UPDATE trips SET title = ?, starts_on = ?, ends_on = ? WHERE id = ?").run(title, from, to, on.trip.id);
+    // A plan on a day that isn't part of the trip anymore would be on no screen, so it's an idea again.
+    db.prepare("UPDATE items SET day = NULL, at = NULL, until = NULL WHERE trip_id = ? AND day IS NOT NULL AND (day < ? OR day > ?)").run(on.trip.id, from, to);
+  });
+}
+
+const BAD_LINK = "That link doesn't work anymore. Ask whoever is planning the trip for a new one.";
+/** Someone's own link signs them in, on as many phones and computers as they open it on. */
+export function enter(db: DB, key: string, b: Body, at: string): string {
+  const p = typeof b.token === "string" ? (db.prepare("SELECT * FROM people WHERE token = ?").get(b.token) as PersonRow | undefined) : undefined;
+  if (!p) throw new HttpError(404, BAD_LINK);
+  remember(db, key, p.trip_id, p.id, at);
+  return p.trip_id;
+}
+const byGroupLink = (db: DB, token: unknown) => {
+  const t = typeof token === "string" ? (db.prepare("SELECT * FROM trips WHERE token = ?").get(token) as TripRow | undefined) : undefined;
+  if (!t) throw new HttpError(404, BAD_LINK);
+  return t;
+};
+/** What the group's link shows before someone says who they are. Planners aren't offered: that takes their own link. */
+export function lookAtGroupLink(db: DB, b: Body) {
+  const t = byGroupLink(db, b.token);
+  return { title: t.title, startsOn: t.starts_on, endsOn: t.ends_on, people: peopleOf(db, t.id).filter((p) => !p.planner).map(({ id, name, color }) => ({ id, name, color })) };
+}
+export function joinByGroupLink(db: DB, key: string, b: Body, at: string): string {
+  const t = byGroupLink(db, b.token);
+  const p = peopleOf(db, t.id).find((x) => x.id === b.personId);
+  if (!p || p.planner) throw new HttpError(403, "Open the link that was sent just to you.");
+  remember(db, key, t.id, p.id, at);
+  return t.id;
+}
+/** Two people sharing one computer: the browser says who's using it now. Never into a planner's place. */
+export function switchTo(db: DB, key: string, on: Me, b: Body, at: string) {
+  const p = on.people.find((x) => x.id === b.personId);
+  if (!p || p.planner) throw new HttpError(403, "Open the link that was sent just to them.");
+  remember(db, key, on.trip.id, p.id, at);
+}
+
+export function addPerson(db: DB, on: Me, b: Body) {
+  if (on.people.length >= 30) throw new HttpError(400, "A trip can have up to 30 people.");
+  const used = on.people.map((p) => p.color);
+  const free = [0, 1, 2, 3, 4, 5, 6, 7].find((c) => !used.includes(c)) ?? on.people.length;
+  insertPerson(db, on.trip.id, nameOf(b.name, on.people), free, false);
+}
+const personIn = (on: Me, id: string) => {
+  const p = on.people.find((x) => x.id === id);
+  if (!p) throw new HttpError(404, "They aren't on this trip anymore.");
+  return p;
+};
+export function changePerson(db: DB, on: Me, id: string, b: Body) {
+  const p = personIn(on, id);
+  if (p.id !== on.me.id) planning(on);
+  if ("name" in b) db.prepare("UPDATE people SET name = ? WHERE id = ?").run(nameOf(b.name, on.people, id), id);
+  if ("color" in b) db.prepare("UPDATE people SET color = ? WHERE id = ?").run(whole(b.color, "The color", 7) ?? 0, id);
+  if ("wants" in b) {
+    const w = (b.wants ?? {}) as Body;
+    const wants: Wants = {
+      around: oneOf(w.around, ["nature", "town", "either"], "What's around it"),
+      neighbors: oneOf(w.neighbors, ["far", "fine"], "The neighbors"),
+      stairs: oneOf(w.stairs, ["few", "fine"], "The stairs"),
+      shower: oneOf(w.shower, ["own", "fine"], "The shower"),
+      more: text(w.more, "What else you want", 400),
+    };
+    db.prepare("UPDATE people SET wants = ? WHERE id = ?").run(JSON.stringify(wants), id);
+  }
+  if ("planner" in b) {
+    planning(on);
+    if (!yes(b.planner) && !on.people.some((x) => x.planner && x.id !== id)) throw new HttpError(400, "Somebody has to be planning the trip. Pick another person first.");
+    db.prepare("UPDATE people SET planner = ? WHERE id = ?").run(yes(b.planner) ? 1 : 0, id);
+  }
+}
+/** The old link stops working, and so does every phone and computer that used it. Your own stays signed in here. */
+export function freshLink(db: DB, key: string, on: Me, id: string) {
+  personIn(planning(on), id);
+  tx(db, () => {
+    db.prepare("UPDATE people SET token = ? WHERE id = ?").run(newToken(), id);
+    db.prepare("DELETE FROM devices WHERE person_id = ? AND key_hash != ?").run(id, id === on.me.id ? sha256(key) : "");
+  });
+}
+export function removePerson(db: DB, on: Me, id: string) {
+  const p = personIn(planning(on), id);
+  if (id === on.me.id) throw new HttpError(400, "You can't take yourself off the trip you're planning.");
+  const costs = costsOf(db, on.trip.id);
+  if (costs.some((c) => c.paidBy === id || c.split.includes(id))) throw new HttpError(409, `${p.name} is part of a cost. Change or delete that first, so nobody's share is lost.`);
+  db.prepare("DELETE FROM people WHERE id = ?").run(id);
+}
+
+const costsOf = (db: DB, tripId: string): Cost[] =>
+  (db.prepare("SELECT * FROM costs WHERE trip_id = ? ORDER BY rowid DESC").all(tripId) as unknown as { id: string; title: string; cents: number; currency: "CAD" | "USD"; paid_by: string; split: string; payback: number; added_by: string | null }[]).map((c) => ({
+    id: c.id, title: c.title, cents: c.cents, currency: c.currency, paidBy: c.paid_by, split: JSON.parse(c.split), payback: !!c.payback, addedBy: c.added_by }));
+
+function itemsOf(db: DB, tripId: string): Item[] {
+  const who = db.prepare("SELECT ip.* FROM item_people ip JOIN items i ON i.id = ip.item_id WHERE i.trip_id = ? ORDER BY ip.rowid").all(tripId) as { item_id: string; person_id: string; coming: number }[];
+  const rows = db.prepare("SELECT * FROM items WHERE trip_id = ? ORDER BY day IS NULL, day, at IS NULL, at, rowid").all(tripId) as unknown as (Omit<Item, "driveMinutes" | "addedBy" | "in" | "out"> & { drive_minutes: number | null; added_by: string | null })[];
+  return rows.map((r) => ({
+    id: r.id, kind: r.kind, title: r.title, day: r.day, at: r.at, until: r.until, place: r.place, note: r.note, url: r.url, confirmation: r.confirmation,
+    driveMinutes: r.drive_minutes, addedBy: r.added_by,
+    in: who.filter((w) => w.item_id === r.id && w.coming).map((w) => w.person_id),
+    out: who.filter((w) => w.item_id === r.id && !w.coming).map((w) => w.person_id),
+  }));
+}
+
+/**
+ * Everything one person may see of a trip. THE RULES, each with a case in server/test/visibility.test.ts: what someone
+ * wants and what they answered go to them and the planners, so they can be honest; a house still being filled in goes
+ * only to planners; links go only to planners; someone's own packing goes only to them; and how others answered a
+ * question waits until you have.
+ */
+export function tripView(db: DB, on: Me): TripView {
+  const { trip, me, people } = on;
+  const sees = (id: string) => me.planner || id === me.id;
+  // Everyone's answers, until the last line leaves out what this person isn't sent.
+  const all = staysOf(db, trip.id).filter((s) => s.facts.shown || me.planner).map(({ id, facts }) => {
+    const rooms = roomsOf(db, id);
+    const photos = photosOf(db, id);
+    const keyFor = (person: string, part: Part) => partKey(part, facts, rooms, photos, person, people.length);
+    const given = db.prepare("SELECT person_id, part, answer, note, seen_key FROM answers WHERE stay_id = ? ORDER BY rowid").all(id) as { person_id: string; part: Part; answer: Answer; note: string; seen_key: string }[];
+    return {
+      ...facts, id, rooms, photos,
+      answers: given.map((a) => ({ personId: a.person_id, part: a.part, answer: a.answer, note: a.note, stale: a.seen_key !== keyFor(a.person_id, a.part) })),
+      keys: Object.fromEntries(PARTS.map((p) => [p, keyFor(me.id, p)])) as Record<Part, string>,
+    };
+  });
+  const votes = db.prepare("SELECT v.question_id, v.person_id, v.option FROM votes v JOIN questions q ON q.id = v.question_id WHERE q.trip_id = ? ORDER BY v.rowid").all(trip.id) as { question_id: string; person_id: string; option: number }[];
+  const questions = (db.prepare("SELECT * FROM questions WHERE trip_id = ? ORDER BY rowid").all(trip.id) as { id: string; title: string; options: string; answer_by: string | null; settled: number | null }[]).map((q) => {
+    const here = votes.filter((v) => v.question_id === q.id);
+    const mine = here.find((v) => v.person_id === me.id)?.option ?? null;
+    return { id: q.id, title: q.title, options: JSON.parse(q.options) as string[], answerBy: q.answer_by, settled: q.settled, mine, answered: here.length,
+      votes: mine != null || q.settled != null ? here.map((v) => ({ personId: v.person_id, option: v.option })) : null };
+  });
+  const unanswered = (id: string) => questions.filter((q) => q.settled == null && !votes.some((v) => v.question_id === q.id && v.person_id === id)).length;
+  const packing = (db.prepare("SELECT * FROM packing WHERE trip_id = ? AND (owner_id IS NULL OR owner_id = ?) ORDER BY rowid").all(trip.id, me.id) as { id: string; title: string; owner_id: string | null; brought_by: string | null; buy: number; packed: number }[]).map((p) => ({
+    id: p.id, title: p.title, mine: !!p.owner_id, buy: !!p.buy, broughtBy: p.brought_by, packed: !!p.packed }));
+  return {
+    id: trip.id, title: trip.title, startsOn: trip.starts_on, endsOn: trip.ends_on, notes: trip.notes, me: me.id,
+    people: people.map((p): Person => ({ id: p.id, name: p.name, color: p.color, planner: !!p.planner, joined: !!p.joined_at, ready: isReady(p, all, unanswered(p.id)), wants: sees(p.id) && p.wants ? JSON.parse(p.wants) : null, ...(me.planner ? { token: p.token } : {}) })),
+    stays: all.map((s) => ({ ...s, answers: s.answers.filter((a) => sees(a.personId)) })), items: itemsOf(db, trip.id), questions, packing, costs: costsOf(db, trip.id),
+    ...(me.planner ? { token: trip.token } : {}),
+  };
+}
+
+/** Anyone can add an idea and change their own. Only a planner puts something on a day, or changes what's on one. */
+export function saveItem(db: DB, on: Me, id: string | null, b: Body): string {
+  const old = id ? itemsOf(db, on.trip.id).find((i) => i.id === id) : undefined;
+  if (id && !old) throw new HttpError(404, "That isn't here anymore.");
+  const on_ = day("day" in b ? b.day : old?.day, "The day");
+  if (!on.me.planner && ((old && old.addedBy !== on.me.id) || old?.day || on_)) throw new HttpError(403, on_ || old?.day ? "Only someone planning the trip can change the days." : "Only the person who added this can change it.");
+  if (on_ && (on_ < on.trip.starts_on || on_ > on.trip.ends_on)) throw new HttpError(400, "That day isn't part of the trip.");
+  const v = <K extends keyof Item>(k: K) => (k in b ? b[k] : old?.[k]);
+  const at = clock(v("at"), "The time");
+  const until = clock(v("until"), "The time it ends");
+  if (until && !at) throw new HttpError(400, "Say when it starts too.");
+  const row = [oneOf(v("kind") ?? "do", ITEM_KINDS, "What it is"), text(v("title"), "What it is", 100, true), on_, on_ ? at : null, on_ ? until : null, text(v("place"), "Where it is", 200), text(v("note"), "The note", 600), link(v("url")), text(v("confirmation"), "The confirmation number", 60), whole(v("driveMinutes"), "The driving time", 1440)] as const;
+  if (id) {
+    db.prepare("UPDATE items SET kind = ?, title = ?, day = ?, at = ?, until = ?, place = ?, note = ?, url = ?, confirmation = ?, drive_minutes = ? WHERE id = ?").run(...row, id);
+    return id;
+  }
+  const made = newId();
+  tx(db, () => {
+    db.prepare("INSERT INTO items (kind, title, day, at, until, place, note, url, confirmation, drive_minutes, id, trip_id, added_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(...row, made, on.trip.id, on.me.id);
+    // Whoever suggests something wants to do it.
+    if (!on_) db.prepare("INSERT INTO item_people (item_id, person_id, coming) VALUES (?, ?, 1)").run(made, on.me.id);
+  });
+  return made;
+}
+const itemIn = (db: DB, on: Me, id: string) => {
+  const i = db.prepare("SELECT id, added_by, day FROM items WHERE id = ? AND trip_id = ?").get(id, on.trip.id) as { id: string; added_by: string | null; day: string | null } | undefined;
+  if (!i) throw new HttpError(404, "That isn't here anymore.");
+  return i;
+};
+export function removeItem(db: DB, on: Me, id: string) {
+  const i = itemIn(db, on, id);
+  if (!on.me.planner && (i.added_by !== on.me.id || i.day)) throw new HttpError(403, "Only someone planning the trip can take that off.");
+  db.prepare("DELETE FROM items WHERE id = ?").run(id);
+}
+/** In, out, or neither again (null). */
+export function setComing(db: DB, on: Me, id: string, b: Body) {
+  itemIn(db, on, id);
+  if (b.coming == null) db.prepare("DELETE FROM item_people WHERE item_id = ? AND person_id = ?").run(id, on.me.id);
+  else db.prepare("INSERT INTO item_people (item_id, person_id, coming) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET coming = excluded.coming").run(id, on.me.id, yes(b.coming) ? 1 : 0);
+}
+
+export function askQuestion(db: DB, on: Me, b: Body) {
+  planning(on);
+  const options = (Array.isArray(b.options) ? b.options : []).map((o) => text(o, "Each choice", 80)).filter(Boolean);
+  if (options.length < 2 || options.length > 6) throw new HttpError(400, "Give two to six choices.");
+  if (new Set(options.map((o) => o.toLowerCase())).size !== options.length) throw new HttpError(400, "Two of the choices are the same.");
+  db.prepare("INSERT INTO questions (id, trip_id, title, options, answer_by) VALUES (?, ?, ?, ?, ?)").run(newId(), on.trip.id, text(b.title, "The question", 140, true), JSON.stringify(options), day(b.answerBy, "The day to answer by"));
+}
+const questionIn = (db: DB, on: Me, id: string) => {
+  const q = db.prepare("SELECT id, options, settled FROM questions WHERE id = ? AND trip_id = ?").get(id, on.trip.id) as { id: string; options: string; settled: number | null } | undefined;
+  if (!q) throw new HttpError(404, "That question isn't here anymore.");
+  return { ...q, count: (JSON.parse(q.options) as string[]).length };
+};
+const pick = (v: unknown, count: number) => {
+  const n = whole(v, "Your choice", count - 1);
+  if (n == null) throw new HttpError(400, "Pick one of the choices.");
+  return n;
+};
+export function vote(db: DB, on: Me, id: string, b: Body) {
+  const q = questionIn(db, on, id);
+  if (q.settled != null) throw new HttpError(409, "This one has been decided.");
+  db.prepare("INSERT INTO votes (question_id, person_id, option) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET option = excluded.option").run(id, on.me.id, pick(b.option, q.count));
+}
+export function settleQuestion(db: DB, on: Me, id: string, b: Body) {
+  planning(on);
+  const q = questionIn(db, on, id);
+  db.prepare("UPDATE questions SET settled = ? WHERE id = ?").run(b.option == null ? null : pick(b.option, q.count), id);
+}
+export function removeQuestion(db: DB, on: Me, id: string) {
+  planning(on);
+  questionIn(db, on, id);
+  db.prepare("DELETE FROM questions WHERE id = ?").run(id);
+}
+
+export function addPacking(db: DB, on: Me, b: Body) {
+  const n = (db.prepare("SELECT COUNT(*) AS n FROM packing WHERE trip_id = ?").get(on.trip.id) as { n: number }).n;
+  if (n >= 1000) throw new HttpError(400, "The packing list is full.");
+  db.prepare("INSERT INTO packing (id, trip_id, title, owner_id, buy) VALUES (?, ?, ?, ?, ?)").run(newId(), on.trip.id, text(b.title, "What to bring", 80, true), yes(b.mine) ? on.me.id : null, yes(b.buy) && !yes(b.mine) ? 1 : 0);
+}
+const packIn = (db: DB, on: Me, id: string) => {
+  const p = db.prepare("SELECT id, brought_by, owner_id, buy FROM packing WHERE id = ? AND trip_id = ? AND (owner_id IS NULL OR owner_id = ?)").get(id, on.trip.id, on.me.id) as { id: string; brought_by: string | null; owner_id: string | null; buy: number } | undefined;
+  if (!p) throw new HttpError(404, "That isn't on the list anymore.");
+  return p;
+};
+export function changePacking(db: DB, on: Me, id: string, b: Body) {
+  const p = packIn(db, on, id);
+  if ("bring" in b && !p.owner_id && !p.buy) {
+    if (p.brought_by && p.brought_by !== on.me.id && !on.me.planner) throw new HttpError(409, `${on.people.find((x) => x.id === p.brought_by)?.name ?? "Someone"} is already bringing that.`);
+    db.prepare("UPDATE packing SET brought_by = ?, packed = 0 WHERE id = ?").run(yes(b.bring) ? on.me.id : null, id);
+  }
+  if ("packed" in b) {
+    if (!p.owner_id && !p.buy && p.brought_by !== on.me.id) throw new HttpError(403, "Only the person bringing that can check it off.");
+    db.prepare("UPDATE packing SET packed = ? WHERE id = ?").run(yes(b.packed) ? 1 : 0, id);
+  }
+}
+export function removePacking(db: DB, on: Me, id: string) {
+  packIn(db, on, id);
+  db.prepare("DELETE FROM packing WHERE id = ?").run(id);
+}
+
+export function saveCost(db: DB, on: Me, id: string | null, b: Body) {
+  if (id) mayChangeCost(db, on, id);
+  const here = new Set(on.people.map((p) => p.id));
+  const cents = whole(b.cents, "The amount", 100_000_000);
+  if (!cents) throw new HttpError(400, "Type how much it was.");
+  const split = [...new Set(Array.isArray(b.split) ? (b.split as string[]) : [])];
+  if (!split.length) throw new HttpError(400, "Pick who it was for.");
+  const paidBy = b.paidBy as string;
+  if (!here.has(paidBy) || split.some((p) => !here.has(p))) throw new HttpError(400, "Pick people who are on the trip.");
+  const payback = yes(b.payback);
+  if (payback && (split.length !== 1 || split[0] === paidBy)) throw new HttpError(400, "Pick one other person who was paid back.");
+  const row = [text(b.title, "What it was", 80, true), cents, oneOf(b.currency, ["CAD", "USD"], "The currency"), paidBy, JSON.stringify(split), payback ? 1 : 0] as const;
+  if (id) db.prepare("UPDATE costs SET title = ?, cents = ?, currency = ?, paid_by = ?, split = ?, payback = ? WHERE id = ?").run(...row, id);
+  else db.prepare("INSERT INTO costs (title, cents, currency, paid_by, split, payback, id, trip_id, added_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").run(...row, newId(), on.trip.id, on.me.id);
+}
+function mayChangeCost(db: DB, on: Me, id: string) {
+  const c = costsOf(db, on.trip.id).find((x) => x.id === id);
+  if (!c) throw new HttpError(404, "That cost isn't here anymore.");
+  if (!on.me.planner && c.addedBy !== on.me.id && c.paidBy !== on.me.id) throw new HttpError(403, "Only the person who paid can change that.");
+}
+export function removeCost(db: DB, on: Me, id: string) {
+  mayChangeCost(db, on, id);
+  db.prepare("DELETE FROM costs WHERE id = ?").run(id);
+}

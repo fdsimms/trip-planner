@@ -1,0 +1,75 @@
+import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
+
+const ICONS = {
+  home: "M4 11 12 4l8 7v9h-5v-6H9v6H4z", days: "M5 6h14v14H5zM5 10h14M9 3v4M15 3v4", houses: "M3 20V11l5-4 5 4v9zM13 20V8l4-3 4 3v12M7 20v-4h2v4", ideas: "M12 20s-8-4.6-8-10.4A4.4 4.4 0 0 1 12 7a4.4 4.4 0 0 1 8 2.600C20 15.400 12 20 12 20z", more: "M5 7h14M5 12h14M5 17h14",
+  plus: "M12 5v14M5 12h14", back: "M15 5l-7 7 7 7", next: "M9 5l7 7-7 7", close: "M6 6l12 12M18 6 6 18", check: "M5 13l5 5 9-11", trash: "M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13",
+  do: "M3 19 9 8l4 7 3-5 5 9z", eat: "M7 4v7a2 2 0 0 0 4 0V4M9 13v7M17 20v-7c-2 0-3-2-3-5s1-4 3-4z", drive: "M4 16v-4l2-5h12l2 5v4zM4 12h16M7 16v2M17 16v2", flight: "M3 14l18-7-6 13-3-5zM12 15l9-8", car: "M8 14a4 4 0 1 1 3.500-2H20v3h-2v2h-3v-3h-3.500", other: "M6 4h9l4 4v12H6zM9 12h7M9 16h5", bed: "M3 19v-9M3 15h18v4M21 15v-2a3 3 0 0 0-3-3H8v5",
+} as const;
+export type IconName = keyof typeof ICONS;
+export const Icon = ({ name, size = 24 }: { name: IconName; size?: number }) => (
+  <svg className="icon" aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={ICONS[name]} /></svg>
+);
+
+/** A button that shows it's working and can't be pressed twice meanwhile. */
+export function Btn({ onClick, kind = "", children, ...rest }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "onClick"> & { onClick?: () => unknown; kind?: string }) {
+  const [busy, setBusy] = useState(false);
+  const here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+  return (
+    <button type="button" {...rest} className={`btn ${kind}${busy ? " busy" : ""}`} aria-busy={busy} disabled={rest.disabled || busy}
+      onClick={async () => { const r = onClick?.(); if (r instanceof Promise) { setBusy(true); try { await r; } finally { if (here.current) setBusy(false); } } }}>
+      {children}
+    </button>
+  );
+}
+
+export function Field({ label, optional, hint, area, ...rest }: { label: string; optional?: boolean; hint?: ReactNode; area?: boolean } & InputHTMLAttributes<HTMLInputElement>) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}{optional && <span className="soft"> (optional)</span>}</label>
+      {area ? <textarea id={id} rows={3} value={rest.value as string} placeholder={rest.placeholder} maxLength={rest.maxLength} onChange={rest.onChange as never} /> : <input id={id} autoComplete="off" {...rest} />}
+      {hint && <p className="hint">{hint}</p>}
+    </div>
+  );
+}
+
+/** One choice out of a few, all in sight. */
+export function Choice<T extends string | number | null>({ label, value, options, onChange }: { label?: string; value: T | undefined; options: readonly (readonly [T, string])[]; onChange: (v: T) => void }) {
+  const id = useId();
+  return (
+    <div className="field" role="group" aria-labelledby={label ? id : undefined}>
+      {label && <span className="label" id={id}>{label}</span>}
+      <div className="choice">{options.map(([v, text]) => <button type="button" key={String(v)} aria-pressed={value === v} onClick={() => onChange(v)}>{text}</button>)}</div>
+    </div>
+  );
+}
+
+/** A panel over the page. Escape, the back gesture's close request and the X all close it. */
+export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const id = useId();
+  useEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); return () => d.close(); }, []);
+  return (
+    <dialog ref={ref} className="sheet" aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose(); }}>
+      <header><h2 id={id}>{title}</h2><button type="button" className="round" aria-label="Close" onClick={onClose}><Icon name="close" /></button></header>
+      <div className="stack">{children}</div>
+    </dialog>
+  );
+}
+
+/** A delete that asks once more, in the same place, rather than in a box of its own. */
+export function Remove({ label, sure, onRemove }: { label: string; sure: string; onRemove: () => unknown }) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) return <Btn kind="ghost" onClick={() => setAsking(true)}>{label}</Btn>;
+  return <div className="note off"><p>{sure}</p><div className="row"><Btn kind="danger" onClick={onRemove}>{label}</Btn><Btn onClick={() => setAsking(false)}>Keep it</Btn></div></div>;
+}
+
+export const Head = ({ title, sub, back, children }: { title: string; sub?: ReactNode; back?: string; children?: ReactNode }) => (
+  <header className="head">
+    {back && <a className="round" href={back} aria-label="Back"><Icon name="back" /></a>}
+    <div className="grow"><h1>{title}</h1>{sub && <p className="soft">{sub}</p>}</div>
+    {children}
+  </header>
+);
+export const Nothing = ({ title, children }: { title: string; children?: ReactNode }) => <div className="nothing"><h2>{title}</h2>{children}</div>;

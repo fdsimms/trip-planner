@@ -1,0 +1,116 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { TripView } from "../../shared/types.ts";
+import { dayKey } from "../../shared/dates.ts";
+import { waitingFor } from "../../shared/rules.ts";
+import { api, ApiError, fromKept } from "./api.ts";
+import { TripContext, type Ctx } from "./ctx.ts";
+import { Btn, Icon, type IconName, Nothing } from "./ui.tsx";
+import { Front, Personal, Group } from "./screens/Front.tsx";
+import { Home } from "./screens/Home.tsx";
+import { Days } from "./screens/Days.tsx";
+import { Houses, HousePage } from "./screens/Houses.tsx";
+import { Look } from "./screens/Look.tsx";
+import { EditHouse } from "./screens/EditHouse.tsx";
+import { Ideas } from "./screens/Ideas.tsx";
+import { More, Notes } from "./screens/More.tsx";
+import { Packing } from "./screens/Packing.tsx";
+import { Costs } from "./screens/Costs.tsx";
+import { People } from "./screens/People.tsx";
+import { WantsPage } from "./screens/WantsPage.tsx";
+import { Questions } from "./screens/Questions.tsx";
+
+const read = () => location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
+
+export function App() {
+  const [path, setPath] = useState(read);
+  useEffect(() => {
+    const on = () => { setPath(read()); scrollTo(0, 0); };
+    addEventListener("hashchange", on);
+    return () => removeEventListener("hashchange", on);
+  }, []);
+  const [a, b, ...rest] = path;
+  if (a === "p" && b) return <Personal token={b} />;
+  if (a === "g" && b) return <Group token={b} />;
+  if (a === "t" && b) return <Trip key={b} id={b} path={rest} />;
+  return <Front />;
+}
+
+const TABS: [string, IconName, string][] = [["", "home", "Home"], ["days", "days", "Days"], ["houses", "houses", "Houses"], ["ideas", "ideas", "Ideas"], ["more", "more", "More"]];
+const UNDER: Record<string, string> = { packing: "more", costs: "more", people: "more", questions: "more", wants: "more", notes: "more", house: "houses", look: "houses", edit: "houses" };
+
+function Trip({ id, path }: { id: string; path: string[] }) {
+  const [trip, setTrip] = useState<TripView | null>(null);
+  const [failed, setFailed] = useState<ApiError | null>(null);
+  const [kept, setKept] = useState(false);
+  const [today, setToday] = useState(() => dayKey(new Date()));
+  const [toast, setToast] = useState<{ text: string; bad: boolean; n: number } | null>(null);
+  // A change that lands while the trip is being read again wins over that older copy.
+  const turn = useRef(0);
+
+  const load = useCallback(async () => {
+    const mine = ++turn.current;
+    setToday(dayKey(new Date()));
+    try {
+      const t = await api<TripView>("GET", `/trips/${id}`);
+      if (mine === turn.current) { setTrip(t); setFailed(null); setKept(fromKept); }
+    } catch (e) {
+      if (mine === turn.current) { setFailed(e as ApiError); setKept(true); }
+    }
+  }, [id]);
+  useEffect(() => {
+    void load();
+    const back = () => { if (document.visibilityState === "visible") void load(); };
+    document.addEventListener("visibilitychange", back);
+    addEventListener("online", back);
+    const every = setInterval(back, 60_000);
+    return () => { document.removeEventListener("visibilitychange", back); removeEventListener("online", back); clearInterval(every); };
+  }, [load]);
+  useEffect(() => { if (trip) document.title = trip.title; }, [trip?.title]);
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), toast.bad ? 7000 : 3000);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const say = useCallback((text: string, bad = false) => setToast((t) => ({ text, bad, n: (t?.n ?? 0) + 1 })), []);
+  const take = useCallback((t: TripView) => { turn.current++; setTrip(t); setKept(false); }, []);
+  // Read again soon after a change, so the copy kept for when there's no signal has it too.
+  const soon = useRef(0);
+  const act: Ctx["act"] = useCallback(async (method, p, body, done) => {
+    try {
+      take(await api<TripView>(method, `/trips/${id}${p}`, body));
+      if (done) say(done);
+      clearTimeout(soon.current);
+      soon.current = window.setTimeout(load, 1500);
+      return true;
+    } catch (e) {
+      say((e as Error).message, true);
+      if ((e as ApiError).status === 409 || (e as ApiError).status === 404) void load();
+      return false;
+    }
+  }, [id, take, say, load]);
+
+  if (failed?.status === 401) return <main className="page"><Nothing title="You're not signed in here"><p>{failed.message}</p><a className="btn" href="#/">Go to the start</a></Nothing></main>;
+  if (!trip) return failed ? <main className="page"><Nothing title="Couldn't open the trip"><p>{failed.message}</p><Btn onClick={load}>Try again</Btn></Nothing></main> : <Loading />;
+  const me = trip.people.find((p) => p.id === trip.me)!;
+  const ctx: Ctx = { trip, me, planner: me.planner, today, act, take, say };
+  const [page = "", arg] = path;
+  const at = UNDER[page] ?? page;
+  const waiting: Record<string, boolean> = { houses: waitingFor(trip.stays, me).length > 0, more: trip.questions.some((q) => q.mine == null && q.settled == null) };
+  const screen = {
+    "": <Home />, days: <Days />, houses: <Houses />, house: <HousePage id={arg} />, look: <Look key={arg} id={arg} />, edit: <EditHouse key={arg} id={arg} />, ideas: <Ideas />,
+    more: <More />, notes: <Notes />, packing: <Packing />, costs: <Costs />, people: <People />, wants: <WantsPage />, questions: <Questions />,
+  }[page] ?? <Home />;
+  return (
+    <TripContext.Provider value={ctx}>
+      {kept && <p className="offline" role="status">No connection. This is the last copy on this device.</p>}
+      <main className={`page ${page === "" ? "front" : ""}`}>{screen}</main>
+      <nav className="tabs" aria-label="Trip">
+        <strong>{trip.title}</strong>
+        {TABS.map(([p, icon, label]) => <a key={p} href={`#/t/${id}/${p}`} aria-current={at === p ? "page" : undefined}><span className="tabicon"><Icon name={icon} />{waiting[p] && <i title="Something is waiting for you" />}</span>{label}</a>)}
+      </nav>
+      <div className="toasts" aria-live="polite">{toast && <button key={toast.n} type="button" className={`toast ${toast.bad ? "bad" : ""}`} onClick={() => setToast(null)}>{toast.text}</button>}</div>
+    </TripContext.Provider>
+  );
+}
+export const Loading = () => <main className="page" aria-busy="true" aria-label="Loading"><div className="ghosts"><i /><i /><i /></div></main>;

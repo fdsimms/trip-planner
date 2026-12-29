@@ -1,1 +1,74 @@
-# trip-planner
+# Trip planner
+
+Plan a trip together, each in your own time, and then use the plan while you're on it. One person does most of the planning.
+Everyone else opens a link: no account, no password, nothing to install.
+
+"Trip planner" is a placeholder. The app's own name is the owner's to pick: change it in `shared/app.ts`, `web/index.html` and
+`web/public/manifest.webmanifest`.
+
+## What it does
+
+- **Home** says the one thing that's waiting for you. During the trip it's today's plan, tonight's address, door code and Wi-Fi,
+  and tomorrow. Everyone is a house along the harbor, and your lights come on when nothing is waiting for you.
+- **Houses** are looked at one part at a time: what's around it, your bedroom, stairs and showers, what's nearby, what it costs. Each part
+  gets its own answer. Pictures from the road and from above come first and have to be seen, because listing photos leave the
+  neighbors out. What you said you want is checked against every house, and what nobody knows is said out loud.
+  If a part changes after you answered, you're asked again.
+- **Days** is the plan: flights, the car, drives, meals and things to do, with times, directions and confirmation numbers. It goes into any
+  calendar app as a file.
+- **Ideas** come from anyone, and people say which ones they're in for. A planner puts them on a day.
+- **More** has questions with a few choices, good-to-know notes, lists (to bring, to buy, and your own), who paid for what and who owes whom,
+  and who's coming.
+
+With no signal, the last copy of the trip and the pictures you've seen still open. Changes need a connection.
+
+People see their own answers and wishes, and planners see everyone's.
+
+## Running it on a computer
+
+Needs Node 22.18 or later.
+
+```bash
+npm install
+npm run sample       # a made-up trip, and a link for each person on it ("-- today" for one that's happening now)
+npm run dev:api      # the server on :8787
+npm run dev:web      # the app at http://localhost:5173
+npm run verify       # tsc, the tests in your zone and in UTC+14, the build, git status: before every commit
+```
+
+Delete the `data` folder to start over.
+
+## Putting it online
+
+It runs on [Fly.io](https://fly.io) as one small machine with a volume for the database. It sleeps when nobody has it open.
+
+1. Pick a name for the address and put it in the first line of settings in `fly.toml` (`app = "..."`). The app will be at
+   `https://that-name.fly.dev`.
+2. Create it, with a code of your own for starting trips, so strangers can't:
+
+   ```bash
+   fly apps create that-name
+   fly volumes create trips_data --region ewr --size 1
+   fly secrets set START_CODE="something only you know"
+   fly deploy --ha=false
+   ```
+
+   `--ha=false` matters: the database is one file on one volume, so there must be one machine.
+3. Open the address, press "Start a new trip" and type the code. Then More, Who's coming has a link to send each person.
+
+To put every merge to `main` online by itself, add an Actions secret called `FLY_API_TOKEN` with what `fly tokens create deploy` prints.
+
+**Copies.** Fly copies the volume every day and keeps 30 (`fly volumes snapshots list`). For one of your own:
+
+```bash
+fly ssh console -C "node /app/server/src/copy.ts"
+fly ssh sftp get /data/trips-copy.db
+```
+
+## How it's built
+
+`shared/` is the rules and the words both sides use, `server/` is Hono over SQLite, and `web/` is React with no router or state library.
+
+**Links are the way in.** Everyone has their own, which signs in any phone or computer that opens it. The group's link asks which name is
+yours, and never offers a planner's. A link's secret is after the `#`, so browsers don't send it in an address or tell other sites, and it's taken out of the address
+once it's used. "Make a new link" (More, Who's coming) stops an old one and signs out whoever used it.
