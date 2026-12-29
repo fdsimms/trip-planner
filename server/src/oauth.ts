@@ -18,6 +18,7 @@ import { APP_NAME } from "../../shared/app.ts";
  */
 
 export const ACCESS_SECONDS = 60 * 60;
+const DUNDUNDUN_REDIRECT = "dundundun://wanderment";
 export const REFRESH_DAYS = 180;
 const CODE_MS = 5 * 60_000;
 const MAX_REDIRECTS = 5;
@@ -44,6 +45,8 @@ const iso = (d: Date) => d.toISOString();
 /** Somewhere a client can be sent back to: https anywhere, or http only on this computer (for a desktop app). */
 function redirectOk(raw: unknown): raw is string {
   if (typeof raw !== "string" || raw.length > 500) return false;
+  // The one address that isn't a web page: back into the dundundun app. PKCE keeps the code useless to any other app.
+  if (raw === DUNDUNDUN_REDIRECT) return true;
   try {
     const u = new URL(raw);
     if (u.hash) return false;
@@ -192,14 +195,15 @@ function redeemCode(db: DB, form: Record<string, unknown>, now: Date) {
   });
 }
 
-/** The key an access token acts with, or undefined when it isn't (or is no longer) good, or has no trips left. */
-export function keyForAccessToken(db: DB, token: string, now: Date): string | undefined {
+/** The key an access token acts with, or undefined when it isn't (or is no longer) good, or has no trips left.
+ *  A token works on one of the two doors: dundundun's (/api/connected) or everyone else's (/mcp), so what someone allowed is all it gets. */
+export function keyForAccessToken(db: DB, token: string, now: Date, door: "tasks" | "mcp"): string | undefined {
   const row = db
     .prepare(
-      `SELECT g.id AS grant_id, g.key_hash, g.last_used_at FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id
-       WHERE t.token_hash = ? AND t.kind = 'access' AND t.expires_at > ? AND EXISTS (SELECT 1 FROM places x WHERE x.key_hash = g.key_hash)`,
+      `SELECT g.id AS grant_id, g.key_hash, g.last_used_at FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id JOIN oauth_clients c ON c.id = g.client_id
+       WHERE (instr(c.redirect_uris, ?) > 0) = ? AND t.token_hash = ? AND t.kind = 'access' AND t.expires_at > ? AND EXISTS (SELECT 1 FROM places x WHERE x.key_hash = g.key_hash)`,
     )
-    .get(sha256(token), iso(now)) as { grant_id: string; key_hash: string; last_used_at: string | null } | undefined;
+    .get(DUNDUNDUN_REDIRECT, door === "tasks" ? 1 : 0, sha256(token), iso(now)) as { grant_id: string; key_hash: string; last_used_at: string | null } | undefined;
   if (!row) return undefined;
   // It's shown to the day, so it's written at most once an hour.
   if (!row.last_used_at || now.getTime() - Date.parse(row.last_used_at) > 3600_000) db.prepare("UPDATE oauth_grants SET last_used_at = ? WHERE id = ?").run(iso(now), row.grant_id);

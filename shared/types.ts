@@ -280,6 +280,27 @@ export interface TripView {
   costs: Cost[];
   /** The link for a group text. Only the planner is sent it. */
   token?: string;
+  /** Your own to-dos, which nobody else is sent. A copy kept on a phone from before doesn't have them. */
+  mine?: Mine;
+}
+
+/** Your own to-dos on a trip, and where the to-do app you connected keeps things. */
+export interface Mine {
+  todos: Todo[];
+  /** Whether dundundun has sent this trip anything. */
+  connected: boolean;
+  /** The dundundun project for this trip. */
+  project: string | null;
+  /** The dundundun task for something on the trip, by its key (shared/tasks.ts). */
+  links: Record<string, string>;
+}
+export interface Todo {
+  id: string;
+  /** Its task in dundundun, once it's there. */
+  ref: string | null;
+  title: string;
+  due: string | null;
+  done: boolean;
 }
 
 /** An app someone has let in, such as Claude. */

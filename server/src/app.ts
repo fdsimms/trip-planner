@@ -15,6 +15,9 @@ import { addDates, answerDates, askAgain, pickDates, removeDates } from "./dates
 import { mountConnect } from "./connect.ts";
 import { checkAuthorize, connectionsOf, denyRedirect, disconnect, issueCode, OAuthError } from "./oauth.ts";
 import { calendarFile } from "./calendar.ts";
+import { addTodo, checkTodo, connectedTrip, forgetConnected, removeTodo, saveConnected } from "./todos.ts";
+import { dayKey } from "../../shared/dates.ts";
+import { keyForAccessToken } from "./oauth.ts";
 
 export interface Config {
   /** Emails that can sign in without having been on a trip. Everyone else needs a link first, so strangers can't fill the
@@ -167,9 +170,27 @@ export function createApp(db: DB, cfg: Config) {
   api.patch("/trips/:trip/planned/:id", change((o, b, c) => savePlanned(db, T.planning(o), id(c), b)));
   api.delete("/trips/:trip/planned/:id", change((o, _, c) => removePlanned(db, T.planning(o), id(c))));
 
+  api.post("/trips/:trip/todos", change((o, b) => addTodo(db, o, b)));
+  api.patch("/trips/:trip/todos/:id", change((o, b, c) => checkTodo(db, o, id(c), b)));
+  api.delete("/trips/:trip/todos/:id", change((o, _, c) => removeTodo(db, o, id(c))));
+
+  // What dundundun uses, with the token it was given (oauth.ts) in place of a cookie. A browser never sends one by itself.
+  const appKey = (c: Context) => {
+    const token = /^Bearer (.+)$/.exec(c.req.header("Authorization") ?? "")?.[1];
+    const k = token ? keyForAccessToken(db, token, cfg.now(), "tasks") : undefined;
+    if (!k) throw new HttpError(401, "Connect to this app again.");
+    return k;
+  };
+  const appOn = (c: Context) => T.onTripAs(db, appKey(c), c.req.param("trip")!);
+  api.get("/connected/trips", (c) => c.json({ trips: T.tripsAs(db, appKey(c)) }));
+  // A POST because the app says which keys it already holds. `today` is the phone's own day.
+  api.post("/connected/trips/:trip", async (c) => { appOn(c); const b = await body(c); return c.json(connectedTrip(db, appOn(c), b, typeof b.today === "string" ? b.today : dayKey(cfg.now()))); });
+  api.put("/connected/trips/:trip", async (c) => { appOn(c); saveConnected(db, appOn(c), await body(c)); return c.json({ saved: true }); });
+  api.delete("/connected/trips/:trip", (c) => { forgetConnected(db, appOn(c).me.id); return c.json({ disconnected: true }); });
+
   // Letting an app in (oauth.ts): what it's asking for, then Allow or Cancel, which both answer with where to go next.
   const asked = (b: Body) => checkAuthorize(db, b.query && typeof b.query === "object" ? (b.query as Body) : {});
-  api.post("/connect", async (c) => { const r = asked(await body(c)); return c.json({ name: r.clientName, host: new URL(r.redirectUri).host, trips: T.tripsFor(db, key(c)), later: !!accountOf(db, sha256(key(c) ?? "")) }); });
+  api.post("/connect", async (c) => { const r = asked(await body(c)); return c.json({ name: r.clientName, host: new URL(r.redirectUri).host, tasks: r.redirectUri.startsWith("dundundun:"), trips: T.tripsFor(db, key(c)), later: !!accountOf(db, sha256(key(c) ?? "")) }); });
   api.post("/connect/answer", async (c) => {
     const b = await body(c);
     const r = asked(b);
@@ -178,7 +199,7 @@ export function createApp(db: DB, cfg: Config) {
     return c.json({ redirect: issueCode(db, sha256(key(c)!), r, cfg.now()) });
   });
   api.get("/trips/:trip/connections", (c) => c.json(connectionsOf(db, on(c).me.id)));
-  api.delete("/trips/:trip/connections/:id", (c) => { const me = on(c).me.id; disconnect(db, me, id(c)); return c.json(connectionsOf(db, me)); });
+  api.delete("/trips/:trip/connections/:id", (c) => { const me = on(c).me.id; disconnect(db, me, id(c)); const left = connectionsOf(db, me); if (!left.some((x) => x.name === "dundundun")) forgetConnected(db, me); return c.json(left); });
   api.all("*", () => { throw new HttpError(404, "There's nothing here."); });
 
   app.route("/api", api);

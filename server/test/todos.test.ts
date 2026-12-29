@@ -1,0 +1,67 @@
+import { expect, it } from "vitest";
+import { createHash } from "node:crypto";
+import { HOST, trip } from "./helpers.ts";
+
+/** dundundun, let in from a browser, as oauth.ts lets any app in. */
+async function connect(s: Awaited<ReturnType<typeof trip>>, b = s.robin) {
+  const verifier = "v".repeat(50);
+  const reg = (await (await s.app.request(`${HOST}/oauth/register`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ client_name: "dundundun", redirect_uris: ["dundundun://wanderment"] }) })).json()) as { client_id: string };
+  const query = { client_id: reg.client_id, redirect_uri: "dundundun://wanderment", response_type: "code", code_challenge: createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256" };
+  const { redirect } = await b.ok("POST", "/connect/answer", { query, allow: true });
+  const form = new URLSearchParams({ grant_type: "authorization_code", code: new URL(redirect).searchParams.get("code")!, code_verifier: verifier, client_id: reg.client_id, redirect_uri: query.redirect_uri });
+  const tokens = (await (await s.app.request(`${HOST}/oauth/token`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: form.toString() })).json()) as { access_token: string };
+  const mcp = await s.app.request(`${HOST}/mcp`, { method: "POST", headers: { Authorization: `Bearer ${tokens.access_token}`, "Content-Type": "application/json" }, body: "{}" });
+  expect(mcp.status).toBe(401);
+  return async (method: string, path: string, body?: unknown) => {
+    const res = await s.app.request(`${HOST}/api/connected${path}`, { method, headers: { Authorization: `Bearer ${tokens.access_token}`, "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+    return { status: res.status, json: (await res.json()) as any };
+  };
+}
+
+it("gives a planner their bookings, and marks one booked when it's checked off", async () => {
+  const s = await trip();
+  await s.robin.ok("POST", `${s.T}/items`, { title: "Raft house", day: "2027-07-12", book: true, bookBy: "2027-05-01" });
+  const app = await connect(s);
+  expect((await app("GET", "/trips")).json.trips.map((t: any) => t.id)).toEqual([s.id]);
+  const got = (await app("POST", `/trips/${s.id}`, { today: "2027-03-01", keys: [] })).json;
+  const book = got.tasks.find((t: any) => t.key.startsWith("book:"));
+  expect(book).toMatchObject({ title: "Book: Raft house", due: "2027-05-01", canCheck: true });
+  const links = [{ key: book.key, ref: "task-1" }];
+  expect((await app("PUT", `/trips/${s.id}`, { rev: got.rev, project: "p1", todos: [], links, booked: [{ key: book.key, done: true }] })).status).toBe(200);
+  const after = (await app("POST", `/trips/${s.id}`, { today: "2027-03-01", keys: [book.key] })).json;
+  expect(after.settled[book.key]).toBe("done");
+  expect((await s.view(s.robin)).items[0].book).toBe(false);
+});
+
+it("keeps someone's to-dos and task links to them, planners included", async () => {
+  const s = await trip();
+  await s.pat.ok("POST", `${s.T}/todos`, { title: "Get a passport" });
+  expect((await s.view(s.pat)).mine!.todos.map((t) => t.title)).toEqual(["Get a passport"]);
+  for (const b of [s.robin, s.lee]) expect(JSON.stringify(await s.view(b))).not.toContain("Get a passport");
+  const todo = (await s.view(s.pat)).mine!.todos[0].id;
+  expect((await s.robin.call("PATCH", `${s.T}/todos/${todo}`, { done: true })).status).toBe(404);
+  expect((await s.robin.call("DELETE", `${s.T}/todos/${todo}`)).status).toBe(404);
+});
+
+it("doesn't write over a check-off made here while the app was working", async () => {
+  const s = await trip();
+  await s.robin.ok("POST", `${s.T}/todos`, { title: "Pack" });
+  const app = await connect(s);
+  const got = (await app("POST", `/trips/${s.id}`, { today: "2027-03-01" })).json;
+  await s.robin.ok("PATCH", `${s.T}/todos/${got.todos[0].id}`, { done: true });
+  const put = await app("PUT", `/trips/${s.id}`, { rev: got.rev, project: "p1", todos: [{ id: got.todos[0].id, ref: "t1", title: "Pack", done: false }], links: [] });
+  expect(put.status).toBe(409);
+  expect((await s.view(s.robin)).mine!.todos[0].done).toBe(true);
+});
+
+it("takes no bookings from someone who isn't planning, and nothing without a token", async () => {
+  const s = await trip();
+  await s.robin.ok("POST", `${s.T}/items`, { title: "Raft house", book: true });
+  const item = (await s.view(s.robin)).items[0].id;
+  const app = await connect(s, s.pat);
+  const got = (await app("POST", `/trips/${s.id}`, { today: "2027-03-01" })).json;
+  expect(got.tasks.filter((t: any) => t.key.startsWith("book:"))).toEqual([]);
+  await app("PUT", `/trips/${s.id}`, { rev: got.rev, project: "p1", todos: [], links: [], booked: [{ key: `book:${item}`, done: true }] });
+  expect((await s.view(s.robin)).items[0].book).toBe(true);
+  expect((await s.robin.call("GET", "/connected/trips")).status).toBe(401);
+});

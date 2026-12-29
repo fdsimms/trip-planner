@@ -273,6 +273,26 @@ export const MIGRATIONS: string[] = [
   `ALTER TABLE items ADD COLUMN status TEXT NOT NULL DEFAULT 'firm';`,
   // How to pay someone back (shared/pay.ts), as they typed it about themselves.
   `ALTER TABLE people ADD COLUMN pay TEXT;`,
+  // Someone's own to-dos on a trip (todos.ts), and where the to-do app they connected keeps each thing. Nobody else is sent either.
+  `
+  CREATE TABLE todos (
+    id TEXT PRIMARY KEY,
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    ref TEXT,
+    title TEXT NOT NULL,
+    due TEXT,
+    done INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX todos_person ON todos(person_id);
+  CREATE TABLE task_links (
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    key TEXT NOT NULL,
+    ref TEXT NOT NULL,
+    PRIMARY KEY (person_id, key)
+  );
+  ALTER TABLE people ADD COLUMN todo_rev INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE people ADD COLUMN todo_project TEXT;
+  `,
 ];
 
 export function openDb(path: string): DB {

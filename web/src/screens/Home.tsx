@@ -11,6 +11,7 @@ import { DayPlan, ItemSheet } from "./Days.tsx";
 import { useState } from "react";
 import { StillToBook } from "../Booking.tsx";
 import { TripSwitch } from "../TripSwitch.tsx";
+import { YourTodos } from "../Todos.tsx";
 import { isWaiting, waitingOn } from "../../../shared/remind.ts";
 import { EmailOffer } from "./Email.tsx";
 import { Tonight } from "./Houses.tsx";
@@ -35,6 +36,7 @@ export function Home() {
           </div>
           {during && <><DayPlan day={today} title="Today" /><Tonight night={today} /></>}
           <ForYou />
+          <YourTodos />
           <NewComments />
           <Problems />
           <EmailOffer />

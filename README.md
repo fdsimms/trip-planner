@@ -51,6 +51,12 @@ you're in for something, and it's sent once there's a connection. Other changes 
 
 People see their own wishes and what they answered about houses, and planners see everyone's. Which dates work for whom is there for everyone to see.
 
+## Your own to-dos and dundundun
+
+Each person has their own to-dos on a trip, which nobody else sees. dundundun, a to-do app, can be connected to it: it signs in the same way
+Claude does, and what it gets reaches only `/api/connected`. It reads what you have to do on a trip (a planner's bookings, and your answers)
+and keeps your to-dos in step with the trip's project.
+
 ## Running it on a computer
 
 Needs Node 22.18 or later.
