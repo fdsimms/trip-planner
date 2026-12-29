@@ -5,7 +5,7 @@ import type { TripView } from "../../../shared/types.ts";
 import { Btn, Choice, Head } from "../ui.tsx";
 import { SignInSteps, signOut } from "../SignIn.tsx";
 
-/** Under More: the email that gets you back in, added by someone who came in with a link. */
+/** Under More, then You: the email that gets you back in, added by someone who came in with a link. */
 export function Email() {
   const { trip, me, take, say, act } = useTrip();
   const [changing, setChanging] = useState(false);
@@ -13,7 +13,7 @@ export function Email() {
   const others = !me.planner && "The people planning the trip can see it, and nobody else.";
   return (
     <>
-      <Head title="Your email" back={`#/t/${trip.id}/more`} />
+      <Head title="Your email" back={`#/t/${trip.id}/you`} />
       <div className="stack narrow">
         {!me.email ? <><p>Add it to open your trips on any phone or computer, without your link. You can start trips of your own, too.{others && ` ${others}`}</p><SignInSteps trip={trip.id} done={done} /></>
           : !trip.signedIn ? <><p>Your trips are kept under <b>{me.email}</b>. You opened this one with a link. Sign in to see the others here too.</p><SignInSteps trip={trip.id} start={me.email} done={done} /></>

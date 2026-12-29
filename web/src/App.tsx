@@ -20,6 +20,8 @@ import { EditHouse } from "./screens/EditHouse.tsx";
 import { Ideas } from "./screens/Ideas.tsx";
 import { Travel } from "./screens/Travel.tsx";
 import { More, Notes } from "./screens/More.tsx";
+import { Settings } from "./screens/Settings.tsx";
+import { You } from "./screens/You.tsx";
 import { Packing } from "./screens/Packing.tsx";
 import { Costs } from "./screens/Costs.tsx";
 import { People } from "./screens/People.tsx";
@@ -52,8 +54,8 @@ export function App() {
 // Five tabs, with Ideas inside Days: the owner's choice, 29 December 2026, over a sixth tab for Travel.
 const TABS: [string, IconName, string][] = [["", "home", "Home"], ["days", "days", "Days"], ["houses", "houses", "Stays"], ["travel", "travel", "Travel"], ["more", "more", "More"]];
 /** Pages that are one column of things to read. */
-const COLUMN = ["more", "notes", "packing", "costs", "people", "questions", "wants", "claude", "email", "send", "dates", "draft", "edit", "print"];
-const UNDER: Record<string, string> = { draft: "days", ideas: "days", dates: "more", packing: "more", costs: "more", people: "more", questions: "more", wants: "more", notes: "more", claude: "more", email: "more", send: "more", house: "houses", look: "houses", edit: "houses" };
+const COLUMN = ["more", "settings", "you", "notes", "packing", "costs", "people", "questions", "wants", "claude", "email", "send", "dates", "draft", "edit", "print"];
+const UNDER: Record<string, string> = { draft: "days", ideas: "days", dates: "more", packing: "more", costs: "more", people: "more", questions: "more", wants: "more", notes: "more", claude: "more", email: "more", send: "more", settings: "more", you: "more", house: "houses", look: "houses", edit: "houses" };
 
 function Trip({ id, path }: { id: string; path: string[] }) {
   const [saved, setTrip] = useState<TripView | null>(null);
@@ -128,7 +130,7 @@ function Trip({ id, path }: { id: string; path: string[] }) {
   const waiting: Record<string, boolean> = { days: choosing && !trip.startsOn, houses: waitingFor(trip.stays, me).length > 0, more: (choosing && !!trip.startsOn) || trip.questions.some((q) => q.mine == null && q.settled == null) };
   const screen = {
     "": <Home />, days: <Days />, draft: <Draft />, dates: <Dates />, houses: <Houses />, house: <HousePage id={arg} />, look: <Look key={arg} id={arg} />, edit: <EditHouse key={arg} id={arg} />, ideas: <Ideas />, travel: <Travel />,
-    more: <More />, notes: <Notes />, packing: <Packing />, costs: <Costs />, people: <People />, wants: <WantsPage />, questions: <Questions />, claude: <Claude />, email: <Email />, send: <SendIn />, print: <Print key={arg} what={arg} />,
+    more: <More />, settings: me.planner ? <Settings /> : <More />, you: <You />, notes: <Notes />, packing: <Packing />, costs: <Costs />, people: <People />, wants: <WantsPage />, questions: <Questions />, claude: <Claude />, email: <Email />, send: <SendIn />, print: <Print key={arg} what={arg} />,
     item: <><Home />{trip.items.filter((i) => i.id === arg).map((i) => <ItemSheet key={i.id} item={i} onClose={() => { location.hash = `#/t/${id}/`; }} />)}</>,
   }[page] ?? <Home />;
   return (

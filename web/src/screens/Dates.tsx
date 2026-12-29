@@ -20,11 +20,13 @@ export function Dates({ under }: { under?: ReactNode }) {
   const [view, setView] = useState<"mine" | "all">(left ? "mine" : "all");
   const [adding, setAdding] = useState(false);
   const dated = trip.startsOn && trip.endsOn ? rangeText(trip.startsOn, trip.endsOn) : "";
+  // More has a row for dates you haven't answered about. Otherwise a planner came through Trip settings.
+  const back = dated ? `#/t/${trip.id}/${planner && !left ? "settings" : "more"}` : undefined;
   const add = planner && <Btn kind="small dark" onClick={() => setAdding(true)}><Icon name="plus" size={20} />Add dates</Btn>;
   const maker = adding && <AddDates onClose={() => setAdding(false)} />;
   if (!choices.length) return (
     <>
-      <Head title={dated ? "Trip dates" : "When should we go?"} back={dated ? `#/t/${trip.id}/more` : undefined} />
+      <Head title={dated ? "Trip dates" : "When should we go?"} back={back} />
       {under}
       {dated && <p className="note good"><b>{dated}</b></p>}
       {planner ? <Nothing title={dated ? "Thinking of other dates?" : "Which dates could work?"}><p>Add a few, and everyone says which ones work for them. It can be a weekend, a week or anything else.</p><Btn kind="main" onClick={() => setAdding(true)}>Add dates</Btn></Nothing>
@@ -34,7 +36,7 @@ export function Dates({ under }: { under?: ReactNode }) {
   );
   return (
     <>
-      <Head title={dated ? "Trip dates" : "When should we go?"} back={dated ? `#/t/${trip.id}/more` : undefined}>{asking && add}</Head>
+      <Head title={dated ? "Trip dates" : "When should we go?"} back={back}>{asking && add}</Head>
       {under}
       {!asking && <p className="note good"><b>We're going {dated}.</b></p>}
       {asking && dated && <p className="note">The trip is {dated} for now. That stays until other dates are picked.</p>}

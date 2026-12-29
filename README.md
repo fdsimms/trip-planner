@@ -43,7 +43,7 @@ Everyone else opens a link: no password, nothing to install, and an email addres
 - **Remind** (More, Who's coming) writes one text with everything someone still has to do. The planner sends it from their own phone.
 - **Splitting between places.** A planner says who's staying at a place when it isn't everyone. Its price is shared by them, only they answer about it, and each person's days show their own.
 - **Arriving late or leaving early.** You, or a planner, say which days you're there. Your days and places follow, and a price is split night by night among whoever is there.
-- **Money** can be in CAD, USD, MXN, THB, EUR, GBP or JPY. A planner picks the trip's under More, and each is totaled by itself.
+- **Money** can be in CAD, USD, MXN, THB, EUR, GBP or JPY. A planner picks the trip's under More, Trip settings, and each is totaled by itself.
 - **A cost** is split the same each, or some people's amounts are typed and everyone else shares the rest.
 - **More** has questions with a few choices, good-to-know notes, lists (to bring, to buy, and your own), who paid for what and who owes whom,
   and who's coming.
@@ -132,7 +132,7 @@ The text and attachments are deleted from the app once they're added or removed.
 
 `shared/` is the rules and the words both sides use, `server/` is Hono over SQLite, and `web/` is React with no router or state library.
 
-**Links are the way in, and an email is the way back.** Someone who has opened a link can add their email (More, Your email). Then they can sign in anywhere with
+**Links are the way in, and an email is the way back.** Someone who has opened a link can add their email (More, your initial, Your email). Then they can sign in anywhere with
 a code or a link sent to it, see all their trips in one place, and start one. `server/src/accounts.ts` has the rules: the page says the same thing whether or not an
 address is on a trip, and someone else holding a person's link can't move their trips to another email.
 
