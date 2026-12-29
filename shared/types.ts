@@ -173,11 +173,23 @@ export interface Cost {
   addedBy: string | null;
 }
 
+export type DateAnswer = "works" | "maybe" | "no";
+/** One set of dates the trip could be. Everyone sees everyone's answers: that's how a group settles on one. */
+export interface DateChoice { id: string; from: string; to: string; answers: { personId: string; answer: DateAnswer }[] }
+
 export interface TripView {
   id: string;
   title: string;
-  startsOn: string;
-  endsOn: string;
+  /** Both or neither: a trip can start before anyone knows when it is. */
+  startsOn: string | null;
+  endsOn: string | null;
+  dates: {
+    /** Whether people are being asked. It stops once dates are picked. */
+    asking: boolean;
+    answerBy: string | null;
+    choices: DateChoice[];
+    notes: { personId: string; text: string }[];
+  };
   me: string;
   people: Person[];
   stays: Stay[];
@@ -201,7 +213,7 @@ export interface Connection {
 export interface TripCard {
   id: string;
   title: string;
-  startsOn: string;
-  endsOn: string;
+  startsOn: string | null;
+  endsOn: string | null;
   name: string;
 }

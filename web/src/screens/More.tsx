@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { settleUp } from "../../../shared/costs.ts";
 import { money } from "../../../shared/parts.ts";
-import { useTrip } from "../ctx.ts";
+import { datesText, useTrip } from "../ctx.ts";
 import { Btn, Field, Head, Icon, Sheet } from "../ui.tsx";
 import { Face } from "../art.tsx";
 
@@ -13,6 +13,7 @@ export function More() {
   const needed = trip.packing.filter((p) => !p.mine && !p.buy && !p.broughtBy).length;
   const mine = settleUp(trip.costs).filter((o) => o.from === me.id || o.to === me.id);
   const rows: [string, string, string][] = [
+    ["dates", "Trip dates", datesText(trip)],
     ["questions", "Questions", open ? `${open} waiting for you` : ""],
     ["notes", "Good to know", ""],
     ["packing", "Lists", needed ? `${needed} ${needed === 1 ? "thing" : "things"} nobody is bringing yet` : "To bring and to buy"],
@@ -39,12 +40,14 @@ export function More() {
 
 function TripSheet({ onClose }: { onClose: () => void }) {
   const { trip, act } = useTrip();
-  const [f, setF] = useState({ title: trip.title, startsOn: trip.startsOn, endsOn: trip.endsOn });
+  const [f, setF] = useState({ title: trip.title, startsOn: trip.startsOn ?? "", endsOn: trip.endsOn ?? "" });
+  const clears = !trip.startsOn && !f.startsOn && !f.endsOn;
   const lost = trip.items.filter((i) => i.day && (i.day < f.startsOn || i.day > f.endsOn)).length;
   return (
     <Sheet title="Change the trip" onClose={onClose}>
       <Field label="Where you're going" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
       <div className="two"><Field label="First day" type="date" value={f.startsOn} onChange={(e) => setF({ ...f, startsOn: e.target.value })} /><Field label="Last day" type="date" min={f.startsOn} value={f.endsOn} onChange={(e) => setF({ ...f, endsOn: e.target.value })} /></div>
+      {clears && <p className="hint">Leave the days empty while you're still choosing dates.</p>}
       {lost > 0 && <p className="note off">{lost === 1 ? "1 thing is" : `${lost} things are`} planned outside these days. {lost === 1 ? "It" : "They"} will go back to Ideas.</p>}
       <Btn kind="main" onClick={async () => { if (await act("PATCH", "", f, "Saved")) onClose(); }}>Save</Btn>
     </Sheet>

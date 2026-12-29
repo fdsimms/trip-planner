@@ -1,11 +1,13 @@
 // Fills an empty database with a made-up trip and prints a link for each person, so every screen has something on it:
 //   npm run sample            then npm run dev:api and npm run dev:web
 //   npm run sample -- today   the same trip, happening now
+// With it comes a long weekend whose dates nobody has picked.
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { openDb } from "./db.ts";
 import { createApp } from "./app.ts";
 import { addDays, dayKey } from "../../shared/dates.ts";
+import { spansIn } from "../../shared/when.ts";
 import { PARTS, type TripView } from "../../shared/types.ts";
 
 const path = process.env.DATABASE_PATH ?? "./data/trips.db";
@@ -101,3 +103,18 @@ await lee("POST", `${T}/costs`, { title: "Whale boat tickets", cents: 39000, cur
 
 console.log(`A sample trip from ${from}. Open one of these with npm run dev:web:`);
 for (const x of v.people) console.log(`${x.name}: http://localhost:5173/#/p/${x.token}`);
+
+// The same people, still choosing between long weekends in the fall. The fourth has a holiday on its Monday.
+const year = Number(today.slice(0, 4)) + (today.slice(5) > "08-15" ? 1 : 0);
+const weekend = await robin("POST", "/trips", { title: "A long weekend in the hills", name: "Robin", others: ["Pat", "Lee", "Sam", "Alex", "Jo"] });
+const W = `/trips/${weekend.id}`;
+const w: TripView = await robin("POST", `${W}/dates`, { choices: spansIn(5, 3, `${year}-09-17`, `${year}-11-10`).slice(0, 8), answerBy: addDays(today, 10) });
+const alex = browser();
+// w works, m could make it work, n can't, - no answer.
+for (const [b, i, said, note] of [[robin, 0, "wwmwwwnw", ""], [lee, 2, "nnwwwm--", "I can't leave before 6 on Fridays."], [sam, 3, "wnwwwwmn", ""], [alex, 4, "wmnwmwwn", "I'd rather not drive home on a Sunday night."]] as const) {
+  if (i) await b("POST", "/enter", { token: w.people[i].token });
+  const given = [...said].flatMap((x, n) => (x === "-" ? [] : [[w.dates.choices[n].id, { w: "works", m: "maybe", n: "no" }[x]]]));
+  await b("PUT", `${W}/dates/answers`, { answers: Object.fromEntries(given), note });
+}
+console.log("\nA long weekend with no dates yet:");
+for (const x of w.people) console.log(`${x.name}: http://localhost:5173/#/p/${x.token}`);

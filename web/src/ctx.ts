@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import type { Person, TripView } from "../../shared/types.ts";
+import { rangeText } from "../../shared/dates.ts";
 
 export interface Ctx {
   trip: TripView;
@@ -17,6 +18,7 @@ export const TripContext = createContext<Ctx | null>(null);
 export const useTrip = () => useContext(TripContext)!;
 export const nameOf = (trip: TripView, id: string | null) => trip.people.find((p) => p.id === id)?.name ?? "Someone";
 export const names = (list: string[]) => (list.length < 3 ? list.join(" and ") : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`);
+export const datesText = (t: { startsOn: string | null; endsOn: string | null }) => (t.startsOn && t.endsOn ? rangeText(t.startsOn, t.endsOn) : "Dates not picked yet");
 export const go = (path: string) => { location.hash = path; };
 export const timeText = (t: string) => {
   const [h, m] = t.split(":").map(Number);

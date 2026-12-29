@@ -24,7 +24,7 @@ export function Ideas() {
           </li>
         ))}
       </ul>
-      {planner && ideas.length > 0 && <p className="soft">Open one to put it on a day.</p>}
+      {planner && trip.startsOn && ideas.length > 0 && <p className="soft">Open one to put it on a day.</p>}
       {adding && <ItemForm day={null} onClose={() => setAdding(false)} />}
       {shown && <ItemSheet item={shown} onClose={() => setOpen(null)} />}
     </>

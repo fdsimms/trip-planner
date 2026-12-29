@@ -8,6 +8,7 @@ import { HttpError } from "./errors.ts";
 import type { Body } from "./check.ts";
 import { addPhoto, MAX_PHOTO, saveAnswer, saveStay, stayIn } from "./stays.ts";
 import * as T from "./trips.ts";
+import { addDates, answerDates, askAgain, pickDates, removeDates } from "./dates.ts";
 import { mountConnect } from "./connect.ts";
 import { checkAuthorize, connectionsOf, denyRedirect, disconnect, issueCode, OAuthError } from "./oauth.ts";
 import { calendarFile } from "./calendar.ts";
@@ -94,6 +95,12 @@ export function createApp(db: DB, cfg: Config) {
     const view = T.tripView(db, on(c));
     return c.body(calendarFile(view, cfg.now()), 200, { "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": 'attachment; filename="trip.ics"' });
   });
+
+  api.post("/trips/:trip/dates", change((o, b) => addDates(db, T.planning(o), b)));
+  api.put("/trips/:trip/dates/answers", change((o, b) => answerDates(db, o, b)));
+  api.post("/trips/:trip/dates/again", change((o) => askAgain(db, T.planning(o))));
+  api.post("/trips/:trip/dates/:id/pick", change((o, _, c) => pickDates(db, T.planning(o), id(c))));
+  api.delete("/trips/:trip/dates/:id", change((o, _, c) => removeDates(db, T.planning(o), id(c))));
 
   api.post("/trips/:trip/people", change((o, b) => T.addPerson(db, T.planning(o), b)));
   api.patch("/trips/:trip/people/:id", change((o, b, c) => T.changePerson(db, o, id(c), b)));

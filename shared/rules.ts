@@ -33,10 +33,10 @@ export const stayOn = <S extends Pick<StayFacts, "booked" | "checkIn" | "checkOu
   stays.find((s) => s.booked && s.checkIn && s.checkOut && s.checkIn <= night && night < s.checkOut);
 
 /** The trip's nights with nothing booked. */
-export const openNights = (trip: { startsOn: string; endsOn: string; stays: Pick<StayFacts, "booked" | "checkIn" | "checkOut">[] }): string[] =>
-  trip.startsOn >= trip.endsOn ? [] : daysBetween(trip.startsOn, addDays(trip.endsOn, -1)).filter((n) => !stayOn(trip.stays, n));
+export const openNights = (trip: { startsOn: string | null; endsOn: string | null; stays: Pick<StayFacts, "booked" | "checkIn" | "checkOut">[] }): string[] =>
+  !trip.startsOn || !trip.endsOn || trip.startsOn >= trip.endsOn ? [] : daysBetween(trip.startsOn, addDays(trip.endsOn, -1)).filter((n) => !stayOn(trip.stays, n));
 
 export const ANSWERS: Record<Answer, string> = { works: "Works for me", unsure: "Not sure", no: "Doesn't work" };
 
-/** Whether nothing is waiting for someone: they've said what they want, looked at every house and answered every open question. */
-export const isReady = (person: { id: string; wants: Wants | string | null }, stays: Stay[], openQuestions: number): boolean => !!person.wants && !waitingFor(stays, person).length && !openQuestions;
+/** Whether nothing is waiting for someone: they've said what they want, looked at every house, and answered every open question and set of dates. */
+export const isReady = (person: { id: string; wants: Wants | string | null }, stays: Stay[], openQuestions: number, dates: number): boolean => !!person.wants && !waitingFor(stays, person).length && !openQuestions && !dates;

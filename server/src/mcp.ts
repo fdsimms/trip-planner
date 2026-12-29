@@ -11,6 +11,8 @@ import { settleUp } from "../../shared/costs.ts";
 import { daysBetween, isDay } from "../../shared/dates.ts";
 import { partText } from "../../shared/parts.ts";
 import { isWaiting, reminder, toBook, waitingLines, waitingOn } from "../../shared/remind.ts";
+import { bestFirst, isOver, MOST_CHOICES, whoSaid } from "../../shared/when.ts";
+import { addDates } from "./dates.ts";
 import { ANSWERS, openNights } from "../../shared/rules.ts";
 import { ITEM_KINDS, PARTS, type Item, type Stay, type TripView } from "../../shared/types.ts";
 
@@ -72,6 +74,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     if (!p) throw new HttpError(400, `Nobody on this trip is called ${name}. The people on it: ${o.people.map((x) => x.name).join(", ")}.`);
     return p.id;
   };
+  const tripDays = (t: TripView) => (t.startsOn && t.endsOn ? daysBetween(t.startsOn, t.endsOn) : []);
   const planItem = (t: TripView, i: Item) => {
     const n = names(t);
     return trim({ id: i.id, kind: i.kind, title: i.title, day: i.day, at: i.at, until: i.until, place: i.place, note: i.note, url: i.url, confirmation: i.confirmation, driveMinutes: i.driveMinutes, stillToBook: i.book || null, bookBy: i.bookBy, in: i.in.map(n), notForThem: i.out.map(n) });
@@ -88,9 +91,10 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     return json({
       id: t.id, title: t.title, startsOn: t.startsOn, endsOn: t.endsOn, youAre: me.name, youPlanIt: me.planner,
       people: t.people.map((p) => trim({ name: p.name, planner: p.planner || null, hasOpenedIt: p.joined, wantsInAHouse: p.wants })),
+      datesPeopleAreChoosingFrom: t.dates.asking ? { answerBy: t.dates.answerBy, bestFirst: bestFirst(t.dates.choices, t.people).map((c) => { const w = whoSaid(c, t.people); const l = (p: { name: string }[]) => p.map((x) => x.name); return { from: c.from, to: c.to, works: l(w.works), couldMakeItWork: l(w.maybe), cant: l(w.no), hasntAnswered: l(w.quiet) }; }), notes: t.dates.notes.map((x) => `${n(x.personId)}: ${x.text}`) } : null,
       houses: t.stays.map((s) => trim({ id: s.id, title: s.title, town: s.town, booked: s.booked, everyoneCanSeeIt: s.shown, checkIn: s.checkIn, checkOut: s.checkOut })),
       nightsWithNothingBooked: openNights(t),
-      days: daysBetween(t.startsOn, t.endsOn).map((day) => ({ day, plan: t.items.filter((i) => i.day === day).map((i) => planItem(t, i)) })),
+      days: tripDays(t).map((day) => ({ day, plan: t.items.filter((i) => i.day === day).map((i) => planItem(t, i)) })),
       ideas: t.items.filter((i) => !i.day).map((i) => planItem(t, i)),
       questions: t.questions.map((q) => trim({ id: q.id, title: q.title, options: q.options, answerBy: q.answerBy, decided: q.settled == null ? null : q.options[q.settled], yourAnswer: q.mine == null ? null : q.options[q.mine], answered: q.answered, votes: q.votes?.map((v) => `${n(v.personId)}: ${q.options[v.option]}`) })),
       goodToKnow: t.notes,
@@ -121,10 +125,10 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
       nightsWithNothingBooked: openNights(t).filter((d) => d >= today),
       cancelBy: t.stays.filter((s) => s.cancelBy && s.cancelBy >= today).map((s) => ({ house: s.title, booked: s.booked, lastDayToCancelForFree: s.cancelBy })),
       housesOnlyPlannersSee: t.stays.filter((s) => !s.shown).map((s) => ({ id: s.id, title: s.title, notKnownYet: unknowns(t, s) })),
-      daysWithNothingPlanned: daysBetween(t.startsOn, t.endsOn).filter((d) => d >= today && !t.items.some((i) => i.day === d)),
-      waitingForYou: isWaiting(mine) || t.questions.some((q) => q.mine == null && q.settled == null) ? trim({ housesToLookAt: mine.stays.map((s) => s.title), questionsToAnswer: today > t.endsOn ? [] : t.questions.filter((q) => q.mine == null && q.settled == null).map((q) => q.title), sayWhatYouWantInAHouse: mine.wants || null, how: "In the app. You can't do these for them." }) : null,
+      daysWithNothingPlanned: tripDays(t).filter((d) => d >= today && !t.items.some((i) => i.day === d)),
+      waitingForYou: isWaiting(mine) || t.questions.some((q) => q.mine == null && q.settled == null) ? trim({ sayWhichDatesWork: mine.dates > 0 || null, housesToLookAt: mine.stays.map((s) => s.title), questionsToAnswer: isOver(t, today) ? [] : t.questions.filter((q) => q.mine == null && q.settled == null).map((q) => q.title), sayWhatYouWantInAHouse: mine.wants || null, how: "In the app. You can't do these for them." }) : null,
       waitingForOthers: me.planner ? t.people.filter((p) => p.id !== me.id).flatMap((p) => {
-        if (!p.joined) return today > t.endsOn ? [] : [{ person: p.name, left: ["Hasn't opened the trip"], how: "The planner sends them their link: More, Who's coming, Send link." }];
+        if (!p.joined) return isOver(t, today) ? [] : [{ person: p.name, left: ["Hasn't opened the trip"], how: "The planner sends them their link: More, Who's coming, Send link." }];
         const w = waitingOn(t, p, today);
         return isWaiting(w) ? [{ person: p.name, left: waitingLines(w), reminder: reminder(t, p, today), how: "To send it with their link: More, Who's coming, Remind." }] : [];
       }) : null,
@@ -240,6 +244,18 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
   tool("ask_question", "Ask everyone a question", "Asks everyone to pick one of two to six choices. Only planners can. People answer in the app.", write, { trip_id: TRIP, title: z.string().describe("The question"), options: z.array(z.string()).min(2).max(6), answer_by: DAY.optional() }, ({ trip_id, title, options, answer_by }) => {
     T.askQuestion(db, on(trip_id), { title, options, answerBy: answer_by });
     return done("Asked. They'll see it on Home.");
+  });
+
+  tool("add_dates", "Add dates to choose from", `Adds sets of dates the trip could be, of any length, and asks everyone which ones work for them. Only planners can. Up to ${MOST_CHOICES} at once, and ones already there are skipped. People answer in the app, and a planner picks one there: you can't do either.`, write, {
+    trip_id: TRIP,
+    choices: z.array(z.object({ from: DAY, to: DAY }).strict()).min(1).max(MOST_CHOICES).describe("The first and last day of each, YYYY-MM-DD"),
+    answer_by: DAY.optional(),
+  }, ({ trip_id, choices, answer_by }) => {
+    const o = T.planning(on(trip_id));
+    const had = T.tripView(db, o).dates.choices.length;
+    addDates(db, o, { choices, ...(answer_by ? { answerBy: answer_by } : {}) });
+    const n = T.tripView(db, on(trip_id)).dates.choices.length - had;
+    return done(`Added ${n}.${n < choices.length ? ` ${choices.length - n} already on the list.` : ""} They'll see them on Home.`);
   });
 
   tool("add_to_list", "Add to a list", 'Adds things to a list: "bring" (someone says they\'ll bring it), "buy" (groceries and anything else to buy there) or "mine" (only the person you act for sees it). What\'s already on the list is skipped.', write, { trip_id: TRIP, list: z.enum(["bring", "buy", "mine"]), things: z.array(z.string()).min(1).max(60) }, ({ trip_id, list, things }) => {

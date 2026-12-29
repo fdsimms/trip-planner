@@ -11,6 +11,9 @@ Everyone else opens a link: no account, no password, nothing to install.
   gets its own answer. Pictures from the road and from above come first and have to be seen, because listing photos leave the
   neighbors out. What you said you want is checked against every house, and what nobody knows is said out loud.
   If a part changes after you answered, you're asked again.
+- **Choosing dates.** A trip can start before anyone knows when it is. A planner adds sets of dates of any length, or has every weekend between two days
+  listed, and everyone says which ones work, which they could make work and which they can't. Everyone sees the answers, best dates first, and a
+  planner picks. Until then this is what the Days tab shows.
 - **Days** is the plan: flights, the car, drives, meals and things to do, with times, directions and confirmation numbers. It goes into any
   calendar app as a file.
 - **Ideas** come from anyone, and people say which ones they're in for. A planner puts them on a day.
@@ -19,13 +22,13 @@ Everyone else opens a link: no account, no password, nothing to install.
 - **More** has questions with a few choices, good-to-know notes, lists (to bring, to buy, and your own), who paid for what and who owes whom,
   and who's coming.
 - **Use it from Claude** (More) gives an address to add to Claude as a connector. Then Claude can add a flight from its confirmation email, fill in a
-  house from its listing, say what's left to do and draft reminders, as whoever connected it. It can't answer about a house, say what's around one,
+  house from its listing, add dates to choose from, say what's left to do and draft reminders, as whoever connected it. It can't answer about a house or dates, say what's around one,
   show one to everyone or see anyone's link.
 
 With no signal, the last copy of the trip and the pictures you've seen still open. You can check off the lists, add to them, add a cost and say
 you're in for something, and it's sent once there's a connection. Other changes need one.
 
-People see their own answers and wishes, and planners see everyone's.
+People see their own wishes and what they answered about houses, and planners see everyone's. Which dates work for whom is there for everyone to see.
 
 ## Running it on a computer
 
