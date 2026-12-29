@@ -24,6 +24,15 @@ export interface PartText {
   flags: Flag[];
 }
 
+export const KIND_TEXT: Record<StayFacts["kind"], string> = { house: "House", apartment: "Apartment", cabin: "Cabin", hotel: "Hotel", campsite: "Campsite", unknown: "" };
+const SITES: [RegExp, string][] = [[/(^|\.)airbnb\./, "Airbnb"], [/(^|\.)vrbo\.com$/, "Vrbo"], [/(^|\.)booking\.com$/, "Booking.com"]];
+/** "Airbnb": what the planner typed, or else the site the listing's link is on, when it's one people know by name. "" when neither says. */
+export function bookedOn(stay: Pick<StayFacts, "via" | "url">): string {
+  if (stay.via) return stay.via;
+  const host = URL.canParse(stay.url) ? new URL(stay.url).hostname : "";
+  return SITES.find(([site]) => site.test(host))?.[1] ?? "";
+}
+
 export const MANY_STEPS = 4;
 
 const AROUND = { town: "It's in a town.", edge: "It's at the edge of a town.", alone: "It's out on its own.", unknown: "" };

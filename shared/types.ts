@@ -21,11 +21,16 @@ export interface Nearby {
   how: "walk" | "drive";
 }
 
+export const KINDS = ["house", "apartment", "cabin", "hotel", "campsite", "unknown"] as const;
+
 /** What the planner knows about a house. "unknown" and null mean nobody knows yet, and the app says so. */
 export interface StayFacts {
   title: string;
   town: string;
   url: string;
+  kind: (typeof KINDS)[number];
+  /** Where it's booked or listed, when the link doesn't say (bookedOn, shared/parts.ts). */
+  via: string;
   address: string;
   lat: number | null;
   lng: number | null;
