@@ -52,10 +52,32 @@ async function setup(read: Inbox["read"] = async () => FLIGHT) {
 describe("sending things in", () => {
   it("gives each person an address of their own, and keeps it", async () => {
     const s = await setup();
-    expect(s.address).toMatch(/^pat-[a-z2-9]{8}@in\.example\.com$/);
+    expect(s.address).toMatch(/^the-coast-pat-[a-z2-9]{8}@in\.example\.com$/);
     expect((await s.pat.call("GET", `${s.T}/inbox`)).json.address).toBe(s.address);
     expect((await s.lee.call("GET", `${s.T}/inbox`)).json.address).not.toBe(s.address);
     expect((await (await s.pat.raw("GET", `${s.T}/inbox.vcf`)).text())).toContain(s.address);
+    expect((await (await s.pat.raw("GET", `${s.T}/inbox.vcf`)).text())).toContain("FN:Wanderment: The coast\r\n");
+  });
+
+  it("cuts a long trip name between words, and leaves out what can't go in an address", async () => {
+    const s = await setup();
+    const made = async (title: string) => {
+      s.db.prepare("UPDATE trips SET title = ?").run(title);
+      s.db.prepare("UPDATE people SET inbox = NULL").run();
+      return (await s.pat.call("GET", `${s.T}/inbox`)).json.address.split("@")[0].slice(0, -"-12345678".length);
+    };
+    expect(await made("Zoë's 40th: Montréal & Québec City, together")).toBe("zoes-40th-montreal-quebec-city-pat");
+    expect(await made("京都")).toBe("pat");
+  });
+
+  it("still takes what's sent to an address from before, until a new link", async () => {
+    const s = await setup();
+    s.db.prepare("UPDATE people SET inbox_was = 'pat-old', inbox = NULL WHERE id = ?").run(s.people[1].id);
+    await s.deliver("e1", { to: ["pat-old@in.example.com"] });
+    expect((await s.view(s.pat)).sent).toHaveLength(1);
+    await s.robin.call("POST", `${s.T}/people/${s.people[1].id}/link`, {});
+    await s.deliver("e2", { to: ["pat-old@in.example.com"] });
+    expect((await s.view(s.robin)).sent).toHaveLength(1);
   });
 
   it("holds what's read for a planner, and shows it to nobody else but its sender", async () => {

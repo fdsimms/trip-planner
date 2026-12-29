@@ -399,6 +399,13 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX stops_trip ON stops(trip_id);
   `,
+  // Addresses now start with the trip's name, so everyone is given a new one. inbox_was keeps taking what's sent to the
+  // old one, which people may have saved in their contacts or a mail rule.
+  `
+  ALTER TABLE people ADD COLUMN inbox_was TEXT;
+  CREATE INDEX people_inbox_was ON people(inbox_was);
+  UPDATE people SET inbox_was = inbox, inbox = NULL;
+  `,
 ];
 
 export function openDb(path: string): DB {
