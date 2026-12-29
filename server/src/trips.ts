@@ -88,6 +88,12 @@ export function changeTrip(db: DB, on: Me, b: Body): number | void {
   });
 }
 
+/** The whole trip, for everyone, with all that's on it. Only a planner can, and there's no getting it back. */
+export function removeTrip(db: DB, on: Me) {
+  // Everything on a trip is tied to it in the database (db.ts), so it all goes with it.
+  db.prepare("DELETE FROM trips WHERE id = ?").run(planning(on).trip.id);
+}
+
 const BAD_LINK = "That link doesn't work anymore. Ask whoever is planning the trip for a new one.";
 /** Someone's own link signs them in, on as many phones and computers as they open it on. */
 export function enter(db: DB, key: string, b: Body, at: string): string {
