@@ -1,3 +1,4 @@
+import { endsAfter } from "./flights.ts";
 import { addDays, dayText, daysBetween } from "./dates.ts";
 import { PARTS, type Answer, type Away, type GivenAnswer, type Item, type Part, type Person, type Stay, type StayFacts, type Wants } from "./types.ts";
 
@@ -118,11 +119,12 @@ export const isReady = (person: Guest & { wants: Wants | string | null }, stays:
 
 const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3));
 /** Whether two things on the plan are at the same time. One with no end is taken to last an hour, and one with no start is at no time. */
-type Timed = Pick<Item, "day" | "draftDay" | "at" | "until" | "status">;
+type Timed = Pick<Item, "day" | "draftDay" | "kind" | "at" | "until" | "status"> & Partial<Pick<Item, "daysLater">>;
 export function sameTime(a: Timed, b: Timed): boolean {
   if (isSkipped(a) || isSkipped(b) || isIdea(a) || a.day !== b.day || a.draftDay !== b.draftDay || !a.at || !b.at) return false;
-  const span = (at: string, until: string | null) => [minutes(at), until ? minutes(until) + (until <= at ? 1440 : 0) : minutes(at) + 60];
-  const [[from, to], [start, end]] = [span(a.at, a.until), span(b.at, b.until)];
+  // A flight can land earlier on the clock than it left, so it's never taken to end before it started.
+  const span = (i: Timed, at: string) => [minutes(at), i.until ? Math.max(minutes(i.until) + endsAfter(i) * 1440, minutes(at) + 1) : minutes(at) + 60];
+  const [[from, to], [start, end]] = [span(a, a.at), span(b, b.at)];
   return from < end && start < to;
 }
 /** The plan as it is for one person: what they're doing, and what's left to others. Something they said isn't for them is
@@ -153,3 +155,15 @@ export const outsideDays = <I extends Pick<Item, "day" | "draftDay">>(items: I[]
   const days = daysBetween(from, to).length;
   return items.filter((i) => (i.day ? i.day < from || i.day > to : !!i.draftDay && i.draftDay > days));
 };
+
+/** The flights that land on this day after leaving on an earlier one, as they are for one person: what they're on, not what's
+ *  left to others. Someone arriving that day wasn't on the trip when it left, so that doesn't count against it. */
+export function landingsOn<I extends Item>(items: I[], person: Guest, on: { day: string } | { draftDay: number }): I[] {
+  const anytime = { ...person, arrives: null, leaves: null };
+  return items.filter((i) => {
+    const after = i.kind === "flight" && !isSkipped(i) ? endsAfter(i) : 0;
+    if (!after) return false;
+    const lands = "day" in on ? !!i.day && addDays(i.day, after) === on.day : !!i.draftDay && i.draftDay + after === on.draftDay;
+    return lands && yourDay(items.filter((o) => o.day === i.day && o.draftDay === i.draftDay), anytime).mine.includes(i);
+  });
+}

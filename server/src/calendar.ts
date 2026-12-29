@@ -1,3 +1,4 @@
+import { endsAfter } from "../../shared/flights.ts";
 import { addDays } from "../../shared/dates.ts";
 import { APP_NAME } from "../../shared/app.ts";
 import { isSkipped, staysHere, yourDay } from "../../shared/rules.ts";
@@ -27,9 +28,9 @@ export function calendarFile(trip: TripView, stamp: Date): string {
   for (const i of yourDay(trip.items, me).mine) {
     if (!i.day || isSkipped(i)) continue;
     const time = (day: string, t: string) => `${ymd(day)}T${t.replace(":", "")}00`;
-    // Ending earlier on the clock than it starts means the next day.
-    const when = !i.at ? days(i.day, addDays(i.day, 1)) : [`DTSTART:${time(i.day, i.at)}`, i.until ? `DTEND:${time(i.until <= i.at ? addDays(i.day, 1) : i.day, i.until)}` : "DURATION:PT1H"];
-    lines.push(...ev(i.id, i.status === "firm" ? i.title : `${i.title} (${STATUS_NAMES[i.status].toLowerCase()})`, when, i.place, [i.note, i.confirmation && `Confirmation: ${i.confirmation}`, i.url].filter(Boolean).join("\n")));
+    const end = i.until && i.at ? { day: addDays(i.day, endsAfter(i)), at: i.until } : null;
+    const when = !i.at ? days(i.day, addDays(i.day, 1)) : [`DTSTART:${time(i.day, i.at)}`, end && time(end.day, end.at) > time(i.day, i.at) ? `DTEND:${time(end.day, end.at)}` : "DURATION:PT1H"];
+    lines.push(...ev(i.id, i.status === "firm" ? i.title : `${i.title} (${STATUS_NAMES[i.status].toLowerCase()})`, when, i.place, [[i.from, i.to].filter(Boolean).join(" to "), [i.airline, i.flightNumber].filter(Boolean).join(" "), i.note, i.confirmation && `Confirmation: ${i.confirmation}`, i.url].filter(Boolean).join("\n")));
   }
   return [...lines, "END:VCALENDAR", ""].map(fold).join("\r\n");
 }

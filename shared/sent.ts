@@ -1,6 +1,6 @@
 // What people send in by email, and what was read out of it (server/src/inbox.ts). Nothing here is on the trip until
 // a planner adds it.
-import type { ItemKind } from "./types.ts";
+import type { Currency, ItemKind } from "./types.ts";
 
 /** Something for the plan, as it was read. Null and "" mean the email didn't say. */
 export interface PlanDraft {
@@ -15,6 +15,12 @@ export interface PlanDraft {
   note: string;
   url: string;
   confirmation: string;
+  /** A flight's own details. What was read before flights had them has none. */
+  from?: string;
+  to?: string;
+  airline?: string;
+  flightNumber?: string;
+  daysLater?: number | null;
   /** Who it's for, by id. */
   people: string[];
 }
@@ -31,7 +37,7 @@ export interface StayDraft {
   checkIn: string | null;
   checkOut: string | null;
   totalCents: number | null;
-  currency: "CAD" | "USD" | null;
+  currency: Currency | null;
   confirmation: string;
   cancelBy: string | null;
   arriveNote: string;

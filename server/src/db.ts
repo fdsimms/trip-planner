@@ -346,6 +346,17 @@ export const MIGRATIONS: string[] = [
     bytes BLOB NOT NULL
   );
   `,
+  // A flight's own details, and the currencies a trip's money forms offer. A flight already landing earlier on the clock than it
+  // left was taken to land the next day, so it says so now.
+  `
+  ALTER TABLE items ADD COLUMN from_place TEXT NOT NULL DEFAULT '';
+  ALTER TABLE items ADD COLUMN to_place TEXT NOT NULL DEFAULT '';
+  ALTER TABLE items ADD COLUMN airline TEXT NOT NULL DEFAULT '';
+  ALTER TABLE items ADD COLUMN flight_number TEXT NOT NULL DEFAULT '';
+  ALTER TABLE items ADD COLUMN days_later INTEGER NOT NULL DEFAULT 0;
+  UPDATE items SET days_later = 1 WHERE kind = 'flight' AND until IS NOT NULL AND at IS NOT NULL AND until <= at;
+  ALTER TABLE trips ADD COLUMN currencies TEXT NOT NULL DEFAULT '["CAD","USD"]';
+  `,
 ];
 
 export function openDb(path: string): DB {
