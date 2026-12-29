@@ -6,7 +6,7 @@ import { centsText, go, send, toCents, useTrip } from "../ctx.ts";
 import { Btn, Choice, Field, Head, Icon, Nothing, Remove } from "../ui.tsx";
 import { photoUrl } from "./Houses.tsx";
 
-const ASK_HOST = "Hi! Is it in a town or on its own? How close are the nearest houses? Could you send a photo from the front door, looking out?";
+const ASK_HOST = "Hi! Could you tell me roughly where the place is before we book?";
 const AROUND = [["town", "In a town"], ["edge", "Edge of a town"], ["alone", "On its own"], ["unknown", "Don't know"]] as const;
 const CLOSE = [["next", "Next door"], ["near", "In sight"], ["far", "Out of sight"], ["unknown", "Don't know"]] as const;
 
@@ -23,7 +23,6 @@ const AskHost = () => {
   return <div className="note"><p><b>Ask the host before you book</b></p><p>Airbnb gives the exact address only after you book.</p><p className="quote">{ASK_HOST}</p><Btn onClick={() => send(ASK_HOST, say)}>Copy this message</Btn></div>;
 };
 
-/** Starts with what's around it, because that's what everyone will be shown first. */
 function NewHouse() {
   const { trip, take, say } = useTrip();
   const [f, setF] = useState<Pick<StayFacts, "title" | "town" | "url" | "booked" | "spot" | "address" | "around">>({ title: "", town: "", url: "", booked: false, spot: "rough", address: "", around: "unknown" });
@@ -90,7 +89,7 @@ function Edit({ stay }: { stay: Stay }) {
           <Choice label="What's around it?" value={f.around} options={AROUND} onChange={(around) => setF({ ...f, around })} />
           <Choice label="Where's the nearest house?" value={f.neighbors} options={CLOSE} onChange={(neighbors) => setF({ ...f, neighbors })} />
           {text("aroundNote", "What else will people notice?", "e.g. There's a gas station across the road", true)}
-          <p className="soft">Screenshots of Street View and the view from above work well here. People have to see them before they answer.</p>
+          <p className="soft">Screenshots from Google Maps work well here.</p>
           {pics("road", "From the road")}{pics("above", "From above")}{pics("listing", "From the listing")}
         </Part>
         <Part title="Rooms">

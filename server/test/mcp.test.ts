@@ -178,7 +178,7 @@ describe("what Claude changes", () => {
     const c = await connect(s, s.robin);
     const made = await c.tool("save_house", { trip_id: s.id, title: "Red cottage", url: "https://stays.example/1", total: 812.5, currency: "CAD", rooms: [{ name: "Loft", bed: "Queen" }] });
     const id = made.data.id;
-    expect(made.data.next).toContain("look at the street");
+    expect(made.data.next).toContain("shown to everyone from the app");
     expect(made.data.notKnownYet).toContain("We don't know what's around it yet");
     expect(await s.stay(s.robin, id)).toMatchObject({ around: "unknown", neighbors: "unknown", spot: "rough", shown: false, booked: false, totalCents: 81250, rooms: [{ name: "Loft", bed: "Queen", shower: "unknown", steps: null }] });
     for (const more of [{ around: "alone" }, { shown: true }, { neighbors: "far" }]) {

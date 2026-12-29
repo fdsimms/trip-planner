@@ -39,7 +39,7 @@ export const share = (stay: Pick<StayFacts, "totalCents">, people: number) => (s
 export const stepsToBed = (stay: Pick<StayFacts, "doorSteps">, room: Room | null) => (stay.doorSteps == null || room?.steps == null ? null : stay.doorSteps + room.steps);
 
 const surroundings = (stay: StayFacts, wants: Wants | null): Flag | null => {
-  if (stay.around === "unknown") return { kind: "unknown", title: "We don't know what's around it yet", text: "We're finding out if it's in a town or on its own." };
+  if (stay.around === "unknown") return { kind: "unknown", title: "We don't know what's around it yet", text: "We're finding out." };
   if (wants?.around === "nature" && stay.around !== "alone")
     return { kind: "off", title: "You asked for nature, not a town", text: stay.around === "town" ? "This one is in a town." : "This one is at the edge of a town." };
   if (wants?.around === "town" && stay.around !== "town")
@@ -69,7 +69,7 @@ export function partText(part: Part, stay: StayFacts, room: Room | null, wants: 
     lines.push([AROUND[stay.around], NEIGHBORS[stay.neighbors]].filter(Boolean).join(" "), stay.aroundNote);
     flags.push(surroundings(stay, wants), closeness(stay, wants));
     if (stay.spot === "rough")
-      flags.push({ kind: "unknown", title: "We don't have the exact address yet", text: "The pictures may not show the right street. We'll ask you to look again once we know." });
+      flags.push({ kind: "unknown", title: "We don't have the exact address yet", text: "We'll ask you to look again once we know." });
   } else if (part === "room") {
     if (!room) flags.push({ kind: "unknown", title: "Nobody has picked rooms yet", text: "We'll ask you to look again once we know which is yours." });
     else {
