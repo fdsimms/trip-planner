@@ -15,6 +15,7 @@ import { addDates, answerDates, askAgain, pickDates, removeDates } from "./dates
 import { mountConnect } from "./connect.ts";
 import { checkAuthorize, connectionsOf, denyRedirect, disconnect, issueCode, OAuthError } from "./oauth.ts";
 import { calendarFile } from "./calendar.ts";
+import { problemMails, sawNews } from "./news.ts";
 
 export interface Config {
   /** Emails that can sign in without having been on a trip. Everyone else needs a link first, so strangers can't fill the
@@ -114,7 +115,7 @@ export function createApp(db: DB, cfg: Config) {
   });
 
   api.post("/trips/:trip/dates", change((o, b) => addDates(db, T.planning(o), b, at())));
-  api.put("/trips/:trip/dates/answers", change((o, b) => answerDates(db, o, b)));
+  api.put("/trips/:trip/dates/answers", change((o, b) => answerDates(db, o, b, at())));
   api.post("/trips/:trip/dates/again", change((o) => askAgain(db, T.planning(o))));
   api.post("/trips/:trip/dates/:id/pick", change((o, _, c) => pickDates(db, T.planning(o), id(c))));
   api.delete("/trips/:trip/dates/:id", change((o, _, c) => removeDates(db, T.planning(o), id(c))));
@@ -128,7 +129,12 @@ export function createApp(db: DB, cfg: Config) {
   api.post("/trips/:trip/stays", async (c) => { const o = T.planning(on(c)); const made = saveStay(db, o.trip.id, null, await body(c), ids(o), at()); return c.json({ made, trip: T.tripView(db, on(c)) }); });
   api.patch("/trips/:trip/stays/:id", change((o, b, c) => saveStay(db, T.planning(o).trip.id, id(c), b, ids(o), at())));
   api.delete("/trips/:trip/stays/:id", change((o, _, c) => removeStay(db, T.planning(o).trip.id, id(c))));
-  api.put("/trips/:trip/stays/:id/answers", change((o, b, c) => saveAnswer(db, o.trip.id, id(c), o.me, b, o.people)));
+  api.put("/trips/:trip/stays/:id/answers", change((o, b, c) => {
+    const when = at(), part = saveAnswer(db, o.trip.id, id(c), o.me, b, o.people, when);
+    // Not waited for: their answer is saved whether or not anyone can be told.
+    for (const { mail, unsent } of problemMails(db, o, id(c), stayIn(db, o.trip.id, id(c)).facts.title, part, cfg.url, when)) void cfg.send(mail).catch((e) => { console.error(e); unsent(); });
+  }));
+  api.put("/trips/:trip/news/seen", change((o, b) => sawNews(db, o, b)));
   api.post("/trips/:trip/stays/:id/photos", async (c) => {
     const o = T.planning(on(c));
     addPhoto(db, o.trip.id, id(c), c.req.query("kind"), c.req.query("room"), Buffer.from(await c.req.arrayBuffer()));

@@ -1,3 +1,4 @@
+import { useSawNews } from "../NewNews.tsx";
 import { type ReactNode, useState } from "react";
 import type { Stay, DateAnswer, DateChoice } from "../../../shared/types.ts";
 import { asDate, dayKey, dayText, monthText, nightsBetween, rangeText, weekdayText } from "../../../shared/dates.ts";
@@ -12,6 +13,7 @@ const Facts = ({ span }: { span: Span }) => <>{[weekdaysText(span), nightsText(s
 
 /** Agreeing on when to go. While nobody knows, this is what the Days tab shows too. */
 export function Dates({ under }: { under?: ReactNode }) {
+  useSawNews("dates");
   const { trip, me, planner, act } = useTrip();
   const { asking, choices, answerBy } = trip.dates;
   const left = datesLeft(trip, me.id).length;

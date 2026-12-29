@@ -180,7 +180,7 @@ function saveRooms(db: DB, stayId: string, sent: unknown, people: ReadonlySet<st
   for (const id of here) if (!kept.has(id)) db.prepare("DELETE FROM rooms WHERE id = ?").run(id);
 }
 
-export function saveAnswer(db: DB, tripId: string, stayId: string, me: { id: string; planner: boolean }, b: Body, people: (Away & { id: string })[]) {
+export function saveAnswer(db: DB, tripId: string, stayId: string, me: { id: string; planner: boolean }, b: Body, people: (Away & { id: string })[], at: string): Part {
   const { facts } = stayIn(db, tripId, stayId);
   if (!facts.shown && !me.planner) throw new HttpError(404, "That place isn't here anymore.");
   const part = oneOf(b.part, PARTS, "That part");
@@ -189,8 +189,10 @@ export function saveAnswer(db: DB, tripId: string, stayId: string, me: { id: str
   const answer: Answer = oneOf(b.answer, ["works", "unsure", "no"], "Your answer");
   const key = partKey(part, facts, roomsOf(db, stayId), photosOf(db, stayId), me.id, people);
   if (b.key !== key) throw new HttpError(409, "This part just changed. Take another look, then answer again.");
-  db.prepare("INSERT INTO answers (stay_id, person_id, part, answer, note, seen_key) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET answer = excluded.answer, note = excluded.note, seen_key = excluded.seen_key").run(
-    stayId, me.id, part, answer, answer === "works" ? "" : text(b.note, "Your note", 400), key);
+  // The time only moves when something is different, so saying the same again isn't news.
+  db.prepare("INSERT INTO answers (stay_id, person_id, part, answer, note, seen_key, at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET at = CASE WHEN answer = excluded.answer AND note = excluded.note AND seen_key = excluded.seen_key THEN at ELSE excluded.at END, answer = excluded.answer, note = excluded.note, seen_key = excluded.seen_key").run(
+    stayId, me.id, part, answer, answer === "works" ? "" : text(b.note, "Your note", 400), key, at);
+  return part;
 }
 
 export const MAX_PHOTO = 2_500_000;

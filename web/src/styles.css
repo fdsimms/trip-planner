@@ -150,6 +150,8 @@ section > h2 { margin-bottom: var(--s2); } section > h2 + p { margin-bottom: var
 .line { width: 100%; min-height: 60px; padding: var(--s2) 0; display: flex; align-items: center; gap: var(--s3); color: var(--ink); text-decoration: none; } .line > .icon { color: var(--soft); }
 /* With large text on a small phone, a row's button moves under its words. */
 div.line, li.line { flex-wrap: wrap; } div.line > .grow, li.line > .grow { min-width: min(9rem, 60%); }
+/* An arrow straight after the words stays beside them: the words can wrap instead. */
+li.line > .grow:has(+ .round:last-child) { min-width: 0; }
 .head > .grow { min-width: min(8rem, 100%); }
 .line b { font-weight: 700; }
 /* Something on the plan that probably isn't happening (STATUSES, shared/types.ts). The row's words stay readable. */

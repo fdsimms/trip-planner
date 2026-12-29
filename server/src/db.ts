@@ -273,6 +273,25 @@ export const MIGRATIONS: string[] = [
   `ALTER TABLE items ADD COLUMN status TEXT NOT NULL DEFAULT 'firm';`,
   // How to pay someone back (shared/pay.ts), as they typed it about themselves.
   `ALTER TABLE people ADD COLUMN pay TEXT;`,
+  // Telling planners what's new (news.ts): when each answer was given, what each planner has seen, and the emails already sent.
+  `
+  ALTER TABLE answers ADD COLUMN at TEXT;
+  ALTER TABLE date_answers ADD COLUMN at TEXT;
+  ALTER TABLE people ADD COLUMN no_alerts INTEGER NOT NULL DEFAULT 0;
+  CREATE TABLE news_seen (
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    thing_id TEXT NOT NULL,
+    at TEXT NOT NULL,
+    PRIMARY KEY (person_id, thing_id)
+  );
+  CREATE TABLE alerts_sent (
+    planner_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    stay_id TEXT NOT NULL REFERENCES stays(id) ON DELETE CASCADE,
+    at TEXT NOT NULL,
+    PRIMARY KEY (planner_id, person_id, stay_id)
+  );
+  `,
   // Where the trip's clock is, such as America/Halifax. '' uses each phone's own.
   `ALTER TABLE trips ADD COLUMN time_zone TEXT NOT NULL DEFAULT '';`,
 ];

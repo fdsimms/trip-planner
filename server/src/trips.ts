@@ -10,10 +10,11 @@ import { datesLeft } from "../../shared/when.ts";
 import { type Account, accountOf, keep } from "./accounts.ts";
 import { isIdea, isReady, isSkipped } from "../../shared/rules.ts";
 import { leavePlanned, plannedOf } from "./planned.ts";
+import { newsFor } from "./news.ts";
 import { addComment, mayTalk, removeComment, sawComments, talkOf, type Thing } from "./comments.ts";
 
 export interface TripRow { id: string; title: string; /** '' for both until the dates are picked. */ starts_on: string; ends_on: string; asking: number; dates_by: string | null; token: string; notes: string; scene: Scene; draft_days: number; time_zone: string }
-export interface PersonRow { id: string; trip_id: string; name: string; color: number; planner: number; token: string; wants: string | null; joined_at: string | null; dates_note: string; account_id: string | null; email: string | null; arrives: string | null; leaves: string | null; pay: string | null }
+export interface PersonRow { id: string; trip_id: string; name: string; color: number; planner: number; token: string; wants: string | null; joined_at: string | null; dates_note: string; account_id: string | null; email: string | null; arrives: string | null; leaves: string | null; pay: string | null; no_alerts: number }
 export interface Me { trip: TripRow; me: { id: string; name: string; planner: boolean }; person: PersonRow; people: PersonRow[]; /** Who this browser is signed in as, if anyone. */ account?: Account }
 
 const NOT_ON_IT = "This trip doesn't exist, or you aren't on it. Open the link you were sent, or sign in.";
@@ -179,6 +180,10 @@ export function changePerson(db: DB, on: Me, id: string, b: Body) {
   if (p.id !== on.me.id) planning(on);
   if ("name" in b) db.prepare("UPDATE people SET name = ? WHERE id = ?").run(nameOf(b.name, on.people, id), id);
   if ("color" in b) db.prepare("UPDATE people SET color = ? WHERE id = ?").run(whole(b.color, "The color", 7) ?? 0, id);
+  if ("alerts" in b) {
+    if (p.id !== on.me.id) throw new HttpError(403, "Only they can change which emails they get.");
+    db.prepare("UPDATE people SET no_alerts = ? WHERE id = ?").run(yes(b.alerts) ? 0 : 1, id);
+  }
   if ("arrives" in b || "leaves" in b) setDays(db, on, p, b);
   if ("wants" in b) {
     const w = (b.wants ?? {}) as Body;
@@ -290,7 +295,7 @@ export function tripView(db: DB, on: Me): TripView {
     people: people.map((p): Person => ({ id: p.id, name: p.name, color: p.color, planner: !!p.planner, joined: !!p.joined_at, pay: p.pay ? JSON.parse(p.pay) : {}, arrives: p.arrives, leaves: p.leaves, email: sees(p.id) ? p.email : null, ready: isReady(p, all, unanswered(p.id), datesLeft({ dates }, p.id).length), wants: sees(p.id) && p.wants ? JSON.parse(p.wants) : null, ...(me.planner ? { unanswered: unanswered(p.id), token: p.token } : {}) })),
     stays: all.map((s) => ({ ...s, answers: s.answers.filter((a) => sees(a.personId)) })), items, questions, packing, costs: costsOf(db, trip.id), planned: plannedOf(db, trip.id),
     draftDays: trip.starts_on ? 0 : Math.max(trip.draft_days, ...items.map((i) => i.draftDay ?? 0)),
-    ...(me.planner ? { token: trip.token } : {}),
+    ...(me.planner ? { token: trip.token, news: newsFor(db, on, all, dates), alerts: !on.person.no_alerts } : {}),
   };
 }
 
