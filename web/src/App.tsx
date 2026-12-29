@@ -8,7 +8,7 @@ import { canHold, withHeld } from "../../shared/held.ts";
 import { madeId, useHeld } from "./held.ts";
 import { TripContext, type Ctx } from "./ctx.ts";
 import { Btn, Icon, type IconName, Nothing } from "./ui.tsx";
-import { Front, Personal, Group } from "./screens/Front.tsx";
+import { Front, Personal, Group, SignInLink } from "./screens/Front.tsx";
 import { Home } from "./screens/Home.tsx";
 import { Days } from "./screens/Days.tsx";
 import { Dates } from "./screens/Dates.tsx";
@@ -22,6 +22,7 @@ import { Costs } from "./screens/Costs.tsx";
 import { People } from "./screens/People.tsx";
 import { WantsPage } from "./screens/WantsPage.tsx";
 import { Claude, Connect } from "./screens/Connect.tsx";
+import { Email } from "./screens/Email.tsx";
 import { Questions } from "./screens/Questions.tsx";
 
 const read = () => location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
@@ -35,6 +36,7 @@ export function App() {
   }, []);
   if (location.hash.startsWith("#/connect?")) return <Connect search={location.hash.slice("#/connect?".length)} />;
   const [a, b, ...rest] = path;
+  if (a === "in" && b) return <SignInLink token={b} />;
   if (a === "p" && b) return <Personal token={b} />;
   if (a === "g" && b) return <Group token={b} />;
   if (a === "t" && b) return <Trip key={b} id={b} path={rest} />;
@@ -42,7 +44,7 @@ export function App() {
 }
 
 const TABS: [string, IconName, string][] = [["", "home", "Home"], ["days", "days", "Days"], ["houses", "houses", "Houses"], ["ideas", "ideas", "Ideas"], ["more", "more", "More"]];
-const UNDER: Record<string, string> = { dates: "more", packing: "more", costs: "more", people: "more", questions: "more", wants: "more", notes: "more", claude: "more", house: "houses", look: "houses", edit: "houses" };
+const UNDER: Record<string, string> = { dates: "more", packing: "more", costs: "more", people: "more", questions: "more", wants: "more", notes: "more", claude: "more", email: "more", house: "houses", look: "houses", edit: "houses" };
 
 function Trip({ id, path }: { id: string; path: string[] }) {
   const [saved, setTrip] = useState<TripView | null>(null);
@@ -105,7 +107,7 @@ function Trip({ id, path }: { id: string; path: string[] }) {
     }
   }, [id, take, say, load, hold, flush, held.length]);
 
-  if (failed?.status === 401) return <main className="page"><Nothing title="You're not signed in here"><p>{failed.message}</p><a className="btn" href="#/">Go to the start</a></Nothing></main>;
+  if (failed?.status === 401) return <main className="page"><Nothing title="You're not signed in here"><p>{failed.message}</p><a className="btn" href="#/">Sign in with your email</a></Nothing></main>;
   if (!trip) return failed ? <main className="page"><Nothing title="Couldn't open the trip"><p>{failed.message}</p><Btn onClick={load}>Try again</Btn></Nothing></main> : <Loading />;
   const me = trip.people.find((p) => p.id === trip.me)!;
   const ctx: Ctx = { trip, me, planner: me.planner, today, act, take, say };
@@ -116,7 +118,7 @@ function Trip({ id, path }: { id: string; path: string[] }) {
   const waiting: Record<string, boolean> = { days: choosing && !trip.startsOn, houses: waitingFor(trip.stays, me).length > 0, more: (choosing && !!trip.startsOn) || trip.questions.some((q) => q.mine == null && q.settled == null) };
   const screen = {
     "": <Home />, days: <Days />, dates: <Dates />, houses: <Houses />, house: <HousePage id={arg} />, look: <Look key={arg} id={arg} />, edit: <EditHouse key={arg} id={arg} />, ideas: <Ideas />,
-    more: <More />, notes: <Notes />, packing: <Packing />, costs: <Costs />, people: <People />, wants: <WantsPage />, questions: <Questions />, claude: <Claude />,
+    more: <More />, notes: <Notes />, packing: <Packing />, costs: <Costs />, people: <People />, wants: <WantsPage />, questions: <Questions />, claude: <Claude />, email: <Email />,
   }[page] ?? <Home />;
   return (
     <TripContext.Provider value={ctx}>

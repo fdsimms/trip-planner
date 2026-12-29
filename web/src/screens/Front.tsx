@@ -1,37 +1,61 @@
 import { useEffect, useState } from "react";
-import type { TripCard } from "../../../shared/types.ts";
+import type { Front as FrontView } from "../../../shared/types.ts";
 import { APP_NAME } from "../../../shared/app.ts";
 import { api } from "../api.ts";
 import { datesText, go } from "../ctx.ts";
 import { Btn, Choice, Field, Icon, Nothing } from "../ui.tsx";
 import { Face, Harbor } from "../art.tsx";
+import { SignInSteps, signOut } from "../SignIn.tsx";
 import { Loading } from "../App.tsx";
 
-const ROW = [0, 1, 2, 3, 4, 5].map((color) => ({ id: String(color), name: "", color, planner: false, joined: true, ready: color % 2 === 0, wants: null }));
+const ROW = [0, 1, 2, 3, 4, 5].map((color) => ({ id: String(color), name: "", color, planner: false, joined: true, ready: color % 2 === 0, wants: null, email: null }));
 
-/** Without a link: the trips this browser has opened, or a new one. */
+/** Without a link: signing in, then your trips, or a new one. */
 export function Front() {
-  const [got, setGot] = useState<{ trips: TripCard[]; needsCode: boolean } | null>(null);
+  const [got, setGot] = useState<FrontView | null>(null);
   const [starting, setStarting] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => { api<{ trips: TripCard[]; needsCode: boolean }>("GET", "/trips").then(setGot, (e: Error) => setError(e.message)); }, []);
+  const load = () => api<FrontView>("GET", "/trips").then(setGot, (e: Error) => setError(e.message));
+  useEffect(() => { void load(); }, []);
   if (error) return <main className="page"><Nothing title="Couldn't open your trips"><p>{error}</p></Nothing></main>;
   if (!got) return <Loading />;
-  if (starting) return <Start needsCode={got.needsCode} />;
+  const { trips, email } = got;
+  const needsEmail = got.asks && !email;
+  if (starting && !needsEmail) return <Start name={trips[0]?.name ?? ""} />;
+  if (starting || signingIn) return (
+    <main className="page narrow"><div className="stack">
+      <div className="stack tight"><h1>{starting ? "First, your email" : "Sign in"}</h1>{trips.length > 0 && <p>The {trips.length === 1 ? "trip" : "trips"} you've opened here will be kept under it, so you can open them on any phone or computer.</p>}</div>
+      <SignInSteps done={async () => { await load(); setSigningIn(false); }} />
+      <Btn kind="ghost" onClick={() => { setStarting(false); setSigningIn(false); }}>Cancel</Btn>
+    </div></main>
+  );
   return (
     <main className="page front">
       <Harbor people={ROW} />
       <div className="stack">
-        <div><h1>{got.trips.length ? "Your trips" : APP_NAME}</h1>{!got.trips.length && <p>Plan a trip together. Were you sent a link? Open it to see your trip.</p>}</div>
-        {got.trips.length > 0 && <ul className="rows">{got.trips.map((t) => <li key={t.id}><a className="line" href={`#/t/${t.id}`}><span className="grow"><b>{t.title}</b><span className="soft">{datesText(t)}</span></span><Icon name="next" /></a></li>)}</ul>}
-        <Btn kind={got.trips.length ? "" : "main"} onClick={() => setStarting(true)}>Start a new trip</Btn>
+        <div><h1>{trips.length || email ? "Your trips" : APP_NAME}</h1>{!trips.length && !email && <p>Plan a trip together.</p>}</div>
+        {trips.length > 0 && <ul className="rows">{trips.map((t) => <li key={t.id}><a className="line" href={`#/t/${t.id}`}><span className="grow"><b>{t.title}</b><span className="soft">{datesText(t)}</span></span><Icon name="next" /></a></li>)}</ul>}
+        {!trips.length && email && <p>None yet. If somebody sent you a link to one, open it here.</p>}
+        {!trips.length && needsEmail
+          ? <><SignInSteps done={async (id) => { if (id) go(`/t/${id}`); else await load(); }} /><p className="soft">Did somebody send you a link to a trip? Open that instead. It works without signing in.</p></>
+          : <Btn kind={trips.length ? "" : "main"} onClick={() => setStarting(true)}>Start a new trip</Btn>}
+        {email ? <div className="line"><span className="grow">Signed in as <b>{email}</b></span><Btn kind="small" onClick={() => signOut().catch((e: Error) => setError(e.message))}>Sign out</Btn></div>
+          : (trips.length > 0 || !needsEmail) && <Btn kind="ghost" onClick={() => setSigningIn(true)}>{trips.length ? "Sign in to see your other trips" : "Sign in"}</Btn>}
       </div>
     </main>
   );
 }
 
-function Start({ needsCode }: { needsCode: boolean }) {
-  const [f, setF] = useState({ title: "", startsOn: "", endsOn: "", name: "", others: "", code: "" });
+/** The link in an email. */
+export function SignInLink({ token }: { token: string }) {
+  const [error, setError] = useState("");
+  useEffect(() => { api<{ id: string | null }>("POST", "/sign-in/link", { token }).then(({ id }) => location.replace(id ? `#/t/${id}` : "#/"), (e: Error) => setError(e.message)); }, [token]);
+  return error ? <main className="page"><Nothing title="Couldn't sign you in"><p>{error}</p><a className="btn" href="#/">Sign in</a></Nothing></main> : <Loading />;
+}
+
+function Start({ name }: { name: string }) {
+  const [f, setF] = useState({ title: "", startsOn: "", endsOn: "", name, others: "" });
   const [known, setKnown] = useState<boolean | undefined>();
   const [error, setError] = useState("");
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
@@ -54,7 +78,6 @@ function Start({ needsCode }: { needsCode: boolean }) {
       {known && <div className="two"><Field label="First day" type="date" value={f.startsOn} onChange={set("startsOn")} /><Field label="Last day" type="date" min={f.startsOn} value={f.endsOn} onChange={set("endsOn")} /></div>}
       <Field label="Your name" value={f.name} onChange={set("name")} placeholder="e.g. Robin" />
       <Field label="Who else is coming?" area optional value={f.others} onChange={set("others")} placeholder={"e.g. Pat\nLee"} hint="One name on each line. You can add more later." />
-      {needsCode && <Field label="Code for starting trips" value={f.code} onChange={set("code")} hint="It keeps strangers from using this server. It's the START_CODE it was set up with." />}
       {error && <p className="note off" role="alert">{error}</p>}
       <Btn kind="main" onClick={start}>Start the trip</Btn>
       <a className="btn ghost" href="#/" onClick={() => location.reload()}>Cancel</a>
@@ -81,7 +104,7 @@ export function Group({ token }: { token: string }) {
   };
   return (
     <main className="page front">
-      <Harbor people={got.people.map((p) => ({ ...p, planner: false, joined: true, ready: false, wants: null }))} />
+      <Harbor people={got.people.map((p) => ({ ...p, planner: false, joined: true, ready: false, wants: null, email: null }))} />
       <div className="stack">
         <div><h1>{got.title}</h1><p className="soft">{datesText(got)}</p></div>
         <h2>Which one is you?</h2>

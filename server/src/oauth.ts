@@ -5,14 +5,15 @@ import { APP_NAME } from "../../shared/app.ts";
 
 /**
  * OAuth 2.1 for the MCP endpoint (mcp.ts), so Claude can use a trip as the person who let it in. The same as Wishy's, except for who
- * that is: there are no accounts here, so a connection is one more device that has opened someone's link.
+ * that is: a connection is one more device that has opened someone's link, or signed in with their email.
  *
  * - A client (Claude) registers itself (RFC 7591) with where to send people back to. Only public clients: no secret, and every code
  *   needs PKCE (S256).
  * - /oauth/authorize checks the request and sends the person to the Connect page. "Allow" there gives the app a key of its own, with
- *   the places this browser has on its trips (`issueCode`), and a one-time code.
+ *   the places this browser has on its trips (`issueCode`), and a one-time code. From a browser that's signed in, it also gets
+ *   the trips that person joins later.
  * - The client trades the code for an access token and a refresh token (`exchange`). Each refresh token works once.
- * - The key is a row in `devices`, so "Make a new link" and taking someone off the trip cut an app off like any other device. It starts
+ * - The key is a row in `devices` or `sessions` (or both), so "Make a new link" and taking someone off the trip cut an app off like any other device. It starts
  *   with "app:", which no hash of a cookie does, so knowing one lets nobody in. Codes and tokens are only kept as hashes.
  */
 
@@ -132,6 +133,7 @@ export function issueCode(db: DB, keyHash: string, req: AuthorizeRequest, now: D
   const appKey = `app:${secret()}`;
   tx(db, () => {
     db.prepare("INSERT INTO devices (key_hash, trip_id, person_id) SELECT ?, trip_id, person_id FROM devices WHERE key_hash = ?").run(appKey, keyHash);
+    db.prepare("INSERT INTO sessions (key_hash, account_id, created_at) SELECT ?, account_id, ? FROM sessions WHERE key_hash = ?").run(appKey, iso(now), keyHash);
     db.prepare("INSERT INTO oauth_codes (code_hash, client_id, key_hash, redirect_uri, challenge, expires_at) VALUES (?, ?, ?, ?, ?, ?)").run(sha256(code), req.clientId, appKey, req.redirectUri, req.challenge, iso(new Date(now.getTime() + CODE_MS)));
   });
   return withParams(req.redirectUri, { code, state: req.state });
@@ -182,7 +184,7 @@ function redeemCode(db: DB, form: Record<string, unknown>, now: Date) {
   if (createHash("sha256").update(verifier).digest("base64url") !== row.challenge) throw new OAuthError("invalid_grant", "code_verifier doesn't match the code_challenge.");
   return tx(db, () => {
     // Connecting the same app again replaces its old connection, so it's listed once.
-    db.prepare("DELETE FROM oauth_grants WHERE client_id = ? AND key_hash IN (SELECT key_hash FROM devices WHERE person_id IN (SELECT person_id FROM devices WHERE key_hash = ?))").run(row.client_id, row.key_hash);
+    db.prepare("DELETE FROM oauth_grants WHERE client_id = ? AND key_hash IN (SELECT key_hash FROM places WHERE person_id IN (SELECT person_id FROM places WHERE key_hash = ?))").run(row.client_id, row.key_hash);
     const grantId = newId();
     db.prepare("INSERT INTO oauth_grants (id, client_id, key_hash, created_at) VALUES (?, ?, ?, ?)").run(grantId, row.client_id, row.key_hash, iso(now));
     dropKeys(db);
@@ -195,7 +197,7 @@ export function keyForAccessToken(db: DB, token: string, now: Date): string | un
   const row = db
     .prepare(
       `SELECT g.id AS grant_id, g.key_hash, g.last_used_at FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id
-       WHERE t.token_hash = ? AND t.kind = 'access' AND t.expires_at > ? AND EXISTS (SELECT 1 FROM devices d WHERE d.key_hash = g.key_hash)`,
+       WHERE t.token_hash = ? AND t.kind = 'access' AND t.expires_at > ? AND EXISTS (SELECT 1 FROM places x WHERE x.key_hash = g.key_hash)`,
     )
     .get(sha256(token), iso(now)) as { grant_id: string; key_hash: string; last_used_at: string | null } | undefined;
   if (!row) return undefined;
@@ -208,27 +210,29 @@ export function keyForAccessToken(db: DB, token: string, now: Date): string | un
 export function connectionsOf(db: DB, personId: string): Connection[] {
   return db
     .prepare(
-      `SELECT g.id, c.name, g.last_used_at AS lastUsedAt FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id JOIN devices d ON d.key_hash = g.key_hash
-       WHERE d.person_id = ? ORDER BY g.created_at DESC, g.rowid DESC`,
+      `SELECT g.id, c.name, g.last_used_at AS lastUsedAt FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id JOIN places x ON x.key_hash = g.key_hash
+       WHERE x.person_id = ? ORDER BY g.created_at DESC, g.rowid DESC`,
     )
     .all(personId) as unknown as Connection[];
 }
 
 /** Disconnects an app, from every trip it had: its tokens stop working at once. Someone else's is the same as none. */
 export function disconnect(db: DB, personId: string, grantId: string) {
-  db.prepare("DELETE FROM oauth_grants WHERE id = ? AND key_hash IN (SELECT key_hash FROM devices WHERE person_id = ?)").run(grantId, personId);
+  db.prepare("DELETE FROM oauth_grants WHERE id = ? AND key_hash IN (SELECT key_hash FROM places WHERE person_id = ?)").run(grantId, personId);
   dropKeys(db);
 }
 
 /** An app's places on trips go with its connection, or with the code nobody traded. */
-const dropKeys = (db: DB) => db.exec("DELETE FROM devices WHERE key_hash LIKE 'app:%' AND key_hash NOT IN (SELECT key_hash FROM oauth_grants) AND key_hash NOT IN (SELECT key_hash FROM oauth_codes)");
+const dropKeys = (db: DB) => {
+  for (const t of ["devices", "sessions"]) db.exec(`DELETE FROM ${t} WHERE key_hash LIKE 'app:%' AND key_hash NOT IN (SELECT key_hash FROM oauth_grants) AND key_hash NOT IN (SELECT key_hash FROM oauth_codes)`);
+};
 
 /** Clears expired codes and tokens, grants nothing can use anymore, and clients that never got a grant. The machine sleeps, so it's run when an app registers, not on a timer. */
 export function sweepOAuth(db: DB, now: Date) {
   const t = iso(now);
   db.prepare("DELETE FROM oauth_codes WHERE expires_at <= ?").run(t);
   db.prepare("DELETE FROM oauth_tokens WHERE expires_at <= ?").run(t);
-  db.exec("DELETE FROM oauth_grants WHERE NOT EXISTS (SELECT 1 FROM oauth_tokens WHERE grant_id = oauth_grants.id) OR NOT EXISTS (SELECT 1 FROM devices d WHERE d.key_hash = oauth_grants.key_hash)");
+  db.exec("DELETE FROM oauth_grants WHERE NOT EXISTS (SELECT 1 FROM oauth_tokens WHERE grant_id = oauth_grants.id) OR NOT EXISTS (SELECT 1 FROM places x WHERE x.key_hash = oauth_grants.key_hash)");
   db.prepare(`DELETE FROM oauth_clients WHERE created_at <= ? AND ${WAITING}`).run(iso(new Date(now.getTime() - 86400_000)));
   dropKeys(db);
 }

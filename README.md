@@ -1,7 +1,7 @@
 # Wanderment
 
 Plan a trip together, each in your own time, and then use the plan while you're on it. One person does most of the planning.
-Everyone else opens a link: no account, no password, nothing to install.
+Everyone else opens a link: no password, nothing to install, and an email address only if they want to get back in from another phone.
 
 ## What it does
 
@@ -42,25 +42,31 @@ npm run dev:web      # the app at http://localhost:5173
 npm run verify       # tsc, the tests in your zone and in UTC+14, the build, git status: before every commit
 ```
 
-Delete the `data` folder to start over.
+Delete the `data` folder to start over. Here anyone can start a trip without signing in. To try signing in, run `ADMIN_EMAILS=you@example.com npm run dev:api`: its emails are
+printed there.
 
 ## Putting it online
 
 It runs on [Fly.io](https://fly.io) as one small machine with a volume for the database. It sleeps when nobody has it open.
 
-1. The address is the `app` line in `fly.toml`: `https://wanderment.fly.dev`. Every address on Fly.io has to be different from everyone else's, so if
-   `fly apps create` says that one is taken, use another there and in the commands below. The app is still called Wanderment.
-2. Create it, with a code of your own for starting trips, so strangers can't:
+1. In `fly.toml`, `app` is its name on Fly.io, which nobody else can have, `WEB_URL` is the address people use, and `MAIL_FROM` is who its emails come
+   from. Change them to your own.
+2. Emails are sent by [Resend](https://resend.com). Verify the domain in `MAIL_FROM` there (Domains), then make an API key that can only send.
+3. Create it. `ADMIN_EMAILS` is who can sign in before being on a trip, with commas between them. That's how the first trip gets started, and it's kept as a
+   secret so nobody's address is in this repo:
 
    ```bash
    fly apps create wanderment
    fly volumes create trips_data --region iad --size 1
-   fly secrets set START_CODE="something only you know"
+   fly secrets set ADMIN_EMAILS="you@example.com" RESEND_API_KEY="re_..."
    fly deploy --ha=false
    ```
 
    `--ha=false` matters: the database is one file on one volume, so there must be one machine.
-3. Open the address, press "Start a new trip" and type the code. Then More, Who's coming has a link to send each person.
+4. For an address of your own, run `fly certs add trips.example.com`, then add the CNAME record it shows you where the domain is managed. `fly certs check`
+   says when it's ready.
+5. Open the address, sign in and press "Start a new trip". Then More, Who's coming has a link to send each person. Send them from the address
+   you're keeping, because links start with whichever one is open.
 
 To put every merge to `main` online by itself, add an Actions secret called `FLY_API_TOKEN` with what `fly tokens create deploy` prints.
 
@@ -75,9 +81,13 @@ fly ssh sftp get /data/trips-copy.db
 
 `shared/` is the rules and the words both sides use, `server/` is Hono over SQLite, and `web/` is React with no router or state library.
 
-**Links are the way in.** Everyone has their own, which signs in any phone or computer that opens it. The group's link asks which name is
+**Links are the way in, and an email is the way back.** Someone who has opened a link can add their email (More, Your email). Then they can sign in anywhere with
+a code or a link sent to it, see all their trips in one place, and start one. `server/src/accounts.ts` has the rules: the page says the same thing whether or not an
+address is on a trip, and someone else holding a person's link can't move their trips to another email.
+
+Everyone has their own link, which signs in any phone or computer that opens it. The group's link asks which name is
 yours, and never offers a planner's. A link's secret is after the `#`, so browsers don't send it in an address or tell other sites, and it's taken out of the address
-once it's used. "Make a new link" (More, Who's coming) stops an old one and signs out whoever used it.
+once it's used. "Make a new link" (More, Who's coming) stops an old one, takes the person's email off the trip and signs out whoever used it.
 
 **Claude connects over MCP** at `/mcp`, with OAuth (`server/src/connect.ts`, `oauth.ts`; the tools are `mcp.ts`). A connection is one more device that has
-opened someone's link, with a key of its own, so it sees and changes what they can, and a new link cuts it off too.
+opened someone's link, or signed in as them, with a key of its own, so it sees and changes what they can, and a new link cuts it off too.

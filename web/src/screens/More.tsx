@@ -20,6 +20,7 @@ export function More() {
     ["costs", "Costs", mine.length === 1 ? (mine[0].from === me.id ? `You owe ${money(mine[0].cents, mine[0].currency)}` : `You're owed ${money(mine[0].cents, mine[0].currency)}`) : mine.length ? "Not even yet" : ""],
     ["people", "Who's coming", `${trip.people.length} people`],
     ["wants", "What you want in a house", me.wants ? "" : "Say what you want"],
+    ["email", "Your email", me.email ?? "Add it to get back in from any phone"],
     ["claude", "Use it from Claude", ""],
   ];
   const others = trip.people.filter((p) => p.id !== me.id && !p.planner);
