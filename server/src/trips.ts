@@ -9,6 +9,7 @@ import { datesLeft } from "../../shared/when.ts";
 import { type Account, accountOf, keep } from "./accounts.ts";
 import { isIdea, isReady } from "../../shared/rules.ts";
 import { leavePlanned, plannedOf } from "./planned.ts";
+import { addComment, mayTalk, removeComment, sawComments, talkOf, type Thing } from "./comments.ts";
 
 export interface TripRow { id: string; title: string; /** '' for both until the dates are picked. */ starts_on: string; ends_on: string; asking: number; dates_by: string | null; token: string; notes: string; scene: Scene; draft_days: number }
 export interface PersonRow { id: string; trip_id: string; name: string; color: number; planner: number; token: string; wants: string | null; joined_at: string | null; dates_note: string; account_id: string | null; email: string | null; arrives: string | null; leaves: string | null }
@@ -183,6 +184,8 @@ export function changePerson(db: DB, on: Me, id: string, b: Body) {
     planning(on);
     if (!yes(b.planner) && !on.people.some((x) => x.planner && x.id !== id)) throw new HttpError(400, "Somebody has to be planning the trip. Pick another person first.");
     db.prepare("UPDATE people SET planner = ? WHERE id = ?").run(yes(b.planner) ? 1 : 0, id);
+    // Booking is a planner's job, so what they were down for is open again.
+    if (!yes(b.planner)) db.prepare("UPDATE items SET booker = NULL WHERE booker = ?").run(id);
   }
 }
 /** The old link stops working, and so does every phone and computer that used it. Your own stays signed in here. */
@@ -212,12 +215,12 @@ const costsOf = (db: DB, tripId: string): Cost[] =>
   (db.prepare("SELECT * FROM costs WHERE trip_id = ? ORDER BY rowid DESC").all(tripId) as unknown as { id: string; title: string; cents: number; currency: "CAD" | "USD"; paid_by: string; split: string; amounts: string; payback: number; added_by: string | null }[]).map((c) => ({
     id: c.id, title: c.title, cents: c.cents, currency: c.currency, paidBy: c.paid_by, split: JSON.parse(c.split), amounts: JSON.parse(c.amounts), payback: !!c.payback, addedBy: c.added_by }));
 
-function itemsOf(db: DB, tripId: string): Item[] {
+function itemsOf(db: DB, tripId: string): Omit<Item, "talk">[] {
   const who = db.prepare("SELECT ip.* FROM item_people ip JOIN items i ON i.id = ip.item_id WHERE i.trip_id = ? ORDER BY ip.rowid").all(tripId) as { item_id: string; person_id: string; coming: number }[];
-  const rows = db.prepare("SELECT * FROM items WHERE trip_id = ? ORDER BY day IS NULL, day, draft_day, at IS NULL, at, rowid").all(tripId) as unknown as (Omit<Item, "draftDay" | "driveMinutes" | "addedBy" | "in" | "out" | "book" | "bookBy"> & { draft_day: number | null; drive_minutes: number | null; added_by: string | null; book: number; book_by: string | null })[];
+  const rows = db.prepare("SELECT * FROM items WHERE trip_id = ? ORDER BY day IS NULL, day, draft_day, at IS NULL, at, rowid").all(tripId) as unknown as (Omit<Item, "talk" | "draftDay" | "driveMinutes" | "addedBy" | "in" | "out" | "book" | "bookBy"> & { draft_day: number | null; drive_minutes: number | null; added_by: string | null; book: number; book_by: string | null })[];
   return rows.map((r) => ({
     id: r.id, kind: r.kind, title: r.title, day: r.day, draftDay: r.draft_day, at: r.at, until: r.until, place: r.place, note: r.note, url: r.url, confirmation: r.confirmation,
-    driveMinutes: r.drive_minutes, addedBy: r.added_by, book: !!r.book, bookBy: r.book_by,
+    driveMinutes: r.drive_minutes, addedBy: r.added_by, book: !!r.book, bookBy: r.book_by, booker: r.booker,
     in: who.filter((w) => w.item_id === r.id && w.coming).map((w) => w.person_id),
     out: who.filter((w) => w.item_id === r.id && !w.coming).map((w) => w.person_id),
   }));
@@ -227,20 +230,22 @@ function itemsOf(db: DB, tripId: string): Item[] {
  * Everything one person may see of a trip. THE RULES, each with a case in server/test/visibility.test.ts: what someone
  * wants and what they answered go to them and the planners, so they can be honest; a house still being filled in goes
  * only to planners; links go only to planners; someone's own packing goes only to them; and how others answered a
- * question waits until you have.
+ * question waits until you have, and what's said about a place until you've answered all of it (comments.ts).
  */
 export function tripView(db: DB, on: Me): TripView {
   const { trip, me, people } = on;
   const sees = (id: string) => me.planner || id === me.id;
+  const talk = talkOf(db, on);
   // Everyone's answers, until the last line leaves out what this person isn't sent.
   const all = staysOf(db, trip.id).filter((s) => s.facts.shown || me.planner).map(({ id, facts }) => {
     const rooms = roomsOf(db, id);
     const photos = photosOf(db, id);
     const keyFor = (person: string, part: Part) => partKey(part, facts, rooms, photos, person, people);
     const given = db.prepare("SELECT person_id, part, answer, note, seen_key FROM answers WHERE stay_id = ? ORDER BY rowid").all(id) as { person_id: string; part: Part; answer: Answer; note: string; seen_key: string }[];
+    const answers = given.map((a) => ({ personId: a.person_id, part: a.part, answer: a.answer, note: a.note, stale: a.seen_key !== keyFor(a.person_id, a.part) }));
     return {
-      ...facts, id, rooms, photos,
-      answers: given.map((a) => ({ personId: a.person_id, part: a.part, answer: a.answer, note: a.note, stale: a.seen_key !== keyFor(a.person_id, a.part) })),
+      ...facts, id, rooms, photos, answers,
+      talk: talk(id, mayTalk({ ...facts, answers }, on.person)),
       keys: Object.fromEntries(PARTS.map((p) => [p, keyFor(me.id, p)])) as Record<Part, string>,
     };
   });
@@ -253,7 +258,7 @@ export function tripView(db: DB, on: Me): TripView {
   });
   const unanswered = (id: string) => questions.filter((q) => q.settled == null && !votes.some((v) => v.question_id === q.id && v.person_id === id)).length;
   const dates = datesOf(db, on);
-  const items = itemsOf(db, trip.id);
+  const items = itemsOf(db, trip.id).map((i) => ({ ...i, talk: talk(i.id, true) }));
   const packing = (db.prepare("SELECT * FROM packing WHERE trip_id = ? AND (owner_id IS NULL OR owner_id = ?) ORDER BY rowid").all(trip.id, me.id) as { id: string; title: string; owner_id: string | null; brought_by: string | null; buy: number; packed: number }[]).map((p) => ({
     id: p.id, title: p.title, mine: !!p.owner_id, buy: !!p.buy, broughtBy: p.brought_by, packed: !!p.packed }));
   return {
@@ -277,7 +282,7 @@ export function saveItem(db: DB, on: Me, id: string | null, b: Body): string {
   if (!on.me.planner && ((old && old.addedBy !== on.me.id) || was || placed)) throw new HttpError(403, placed || was ? "Only someone planning the trip can change the days." : "Only the person who added this can change it.");
   if (on_ && !on.trip.starts_on) throw new HttpError(400, "Pick the trip's dates before putting something on a day.");
   if (on_ && (on_ < on.trip.starts_on || on_ > on.trip.ends_on)) throw new HttpError(400, "That day isn't part of the trip.");
-  const v = <K extends keyof Item>(k: K) => (k in b ? b[k] : old?.[k]);
+  const v = <K extends Exclude<keyof Item, "talk">>(k: K) => (k in b ? b[k] : old?.[k]);
   const at = clock(v("at"), "The time");
   const until = clock(v("until"), "The time it ends");
   if (until && !at) throw new HttpError(400, "Say when it starts too.");
@@ -290,7 +295,11 @@ export function saveItem(db: DB, on: Me, id: string | null, b: Body): string {
   const timed = placed || !!old?.at;
   const row = [oneOf(v("kind") ?? "do", ITEM_KINDS, "What it is"), text(v("title"), "What it is", 100, true), on_, timed ? at : null, timed ? until : null, text(v("place"), "Where it is", 200), text(v("note"), "The note", 600), link(v("url")), text(v("confirmation"), "The confirmation number", 60), whole(v("driveMinutes"), "The driving time", 1440), book ? 1 : 0, bookBy, draft] as const;
   if (id) {
-    db.prepare("UPDATE items SET kind = ?, title = ?, day = ?, at = ?, until = ?, place = ?, note = ?, url = ?, confirmation = ?, drive_minutes = ?, book = ?, book_by = ?, draft_day = ? WHERE id = ?").run(...row, id);
+    tx(db, () => {
+      db.prepare("UPDATE items SET kind = ?, title = ?, day = ?, at = ?, until = ?, place = ?, note = ?, url = ?, confirmation = ?, drive_minutes = ?, book = ?, book_by = ?, draft_day = ? WHERE id = ?").run(...row, id);
+      // Once it's booked, nobody is still booking it.
+      if (!book) db.prepare("UPDATE items SET booker = NULL WHERE id = ?").run(id);
+    });
     return id;
   }
   const made = newId();
@@ -310,6 +319,15 @@ export function removeItem(db: DB, on: Me, id: string) {
   const i = itemIn(db, on, id);
   if (!on.me.planner && (i.added_by !== on.me.id || !isIdea(i))) throw new HttpError(403, "Only someone planning the trip can take that off.");
   db.prepare("DELETE FROM items WHERE id = ?").run(id);
+}
+/** Which planner is going to book something, or nobody (null). Planners put themselves or each other down. */
+export function setBooker(db: DB, on: Me, id: string, b: Body) {
+  planning(on);
+  itemIn(db, on, id);
+  const who = b.person == null ? null : personIn(on, b.person as string);
+  if (who && !who.planner) throw new HttpError(400, `${who.name} isn't planning the trip. Only someone planning it can be put down to book something.`);
+  if (who && !(db.prepare("SELECT book FROM items WHERE id = ?").get(id) as { book: number }).book) throw new HttpError(409, "That doesn't need booking anymore.");
+  db.prepare("UPDATE items SET booker = ? WHERE id = ?").run(who?.id ?? null, id);
 }
 /** In, out, or neither again (null). Your own, unless a planner is saying it for someone who told them. */
 export function setComing(db: DB, on: Me, id: string, b: Body) {
@@ -354,6 +372,22 @@ export function removeQuestion(db: DB, on: Me, id: string) {
   questionIn(db, on, id);
   db.prepare("DELETE FROM questions WHERE id = ?").run(id);
 }
+
+const stayTalk = (db: DB, on: Me, stayId: string) => {
+  const s = tripView(db, on).stays.find((x) => x.id === stayId);
+  if (!s) throw new HttpError(404, "That place isn't here anymore.");
+  return s;
+};
+const thingIn = (db: DB, on: Me, b: Body): Thing => {
+  if (typeof b.itemId === "string") return { itemId: itemIn(db, on, b.itemId).id };
+  const s = stayTalk(db, on, String(b.stayId ?? ""));
+  if (!s.shown) throw new HttpError(409, "Only planners see this place. Show it to everyone first.");
+  if (!s.talk.comments) throw new HttpError(403, "Answer all five parts first. Then you can read and add comments.");
+  return { stayId: s.id };
+};
+export const comment = (db: DB, on: Me, b: Body, at: string): string => addComment(db, on, thingIn(db, on, b), b, at);
+export const uncomment = (db: DB, on: Me, id: string) => removeComment(db, on, id, (stayId) => !!stayTalk(db, on, stayId).talk.comments);
+export const seeComments = sawComments;
 
 /** A device names what it adds, so sending the same thing twice on a bad signal adds it once. Null when it's already here. */
 function named(db: DB, table: "packing" | "costs", id: unknown): string | null {

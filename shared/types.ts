@@ -54,7 +54,9 @@ export interface StayFacts {
   partBy: string | null;
   partPercent: number | null;
   costNote: string;
-  /** What people need once they're there: when to arrive, the door code, the Wi-Fi. */
+  /** The code for the door or the lockbox. */
+  doorCode: string;
+  /** What people need once they're there: when to arrive, the Wi-Fi. */
   arriveNote: string;
   confirmation: string;
   checkIn: string | null;
@@ -95,7 +97,24 @@ export interface GivenAnswer {
   stale: boolean;
 }
 
+export interface Comment {
+  id: string;
+  personId: string;
+  text: string;
+  at: string;
+}
+
+/** What's been said about one thing, as far as this person may see it. */
+export interface Talk {
+  count: number;
+  /** Null for a place you're staying at and haven't answered all of yet. */
+  comments: Comment[] | null;
+  /** Who wrote each one you haven't been shown, oldest first. */
+  unread: string[];
+}
+
 export interface Stay extends StayFacts {
+  talk: Talk;
   id: string;
   rooms: Room[];
   photos: Photo[];
@@ -156,7 +175,10 @@ export interface Item {
   /** It still has to be booked, and by when. */
   book: boolean;
   bookBy: string | null;
+  /** The planner who's going to book it. */
+  booker: string | null;
   addedBy: string | null;
+  talk: Talk;
   /** Who's in, and who'd rather not. Anyone not here hasn't said. */
   in: string[];
   out: string[];

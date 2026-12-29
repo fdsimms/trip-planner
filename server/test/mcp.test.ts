@@ -162,9 +162,9 @@ describe("what Claude sees", () => {
     const s = await trip();
     const c = await connect(s, s.robin);
     await s.house({ checkIn: "2027-07-10", checkOut: "2027-07-13", booked: true, cancelBy: "2027-05-01" });
-    await c.tool("save_plan_item", { trip_id: s.id, items: [{ title: "Boat tour", day: "2027-07-11", still_to_book: true, book_by: "2027-02-20" }] });
+    await c.tool("save_plan_item", { trip_id: s.id, items: [{ title: "Boat tour", day: "2027-07-11", still_to_book: true, book_by: "2027-02-20", booked_by: "me" }] });
     const { data } = await c.tool("whats_left", { trip_id: s.id, today: "2027-03-01" });
-    expect(data.stillToBook).toMatchObject([{ title: "Boat tour", bookBy: "2027-02-20", late: true }]);
+    expect(data.stillToBook).toMatchObject([{ title: "Boat tour", bookBy: "2027-02-20", bookingIt: "Robin", late: true }]);
     expect(data.nightsWithNothingBooked).toEqual(["2027-07-13", "2027-07-14", "2027-07-15", "2027-07-16"]);
     expect(data.cancelBy).toEqual([{ house: "Blue house", booked: true, lastDayToCancelForFree: "2027-05-01" }]);
     expect(data.daysWithNothingPlanned).toHaveLength(7);
@@ -487,6 +487,6 @@ describe("what Claude changes", () => {
     const s = await trip();
     const c = await connect(s, s.robin);
     const { json } = await rpc(s, c.tokens.access_token, "tools/list");
-    expect(json.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(["add_cost", "add_dates", "add_good_to_know", "add_person", "add_picture", "add_planned_cost", "add_to_list", "answer_dates", "ask_dates_again", "ask_question", "change_cost", "change_good_to_know", "change_person", "change_planned_cost", "change_trip", "check_off", "delete_trip", "get_house", "get_lists_and_costs", "get_trip", "get_trips", "pick_dates", "remove_cost", "remove_dates", "remove_from_list", "remove_house", "remove_person", "remove_picture", "remove_plan_item", "remove_planned_cost", "remove_question", "save_house", "save_plan_item", "say_bringing", "set_coming", "set_wants", "settle_question", "start_trip", "vote", "whats_left"]);
+    expect(json.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(["add_comment", "add_cost", "add_dates", "add_good_to_know", "add_person", "add_picture", "add_planned_cost", "add_to_list", "answer_dates", "ask_dates_again", "ask_question", "change_cost", "change_good_to_know", "change_person", "change_planned_cost", "change_trip", "check_off", "delete_trip", "get_house", "get_lists_and_costs", "get_trip", "get_trips", "pick_dates", "remove_comment", "remove_cost", "remove_dates", "remove_from_list", "remove_house", "remove_person", "remove_picture", "remove_plan_item", "remove_planned_cost", "remove_question", "save_house", "save_plan_item", "say_bringing", "set_coming", "set_wants", "settle_question", "start_trip", "vote", "whats_left"]);
   });
 });

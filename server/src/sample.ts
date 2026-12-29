@@ -47,7 +47,7 @@ const h1 = await stay({
   title: "The harbor house", town: "Gull Cove", booked: true, shown: true, spot: "exact", address: "12 Water Street, Gull Cove", lat: 47.5706, lng: -52.6819, around: "town", neighbors: "next",
   aroundNote: "It's on the main road, with a store across from it. You can see the water from the upstairs windows.", doorSteps: 4, stairsNote: "The stairs inside have a railing on one side.",
   nearby: [{ what: "Groceries", minutes: 3, how: "walk" }, { what: "The lighthouse", minutes: 12, how: "drive" }, { what: "Whale boats", minutes: 25, how: "drive" }], totalCents: 128000, via: "Airbnb", cancelPolicy: "airbnb-limited", answerBy: from > today ? d(-20) : undefined,
-  checkIn: d(0), checkOut: d(3), arriveNote: "Arrive after 4 PM.\nThe door code is 1234.\nThe Wi-Fi is Harbor, and the password is whale-tail.", confirmation: "HX42K",
+  checkIn: d(0), checkOut: d(3), doorCode: "1234", arriveNote: "Arrive after 4 PM.\nThe Wi-Fi is Harbor, and the password is whale-tail.", confirmation: "HX42K",
   rooms: [room("the front bedroom", "a queen", 13, "shared", [p, l], "The window faces the street."), room("the back bedroom", "a queen", 13, "shared", [r, s]), room("the den", "a sofa bed", 0, "shared", [a, j])],
 });
 const h2 = await stay({
@@ -79,6 +79,8 @@ await item(robin, { kind: "drive", title: "Drive to the cabin", day: d(3), at: "
 if (from > today) {
   await item(robin, { kind: "flight", title: "Fly home", day: d(7), at: "16:20", until: "19:45", book: true, bookBy: d(-30) });
   await item(robin, { kind: "do", title: "Puffin boat tour", place: "Gull Cove Wharf", book: true, bookBy: d(-37), note: "It fills up early in the summer." });
+  const { items, me } = (await robin("GET", T)) as TripView;
+  await robin("PUT", `${T}/items/${items.find((i) => i.title === "Puffin boat tour")!.id}/booker`, { person: me });
 } else await item(robin, { kind: "flight", title: "Fly home", day: d(7), at: "16:20", until: "19:45", confirmation: "QX9M4B" });
 // An evening where people split up.
 const planned = async (title: string) => ((await robin("GET", T)) as TripView).items.find((i) => i.title === title)!.id;
@@ -92,6 +94,9 @@ const ideas = ((await robin("GET", T)) as TripView).items.filter((i) => !i.day &
 await robin("PUT", `${T}/items/${ideas[0].id}/coming`, { coming: true });
 await sam("PUT", `${T}/items/${ideas[0].id}/coming`, { coming: true });
 await lee("PUT", `${T}/items/${ideas[1].id}/coming`, { coming: false });
+
+await pat("POST", `${T}/comments`, { itemId: await planned("Kayak on the pond"), text: "Mornings are calmer." });
+await lee("POST", `${T}/comments`, { itemId: await planned("Hike to the falls"), text: "Who has good boots?" });
 
 await robin("POST", `${T}/questions`, { title: "Where should we spend the last night?", options: ["Near the airport", "One more night at the cabin", "I don't mind"], answerBy: from > today ? d(-20) : undefined });
 const q = ((await robin("GET", T)) as TripView).questions[0].id;

@@ -245,6 +245,30 @@ export const MIGRATIONS: string[] = [
   `,
   // The days someone is there for, when it isn't the whole trip.
   `ALTER TABLE people ADD COLUMN arrives TEXT; ALTER TABLE people ADD COLUMN leaves TEXT;`,
+  // Who's going to book something that isn't booked yet.
+  `ALTER TABLE items ADD COLUMN booker TEXT REFERENCES people(id) ON DELETE SET NULL;`,
+  // What people said about a place or something on the plan (comments.ts), and how far each person has read. seq is never
+  // used twice, so a deleted comment's can't make a new one look read.
+  `
+  CREATE TABLE comments (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    id TEXT NOT NULL UNIQUE,
+    trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    stay_id TEXT REFERENCES stays(id) ON DELETE CASCADE,
+    item_id TEXT REFERENCES items(id) ON DELETE CASCADE,
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    body TEXT NOT NULL,
+    at TEXT NOT NULL,
+    CHECK ((stay_id IS NULL) != (item_id IS NULL))
+  );
+  CREATE INDEX comments_trip ON comments(trip_id);
+  CREATE TABLE comment_seen (
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    thing_id TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    PRIMARY KEY (person_id, thing_id)
+  );
+  `,
 ];
 
 export function openDb(path: string): DB {

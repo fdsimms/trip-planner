@@ -3,8 +3,9 @@ import type { Item, ItemKind } from "../../../shared/types.ts";
 import { daysBetween, weekdayText } from "../../../shared/dates.ts";
 import { isIdea, notPicked, stayOn, yourDay, sleepsOn, thereOn, sleepers } from "../../../shared/rules.ts";
 import { directions, driveText, go, mapOf, names, nameOf, site, timeText, useTrip } from "../ctx.ts";
-import { BookIt, bookText } from "../Booking.tsx";
+import { BookIt, bookText, bookerText } from "../Booking.tsx";
 import { Dates } from "./Dates.tsx";
+import { Comments } from "../Comments.tsx";
 import { Btn, Choice, Field, Head, Icon, Remove, Sheet } from "../ui.tsx";
 
 export const KINDS: [ItemKind, string][] = [["do", "Something to do"], ["eat", "A meal"], ["drive", "A drive"], ["flight", "A flight"], ["car", "A rental car"], ["other", "Something else"]];
@@ -75,7 +76,7 @@ export function DayPlan({ day = "", draft, title, past, sleep }: { day?: string;
         {mine.map((i) => (
           <li key={i.id}><button type="button" className="line" onClick={() => setOpen(i.id)}>
             <span className={`dot ${i.kind}`}><Icon name={i.kind} size={20} /></span>
-            <span className="grow"><b>{i.title}</b>{i.place && <span className="soft">{i.place}</span>}{i.book && <span className="tag no">{bookText(i, today)}</span>}</span>
+            <span className="grow"><b>{i.title}</b>{i.place && <span className="soft">{i.place}</span>}{i.book && <span className="tag no">{bookText(i, today)}</span>}{i.booker && <span className="soft">{bookerText(i, trip)}</span>}</span>
             {i.at && <time>{timeText(i.at)}</time>}
           </button></li>
         ))}
@@ -116,6 +117,7 @@ export function ItemSheet({ item, onClose }: { item: Item; onClose: () => void }
       <Coming item={item} />
       {planner && trip.people.length > 1 && <ForOthers item={item} />}
       {isIdea(item) && item.addedBy && <p className="soft">{nameOf(trip, item.addedBy)}'s idea</p>}
+      <Comments talk={item.talk} about={{ itemId: item.id }} placeholder="e.g. mornings are better" />
       {mine && <Btn onClick={() => setEditing(true)}>{!isIdea(item) ? "Change this" : planner ? "Put it on a day, or change it" : "Change this"}</Btn>}
     </Sheet>
   );

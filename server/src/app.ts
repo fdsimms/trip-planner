@@ -146,11 +146,15 @@ export function createApp(db: DB, cfg: Config) {
   api.post("/trips/:trip/items", change((o, b) => T.saveItem(db, o, null, b)));
   api.patch("/trips/:trip/items/:id", change((o, b, c) => T.saveItem(db, o, id(c), b)));
   api.delete("/trips/:trip/items/:id", change((o, _, c) => T.removeItem(db, o, id(c))));
+  api.put("/trips/:trip/items/:id/booker", change((o, b, c) => T.setBooker(db, o, id(c), b)));
   api.put("/trips/:trip/items/:id/coming", change((o, b, c) => T.setComing(db, o, id(c), b)));
   api.post("/trips/:trip/questions", change((o, b) => T.askQuestion(db, o, b, at())));
   api.put("/trips/:trip/questions/:id/vote", change((o, b, c) => T.vote(db, o, id(c), b)));
   api.put("/trips/:trip/questions/:id/settled", change((o, b, c) => T.settleQuestion(db, o, id(c), b)));
   api.delete("/trips/:trip/questions/:id", change((o, _, c) => T.removeQuestion(db, o, id(c))));
+  api.post("/trips/:trip/comments", change((o, b) => T.comment(db, o, b, at())));
+  api.put("/trips/:trip/comments/seen", change((o, b) => T.seeComments(db, o, b)));
+  api.delete("/trips/:trip/comments/:id", change((o, _, c) => T.uncomment(db, o, id(c))));
   api.post("/trips/:trip/packing", change((o, b) => T.addPacking(db, o, b)));
   api.patch("/trips/:trip/packing/:id", change((o, b, c) => T.changePacking(db, o, id(c), b)));
   api.delete("/trips/:trip/packing/:id", change((o, _, c) => T.removePacking(db, o, id(c))));
