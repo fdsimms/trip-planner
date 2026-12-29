@@ -2,7 +2,7 @@ import { Fragment } from "react";
 import { StopHeading } from "../Stops.tsx";
 import { useState, type ReactNode } from "react";
 import type { Item, PackItem } from "../../../shared/types.ts";
-import { addDays, daysBetween, weekdayText } from "../../../shared/dates.ts";
+import { addDays, daysBetween, weekdayText, zoneCity } from "../../../shared/dates.ts";
 import { needsBooking, sleepsOn, stayOn, thereOn, yourDay, landingsOn, continuingOn, spanText } from "../../../shared/rules.ts";
 import { arrivesWord, endsAfter, isTravel } from "../../../shared/flights.ts";
 import { FlightLines } from "../Flight.tsx";
@@ -68,14 +68,14 @@ function Plan({ short, codes }: { short: boolean; codes: boolean }) {
       return { key: day, title: weekdayText(day), on: (i: Item) => i.day === day, tonight, arriving: !!tonight && (day === first || stayOn(trip.stays, addDays(day, -1), me) !== tonight),
         // What the Days tab says to someone who isn't there the whole trip.
         away: thereOn(me, day) ? "" : me.arrives && day < me.arrives ? "You're not there yet" : "You've left",
-        moment: day === me.arrives ? "You arrive" : day === me.leaves ? "You leave" : "",
+        zone: trip.timeChanges?.find((c) => c.from === day)?.zone, moment: day === me.arrives ? "You arrive" : day === me.leaves ? "You leave" : "",
         noBed: !tonight && day < last && sleepsOn(me, day) };
     })
-    : Array.from({ length: trip.draftDays }, (_, n) => ({ key: String(n + 1), title: `Day ${n + 1}`, on: (i: Item) => i.draftDay === n + 1, tonight: undefined, arriving: false, away: "", moment: "", noBed: false }));
+    : Array.from({ length: trip.draftDays }, (_, n) => ({ key: String(n + 1), title: `Day ${n + 1}`, on: (i: Item) => i.draftDay === n + 1, tonight: undefined, arriving: false, away: "", zone: undefined, moment: "", noBed: false }));
   return (
     <>
       <Title title={trip.title} sub={<>{datesText(trip)}<span className="block">{me.name}'s {trip.startsOn ? "plan" : "draft plan"}</span></>} />
-      {days.map(({ key, title, on, tonight, arriving, away, moment, noBed }, n) => {
+      {days.map(({ key, title, on, tonight, arriving, away, zone, moment, noBed }, n) => {
         const items = yourDay(trip.items.filter(on), me).mine;
         const going = trip.startsOn ? continuingOn(trip.items, me, key) : [];
         const note = trip.startsOn ? trip.dayNotes?.[key] : undefined;
@@ -87,6 +87,7 @@ function Plan({ short, codes }: { short: boolean; codes: boolean }) {
             <h2>{title}</h2>
             {note && <p className="pre">{note}</p>}
             {moment && <p><b>{moment}</b></p>}
+            {zone && <p>Times from here are {zoneCity(zone)} time.</p>}
             <ul className={short ? "short" : ""}>
               {away && <li><span className="clock" /><div>{away}</div></li>}
               {landed.map((i) => <Row key={`land-${i.id}`} time={i.until ? timeText(i.until) : ""} name={i.to ? `${arrivesWord(i.kind)} in ${i.to}` : arrivesWord(i.kind)}><span className="block">{i.title}</span></Row>)}

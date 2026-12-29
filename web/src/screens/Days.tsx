@@ -3,7 +3,7 @@ import { Fragment, useState } from "react";
 import { DayNote } from "../DayNote.tsx";
 import { StopHeading } from "../Stops.tsx";
 import { STATUSES, STATUS_NAMES, type Item, type ItemKind, type Status } from "../../../shared/types.ts";
-import { addDays, daysBetween, weekdayText, dayText } from "../../../shared/dates.ts";
+import { addDays, daysBetween, weekdayText, dayText, zoneCity } from "../../../shared/dates.ts";
 import { isIdea, isSkipped, needsBooking, notPicked, stayOn, yourDay, sleepsOn, thereOn, sleepers, landingsOn, continuingOn, spanText } from "../../../shared/rules.ts";
 import { arrivesWord, endsAfter, isTravel } from "../../../shared/flights.ts";
 import { FlightLines } from "../Flight.tsx";
@@ -82,6 +82,7 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now 
   const landed = landingsOn(trip.items, me, draft ? { draftDay: draft } : { day });
   const going = draft ? [] : continuingOn(trip.items, me, day);
   const rows = timeline(mine, moving ? from : undefined, moving ? to : undefined, now ?? null, firm ? landed.filter(isFirm) : landed, firm ? going.filter(isFirm) : going);
+  const change = day ? trip.timeChanges?.find((c) => c.from === day) : undefined;
   const drive = mine.reduce((n, i) => n + (isSkipped(i) ? 0 : (i.driveMinutes ?? 0)), 0);
   const waiting = planner ? notPicked(items, trip.people) : [];
   return (
@@ -89,6 +90,7 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now 
       <header><h2>{title}</h2>{drive > 0 && <span className="soft">{driveText(drive)} of driving</span>}</header>
       {day && <DayNote day={day} />}
       {moment && <p><b>{moment}</b></p>}
+      {change && <p className="note">Times from here are {zoneCity(change.zone)} time.</p>}
       <ul className="rows">
         {away && <li className="line soft">{away}</li>}
         {rows.map((e) => {

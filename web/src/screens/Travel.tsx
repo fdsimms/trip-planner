@@ -4,7 +4,7 @@ import { HOWS, type Car, type How, type Item, type Person, type Way } from "../.
 import { daysBetween, weekdayText } from "../../../shared/dates.ts";
 import { isIdea, isSkipped, needsBooking, yourDay } from "../../../shared/rules.ts";
 import { toBook } from "../../../shared/remind.ts";
-import { HOW_NAMES, legs, mayChangeCar, mayPickDriver, onBoard, seatsLeft } from "../../../shared/travel.ts";
+import { HOW_NAMES, going, legs, mayChangeCar, mayPickDriver, onBoard, seatsLeft } from "../../../shared/travel.ts";
 import { driveText, names, nameOf, timeText, useTrip } from "../ctx.ts";
 import { bookText, bookerText } from "../Booking.tsx";
 import { Face } from "../art.tsx";
@@ -89,13 +89,13 @@ const Faces = ({ people, size = 36 }: { people: Person[]; size?: number }) => <s
 
 function MyWay({ way, onClick }: { way: Way; onClick: () => void }) {
   const { trip, me } = useTrip();
-  const t = trip.travel?.find((x) => x.personId === me.id && x.way === way);
+  const t = going(trip, me, way);
   const day = way === "there" ? (me.arrives ?? trip.startsOn) : (me.leaves ?? trip.endsOn);
   return (
     <li><button type="button" className="line wraps" onClick={onClick}>
       <span className="dot"><Icon name="travel" size={20} /></span>
       <span className="grow"><b>{way === "there" ? "Getting there" : "Going home"}</b>
-        {t ? <><span className="soft">{HOW_NAMES[t.how]}</span>{day && <span className="soft">{weekdayText(day)}</span>}{t.at && <span className="soft">{timeText(t.at)}</span>}{t.note && <span className="soft">{t.note}</span>}</> : <span className="soft">You haven't said</span>}
+        {t ? <><span className="soft">{HOW_NAMES[t.how]}</span>{day && <span className="soft">{weekdayText(day)}</span>}{t.at && <span className="soft">{timeText(t.at)}</span>}{t.note && <span className="soft">{t.note}</span>}{t.from && <span className="soft">From {t.from.title} on the plan</span>}</> : <span className="soft">You haven't said</span>}
       </span>
       <span className="see">{t ? "Change" : "Say how"}</span>
     </button></li>
@@ -105,7 +105,7 @@ function MyWay({ way, onClick }: { way: Way; onClick: () => void }) {
 function WaySheet({ person, way, onPick, onClose }: { person: string; way: Way; onPick: (person: string) => void; onClose: () => void }) {
   const { trip, me, act } = useTrip();
   const p = trip.people.find((x) => x.id === person) ?? me;
-  const t = trip.travel?.find((x) => x.personId === p.id && x.way === way);
+  const t = going(trip, p, way);
   const theirDay = (way === "there" ? (p.arrives ?? trip.startsOn) : (p.leaves ?? trip.endsOn)) ?? "";
   const [f, setF] = useState({ how: t?.how ?? ("" as How | ""), day: theirDay, at: t?.at ?? "", note: t?.note ?? "" });
   const save = async (how: How | null) => {
@@ -122,7 +122,7 @@ function WaySheet({ person, way, onPick, onClose }: { person: string; way: Way; 
       <Field label={way === "there" ? "What time do you get there?" : "What time do you leave?"} optional type="time" value={f.at} onChange={(e) => setF({ ...f, at: e.target.value })} />
       <Field label="Note" optional maxLength={200} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="e.g. AC 123" />
       <Btn kind="main" disabled={!f.how} onClick={() => save(f.how || null)}>Save</Btn>
-      {t && <Btn kind="ghost" onClick={() => save(null)}>Take this back</Btn>}
+      {t && !t.from && <Btn kind="ghost" onClick={() => save(null)}>Take this back</Btn>}
     </Sheet>
   );
 }

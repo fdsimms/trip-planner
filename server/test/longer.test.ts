@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { continuingOn, spanText } from "../../shared/rules.ts";
-import { headingFor, thereNow } from "../../shared/stops.ts";
+import { headingFor } from "../../shared/stops.ts";
 import { timeline } from "../../shared/timeline.ts";
 import { guest, trip } from "./helpers.ts";
 
@@ -37,7 +37,7 @@ describe("day notes and stops", () => {
     expect((await s.pat.call("PUT", `${s.T}/days/2027-07-10`, { note: "Bring cash" })).status).toBe(403);
     expect((await s.pat.call("POST", `${s.T}/stops`, { name: "Town", firstDay: "2027-07-10", lastDay: "2027-07-11" })).status).toBe(403);
     await s.robin.ok("PUT", `${s.T}/days/2027-07-10`, { note: "Bring cash" });
-    await s.robin.ok("POST", `${s.T}/stops`, { name: "Town", firstDay: "2027-07-10", lastDay: "2027-07-11", timeZone: "Asia/Bangkok" });
+    await s.robin.ok("POST", `${s.T}/stops`, { name: "Town", firstDay: "2027-07-10", lastDay: "2027-07-11" });
     const seen = await s.view(s.pat);
     expect(seen.dayNotes).toEqual({ "2027-07-10": "Bring cash" });
     expect(seen.stops).toMatchObject([{ name: "Town" }]);
@@ -46,12 +46,9 @@ describe("day notes and stops", () => {
     expect((await s.view(s.pat)).dayNotes).toEqual({});
   });
 
-  it("head the days where the stop changes, and set the time there", () => {
-    const stops = [{ id: "a", name: "Town", firstDay: "2027-07-10", lastDay: "2027-07-10", timeZone: "Asia/Bangkok" }, { id: "b", name: "Hills", firstDay: "2027-07-12", lastDay: "2027-07-12", timeZone: "" }];
+  it("head the days where the stop changes", () => {
+    const stops = [{ id: "a", name: "Town", firstDay: "2027-07-10", lastDay: "2027-07-10" }, { id: "b", name: "Hills", firstDay: "2027-07-12", lastDay: "2027-07-12" }];
     const days = ["2027-07-10", "2027-07-11", "2027-07-12", "2027-07-13"];
     expect(days.map((_, i) => { const h = headingFor(stops, days, i); return h && typeof h !== "string" ? h.name : h; })).toEqual(["Town", "between", "Hills", "after"]);
-    const at = new Date("2027-07-09T20:00:00Z");
-    expect(thereNow({ timeZone: "America/Halifax", stops }, at)).toEqual({ day: "2027-07-10", time: "03:00" });
-    expect(thereNow({ timeZone: "America/Halifax", stops: [] }, at)).toEqual({ day: "2027-07-09", time: "17:00" });
   });
 });

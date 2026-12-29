@@ -47,8 +47,8 @@ export interface Inbox {
 }
 
 const MAX_TEXT = 20_000, MAX_FILE = 4 * 1024 * 1024, MAX_FILES = 3;
-/** Each reading costs money, so past this in a day they arrive unread. */
-export const READS_A_DAY = 30;
+/** Each reading costs money, so past either of these in a day they arrive unread: one person's, and the whole app's. */
+export const READS_A_DAY = 30, ALL_READS_A_DAY = 50;
 /** After this long, something still unread isn't going to be. */
 const READING_MS = 5 * 60_000;
 const FILE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp", "image/heic", "application/pdf"];
@@ -109,15 +109,17 @@ export async function receive(db: DB, inbox: Inbox, emailId: string, o: { url: s
   const found = locals.flatMap((local) => db.prepare("SELECT p.id, p.trip_id, p.name, a.email FROM people p LEFT JOIN accounts a ON a.id = p.account_id WHERE p.inbox = ?").all(local) as unknown as Who[]);
   const jobs = found.map((who) => {
     const since = new Date(o.now.getTime() - 86_400_000).toISOString();
-    const lately = (db.prepare("SELECT COUNT(*) AS n FROM sent WHERE person_id = ? AND at > ?").get(who.id, since) as { n: number }).n;
+    const lately = db.prepare("SELECT COUNT(*) AS everyone, COALESCE(SUM(person_id = ?), 0) AS theirs FROM sent WHERE asked = 1 AND at > ?").get(who.id, since) as { everyone: number; theirs: number };
+    const mayRead = !!inbox.read && lately.theirs < READS_A_DAY && lately.everyone < ALL_READS_A_DAY;
     const id = newId();
     const files = email.files.filter((f) => FILE_TYPES.includes(f.type) && f.bytes.length <= MAX_FILE).slice(0, MAX_FILES);
     const added = tx(db, () => {
       const r = db.prepare("INSERT OR IGNORE INTO sent (id, trip_id, person_id, email_id, at, subject, body) VALUES (?, ?, ?, ?, ?, ?, ?)").run(id, who.trip_id, who.id, email.id, o.now.toISOString(), words(email.subject, 200), email.text.trim().slice(0, MAX_TEXT));
       if (r.changes) for (const f of files) db.prepare("INSERT INTO sent_files (id, sent_id, name, type, bytes) VALUES (?, ?, ?, ?, ?)").run(newId(), id, words(f.name, 120) || "Attachment", f.type, f.bytes);
+      if (r.changes && mayRead) db.prepare("UPDATE sent SET asked = 1 WHERE id = ?").run(id);
       return !!r.changes;
     });
-    return added ? () => readOne(db, inbox, email, who, id, lately < READS_A_DAY, o) : null;
+    return added ? () => readOne(db, inbox, email, who, id, mayRead, o) : null;
   });
   return { reading: Promise.all(jobs.map((j) => j?.())).then(() => {}) };
 }

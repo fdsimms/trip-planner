@@ -377,6 +377,10 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE people ADD COLUMN todo_rev INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE people ADD COLUMN todo_project TEXT;
   `,
+  // Where the clock changes partway through a trip: [{ from, zone }] in order of day.
+  `ALTER TABLE trips ADD COLUMN time_changes TEXT NOT NULL DEFAULT '[]';`,
+  // 1 when something sent in was handed to Claude, which is what the daily limits count (inbox.ts).
+  `ALTER TABLE sent ADD COLUMN asked INTEGER NOT NULL DEFAULT 0;`,
   // Things that run several days, a note on a day, and the stops of a trip that moves around.
   `
   ALTER TABLE items ADD COLUMN last_day TEXT;
@@ -391,8 +395,7 @@ export const MIGRATIONS: string[] = [
     trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
     first_day TEXT NOT NULL,
-    last_day TEXT NOT NULL,
-    time_zone TEXT NOT NULL DEFAULT ''
+    last_day TEXT NOT NULL
   );
   CREATE INDEX stops_trip ON stops(trip_id);
   `,

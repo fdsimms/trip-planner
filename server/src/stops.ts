@@ -2,11 +2,11 @@
 import { type DB, newId } from "./db.ts";
 import { HttpError } from "./errors.ts";
 import { type Body, day, text } from "./check.ts";
-import { type Me, zoneOf } from "./trips.ts";
+import { type Me } from "./trips.ts";
 import type { Stop } from "../../shared/types.ts";
 
 export const stopsOf = (db: DB, tripId: string): Stop[] =>
-  db.prepare("SELECT id, name, first_day AS firstDay, last_day AS lastDay, time_zone AS timeZone FROM stops WHERE trip_id = ? ORDER BY first_day").all(tripId) as unknown as Stop[];
+  db.prepare("SELECT id, name, first_day AS firstDay, last_day AS lastDay FROM stops WHERE trip_id = ? ORDER BY first_day").all(tripId) as unknown as Stop[];
 
 export const dayNotesOf = (db: DB, tripId: string): Record<string, string> =>
   Object.fromEntries((db.prepare("SELECT day, note FROM day_notes WHERE trip_id = ? ORDER BY day").all(tripId) as { day: string; note: string }[]).map((r) => [r.day, r.note]));
@@ -38,13 +38,12 @@ export function saveStop(db: DB, on: Me, id: string | null, b: Body): string {
   if (last < first) throw new HttpError(400, "The last day has to be after the first.");
   const other = all.find((s) => s.id !== id && s.firstDay <= last && first <= s.lastDay);
   if (other) throw new HttpError(409, `${other.name} already has one of those days.`);
-  const zone = zoneOf(v("timeZone") ?? "");
   if (id) {
-    db.prepare("UPDATE stops SET name = ?, first_day = ?, last_day = ?, time_zone = ? WHERE id = ?").run(name, first, last, zone, id);
+    db.prepare("UPDATE stops SET name = ?, first_day = ?, last_day = ? WHERE id = ?").run(name, first, last, id);
     return id;
   }
   const made = newId();
-  db.prepare("INSERT INTO stops (id, trip_id, name, first_day, last_day, time_zone) VALUES (?, ?, ?, ?, ?, ?)").run(made, on.trip.id, name, first, last, zone);
+  db.prepare("INSERT INTO stops (id, trip_id, name, first_day, last_day) VALUES (?, ?, ?, ?, ?)").run(made, on.trip.id, name, first, last);
   return made;
 }
 
