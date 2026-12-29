@@ -2,6 +2,7 @@ import { endsAfter } from "../../shared/flights.ts";
 import { addDays } from "../../shared/dates.ts";
 import { APP_NAME } from "../../shared/app.ts";
 import { isSkipped, staysHere, yourDay } from "../../shared/rules.ts";
+import { HOW_NAMES, onBoard } from "../../shared/travel.ts";
 import { STATUS_NAMES, type TripView } from "../../shared/types.ts";
 
 const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/\r?\n/g, "\\n").replace(/([,;])/g, "\\$1");
@@ -32,5 +33,16 @@ export function calendarFile(trip: TripView, stamp: Date): string {
     const when = !i.at || (i.lastDay && !end) ? days(i.day, addDays(i.lastDay ?? i.day, 1)) : [`DTSTART:${time(i.day, i.at)}`, end && time(end.day, end.at) > time(i.day, i.at) ? `DTEND:${time(end.day, end.at)}` : "DURATION:PT1H"];
     lines.push(...ev(i.id, i.status === "firm" ? i.title : `${i.title} (${STATUS_NAMES[i.status].toLowerCase()})`, when, i.place, [[i.from, i.to].filter(Boolean).join(" to "), [i.airline, i.flightNumber].filter(Boolean).join(" "), i.note, i.confirmation && `Confirmation: ${i.confirmation}`, i.url].filter(Boolean).join("\n")));
   }
+  // What they've said themselves. One read off the plan is in the calendar already, as that thing.
+  for (const t of trip.travel ?? []) {
+    const day = t.way === "there" ? (me.arrives ?? trip.startsOn) : (me.leaves ?? trip.endsOn);
+    if (t.personId !== me.id || !day) continue;
+    const when = !t.at ? days(day, addDays(day, 1)) : [`DTSTART:${ymd(day)}T${t.at.replace(":", "")}00`, "DURATION:PT1H"];
+    lines.push(...ev(`${t.way}-${me.id}`, `${t.way === "there" ? "Getting there" : "Going home"}: ${HOW_NAMES[t.how].toLowerCase()}`, when, "", t.note));
+  }
+  // A car has no day of its own, so it's on the first one they're there.
+  const first = me.arrives ?? trip.startsOn;
+  const name = (id: string) => trip.people.find((p) => p.id === id)?.name ?? "";
+  for (const c of trip.cars ?? []) if (first && onBoard(c).includes(me.id)) lines.push(...ev(c.id, `Your car: ${c.title}`, days(first, addDays(first, 1)), "", [c.driver ? `${name(c.driver)} is driving` : "No driver yet", c.note].filter(Boolean).join("\n")));
   return [...lines, "END:VCALENDAR", ""].map(fold).join("\r\n");
 }

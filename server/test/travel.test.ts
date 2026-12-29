@@ -67,6 +67,19 @@ describe("a flight on the plan", () => {
   });
 });
 
+describe("the calendar file", () => {
+  it("has your own way there and the car you're in", async () => {
+    const t = await trip();
+    await t.pat.ok("PUT", `${t.T}/travel/${t.ids.pat}`, { way: "there", how: "train", at: "14:05" });
+    await t.robin.ok("POST", `${t.T}/cars`, { title: "The van", driver: t.ids.pat, seats: 4 });
+    const ics = async (who: typeof t.pat) => (await who.raw("GET", `${t.T}/calendar.ics`)).text();
+    expect(await ics(t.pat)).toContain("SUMMARY:Getting there: by train");
+    expect(await ics(t.pat)).toContain("DTSTART:20270710T140500");
+    expect(await ics(t.pat)).toContain("SUMMARY:Your car: The van");
+    expect(await ics(t.robin)).not.toContain("The van");
+  });
+});
+
 describe("cars", () => {
   const add = async (t: Awaited<ReturnType<typeof trip>>, facts: object = {}) => (await t.pat.ok("POST", `${t.T}/cars`, { title: "The van", driver: t.ids.pat, seats: 2, ...facts })).cars[0].id as string;
   it("fills up, and the driver has one of the seats", async () => {
