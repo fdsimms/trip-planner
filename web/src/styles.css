@@ -117,6 +117,7 @@ section > h2 { margin-bottom: var(--s2); }
 .choice { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.4rem), 1fr)); gap: var(--s2); }
 .choice:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .choice.wrap { display: flex; flex-wrap: wrap; }
+.choice.list { grid-template-columns: 1fr; } .choice.list button { display: grid; text-align: left; } .choice.list span { font-weight: 400; font-size: var(--small); }
 .choice button { min-height: 48px; padding: var(--s2) var(--s3); border-radius: var(--r); box-shadow: inset 0 0 0 1.5px var(--line); text-align: center; }
 .choice button[aria-pressed="true"] { background: var(--sea); color: var(--on-sea); box-shadow: none; font-weight: 700; }
 .addrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s2); align-items: end; }

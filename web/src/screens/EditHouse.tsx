@@ -5,6 +5,8 @@ import { api, shrink } from "../api.ts";
 import { centsText, go, send, toCents, useTrip } from "../ctx.ts";
 import { Btn, Choice, Field, Head, Icon, Nothing, Remove } from "../ui.tsx";
 import { photoUrl } from "./Houses.tsx";
+import { RefundPicker } from "../RefundPicker.tsx";
+import { policySite } from "../../../shared/refunds.ts";
 
 const ASK_HOST = "Hi! Could you tell me roughly where the place is before we book?";
 const KIND = [["house", "House"], ["apartment", "Apartment"], ["cabin", "Cabin"], ["hotel", "Hotel"], ["campsite", "Campsite"], ["unknown", "Don't know"]] as const;
@@ -54,10 +56,10 @@ function NewHouse() {
   );
 }
 
-type Draft = Omit<StayFacts, "totalCents" | "doorSteps" | "nearby"> & { price: string; door: string; spotText: string; nearby: { what: string; minutes: string; how: "walk" | "drive" }[]; rooms: (Omit<Room, "steps"> & { steps: string })[] };
+type Draft = Omit<StayFacts, "totalCents" | "doorSteps" | "nearby" | "partPercent"> & { percent: string; price: string; door: string; spotText: string; nearby: { what: string; minutes: string; how: "walk" | "drive" }[]; rooms: (Omit<Room, "steps"> & { steps: string })[] };
 const num = (s: string) => (s.trim() === "" ? null : Number(s));
 const digits = (s: string) => s.replace(/\D/g, "");
-const start = (s: Stay): Draft => ({ ...s, price: centsText(s.totalCents), door: s.doorSteps?.toString() ?? "", spotText: s.lat == null ? "" : `${s.lat}, ${s.lng}`, nearby: s.nearby.map((n) => ({ ...n, minutes: String(n.minutes) })), rooms: s.rooms.map((r) => ({ ...r, steps: r.steps?.toString() ?? "" })) });
+const start = (s: Stay): Draft => ({ ...s, percent: s.partPercent?.toString() ?? "", price: centsText(s.totalCents), door: s.doorSteps?.toString() ?? "", spotText: s.lat == null ? "" : `${s.lat}, ${s.lng}`, nearby: s.nearby.map((n) => ({ ...n, minutes: String(n.minutes) })), rooms: s.rooms.map((r) => ({ ...r, steps: r.steps?.toString() ?? "" })) });
 
 function Edit({ stay }: { stay: Stay }) {
   const { trip, act, say } = useTrip();
@@ -74,8 +76,10 @@ function Edit({ stay }: { stay: Stay }) {
     const cents = f.price.trim() ? toCents(f.price) : null;
     if (f.price.trim() && cents == null) { say("The price should be a number, like 1200.", true); return false; }
     if (f.spotText.trim() && !spot) { say("Couldn't read that location. Paste the numbers from Google Maps, or the long Google Maps link.", true); return false; }
-    const { price: _p, door: _d, spotText: _s, nearby, rooms, ...rest } = f;
-    return act("PATCH", `/stays/${stay.id}`, { ...rest, lat: spot?.lat ?? null, lng: spot?.lng ?? null, totalCents: cents, doorSteps: num(f.door), nearby: nearby.filter((n) => n.what.trim()).map((n) => ({ ...n, minutes: num(n.minutes) ?? 0 })), rooms: rooms.map((r) => ({ ...r, steps: num(r.steps) })) }, done);
+    const { price: _p, door: _d, spotText: _s, percent, nearby, rooms, ...rest } = f;
+    // A named policy's dates are worked out by the server, from the first night.
+    const refund = policySite(f.cancelPolicy) ? { cancelBy: undefined, partBy: undefined } : { partPercent: f.partBy ? num(percent) : null };
+    return act("PATCH", `/stays/${stay.id}`, { ...rest, ...refund, lat: spot?.lat ?? null, lng: spot?.lng ?? null, totalCents: cents, doorSteps: num(f.door), nearby: nearby.filter((n) => n.what.trim()).map((n) => ({ ...n, minutes: num(n.minutes) ?? 0 })), rooms: rooms.map((r) => ({ ...r, steps: num(r.steps) })) }, done);
   };
   const pics = (kind: PhotoKind, label: string, roomId?: string) => <Photos stay={stay} kind={kind} roomId={roomId} label={label} />;
   return (
@@ -127,7 +131,7 @@ function Edit({ stay }: { stay: Stay }) {
           <div className="two"><Field label="First night" optional type="date" value={f.checkIn ?? ""} onChange={set("checkIn")} /><Field label="Day you leave" optional type="date" min={f.checkIn ?? undefined} value={f.checkOut ?? ""} onChange={set("checkOut")} /></div>
           <Field label="Price for the whole place" optional inputMode="decimal" value={f.price} onChange={set("price")} placeholder="e.g. 1200" hint="With cleaning and taxes. It's split evenly between everyone." />
           <Choice label="Currency" value={f.currency} options={[["CAD", "Canadian dollars"], ["USD", "US dollars"]]} onChange={(currency) => setF({ ...f, currency })} />
-          <Field label="Last day to cancel for free" optional type="date" value={f.cancelBy ?? ""} onChange={set("cancelBy")} />
+          <RefundPicker value={f} via={f.via} url={f.url} checkIn={f.checkIn} onChange={(v) => setF({ ...f, ...v })} />
           <Field label="When should people answer by?" optional type="date" value={f.answerBy ?? ""} onChange={set("answerBy")} hint="Leave a few days before you'd have to cancel." />
           {text("costNote", "Note", "e.g. Half is due in May", true)}
         </Part>

@@ -1,4 +1,5 @@
 import type { Stay } from "../../../shared/types.ts";
+import { refundShort } from "../../../shared/refunds.ts";
 import { dayText, rangeText } from "../../../shared/dates.ts";
 import { compareCells, PART_TITLES, bookedOn, KIND_TEXT } from "../../../shared/parts.ts";
 import { ANSWERS, everyoneHappy, standing, stayOn } from "../../../shared/rules.ts";
@@ -60,7 +61,7 @@ function rivals(stays: Stay[]): Stay[][] {
   return out;
 }
 
-const ROWS = [["around", "Around it"], ["neighbors", "Nearest house"], ["spot", "Exact address"], ["steps", "Steps to your bed"], ["shower", "Shower"], ["cost", "Cost for you"], ["cancel", "Free to cancel"]] as const;
+const ROWS = [["around", "Around it"], ["neighbors", "Nearest house"], ["spot", "Exact address"], ["steps", "Steps to your bed"], ["shower", "Shower"], ["cost", "Cost for you"], ["cancel", "Money back"]] as const;
 function Compare({ stays }: { stays: Stay[] }) {
   const { trip, me } = useTrip();
   const cells = stays.map((s) => compareCells(s, roomOf(s, me.id), me.wants, trip.people.length));
@@ -70,7 +71,7 @@ function Compare({ stays }: { stays: Stay[] }) {
       <p><mark>Yellow</mark> isn't what you asked for. <mark className="unknown">Gray</mark> means we don't know yet.</p>
       <div className="scroll" tabIndex={0} role="region" aria-label="Places compared"><table>
         <thead><tr><td />{stays.map((s) => <th key={s.id} scope="col"><a href={`#/t/${trip.id}/house/${s.id}`}>{s.title}</a></th>)}</tr></thead>
-        <tbody>{ROWS.map(([k, label]) => <tr key={k}><th scope="row">{label}</th>{cells.map((c, i) => <td key={stays[i].id} className={c[k].flag ?? ""}>{c[k].text}</td>)}</tr>)}</tbody>
+        <tbody>{ROWS.map(([k, label]) => <tr key={k}><th scope="row">{label}</th>{cells.map((c, i) => <td key={stays[i].id} className={`pre ${c[k].flag ?? ""}`}>{c[k].text}</td>)}</tr>)}</tbody>
       </table></div>
     </section>
   );
@@ -111,7 +112,7 @@ export function HousePage({ id }: { id: string }) {
       <Head title={s.title} sub={s.town} back={`${T}/houses`} />
       <div className="split"><div className="stack">
         <Cover stay={s} />
-        <div>{KIND_TEXT[s.kind] && <p>{KIND_TEXT[s.kind]}</p>}<p><b>{s.booked ? "Booked" : "Not booked"}</b></p>{bookedOn(s) && <p>{s.booked ? "Booked" : "Listed"} on {bookedOn(s)}</p>}{s.checkIn && s.checkOut && <p>{rangeText(s.checkIn, s.checkOut)}</p>}{s.cancelBy && <p className="soft">Free to cancel until {dayText(s.cancelBy)}</p>}</div>
+        <div>{KIND_TEXT[s.kind] && <p>{KIND_TEXT[s.kind]}</p>}<p><b>{s.booked ? "Booked" : "Not booked"}</b></p>{bookedOn(s) && <p>{s.booked ? "Booked" : "Listed"} on {bookedOn(s)}</p>}{s.checkIn && s.checkOut && <p>{rangeText(s.checkIn, s.checkOut)}</p>}{refundShort(s) && <p className="soft pre">{refundShort(s)}</p>}</div>
         {s.shown && mine.left.length > 0 && <div className="call"><h2>{mine.left.length === 5 ? "Look at it one part at a time" : `${mine.left.length} ${mine.left.length === 1 ? "part" : "parts"} left to look at`}</h2><p>{s.answerBy ? `Please answer by ${dayText(s.answerBy)}.` : "It takes a few minutes."}</p><a className="btn dark" href={`${T}/look/${s.id}`}>Look around</a></div>}
         {s.booked && (s.address || s.arriveNote || s.confirmation) && <section><h2>Getting in</h2><Arriving stay={s} /></section>}
         {s.url && <a href={s.url} target="_blank" rel="noreferrer">See the listing on {site(s.url)}</a>}
