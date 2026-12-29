@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { plannedLines, plannedShare } from "../../shared/costs.ts";
+import { withHeld } from "../../shared/held.ts";
 import { outsideDays, sameTime, isIdea } from "../../shared/rules.ts";
 import { setup, trip } from "./helpers.ts";
 
@@ -88,5 +89,20 @@ describe("planned costs", () => {
     expect((await s.pat.call("DELETE", `${s.T}/planned/${car.id}`)).status).toBe(403);
     await s.robin.ok("DELETE", `${s.T}/people/${s.ids.pat}`);
     expect((await s.view(s.robin)).planned.map((p) => p.title)).toEqual(["Car"]);
+  });
+
+  it("comes off the list once it's paid, and only a planner can do that", async () => {
+    const s = await trip();
+    await s.robin.ok("POST", `${s.T}/planned`, { title: "Car", cents: 60000, currency: "CAD", split: [] });
+    const planned = (await s.view(s.robin)).planned[0].id;
+    const paid = { title: "Car", cents: 58000, currency: "CAD", paidBy: s.ids.pat, split: [s.ids.robin, s.ids.pat], planned };
+    expect((await s.pat.call("POST", `${s.T}/costs`, paid)).status).toBe(403);
+    expect((await s.view(s.robin)).costs).toEqual([]);
+    const held = { method: "POST", path: "/costs", body: { ...paid, id: "held-cost-12" } };
+    expect(withHeld(await s.view(s.robin), [held]).planned).toEqual([]);
+    await s.robin.ok("POST", `${s.T}/costs`, held.body);
+    await s.robin.ok("POST", `${s.T}/costs`, held.body);
+    const v = await s.view(s.robin);
+    expect([v.planned.length, v.costs.length]).toEqual([0, 1]);
   });
 });
