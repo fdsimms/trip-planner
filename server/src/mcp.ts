@@ -10,13 +10,14 @@ import { fetchPicture } from "./fetchPicture.ts";
 import { accountOf } from "./accounts.ts";
 import * as T from "./trips.ts";
 import { APP_NAME } from "../../shared/app.ts";
-import { settleUp, shares } from "../../shared/costs.ts";
+import { plannedLines, plannedShare, settleUp, shares } from "../../shared/costs.ts";
+import { removePlanned, savePlanned } from "./planned.ts";
 import { daysBetween, isDay } from "../../shared/dates.ts";
 import { partText } from "../../shared/parts.ts";
 import { isWaiting, reminder, toBook, waitingLines, waitingOn } from "../../shared/remind.ts";
 import { bestFirst, isOver, MOST_CHOICES, whoSaid } from "../../shared/when.ts";
 import { addDates, answerDates, askAgain, pickDates, removeDates } from "./dates.ts";
-import { ANSWERS, openNights, stayProblems } from "../../shared/rules.ts";
+import { ANSWERS, isIdea, openNights, stayProblems } from "../../shared/rules.ts";
 import { ITEM_KINDS, PARTS, PHOTO_KINDS, SCENES, type Item, type Stay, type TripView } from "../../shared/types.ts";
 
 /**
@@ -97,14 +98,14 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
   const tripDays = (t: TripView) => (t.startsOn && t.endsOn ? daysBetween(t.startsOn, t.endsOn) : []);
   const planItem = (t: TripView, i: Item) => {
     const n = names(t);
-    return trim({ id: i.id, kind: i.kind, title: i.title, day: i.day, at: i.at, until: i.until, place: i.place, note: i.note, url: i.url, confirmation: i.confirmation, driveMinutes: i.driveMinutes, stillToBook: i.book || null, bookBy: i.bookBy, saidTheyreIn: i.in.map(n), saidNotForThem: i.out.map(n) });
+    return trim({ id: i.id, kind: i.kind, title: i.title, day: i.day, draftDay: i.draftDay, at: i.at, until: i.until, place: i.place, note: i.note, url: i.url, confirmation: i.confirmation, driveMinutes: i.driveMinutes, stillToBook: i.book || null, bookBy: i.bookBy, saidTheyreIn: i.in.map(n), saidNotForThem: i.out.map(n) });
   };
   /** What nobody knows about a house yet, in the app's own words. */
   const unknowns = (t: TripView, s: Stay) => PARTS.flatMap((p) => partText(p, s, s.rooms.find((r) => r.people.includes(t.me)) ?? null, null, t.people.length).flags).filter((f) => f.kind === "unknown").map((f) => f.title);
 
   tool("get_trips", "Trips", "The trips you can see, with their ids and dates, and who you are on each. Start here.", read, {}, () => json({ trips: T.tripsAs(db, keyHash).map(({ name, ...t }) => ({ ...t, youAre: name })) }));
 
-  tool("get_trip", "Read a trip", "The dates, who's coming, the houses, the plan day by day, ideas nobody has put on a day, open questions and the good-to-know notes. get_house has everything about one house, and get_lists_and_costs the lists and money. Everyone on the trip sees the plan and the ideas. saidTheyreIn and saidNotForThem are who has answered about each (set_coming). Anyone in neither hasn't said, and can still see it. hasOpenedIt: false means they haven't seen the trip yet.", read, { trip_id: TRIP }, ({ trip_id }) => {
+  tool("get_trip", "Read a trip", "The dates, who's coming, the houses, the plan day by day, ideas nobody has put on a day, open questions and the good-to-know notes. get_house has everything about one house, and get_lists_and_costs the lists and money. Everyone on the trip sees the plan and the ideas. saidTheyreIn and saidNotForThem are who has answered about each (set_coming). Anyone in neither hasn't said, and can still see it. hasOpenedIt: false means they haven't seen the trip yet. A trip with no dates can have a draft, by day number: Day 1 becomes the first day of whatever dates are picked.", read, { trip_id: TRIP }, ({ trip_id }) => {
     const t = see(trip_id);
     const n = names(t);
     const me = t.people.find((p) => p.id === t.me)!;
@@ -115,7 +116,8 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
       houses: t.stays.map((s) => trim({ id: s.id, title: s.title, town: s.town, booked: s.booked, everyoneCanSeeIt: s.shown, checkIn: s.checkIn, checkOut: s.checkOut })),
       nightsWithNothingBooked: openNights(t),
       days: tripDays(t).map((day) => ({ day, plan: t.items.filter((i) => i.day === day).map((i) => planItem(t, i)) })),
-      ideas: t.items.filter((i) => !i.day).map((i) => planItem(t, i)),
+      draft: t.draftDays ? Array.from({ length: t.draftDays }, (_, i) => ({ draftDay: i + 1, plan: t.items.filter((x) => x.draftDay === i + 1).map((x) => planItem(t, x)) })) : undefined,
+      ideas: t.items.filter(isIdea).map((i) => planItem(t, i)),
       questions: t.questions.map((q) => trim({ id: q.id, title: q.title, options: q.options, answerBy: q.answerBy, decided: q.settled == null ? null : q.options[q.settled], yourAnswer: q.mine == null ? null : q.options[q.mine], answered: q.answered, votes: q.votes?.map((v) => `${n(v.personId)}: ${q.options[v.option]}`) })),
       goodToKnow: t.notes,
     });
@@ -142,7 +144,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     const me = t.people.find((p) => p.id === t.me)!;
     const mine = waitingOn(t, me, today);
     return json(trim({
-      stillToBook: toBook(t.items).map((i) => trim({ id: i.id, title: i.title, day: i.day, bookBy: i.bookBy, late: (!!i.bookBy && i.bookBy < today) || null })),
+      stillToBook: toBook(t.items).map((i) => trim({ id: i.id, title: i.title, day: i.day, draftDay: i.draftDay, bookBy: i.bookBy, late: (!!i.bookBy && i.bookBy < today) || null })),
       nightsWithNothingBooked: openNights(t).filter((d) => d >= today),
       cancelBy: t.stays.filter((s) => (lastRefundDay(s) ?? "") >= today).map((s) => trim({ house: s.title, booked: s.booked, lastDayToCancelForFree: s.cancelBy && s.cancelBy >= today ? s.cancelBy : null, lastDayToGetPartBack: s.partBy, percentBack: s.partPercent })),
       cannotBeRefunded: t.stays.filter((s) => s.cancelPolicy === "none").map((s) => s.title),
@@ -158,7 +160,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     }));
   });
 
-  tool("get_lists_and_costs", "Lists and costs", "What to bring, what to buy, your own list, what was spent and who owes whom.", read, { trip_id: TRIP }, ({ trip_id }) => {
+  tool("get_lists_and_costs", "Lists and costs", "What to bring, what to buy, your own list, what was spent and who owes whom, and what the trip is expected to cost. The expected costs include each booked house everyone can see, and nobody owes anything for them.", read, { trip_id: TRIP }, ({ trip_id }) => {
     const t = see(trip_id);
     const n = names(t);
     const list = (f: (p: TripView["packing"][number]) => boolean) => t.packing.filter(f).map((p) => trim({ id: p.id, title: p.title, done: p.packed, broughtBy: p.broughtBy && n(p.broughtBy) }));
@@ -166,6 +168,8 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
       toBring: list((p) => !p.mine && !p.buy), toBuy: list((p) => p.buy), justYours: list((p) => p.mine),
       costs: t.costs.map((c) => trim({ id: c.id, title: c.title, amount: c.cents / 100, currency: c.currency, paidBy: n(c.paidBy), for: c.split.map(n), amounts: Object.keys(c.amounts).length ? Object.fromEntries([...shares(c)].map(([p, cents]) => [n(p), cents / 100])) : null, paidBack: c.payback || null })),
       toBeEven: settleUp(t.costs).map((o) => ({ from: n(o.from), to: n(o.to), amount: o.cents / 100, currency: o.currency })),
+      planned: plannedLines(t).map((p) => trim({ id: p.house ? null : p.id, title: p.title, amount: p.cents / 100, each: dollars(p.each), currency: p.currency, for: p.people.map(n), fromAHousesPrice: p.house || null })),
+      yourShareOfPlanned: plannedShare(plannedLines(t), t.me).map((p) => ({ amount: p.cents / 100, currency: p.currency })),
     });
   });
 
@@ -256,6 +260,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     kind: z.enum(ITEM_KINDS).optional().describe('"car" is picking one up or returning it. The default is "do"'),
     title: z.string().optional().describe('e.g. "Fly to Halifax"'),
     day: DAY.nullable().optional().describe("YYYY-MM-DD, within the trip. null makes it an idea again"),
+    draft_day: z.number().int().min(1).max(90).nullable().optional().describe("Only while the trip has no dates: which day of the draft, from 1. null makes it an idea again"),
     at: z.string().nullable().optional().describe("When it starts, e.g. 16:20, on the clock there"),
     until: z.string().nullable().optional().describe("When it ends, on the clock there"),
     place: z.string().optional().describe("Somewhere a map can find"),
@@ -270,15 +275,17 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     const b: Body = {};
     const set = (k: string, v: unknown) => { if (v !== undefined) b[k] = v; };
     set("kind", a.kind); set("title", a.title); set("day", a.day); set("at", a.at); set("until", a.until); set("place", a.place); set("note", a.note); set("url", a.url);
-    set("confirmation", a.confirmation); set("driveMinutes", a.drive_minutes); set("book", a.still_to_book); set("bookBy", a.book_by);
+    set("confirmation", a.confirmation); set("driveMinutes", a.drive_minutes); set("book", a.still_to_book); set("bookBy", a.book_by); set("draftDay", a.draft_day);
+    if (a.day === null && a.draft_day === undefined) b.draftDay = null;
     // Said rather than dropped: these only mean something along with another one.
     const old = a.item_id ? T.tripView(db, o).items.find((i) => i.id === a.item_id) : undefined;
-    if (a.at && !(a.day === undefined ? old?.day : a.day)) throw new HttpError(400, "A time needs a day. Send the day too.");
+    const placed = (a.day === undefined ? old?.day : a.day) || (a.draft_day === undefined ? old?.draftDay : a.draft_day);
+    if (a.at && !placed) throw new HttpError(400, "A time needs a day. Send the day too.");
     if (a.book_by && !(a.still_to_book ?? old?.book)) throw new HttpError(400, "A day to book it by needs still_to_book: true.");
     return T.saveItem(db, o, a.item_id ?? null, b);
   };
 
-  tool("save_plan_item", "Add to the plan or change it", "Adds flights, drives, meals, things to do or ideas, or changes ones already there (item_id). Send several at once: if one is refused, none are saved. With a day it's on the plan, which only planners can change; without one it's an idea, which anyone can add, and whoever adds an idea is put down as in for it. Send only what you know: what you leave out stays as it was, and null clears it. A flight there and a flight back are two. Everyone on the trip sees them at once.", write, {
+  tool("save_plan_item", "Add to the plan or change it", "Adds flights, drives, meals, things to do or ideas, or changes ones already there (item_id). Send several at once: if one is refused, none are saved. With a day, or a draft_day while there are no dates, it's on the plan, which only planners can change; without one it's an idea, which anyone can add, and whoever adds an idea is put down as in for it. Send only what you know: what you leave out stays as it was, and null clears it. A flight there and a flight back are two. Everyone on the trip sees them at once.", write, {
     trip_id: TRIP,
     items: z.array(PLAN_ITEM).min(1).max(50),
   }, ({ trip_id, items }) => {
@@ -404,8 +411,13 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     return done(a.others?.length ? `Started. ${NOT_SEEN}` : "Started.", { trip_id: id });
   });
 
-  tool("change_trip", "Rename the trip, set its dates or its drawing", "Only planners can. Anything planned on a day outside new dates goes back to the ideas, and new dates stop anyone being asked about them.", destructive, { trip_id: TRIP, title: z.string().optional(), starts_on: DAY.optional(), ends_on: DAY.optional(), scene: SCENE }, (a) => {
+  tool("change_trip", "Rename the trip, set its dates, drawing or draft days", "Only planners can. Anything planned on a day outside new dates goes back to the ideas, and new dates stop anyone being asked about them.", destructive, { trip_id: TRIP, title: z.string().optional(), starts_on: DAY.optional(), ends_on: DAY.optional(), scene: SCENE, draft_days: z.number().int().min(0).max(90).optional().describe("How many days the draft has, while there are no dates. Putting something on a draft_day adds it, so this is for empty days. Send it by itself") }, (a) => {
     const o = T.planning(on(a.trip_id));
+    if (a.draft_days !== undefined) {
+      if (a.title ?? a.starts_on ?? a.ends_on ?? a.scene) throw new HttpError(400, "Send draft_days by itself.");
+      T.changeTrip(db, o, { draftDays: a.draft_days });
+      return done("Saved.");
+    }
     const moved = T.changeTrip(db, o, { title: a.title ?? o.trip.title, startsOn: a.starts_on ?? o.trip.starts_on, endsOn: a.ends_on ?? o.trip.ends_on, scene: a.scene });
     return done(`Saved.${backToIdeas(moved)}`);
   });
@@ -520,6 +532,28 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
 
   tool("remove_cost", "Delete a cost", "Deletes a cost or a payback for everyone, which changes who owes whom. It can't be brought back. Only planners, whoever added it and whoever paid can.", destructive, { trip_id: TRIP, cost_id: z.string().describe("From get_lists_and_costs") }, ({ trip_id, cost_id }) => {
     T.removeCost(db, on(trip_id), cost_id);
+    return done("Deleted.");
+  });
+
+  const PLANNED_FOR = z.array(z.string()).describe("Who it's for, by name. Left out or empty, everyone");
+  const EACH = z.boolean().describe('true: amount is for each person, such as a budget of $200 each for food');
+
+  tool("add_planned_cost", "Add expected costs", "Adds what the trip is expected to cost, such as a rental quote or a budget for food. Nobody has paid these, so they don't change who owes whom: use add_cost for money that was paid. A booked house's price is counted already, so don't add it. Everyone sees them. Only planners can.", write, { trip_id: TRIP, costs: z.array(z.object({ title: z.string(), amount: AMOUNT, currency: CURRENCY, each: EACH.optional(), for: PLANNED_FOR.optional() }).strict()).min(1).max(30) }, ({ trip_id, costs }) => {
+    const o = T.planning(on(trip_id));
+    const ids = tx(db, () => costs.map((c) => savePlanned(db, o, null, { title: c.title, cents: toCents(c.amount), currency: c.currency, each: !!c.each, split: (c.for ?? []).map((n) => who(o, n)) })));
+    return done(`Added ${ids.length}.`, { planned_ids: ids });
+  });
+
+  tool("change_planned_cost", "Change an expected cost", "Fixes one. Send only what's wrong: what you leave out stays as it was. Only planners can.", write, { trip_id: TRIP, planned_id: z.string().describe("From get_lists_and_costs"), title: z.string().optional(), amount: AMOUNT.optional(), currency: CURRENCY.optional(), each: EACH.optional(), for: PLANNED_FOR.optional() }, (a) => {
+    const o = T.planning(on(a.trip_id));
+    const old = T.tripView(db, o).planned.find((p) => p.id === a.planned_id);
+    if (!old) throw new HttpError(404, "That cost isn't here anymore.");
+    savePlanned(db, o, old.id, { title: a.title ?? old.title, cents: toCents(a.amount) ?? old.cents, currency: a.currency ?? old.currency, each: a.each ?? old.each, split: a.for ? a.for.map((n) => who(o, n)) : old.split });
+    return done("Saved.");
+  });
+
+  tool("remove_planned_cost", "Delete an expected cost", "Deletes one for everyone. Only planners can.", destructive, { trip_id: TRIP, planned_id: z.string().describe("From get_lists_and_costs") }, ({ trip_id, planned_id }) => {
+    removePlanned(db, T.planning(on(trip_id)), planned_id);
     return done("Deleted.");
   });
 

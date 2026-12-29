@@ -2,6 +2,7 @@ import { useState } from "react";
 import { nameOf, useTrip } from "../ctx.ts";
 import { Btn, Head, Icon, Nothing } from "../ui.tsx";
 import { bookText } from "../Booking.tsx";
+import { isIdea } from "../../../shared/rules.ts";
 import { Coming, ItemForm, ItemSheet } from "./Days.tsx";
 
 /** What people would like to do. The ones most people are in for come first. */
@@ -9,7 +10,7 @@ export function Ideas() {
   const { trip, planner, today } = useTrip();
   const [adding, setAdding] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
-  const ideas = trip.items.filter((i) => !i.day).sort((a, b) => b.in.length - b.out.length - (a.in.length - a.out.length));
+  const ideas = trip.items.filter(isIdea).sort((a, b) => b.in.length - b.out.length - (a.in.length - a.out.length));
   const shown = trip.items.find((i) => i.id === open);
   return (
     <>
@@ -24,7 +25,7 @@ export function Ideas() {
           </li>
         ))}
       </ul>
-      {planner && trip.startsOn && ideas.length > 0 && <p className="soft">Open one to put it on a day.</p>}
+      {planner && (trip.startsOn || trip.draftDays > 0) && ideas.length > 0 && <p className="soft">Open one to put it on a day.</p>}
       {adding && <ItemForm day={null} onClose={() => setAdding(false)} />}
       {shown && <ItemSheet item={shown} onClose={() => setOpen(null)} />}
     </>

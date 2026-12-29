@@ -264,6 +264,25 @@ describe("what Claude changes", () => {
     expect(after.notes).toBe("Car help: 555-0100\nFerry: 555-0101");
   });
 
+  it("drafts days before there are dates, and adds what's expected to be spent", async () => {
+    const s = await trip();
+    const c = await connect(s, s.robin);
+    const ok = async (name: string, args: object) => { const r = await c.tool(name, args); expect(r.error, r.text).toBe(false); return r; };
+    const costs = [{ title: "Car", amount: 600, currency: "CAD" }, { title: "Food", amount: 50, each: true, currency: "CAD", for: ["me", "Pat"] }];
+    const { planned_ids } = (await ok("add_planned_cost", { trip_id: s.id, costs })).data;
+    await ok("change_planned_cost", { trip_id: s.id, planned_id: planned_ids[0], amount: 900 });
+    expect((await ok("get_lists_and_costs", { trip_id: s.id })).data).toMatchObject({ planned: [{ title: "Car", amount: 900 }, { title: "Food", amount: 100, each: 50 }], yourShareOfPlanned: [{ amount: 350, currency: "CAD" }], toBeEven: [] });
+    await ok("remove_planned_cost", { trip_id: s.id, planned_id: planned_ids[1] });
+
+    const id = (await ok("get_trip", { trip_id: s.id })).data.id;
+    s.db.prepare("UPDATE trips SET starts_on = '', ends_on = '' WHERE id = ?").run(id);
+    await ok("save_plan_item", { trip_id: s.id, items: [{ title: "Fly out", draft_day: 1, at: "16:20" }, { title: "Whales" }] });
+    await ok("change_trip", { trip_id: s.id, draft_days: 2 });
+    const { data } = await ok("get_trip", { trip_id: s.id });
+    expect(data.draft).toMatchObject([{ draftDay: 1, plan: [{ title: "Fly out" }] }, { draftDay: 2, plan: [] }]);
+    expect(data.ideas.map((i: { title: string }) => i.title)).toEqual(["Whales"]);
+  });
+
   it("says someone just added can't see the trip yet", async () => {
     const s = await trip();
     const c = await connect(s, s.robin);
@@ -468,6 +487,6 @@ describe("what Claude changes", () => {
     const s = await trip();
     const c = await connect(s, s.robin);
     const { json } = await rpc(s, c.tokens.access_token, "tools/list");
-    expect(json.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(["add_cost", "add_dates", "add_good_to_know", "add_person", "add_picture", "add_to_list", "answer_dates", "ask_dates_again", "ask_question", "change_cost", "change_good_to_know", "change_person", "change_trip", "check_off", "delete_trip", "get_house", "get_lists_and_costs", "get_trip", "get_trips", "pick_dates", "remove_cost", "remove_dates", "remove_from_list", "remove_house", "remove_person", "remove_picture", "remove_plan_item", "remove_question", "save_house", "save_plan_item", "say_bringing", "set_coming", "set_wants", "settle_question", "start_trip", "vote", "whats_left"]);
+    expect(json.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(["add_cost", "add_dates", "add_good_to_know", "add_person", "add_picture", "add_planned_cost", "add_to_list", "answer_dates", "ask_dates_again", "ask_question", "change_cost", "change_good_to_know", "change_person", "change_planned_cost", "change_trip", "check_off", "delete_trip", "get_house", "get_lists_and_costs", "get_trip", "get_trips", "pick_dates", "remove_cost", "remove_dates", "remove_from_list", "remove_house", "remove_person", "remove_picture", "remove_plan_item", "remove_planned_cost", "remove_question", "save_house", "save_plan_item", "say_bringing", "set_coming", "set_wants", "settle_question", "start_trip", "vote", "whats_left"]);
   });
 });
