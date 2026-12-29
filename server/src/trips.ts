@@ -3,11 +3,11 @@ import { type DB, newId, newToken, sha256, tx } from "./db.ts";
 import { HttpError } from "./errors.ts";
 import { type Body, clock, day, link, notPast, oneOf, text, whole, yes } from "./check.ts";
 import { partKey, photosOf, roomsOf, staysOf } from "./stays.ts";
-import { ITEM_KINDS, PARTS, SCENES, type Answer, type Cost, type Item, type Part, type Person, type Scene, type TripCard, type TripView, type Wants } from "../../shared/types.ts";
+import { ITEM_KINDS, PARTS, SCENES, STATUSES, type Answer, type Cost, type Item, type Part, type Person, type Scene, type TripCard, type TripView, type Wants } from "../../shared/types.ts";
 import { datesOf, setDates, span } from "./dates.ts";
 import { datesLeft } from "../../shared/when.ts";
 import { type Account, accountOf, keep } from "./accounts.ts";
-import { isIdea, isReady } from "../../shared/rules.ts";
+import { isIdea, isReady, isSkipped } from "../../shared/rules.ts";
 import { leavePlanned, plannedOf } from "./planned.ts";
 
 export interface TripRow { id: string; title: string; /** '' for both until the dates are picked. */ starts_on: string; ends_on: string; asking: number; dates_by: string | null; token: string; notes: string; scene: Scene; draft_days: number }
@@ -219,7 +219,8 @@ function itemsOf(db: DB, tripId: string): Item[] {
   const rows = db.prepare("SELECT * FROM items WHERE trip_id = ? ORDER BY day IS NULL, day, draft_day, at IS NULL, at, rowid").all(tripId) as unknown as (Omit<Item, "draftDay" | "driveMinutes" | "addedBy" | "in" | "out" | "book" | "bookBy"> & { draft_day: number | null; drive_minutes: number | null; added_by: string | null; book: number; book_by: string | null })[];
   return rows.map((r) => ({
     id: r.id, kind: r.kind, title: r.title, day: r.day, draftDay: r.draft_day, at: r.at, until: r.until, place: r.place, note: r.note, url: r.url, confirmation: r.confirmation,
-    driveMinutes: r.drive_minutes, addedBy: r.added_by, book: !!r.book, bookBy: r.book_by, booker: r.booker,
+    // What was said about it on a day doesn't follow it back to the ideas.
+    status: isIdea({ day: r.day, draftDay: r.draft_day }) ? "firm" : r.status, driveMinutes: r.drive_minutes, addedBy: r.added_by, book: !!r.book, bookBy: r.book_by, booker: r.booker,
     in: who.filter((w) => w.item_id === r.id && w.coming).map((w) => w.person_id),
     out: who.filter((w) => w.item_id === r.id && !w.coming).map((w) => w.person_id),
   }));
@@ -288,12 +289,14 @@ export function saveItem(db: DB, on: Me, id: string | null, b: Body): string {
   const bookBy = book ? day(v("bookBy"), "The day to book it by") : null;
   // Only checked when one of the two changes, so an older plan can still be edited.
   if (bookBy && on_ && bookBy > on_ && (bookBy !== old?.bookBy || on_ !== old?.day)) throw new HttpError(400, "The day to book it by is after the day it's on.");
+  const status = oneOf(v("status") ?? "firm", STATUSES, "How firm it is");
+  if (!placed && b.status !== undefined && status !== "firm") throw new HttpError(400, "Only something on a day can be optional or skipped. Put it on a day first.");
   // An idea that was on the plan keeps its times.
   const timed = placed || !!old?.at;
-  const row = [oneOf(v("kind") ?? "do", ITEM_KINDS, "What it is"), text(v("title"), "What it is", 100, true), on_, timed ? at : null, timed ? until : null, text(v("place"), "Where it is", 200), text(v("note"), "The note", 600), link(v("url")), text(v("confirmation"), "The confirmation number", 60), whole(v("driveMinutes"), "The driving time", 1440), book ? 1 : 0, bookBy, draft] as const;
+  const row = [oneOf(v("kind") ?? "do", ITEM_KINDS, "What it is"), text(v("title"), "What it is", 100, true), on_, timed ? at : null, timed ? until : null, text(v("place"), "Where it is", 200), text(v("note"), "The note", 600), link(v("url")), text(v("confirmation"), "The confirmation number", 60), whole(v("driveMinutes"), "The driving time", 1440), book ? 1 : 0, bookBy, draft, placed ? status : "firm"] as const;
   if (id) {
     tx(db, () => {
-      db.prepare("UPDATE items SET kind = ?, title = ?, day = ?, at = ?, until = ?, place = ?, note = ?, url = ?, confirmation = ?, drive_minutes = ?, book = ?, book_by = ?, draft_day = ? WHERE id = ?").run(...row, id);
+      db.prepare("UPDATE items SET kind = ?, title = ?, day = ?, at = ?, until = ?, place = ?, note = ?, url = ?, confirmation = ?, drive_minutes = ?, book = ?, book_by = ?, draft_day = ?, status = ? WHERE id = ?").run(...row, id);
       // Once it's booked, nobody is still booking it.
       if (!book) db.prepare("UPDATE items SET booker = NULL WHERE id = ?").run(id);
     });
@@ -301,14 +304,14 @@ export function saveItem(db: DB, on: Me, id: string | null, b: Body): string {
   }
   const made = newId();
   tx(db, () => {
-    db.prepare("INSERT INTO items (kind, title, day, at, until, place, note, url, confirmation, drive_minutes, book, book_by, draft_day, id, trip_id, added_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(...row, made, on.trip.id, on.me.id);
+    db.prepare("INSERT INTO items (kind, title, day, at, until, place, note, url, confirmation, drive_minutes, book, book_by, draft_day, status, id, trip_id, added_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(...row, made, on.trip.id, on.me.id);
     // Whoever suggests something wants to do it.
     if (!placed) db.prepare("INSERT INTO item_people (item_id, person_id, coming) VALUES (?, ?, 1)").run(made, on.me.id);
   });
   return made;
 }
 const itemIn = (db: DB, on: Me, id: string) => {
-  const i = db.prepare("SELECT id, added_by, day, draft_day AS draftDay FROM items WHERE id = ? AND trip_id = ?").get(id, on.trip.id) as { id: string; added_by: string | null; day: string | null; draftDay: number | null } | undefined;
+  const i = db.prepare("SELECT id, added_by, day, draft_day AS draftDay, status FROM items WHERE id = ? AND trip_id = ?").get(id, on.trip.id) as { id: string; added_by: string | null; day: string | null; draftDay: number | null; status: Item["status"] } | undefined;
   if (!i) throw new HttpError(404, "That isn't here anymore.");
   return i;
 };
@@ -320,10 +323,11 @@ export function removeItem(db: DB, on: Me, id: string) {
 /** Which planner is going to book something, or nobody (null). Planners put themselves or each other down. */
 export function setBooker(db: DB, on: Me, id: string, b: Body) {
   planning(on);
-  itemIn(db, on, id);
+  const item = itemIn(db, on, id);
   const who = b.person == null ? null : personIn(on, b.person as string);
   if (who && !who.planner) throw new HttpError(400, `${who.name} isn't planning the trip. Only someone planning it can be put down to book something.`);
   if (who && !(db.prepare("SELECT book FROM items WHERE id = ?").get(id) as { book: number }).book) throw new HttpError(409, "That doesn't need booking anymore.");
+  if (who && !isIdea(item) && isSkipped(item)) throw new HttpError(409, "That's marked as skipped, so it doesn't need booking.");
   db.prepare("UPDATE items SET booker = ? WHERE id = ?").run(who?.id ?? null, id);
 }
 /** In, out, or neither again (null). Your own, unless a planner is saying it for someone who told them. */

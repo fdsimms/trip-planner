@@ -247,6 +247,8 @@ export const MIGRATIONS: string[] = [
   `ALTER TABLE people ADD COLUMN arrives TEXT; ALTER TABLE people ADD COLUMN leaves TEXT;`,
   // Who's going to book something that isn't booked yet.
   `ALTER TABLE items ADD COLUMN booker TEXT REFERENCES people(id) ON DELETE SET NULL;`,
+  // How firm something on the plan is: STATUSES (shared/types.ts).
+  `ALTER TABLE items ADD COLUMN status TEXT NOT NULL DEFAULT 'firm';`,
 ];
 
 export function openDb(path: string): DB {

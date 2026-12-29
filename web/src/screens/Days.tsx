@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Item, ItemKind } from "../../../shared/types.ts";
 import { daysBetween, weekdayText } from "../../../shared/dates.ts";
-import { isIdea, notPicked, stayOn, yourDay, sleepsOn, thereOn, sleepers } from "../../../shared/rules.ts";
+import { isIdea, isSkipped, needsBooking, notPicked, stayOn, yourDay, sleepsOn, thereOn, sleepers } from "../../../shared/rules.ts";
 import { directions, driveText, go, mapOf, names, nameOf, site, timeText, useTrip } from "../ctx.ts";
 import { BookIt, bookText, bookerText } from "../Booking.tsx";
 import { Dates } from "./Dates.tsx";
@@ -64,7 +64,7 @@ export function DayPlan({ day = "", draft, title, past, sleep }: { day?: string;
   const { mine, others } = yourDay(items, me);
   const away = !thereOn(me, day) ? (me.arrives && day < me.arrives ? "You're not there yet" : "You've left") : null;
   const moment = day === me.arrives ? "You arrive" : day === me.leaves ? "You leave" : null;
-  const drive = mine.reduce((n, i) => n + (i.driveMinutes ?? 0), 0);
+  const drive = mine.reduce((n, i) => n + (isSkipped(i) ? 0 : (i.driveMinutes ?? 0)), 0);
   const waiting = planner ? notPicked(items, trip.people) : [];
   return (
     <section className={`day ${past ? "past" : ""}`}>
@@ -75,7 +75,7 @@ export function DayPlan({ day = "", draft, title, past, sleep }: { day?: string;
         {mine.map((i) => (
           <li key={i.id}><button type="button" className="line" onClick={() => setOpen(i.id)}>
             <span className={`dot ${i.kind}`}><Icon name={i.kind} size={20} /></span>
-            <span className="grow"><b>{i.title}</b>{i.place && <span className="soft">{i.place}</span>}{i.book && <span className="tag no">{bookText(i, today)}</span>}{i.booker && <span className="soft">{bookerText(i, trip)}</span>}</span>
+            <span className="grow"><b>{i.title}</b>{i.place && <span className="soft">{i.place}</span>}{needsBooking(i) && <span className="tag no">{bookText(i, today)}</span>}{needsBooking(i) && i.booker && <span className="soft">{bookerText(i, trip)}</span>}</span>
             {i.at && <time>{timeText(i.at)}</time>}
           </button></li>
         ))}
@@ -108,7 +108,7 @@ export function ItemSheet({ item, onClose }: { item: Item; onClose: () => void }
   return (
     <Sheet title={item.title} onClose={onClose}>
       <div>{item.day && <p><b>{weekdayText(item.day)}</b></p>}{item.draftDay && <p><b>Day {item.draftDay}</b></p>}{item.at && <p>{timeText(item.at)}{item.until ? ` to ${timeText(item.until)}` : ""}</p>}{item.driveMinutes ? <p>{driveText(item.driveMinutes)} of driving</p> : null}</div>
-      {item.book && <BookIt item={item} />}
+      {needsBooking(item) && <BookIt item={item} />}
       {item.note && <p className="pre">{item.note}</p>}
       {item.confirmation && <p>Confirmation number<br /><b className="code">{item.confirmation}</b></p>}
       {item.place && <div className="row"><a className="btn" href={mapOf(item.place)} target="_blank" rel="noreferrer">See it on a map</a><a className="btn" href={directions(item.place)} target="_blank" rel="noreferrer">Directions</a></div>}
