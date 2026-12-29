@@ -1,5 +1,6 @@
 import { addDays } from "../../shared/dates.ts";
 import { APP_NAME } from "../../shared/app.ts";
+import { yourDay } from "../../shared/rules.ts";
 import type { TripView } from "../../shared/types.ts";
 
 const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/\r?\n/g, "\\n").replace(/([,;])/g, "\\$1");
@@ -14,7 +15,7 @@ const fold = (line: string) => {
 };
 const ymd = (d: string) => d.replaceAll("-", "");
 
-/** The trip as a calendar file. Times have no zone, so 9:00 is 9:00 wherever the phone is: that's what a plan means. */
+/** The trip as a calendar file, with what this person is doing (yourDay). Times have no zone, so 9:00 is 9:00 wherever the phone is: that's what a plan means. */
 export function calendarFile(trip: TripView, stamp: Date): string {
   const now = stamp.toISOString().replace(/[-:]|\.\d+/g, "");
   const ev = (id: string, title: string, when: string[], place: string, note: string) =>
@@ -22,7 +23,7 @@ export function calendarFile(trip: TripView, stamp: Date): string {
   const days = (from: string, to: string) => [`DTSTART;VALUE=DATE:${ymd(from)}`, `DTEND;VALUE=DATE:${ymd(to)}`];
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", `PRODID:-//${APP_NAME}//EN`, "CALSCALE:GREGORIAN", `X-WR-CALNAME:${esc(trip.title)}`];
   for (const s of trip.stays) if (s.booked && s.checkIn && s.checkOut) lines.push(...ev(s.id, `Staying at ${s.title}`, days(s.checkIn, s.checkOut), s.address || s.town, [s.arriveNote, s.confirmation && `Confirmation: ${s.confirmation}`].filter(Boolean).join("\n")));
-  for (const i of trip.items) {
+  for (const i of yourDay(trip.items, trip.me).mine) {
     if (!i.day) continue;
     const time = (day: string, t: string) => `${ymd(day)}T${t.replace(":", "")}00`;
     // Ending earlier on the clock than it starts means the next day.

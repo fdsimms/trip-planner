@@ -1,5 +1,5 @@
 import { addDays, daysBetween } from "./dates.ts";
-import { PARTS, type Answer, type GivenAnswer, type Part, type Person, type Stay, type StayFacts, type Wants } from "./types.ts";
+import { PARTS, type Answer, type GivenAnswer, type Item, type Part, type Person, type Stay, type StayFacts, type Wants } from "./types.ts";
 
 /** How far someone has got with a house. An answer about something that has changed since doesn't count. */
 export interface Standing<P = Person> {
@@ -40,3 +40,26 @@ export const ANSWERS: Record<Answer, string> = { works: "Works for me", unsure: 
 
 /** Whether nothing is waiting for someone: they've said what they want, looked at every house, and answered every open question and set of dates. */
 export const isReady = (person: { id: string; wants: Wants | string | null }, stays: Stay[], openQuestions: number, dates: number): boolean => !!person.wants && !waitingFor(stays, person).length && !openQuestions && !dates;
+
+// Splitting up. A split is only two things on the plan at the same time with different people in them.
+
+const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3));
+/** Whether two things on the plan are at the same time. One with no end is taken to last an hour, and one with no start is at no time. */
+export function sameTime(a: Pick<Item, "day" | "at" | "until">, b: Pick<Item, "day" | "at" | "until">): boolean {
+  if (!a.day || a.day !== b.day || !a.at || !b.at) return false;
+  const span = (at: string, until: string | null) => [minutes(at), until ? minutes(until) + (until <= at ? 1440 : 0) : minutes(at) + 60];
+  const [[from, to], [start, end]] = [span(a.at, a.until), span(b.at, b.until)];
+  return from < end && start < to;
+}
+/** The plan as it is for one person: what they're doing, and what's left to others. Something they said isn't for them is
+ *  others', and so is something they haven't answered that's at the same time as something they're in for. */
+export function yourDay<I extends Item>(items: I[], person: string): { mine: I[]; others: I[] } {
+  const isMine = (i: I) => i.in.includes(person) || (!i.out.includes(person) && !items.some((o) => o !== i && o.in.includes(person) && sameTime(i, o)));
+  return { mine: items.filter(isMine), others: items.filter((i) => !isMine(i)) };
+}
+/** Who still has to say which way they're going where there's a choice: things at the same time, none of which they're in for,
+ *  and at least one of which they haven't turned down. */
+export function notPicked<P extends { id: string }>(items: Item[], people: P[]): P[] {
+  const choices = items.map((i) => items.filter((o) => o === i || sameTime(i, o))).filter((c) => c.length > 1);
+  return people.filter((p) => choices.some((c) => !c.some((i) => i.in.includes(p.id)) && !c.every((i) => i.out.includes(p.id))));
+}

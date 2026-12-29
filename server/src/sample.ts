@@ -80,6 +80,11 @@ if (from > today) {
   await item(robin, { kind: "flight", title: "Fly home", day: d(7), at: "16:20", until: "19:45", book: true, bookBy: d(-30) });
   await item(robin, { kind: "do", title: "Puffin boat tour", place: "Gull Cove Wharf", book: true, bookBy: d(-37), note: "It fills up early in the summer." });
 } else await item(robin, { kind: "flight", title: "Fly home", day: d(7), at: "16:20", until: "19:45", confirmation: "QX9M4B" });
+// An evening where people split up.
+const planned = async (title: string) => ((await robin("GET", T)) as TripView).items.find((i) => i.title === title)!.id;
+await item(robin, { kind: "do", title: "Hockey game", day: d(1), at: "19:00", until: "21:30", place: "Gull Cove Arena" });
+await item(robin, { kind: "do", title: "Stay home with the dog", day: d(1), at: "19:00", until: "21:30" });
+for (const [title, who] of [["Hockey game", [r, p, l]], ["Stay home with the dog", [s]]] as const) for (const person of who) await robin("PUT", `${T}/items/${await planned(title)}/coming`, { coming: true, person });
 await item(lee, { title: "Hike to the falls", place: "Birch Pond", note: "An easy hour each way." });
 await item(sam, { title: "Kayak on the pond" });
 await item(pat, { kind: "eat", title: "The bakery with the blue door", place: "Gull Cove" });
