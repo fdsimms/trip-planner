@@ -292,6 +292,8 @@ export const MIGRATIONS: string[] = [
     PRIMARY KEY (planner_id, person_id, stay_id)
   );
   `,
+  // Where the trip's clock is, such as America/Halifax. '' uses each phone's own.
+  `ALTER TABLE trips ADD COLUMN time_zone TEXT NOT NULL DEFAULT '';`,
 ];
 
 export function openDb(path: string): DB {

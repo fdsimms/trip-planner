@@ -82,6 +82,7 @@ function Plan({ short, codes }: { short: boolean; codes: boolean }) {
               {tonight && <Row time="Tonight" name={tonight.title}>
                 {!short && arriving && <>
                   {(tonight.address || tonight.town) && <span className="block">{tonight.address || tonight.town}</span>}
+                  {tonight.checkInFrom && <span className="block">Check in from {timeText(tonight.checkInFrom)}</span>}
                   {codes && tonight.doorCode && <span className="block">Door code: {tonight.doorCode}</span>}
                   {codes && tonight.arriveNote && <span className="block pre">{tonight.arriveNote}</span>}
                   {codes && tonight.confirmation && <span className="block">Confirmation: {tonight.confirmation}</span>}

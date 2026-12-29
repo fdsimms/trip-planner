@@ -4,7 +4,7 @@ import { refundShort } from "../../../shared/refunds.ts";
 import { dayText, rangeText } from "../../../shared/dates.ts";
 import { compareCells, PART_TITLES, bookedOn, KIND_TEXT } from "../../../shared/parts.ts";
 import { ANSWERS, everyoneHappy, share, sleepers, standing, stayOn, staysHere } from "../../../shared/rules.ts";
-import { directions, go, names, send, site, useTrip } from "../ctx.ts";
+import { timeText, directions, go, names, send, site, useTrip } from "../ctx.ts";
 import { Btn, Head, Icon, Nothing } from "../ui.tsx";
 import { AroundArt, Face } from "../art.tsx";
 import { linkFor } from "./People.tsx";
@@ -93,6 +93,14 @@ export function Tonight({ night }: { night: string }) {
   if (!s) return null;
   return <section className="call calm"><h2>Tonight: {s.title}</h2><Arriving stay={s} /></section>;
 }
+/** When to be there and when to be out, on the place's page. */
+function Times({ stay: s }: { stay: Stay }) {
+  return <>
+    {s.checkInFrom && <p>Check in from {timeText(s.checkInFrom)}</p>}
+    {s.checkOutBy && <p>Check out by {timeText(s.checkOutBy)}</p>}
+    {s.leaveNote && <p className="pre"><b>Before you leave</b><br />{s.leaveNote}</p>}
+  </>;
+}
 function Arriving({ stay: s }: { stay: Stay }) {
   const place = s.address || (s.lat != null ? `${s.lat},${s.lng}` : "");
   return (
@@ -126,7 +134,7 @@ export function HousePage({ id }: { id: string }) {
         <Cover stay={s} />
         <div>{KIND_TEXT[s.kind] && <p>{KIND_TEXT[s.kind]}</p>}<p><b>{s.booked ? "Booked" : "Not booked"}</b></p>{bookedOn(s) && <p>{s.booked ? "Booked" : "Listed"} on {bookedOn(s)}</p>}{s.checkIn && s.checkOut && <p>{rangeText(s.checkIn, s.checkOut)}</p>}{(s.who.length > 0 || !inIt) && <p><b>{stayingText(s, trip.people, me)}</b></p>}{refundShort(s) && <p className="soft pre">{refundShort(s)}</p>}</div>
         {inIt && s.shown && mine.left.length > 0 && <div className="call"><h2>{mine.left.length === 5 ? "Look at it one part at a time" : `${mine.left.length} ${mine.left.length === 1 ? "part" : "parts"} left to look at`}</h2><p>{s.answerBy ? `Please answer by ${dayText(s.answerBy)}.` : "It takes a few minutes."}</p><a className="btn dark" href={`${T}/look/${s.id}`}>Look around</a></div>}
-        {s.booked && (s.address || s.doorCode || s.arriveNote || s.confirmation) && <section><h2>Getting in</h2><Arriving stay={s} /></section>}
+        {s.booked && (s.address || s.doorCode || s.arriveNote || s.confirmation || s.checkInFrom || s.checkOutBy || s.leaveNote) && <section><h2>Getting in and out</h2><div className="stack tight"><Times stay={s} /><Arriving stay={s} /></div></section>}
         {s.url && <a href={s.url} target="_blank" rel="noreferrer">See the listing on {site(s.url)}</a>}
       </div><div className="stack">
         {inIt && s.shown && !mine.left.length && (<section><h2>What you said</h2><ul className="rows">{s.answers.filter((a) => a.personId === me.id).map((a) => <li key={a.part} className="line"><span className="grow">{PART_TITLES[a.part]}</span><b className={`tag ${a.answer}`}>{ANSWERS[a.answer]}</b></li>)}</ul><a className="btn" href={`${T}/look/${s.id}`}>Look again, or change an answer</a></section>)}
