@@ -23,6 +23,37 @@ describe("getting there and home", () => {
   });
 });
 
+describe("a flight on the plan", () => {
+  const fly = async (t: Awaited<ReturnType<typeof trip>>, day: string, at: string, until: string) => {
+    await t.robin.ok("POST", `${t.T}/items`, { kind: "flight", title: `Flight ${at}`, day, at, until });
+    return (await t.view(t.robin)).items.find((i) => i.title === `Flight ${at}`)!.id;
+  };
+  const times = async (t: Awaited<ReturnType<typeof trip>>, way: "there" | "home") => legs(await t.view(t.robin), way).said.map((l) => [l.at, l.people.map((p) => p.name)]);
+  it("says when everyone gets there and leaves, until they say otherwise", async () => {
+    const t = await trip();
+    await fly(t, "2027-07-10", "09:15", "12:40");
+    await fly(t, "2027-07-17", "16:20", "19:45");
+    expect(await times(t, "there")).toEqual([["12:40", ["Robin", "Pat", "Lee"]]]);
+    expect(await times(t, "home")).toEqual([["16:20", ["Robin", "Pat", "Lee"]]]);
+    await t.pat.ok("PUT", `${t.T}/travel/${t.ids.pat}`, { way: "there", how: "drive", at: "18:00" });
+    expect(await times(t, "there")).toEqual([["12:40", ["Robin", "Lee"]], ["18:00", ["Pat"]]]);
+  });
+  it("is only theirs once someone is in for it, and a choice isn't guessed", async () => {
+    const t = await trip();
+    const early = await fly(t, "2027-07-10", "09:00", "12:00");
+    await fly(t, "2027-07-10", "10:00", "13:00");
+    expect(await times(t, "there")).toEqual([]);
+    await t.pat.ok("PUT", `${t.T}/items/${early}/coming`, { coming: true });
+    expect(await times(t, "there")).toEqual([["12:00", ["Pat"]], ["13:00", ["Robin", "Lee"]]]);
+  });
+  it("takes the end of a connection on the way there", async () => {
+    const t = await trip();
+    await fly(t, "2027-07-10", "06:00", "08:00");
+    await fly(t, "2027-07-10", "09:00", "12:00");
+    expect((await times(t, "there"))[0][0]).toBe("12:00");
+  });
+});
+
 describe("cars", () => {
   const add = async (t: Awaited<ReturnType<typeof trip>>, facts: object = {}) => (await t.pat.ok("POST", `${t.T}/cars`, { title: "The van", driver: t.ids.pat, seats: 2, ...facts })).cars[0].id as string;
   it("fills up, and the driver has one of the seats", async () => {

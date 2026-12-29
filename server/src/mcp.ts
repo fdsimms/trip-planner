@@ -11,7 +11,7 @@ import { accountOf } from "./accounts.ts";
 import { removeSent } from "./inbox.ts";
 import * as T from "./trips.ts";
 import { removeCar, saveCar, setRiding, setTravel } from "./travel.ts";
-import { onBoard, seatsLeft } from "../../shared/travel.ts";
+import { going, onBoard, seatsLeft } from "../../shared/travel.ts";
 import { APP_NAME } from "../../shared/app.ts";
 import { plannedLines, plannedShare, settleUp, shares } from "../../shared/costs.ts";
 import { removePlanned, savePlanned } from "./planned.ts";
@@ -141,7 +141,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     return json({
       id: t.id, title: t.title, scene: t.scene, startsOn: t.startsOn, endsOn: t.endsOn, timeZone: t.timeZone || null, youAre: me.name, youPlanIt: me.planner,
       people: t.people.map((p) => trim({ name: p.name, planner: p.planner || null, hasOpenedIt: p.joined, arrives: p.arrives, leaves: p.leaves, wantsInAHouse: p.wants })),
-      gettingThereAndHome: (t.travel ?? []).map((x) => trim({ person: n(x.personId), way: x.way, how: x.how, at: x.at, note: x.note })),
+      gettingThereAndHome: t.people.flatMap((p) => WAYS.flatMap((way) => { const g = going(t, p, way); return g ? [trim({ person: p.name, way, how: g.how, at: g.at, note: g.note, fromFlightOnThePlan: g.flight?.title })] : []; })),
       cars: (t.cars ?? []).map((c) => trim({ id: c.id, title: c.title, driver: c.driver && n(c.driver), seats: c.seats, seatsOpen: seatsLeft(c), inIt: onBoard(c).map(n), note: c.note })),
       datesPeopleAreChoosingFrom: t.dates.asking ? { answerBy: t.dates.answerBy, bestFirst: bestFirst(t.dates.choices, t.people).map((c) => { const w = whoSaid(c, t.people); const l = (p: { name: string }[]) => p.map((x) => x.name); return { id: c.id, from: c.from, to: c.to, works: l(w.works), couldMakeItWork: l(w.maybe), cant: l(w.no), hasntAnswered: l(w.quiet) }; }), notes: t.dates.notes.map((x) => `${n(x.personId)}: ${x.text}`) } : null,
       houses: t.stays.map((s) => trim({ id: s.id, title: s.title, town: s.town, booked: s.booked, who: sleepers(s, t.people).length < t.people.length ? sleepers(s, t.people).map((p) => p.name) : null, everyoneCanSeeIt: s.shown, checkIn: s.checkIn, checkOut: s.checkOut })),

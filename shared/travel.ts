@@ -1,4 +1,5 @@
-import type { Away, Car, How, Travel, Way } from "./types.ts";
+import { isSkipped, sameTime, yourDay } from "./rules.ts";
+import type { Away, Car, How, Item, Travel, Way } from "./types.ts";
 
 export const HOW_NAMES: Record<How, string> = { fly: "Flying", drive: "Driving", ride: "Getting a ride", train: "By train", bus: "By bus", ferry: "By ferry", other: "Another way" };
 
@@ -9,12 +10,35 @@ export const mayChangeCar = (car: Pick<Car, "addedBy" | "driver">, me: string, p
 /** Who can be put down to drive. Only a planner puts someone else in the driver's seat, or takes them out of it. */
 export const mayPickDriver = (was: string | null, now: string | null, me: string, planner: boolean): boolean => planner || was === now || ((!was || was === me) && (!now || now === me));
 
+type Trip = { startsOn: string | null; endsOn: string | null; items: Item[]; travel?: Travel[] };
+export interface Going { how: How; at: string | null; note: string; /** The flight on the plan this came from, when they haven't said. */ flight?: Item }
+
+/**
+ * How someone is getting there or home: what's been said, or else a flight on the plan on their first or last day. A flight
+ * that people have said they're in for is theirs alone, and one nobody has is everyone's who hasn't turned it down.
+ * Two at the same time are a choice, so neither counts until they're in for one.
+ */
+export function going(trip: Trip, person: Away & { id: string }, way: Way): Going | undefined {
+  const said = trip.travel?.find((x) => x.personId === person.id && x.way === way);
+  if (said) return said;
+  // On a trip of one day there's no telling the flight there from the flight home.
+  if (trip.startsOn === trip.endsOn) return;
+  const day = way === "there" ? (person.arrives ?? trip.startsOn) : (person.leaves ?? trip.endsOn);
+  if (!day) return;
+  const theirs = yourDay(trip.items.filter((i) => i.day === day), person).mine.filter((i) => i.kind === "flight" && !isSkipped(i) && (i.in.includes(person.id) || !i.in.length));
+  const flights = theirs.filter((i) => i.in.includes(person.id) || !theirs.some((o) => o !== i && sameTime(i, o)));
+  // With a connection, it's the last one in and the first one out. One that lands after midnight gets there another day.
+  const usable = flights.filter((i) => way === "home" || !i.at || !i.until || i.until > i.at).sort((a, b) => (a.at ?? "").localeCompare(b.at ?? ""));
+  const flight = way === "there" ? usable.at(-1) : usable[0];
+  return flight && { how: "fly", at: way === "there" ? flight.until : flight.at, note: "", flight };
+}
+
 export interface Leg<P> { day: string | null; at: string | null; how: How; people: P[] }
 /** Who gets there (or leaves) when, soonest first, with those who come the same way at the same time together. */
-export function legs<P extends Away & { id: string }>(trip: { startsOn: string | null; endsOn: string | null; people: P[]; travel?: Travel[] }, way: Way): { said: Leg<P>[]; quiet: P[] } {
+export function legs<P extends Away & { id: string }>(trip: Trip & { people: P[] }, way: Way): { said: Leg<P>[]; quiet: P[] } {
   const said: Leg<P>[] = [], quiet: P[] = [];
   for (const p of trip.people) {
-    const t = trip.travel?.find((x) => x.personId === p.id && x.way === way);
+    const t = going(trip, p, way);
     if (!t) { quiet.push(p); continue; }
     const day = way === "there" ? (p.arrives ?? trip.startsOn) : (p.leaves ?? trip.endsOn);
     const same = said.find((l) => l.day === day && l.at === t.at && l.how === t.how);
