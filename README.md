@@ -23,8 +23,8 @@ Everyone else opens a link: no password, nothing to install, and an email addres
 - **More** has questions with a few choices, good-to-know notes, lists (to bring, to buy, and your own), who paid for what and who owes whom,
   and who's coming.
 - **Use it from Claude** (More) gives an address to add to Claude as a connector. Then Claude can add a flight from its confirmation email, fill in a
-  house from its listing, add dates to choose from, say what's left to do and draft reminders, as whoever connected it. It can't answer about a house or dates,
-  show one to everyone or see anyone's link.
+  house from its listing, say what's left to do and draft reminders, as whoever connected it. It can do what that person can in the app, saying
+  which dates work and a planner's calls included. It can't answer about a house or see anyone's link.
 
 With no signal, the last copy of the trip and the pictures you've seen still open. You can check off the lists, add to them, add a cost and say
 you're in for something, and it's sent once there's a connection. Other changes need one.

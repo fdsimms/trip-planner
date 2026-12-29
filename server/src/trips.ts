@@ -45,17 +45,19 @@ const insertPerson = (db: DB, tripId: string, name: string, color: number, plann
   db.prepare("INSERT INTO people (id, trip_id, name, color, planner, token) VALUES (?, ?, ?, ?, ?, ?)").run(id, tripId, name, color % 8, planner ? 1 : 0, newToken());
   return id;
 };
-const remember = (db: DB, key: string, tripId: string, personId: string, at: string) => {
-  db.prepare("INSERT INTO devices (key_hash, trip_id, person_id) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET person_id = excluded.person_id").run(sha256(key), tripId, personId);
+const remember = (db: DB, key: string, tripId: string, personId: string, at: string) => rememberAs(db, sha256(key), tripId, personId, at);
+const rememberAs = (db: DB, keyHash: string, tripId: string, personId: string, at: string) => {
+  db.prepare("INSERT INTO devices (key_hash, trip_id, person_id) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET person_id = excluded.person_id").run(keyHash, tripId, personId);
   db.prepare("UPDATE people SET joined_at = COALESCE(joined_at, ?) WHERE id = ?").run(at, personId);
   // Someone who's signed in keeps the trip a link opened.
-  const account = accountOf(db, sha256(key));
+  const account = accountOf(db, keyHash);
   if (account) keep(db, account.id, personId);
 };
 
 const sceneOf = (v: unknown) => oneOf(v, SCENES, "The kind of place");
 
-export function startTrip(db: DB, key: string, b: Body, at: string): string {
+export const startTrip = (db: DB, key: string, b: Body, at: string): string => startTripAs(db, sha256(key), b, at);
+export function startTripAs(db: DB, keyHash: string, b: Body, at: string): string {
   const title = text(b.title, "Where you're going", 60, true);
   // Without either, the dates are still to be agreed on.
   const [from, to] = b.startsOn || b.endsOn ? span(b) : ["", ""];
@@ -67,7 +69,7 @@ export function startTrip(db: DB, key: string, b: Body, at: string): string {
     db.prepare("INSERT INTO trips (id, title, starts_on, ends_on, asking, token, created_at, scene) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(id, title, from, to, from ? 0 : 1, newToken(), at, scene);
     names.forEach((n, i) => {
       const person = insertPerson(db, id, nameOf(n, peopleOf(db, id)), i, i === 0);
-      if (i === 0) remember(db, key, id, person, at);
+      if (i === 0) rememberAs(db, keyHash, id, person, at);
     });
     return id;
   });

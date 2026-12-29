@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import { isPublicAddress } from "../src/fetchPicture.ts";
 import { MAX_WAITING } from "../src/oauth.ts";
-import { type Browser, HOST, setup, trip } from "./helpers.ts";
+import { type Browser, HOST, PNG, setup, trip } from "./helpers.ts";
 
 const VERIFIER = "a-verifier-that-is-long-enough-to-be-one-0123456789";
 const CALLBACK = "https://claude.example/callback";
@@ -173,7 +174,7 @@ describe("what Claude sees", () => {
 });
 
 describe("what Claude changes", () => {
-  it("fills in a place to stay, but can't show it to everyone", async () => {
+  it("fills in a place to stay, seen only by planners", async () => {
     const s = await trip();
     const c = await connect(s, s.robin);
     const made = await c.tool("save_house", { trip_id: s.id, title: "Red cottage", url: "https://stays.example/1", total: 812.5, currency: "CAD", rooms: [{ name: "Loft", bed: "Queen" }] });
@@ -181,11 +182,6 @@ describe("what Claude changes", () => {
     expect(made.data.next).toContain("shown to everyone from the app");
     expect(made.data.notKnownYet).toContain("We don't know what's around it yet");
     expect(await s.stay(s.robin, id)).toMatchObject({ around: "unknown", neighbors: "unknown", spot: "rough", shown: false, booked: false, totalCents: 81250, rooms: [{ name: "Loft", bed: "Queen", shower: "unknown", steps: null }] });
-    for (const more of [{ shown: true }]) {
-      const r = await rpc(s, c.tokens.access_token, "tools/call", { name: "save_house", arguments: { trip_id: s.id, house_id: id, ...more } });
-      expect(JSON.stringify(r.json)).toContain(Object.keys(more)[0]);
-      expect(r.json.result?.isError ?? !!r.json.error).toBe(true);
-    }
     await c.tool("save_house", { trip_id: s.id, house_id: id, around: "alone", neighbors: "far", around_note: "Trees on three sides." });
     expect(await s.stay(s.robin, id)).toMatchObject({ around: "alone", neighbors: "far", aroundNote: "Trees on three sides.", shown: false });
   });
@@ -244,6 +240,155 @@ describe("what Claude changes", () => {
     expect(v.notes).toBe("Car help: 555-0100\nFerry: 555-0101");
   });
 
+  it("fixes and deletes costs, list things and notes, and records a payback", async () => {
+    const s = await trip();
+    const c = await connect(s, s.robin);
+    const ok = async (name: string, args: object) => { const r = await c.tool(name, { trip_id: s.id, ...args }); expect(r.error, r.text).toBe(false); return r; };
+    await ok("add_cost", { title: "Gas", amount: 60, currency: "CAD", paid_by: "me", for: ["Robin", "Pat"] });
+    await ok("add_cost", { title: "Paid back", amount: 30, currency: "CAD", paid_by: "Pat", for: ["Robin"], payback: true });
+    const costs = async () => (await s.view(s.robin)).costs.sort((x, y) => Number(x.payback) - Number(y.payback));
+    const [gas, back] = await costs();
+    await ok("change_cost", { cost_id: gas.id, amount: 43.1 });
+    await ok("change_cost", { cost_id: back.id, amount: 21.55 });
+    expect(await costs()).toMatchObject([
+      { title: "Gas", cents: 4310, currency: "CAD", paidBy: s.ids.robin, split: [s.ids.robin, s.ids.pat], payback: false },
+      { cents: 2155, paidBy: s.ids.pat, split: [s.ids.robin], payback: true },
+    ]);
+    await ok("remove_cost", { cost_id: back.id });
+    expect((await s.view(s.robin)).costs).toHaveLength(1);
+
+    await ok("add_to_list", { list: "buy", things: ["Coffee", "Bread"] });
+    await ok("remove_from_list", { thing_id: (await s.view(s.robin)).packing[0].id });
+    expect((await s.view(s.robin)).packing.map((p) => p.title)).toEqual(["Bread"]);
+
+    for (const line of ["Car help: 555-0100", "Ferry: 555-0101"]) await ok("add_good_to_know", { line });
+    await ok("change_good_to_know", { line: "Car help: 555-0100", new_line: "Car help: 555-0199" });
+    await ok("change_good_to_know", { line: "Ferry: 555-0101", new_line: null });
+    expect((await s.view(s.robin)).notes).toBe("Car help: 555-0199");
+    expect((await c.tool("change_good_to_know", { trip_id: s.id, line: "Not there", new_line: null })).error).toBe(true);
+  });
+
+  it("settles and deletes a question, and takes dates off the list", async () => {
+    const s = await trip();
+    const c = await connect(s, s.robin);
+    const ok = async (name: string, args: object) => { const r = await c.tool(name, { trip_id: s.id, ...args }); expect(r.error, r.text).toBe(false); return r; };
+    await ok("ask_question", { title: "Dinner?", options: ["Fish", "Pizza"] });
+    const [q] = (await s.view(s.robin)).questions;
+    expect((await c.tool("settle_question", { trip_id: s.id, question_id: q.id, decided: "Soup" })).text).toContain("Fish, Pizza");
+    await ok("settle_question", { question_id: q.id, decided: "pizza" });
+    expect((await s.view(s.robin)).questions[0].settled).toBe(1);
+    await ok("settle_question", { question_id: q.id, decided: null });
+    expect((await s.view(s.robin)).questions[0].settled).toBeNull();
+    await ok("remove_question", { question_id: q.id });
+    expect((await s.view(s.robin)).questions).toEqual([]);
+
+    await ok("add_dates", { choices: [{ from: "2027-10-01", to: "2027-10-04" }] });
+    const [choice] = (await ok("get_trip", {})).data.datesPeopleAreChoosingFrom.bestFirst;
+    await ok("remove_dates", { choice_id: choice.id });
+    expect((await s.view(s.robin)).dates.choices).toEqual([]);
+  });
+
+  it("only lets someone who isn't planning fix what's theirs", async () => {
+    const s = await trip();
+    const [robin, pat] = [await connect(s, s.robin), await connect(s, s.pat)];
+    await robin.tool("add_cost", { trip_id: s.id, title: "Gas", amount: 60, currency: "CAD", paid_by: "me" });
+    await robin.tool("ask_question", { trip_id: s.id, title: "Dinner?", options: ["Fish", "Pizza"] });
+    await robin.tool("add_good_to_know", { trip_id: s.id, line: "Hello" });
+    await robin.tool("add_dates", { trip_id: s.id, choices: [{ from: "2027-10-01", to: "2027-10-04" }] });
+    const v = await s.view(s.robin);
+    const refused = async (name: string, args: object) => expect((await pat.tool(name, { trip_id: s.id, ...args })).error, name).toBe(true);
+    await refused("change_cost", { cost_id: v.costs[0].id, amount: 1 });
+    await refused("remove_cost", { cost_id: v.costs[0].id });
+    await refused("settle_question", { question_id: v.questions[0].id, decided: "Fish" });
+    await refused("remove_question", { question_id: v.questions[0].id });
+    await refused("remove_dates", { choice_id: v.dates.choices[0].id });
+    await refused("change_good_to_know", { line: "Hello", new_line: null });
+    expect(await s.view(s.robin)).toEqual(v);
+  });
+
+  it("saves their own dates, vote and wants, and a planner's calls", async () => {
+    const s = await trip();
+    const c = await connect(s, s.robin);
+    const ok = async (name: string, args: object) => { const r = await c.tool(name, { trip_id: s.id, ...args }); expect(r.error, r.text).toBe(false); return r; };
+    await ok("add_dates", { choices: [{ from: "2027-10-01", to: "2027-10-04" }] });
+    const [choice] = (await s.view(s.robin)).dates.choices;
+    await ok("answer_dates", { answers: [{ choice_id: choice.id, answer: "works" }], note: "Any week" });
+    expect((await s.view(s.pat)).dates).toMatchObject({ choices: [{ answers: [{ personId: s.ids.robin, answer: "works" }] }], notes: [{ text: "Any week" }] });
+    await ok("pick_dates", { choice_id: choice.id });
+    expect((await s.view(s.pat)).startsOn).toBe("2027-10-01");
+    await ok("ask_dates_again", {});
+    expect((await s.view(s.pat)).dates.asking).toBe(true);
+    await ok("change_trip", { title: "The north coast", scene: "mountains" });
+    expect(await s.view(s.pat)).toMatchObject({ title: "The north coast", scene: "mountains", startsOn: "2027-10-01", endsOn: "2027-10-04" });
+    await ok("ask_question", { title: "Dinner?", options: ["Fish", "Pizza"] });
+    await ok("vote", { question_id: (await s.view(s.robin)).questions[0].id, choice: "fish" });
+    expect((await s.view(s.robin)).questions[0].mine).toBe(0);
+    expect((await c.tool("set_wants", { trip_id: s.id, around: "nature" })).text).toContain("neighbors, stairs, shower");
+    await ok("set_wants", { around: "nature", neighbors: "far", stairs: "few", shower: "own" });
+    await ok("set_wants", { around: "town" });
+    expect((await s.view(s.robin)).people[0].wants).toEqual({ around: "town", neighbors: "far", stairs: "few", shower: "own", more: "" });
+    await ok("add_person", { name: "Sam" });
+    await ok("change_person", { person: "Sam", name: "Sam B", planner: true });
+    expect((await s.view(s.robin)).people.at(-1)).toMatchObject({ name: "Sam B", planner: true });
+    await ok("remove_person", { person: "Sam B" });
+    expect((await s.view(s.robin)).people).toHaveLength(3);
+    await ok("add_to_list", { list: "bring", things: ["Cooler"] });
+    await ok("say_bringing", { thing_id: (await s.view(s.robin)).packing[0].id, bringing: true });
+    expect((await s.view(s.pat)).packing[0].broughtBy).toBe(s.ids.robin);
+  });
+
+  it("shows a place, moves people between rooms, and deletes it", async () => {
+    const s = await trip();
+    const c = await connect(s, s.robin);
+    const ok = async (name: string, args: object) => { const r = await c.tool(name, { trip_id: s.id, ...args }); expect(r.error, r.text).toBe(false); return r; };
+    const id = (await ok("save_house", { title: "Red cottage", rooms: [{ name: "Loft", people: ["Pat", "me"] }] })).data.id;
+    await ok("save_house", { house_id: id, shown: true, map_spot: { lat: 45.5, lng: -60.25 }, rooms: [{ name: "Den", people: ["Pat"] }, { name: "Loft", rename_to: "Attic" }] });
+    expect(await s.stay(s.pat, id)).toMatchObject({ lat: 45.5, lng: -60.25, rooms: [{ name: "Attic", people: [s.ids.robin] }, { name: "Den", people: [s.ids.pat] }] });
+    await ok("save_house", { house_id: id, map_spot: null, remove_rooms: ["den"] });
+    expect(await s.stay(s.pat, id)).toMatchObject({ lat: null, rooms: [{ name: "Attic" }] });
+    await s.robin.raw("POST", `${s.T}/stays/${id}/photos?kind=road`, PNG);
+    const [picture] = (await ok("get_house", { house_id: id })).data.pictures;
+    await ok("remove_picture", { picture_id: picture.id });
+    expect((await s.stay(s.robin, id)).photos).toEqual([]);
+    await ok("remove_house", { house_id: id });
+    expect((await s.view(s.robin)).stays).toEqual([]);
+  });
+
+  it("won't fetch a picture from a private address", async () => {
+    const s = await trip();
+    const c = await connect(s, s.robin);
+    const id = await s.house();
+    for (const url of ["http://example.com/a.png", "https://127.0.0.1/a.png", "https://[fdaa::1]/a.png", "https://169.254.169.254/x", "https://localhost/a.png", "https://example.com:8443/a.png"]) {
+      expect((await c.tool("add_picture", { trip_id: s.id, house_id: id, url, shows: "road" })).text, url).toContain("Couldn't get that picture");
+    }
+    for (const ip of ["10.0.0.1", "192.168.1.1", "::1", "::ffff:7f00:1", "fd00::1"]) expect(isPublicAddress(ip), ip).toBe(false);
+    expect(isPublicAddress("93.184.216.34")).toBe(true);
+    expect((await s.stay(s.robin, id)).photos).toEqual([]);
+  });
+
+  it("starts a trip only for someone who's signed in, who can then open it", async () => {
+    const s = await trip();
+    const unsigned = await connect(s, s.pat);
+    expect((await unsigned.tool("start_trip", { title: "The lake", your_name: "Pat" })).error).toBe(true);
+    const email = "lee@example.com";
+    await s.lee.ok("POST", "/sign-in", { email, trip: s.id });
+    await s.lee.ok("POST", "/sign-in/code", { email, code: s.codeFor(email) });
+    const c = await connect(s, s.lee);
+    const { data } = await c.tool("start_trip", { title: "The lake", your_name: "Lee", others: ["Pat"] });
+    expect((await s.lee.ok("GET", `/trips/${data.trip_id}`)).title).toBe("The lake");
+    expect((await c.tool("get_trips")).data.trips).toHaveLength(2);
+  });
+
+  it("keeps a planner's calls to planners", async () => {
+    const s = await trip();
+    const c = await connect(s, s.pat);
+    const id = await s.house();
+    const v = await s.view(s.robin);
+    const calls: [string, object][] = [["change_trip", { title: "Mine" }], ["add_person", { name: "Sam" }], ["change_person", { person: "Lee", name: "Leigh" }], ["change_person", { person: "me", planner: true }], ["remove_person", { person: "Lee" }], ["remove_house", { house_id: id }], ["save_house", { house_id: id, shown: false }], ["add_picture", { house_id: id, url: "https://example.com/a.png", shows: "road" }], ["ask_dates_again", {}]];
+    for (const [name, args] of calls) expect((await c.tool(name, { trip_id: s.id, ...args })).text, name).toContain("planning");
+    expect(await s.view(s.robin)).toEqual(v);
+  });
+
   it("adds dates to choose from on a trip without any, and can't answer or pick", async () => {
     const s = setup();
     const robin = s.browser();
@@ -257,7 +402,7 @@ describe("what Claude changes", () => {
     expect((await c.tool("add_dates", { trip_id: id, choices: [...choices, { from: "2027-10-16", to: "2027-10-17" }] })).text).toContain("Added 1. 2 already on the list.");
     const t = (await c.tool("get_trip", { trip_id: id })).data;
     expect([t.startsOn, t.days, t.nightsWithNothingBooked, t.datesPeopleAreChoosingFrom.answerBy]).toEqual([null, [], [], "2027-08-01"]);
-    expect(t.datesPeopleAreChoosingFrom.bestFirst[0]).toEqual({ from: "2027-10-01", to: "2027-10-04", works: [], couldMakeItWork: [], cant: [], hasntAnswered: ["Robin", "Pat"] });
+    expect(t.datesPeopleAreChoosingFrom.bestFirst[0]).toEqual({ id: expect.any(String), from: "2027-10-01", to: "2027-10-04", works: [], couldMakeItWork: [], cant: [], hasntAnswered: ["Robin", "Pat"] });
     const left = (await c.tool("whats_left", { trip_id: id, today: "2027-06-01" })).data;
     expect([left.waitingForYou.sayWhichDatesWork, left.waitingForOthers[0].left]).toEqual([true, ["Which dates work", "What they want in a place to stay"]]);
     expect((await (await connect(s, pat)).tool("add_dates", { trip_id: id, choices })).error).toBe(true);
@@ -288,12 +433,10 @@ describe("what Claude changes", () => {
     expect(s.db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE key_hash LIKE 'app:%'").get()).toMatchObject({ n: 0 });
   });
 
-  it("has no tool for answering about a house or a question, or for links", async () => {
+  it("has no tool for answering about a house, or for links", async () => {
     const s = await trip();
     const c = await connect(s, s.robin);
     const { json } = await rpc(s, c.tokens.access_token, "tools/list");
-    expect(json.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(["add_cost", "add_dates", "add_good_to_know", "add_to_list", "ask_question", "check_off", "get_house", "get_lists_and_costs", "get_trip", "get_trips", "remove_plan_item", "save_house", "save_plan_item", "set_coming", "whats_left"]);
-    const fields = Object.keys(json.result.tools.find((t: { name: string }) => t.name === "save_house").inputSchema.properties);
-    expect(fields).not.toContain("shown");
+    expect(json.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(["add_cost", "add_dates", "add_good_to_know", "add_person", "add_picture", "add_to_list", "answer_dates", "ask_dates_again", "ask_question", "change_cost", "change_good_to_know", "change_person", "change_trip", "check_off", "get_house", "get_lists_and_costs", "get_trip", "get_trips", "pick_dates", "remove_cost", "remove_dates", "remove_from_list", "remove_house", "remove_person", "remove_picture", "remove_plan_item", "remove_question", "save_house", "save_plan_item", "say_bringing", "set_coming", "set_wants", "settle_question", "start_trip", "vote", "whats_left"]);
   });
 });

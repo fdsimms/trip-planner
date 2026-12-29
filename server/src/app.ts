@@ -5,7 +5,7 @@ import { secureHeaders } from "hono/secure-headers";
 import { type DB, newToken, sha256 } from "./db.ts";
 import { HttpError } from "./errors.ts";
 import type { Body } from "./check.ts";
-import { addPhoto, MAX_PHOTO, saveAnswer, saveStay, stayIn } from "./stays.ts";
+import { addPhoto, MAX_PHOTO, removePhoto, removeStay, saveAnswer, saveStay, stayIn } from "./stays.ts";
 import * as T from "./trips.ts";
 import { accountOf, askToSignIn, emailLimit, emailOf, signIn, signOut } from "./accounts.ts";
 import type { Mail } from "./mail.ts";
@@ -125,7 +125,7 @@ export function createApp(db: DB, cfg: Config) {
   const ids = (o: T.Me) => new Set(o.people.map((p) => p.id));
   api.post("/trips/:trip/stays", async (c) => { const o = T.planning(on(c)); const made = saveStay(db, o.trip.id, null, await body(c), ids(o), at()); return c.json({ made, trip: T.tripView(db, on(c)) }); });
   api.patch("/trips/:trip/stays/:id", change((o, b, c) => saveStay(db, T.planning(o).trip.id, id(c), b, ids(o), at())));
-  api.delete("/trips/:trip/stays/:id", change((o, _, c) => { stayIn(db, T.planning(o).trip.id, id(c)); db.prepare("DELETE FROM stays WHERE id = ?").run(id(c)); }));
+  api.delete("/trips/:trip/stays/:id", change((o, _, c) => removeStay(db, T.planning(o).trip.id, id(c))));
   api.put("/trips/:trip/stays/:id/answers", change((o, b, c) => saveAnswer(db, o.trip.id, id(c), o.me, b, o.people.length)));
   api.post("/trips/:trip/stays/:id/photos", async (c) => {
     const o = T.planning(on(c));
@@ -139,7 +139,7 @@ export function createApp(db: DB, cfg: Config) {
   };
   // A picture never changes under its id, so a phone keeps it, and has it with no signal.
   api.get("/trips/:trip/photos/:id", (c) => { const p = photo(on(c), id(c)); return c.body(new Uint8Array(p.bytes), 200, { "Content-Type": p.type, "Cache-Control": "private, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff" }); });
-  api.delete("/trips/:trip/photos/:id", change((o, _, c) => db.prepare("DELETE FROM photos WHERE id = ?").run(photo(T.planning(o), id(c)).id)));
+  api.delete("/trips/:trip/photos/:id", change((o, _, c) => removePhoto(db, T.planning(o).trip.id, id(c))));
 
   api.post("/trips/:trip/items", change((o, b) => T.saveItem(db, o, null, b)));
   api.patch("/trips/:trip/items/:id", change((o, b, c) => T.saveItem(db, o, id(c), b)));
