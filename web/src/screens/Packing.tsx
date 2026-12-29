@@ -14,7 +14,7 @@ export function Packing() {
   const check = (p: PackItem) => <button type="button" className={`check ${p.packed ? "on" : ""}`} role="checkbox" aria-checked={p.packed} aria-label={`${p.title}, ${p.buy ? "bought" : "packed"}`} onClick={() => act("PATCH", `/packing/${p.id}`, { packed: !p.packed })}>{p.packed && <Icon name="check" size={20} />}</button>;
   return (
     <>
-      <Head title="Lists" back={`#/t/${trip.id}/more`} />
+      <Head title="Lists" back={`#/t/${trip.id}/more`}><a className="btn small" href={`#/t/${trip.id}/print/lists`}>Print</a></Head>
       <div className="stack narrow">
         <Choice value={tab} options={[["bring", "To bring"], ["buy", "To buy"], ["mine", "Just mine"]]} onChange={setTab} />
         <p className="soft">{mine ? "Only you can see this list." : buy ? "Groceries, gas and whatever else you need there. Anyone can check things off." : "Things the group needs one of. Say which ones you'll bring."}</p>

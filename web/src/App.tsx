@@ -25,6 +25,7 @@ import { People } from "./screens/People.tsx";
 import { WantsPage } from "./screens/WantsPage.tsx";
 import { Claude, Connect } from "./screens/Connect.tsx";
 import { Email } from "./screens/Email.tsx";
+import { Print } from "./screens/Print.tsx";
 import { Questions } from "./screens/Questions.tsx";
 import { TripSwitch } from "./TripSwitch.tsx";
 
@@ -48,7 +49,7 @@ export function App() {
 
 const TABS: [string, IconName, string][] = [["", "home", "Home"], ["days", "days", "Days"], ["houses", "houses", "Stays"], ["ideas", "ideas", "Ideas"], ["more", "more", "More"]];
 /** Pages that are one column of things to read. */
-const COLUMN = ["more", "notes", "packing", "costs", "people", "questions", "wants", "claude", "email", "dates", "edit"];
+const COLUMN = ["more", "notes", "packing", "costs", "people", "questions", "wants", "claude", "email", "dates", "edit", "print"];
 const UNDER: Record<string, string> = { dates: "more", packing: "more", costs: "more", people: "more", questions: "more", wants: "more", notes: "more", claude: "more", email: "more", house: "houses", look: "houses", edit: "houses" };
 
 function Trip({ id, path }: { id: string; path: string[] }) {
@@ -118,12 +119,12 @@ function Trip({ id, path }: { id: string; path: string[] }) {
   const ctx: Ctx = { trip, me, planner: me.planner, today, act, take, say };
   const [page = "", arg] = path;
   // Until there are dates, choosing them is what the Days tab is for.
-  const at = page === "dates" && !trip.startsOn ? "days" : UNDER[page] ?? page;
+  const at = page === "dates" && !trip.startsOn ? "days" : page === "print" ? (arg === "lists" ? "more" : "days") : UNDER[page] ?? page;
   const choosing = datesLeft(trip, me.id).length > 0;
   const waiting: Record<string, boolean> = { days: choosing && !trip.startsOn, houses: waitingFor(trip.stays, me).length > 0, more: (choosing && !!trip.startsOn) || trip.questions.some((q) => q.mine == null && q.settled == null) };
   const screen = {
     "": <Home />, days: <Days />, dates: <Dates />, houses: <Houses />, house: <HousePage id={arg} />, look: <Look key={arg} id={arg} />, edit: <EditHouse key={arg} id={arg} />, ideas: <Ideas />,
-    more: <More />, notes: <Notes />, packing: <Packing />, costs: <Costs />, people: <People />, wants: <WantsPage />, questions: <Questions />, claude: <Claude />, email: <Email />,
+    more: <More />, notes: <Notes />, packing: <Packing />, costs: <Costs />, people: <People />, wants: <WantsPage />, questions: <Questions />, claude: <Claude />, email: <Email />, print: <Print key={arg} what={arg} />,
   }[page] ?? <Home />;
   return (
     <TripContext.Provider value={ctx}>
