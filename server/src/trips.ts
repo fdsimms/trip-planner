@@ -1,3 +1,4 @@
+import { HANDLES, PAY_KINDS, PAY_NAMES, type PayWays } from "../../shared/pay.ts";
 import { amountsProblem } from "../../shared/costs.ts";
 import { type DB, newId, newToken, sha256, tx } from "./db.ts";
 import { HttpError } from "./errors.ts";
@@ -12,7 +13,7 @@ import { leavePlanned, plannedOf } from "./planned.ts";
 import { addComment, mayTalk, removeComment, sawComments, talkOf, type Thing } from "./comments.ts";
 
 export interface TripRow { id: string; title: string; /** '' for both until the dates are picked. */ starts_on: string; ends_on: string; asking: number; dates_by: string | null; token: string; notes: string; scene: Scene; draft_days: number }
-export interface PersonRow { id: string; trip_id: string; name: string; color: number; planner: number; token: string; wants: string | null; joined_at: string | null; dates_note: string; account_id: string | null; email: string | null; arrives: string | null; leaves: string | null }
+export interface PersonRow { id: string; trip_id: string; name: string; color: number; planner: number; token: string; wants: string | null; joined_at: string | null; dates_note: string; account_id: string | null; email: string | null; arrives: string | null; leaves: string | null; pay: string | null }
 export interface Me { trip: TripRow; me: { id: string; name: string; planner: boolean }; person: PersonRow; people: PersonRow[]; /** Who this browser is signed in as, if anyone. */ account?: Account }
 
 const NOT_ON_IT = "This trip doesn't exist, or you aren't on it. Open the link you were sent, or sign in.";
@@ -188,6 +189,18 @@ export function changePerson(db: DB, on: Me, id: string, b: Body) {
     if (!yes(b.planner)) db.prepare("UPDATE items SET booker = NULL WHERE booker = ?").run(id);
   }
 }
+/** Only your own, planners too: whoever changes it says where other people's money goes. */
+export function setPay(db: DB, on: Me, b: Body) {
+  const pay: PayWays = {};
+  for (const k of PAY_KINDS) {
+    const handle = HANDLES[k];
+    const v = text(b[k], PAY_NAMES[k], 100).replace(handle ? /^[@$]+/ : /^$/, "");
+    if (!v) continue;
+    if (handle && !handle.test(v)) throw new HttpError(400, `Type just your ${PAY_NAMES[k]} name, without spaces or a web address.`);
+    pay[k] = v;
+  }
+  db.prepare("UPDATE people SET pay = ? WHERE id = ?").run(Object.keys(pay).length ? JSON.stringify(pay) : null, on.me.id);
+}
 /** The old link stops working, and so does every phone and computer that used it. Your own stays signed in here. */
 export function freshLink(db: DB, key: string, on: Me, id: string) {
   personIn(planning(on), id);
@@ -264,7 +277,7 @@ export function tripView(db: DB, on: Me): TripView {
     id: p.id, title: p.title, mine: !!p.owner_id, buy: !!p.buy, broughtBy: p.brought_by, packed: !!p.packed }));
   return {
     id: trip.id, title: trip.title, scene: trip.scene, startsOn: trip.starts_on || null, endsOn: trip.ends_on || null, dates, notes: trip.notes, me: me.id, signedIn: !!on.person.account_id && on.account?.id === on.person.account_id,
-    people: people.map((p): Person => ({ id: p.id, name: p.name, color: p.color, planner: !!p.planner, joined: !!p.joined_at, arrives: p.arrives, leaves: p.leaves, email: sees(p.id) ? p.email : null, ready: isReady(p, all, unanswered(p.id), datesLeft({ dates }, p.id).length), wants: sees(p.id) && p.wants ? JSON.parse(p.wants) : null, ...(me.planner ? { unanswered: unanswered(p.id), token: p.token } : {}) })),
+    people: people.map((p): Person => ({ id: p.id, name: p.name, color: p.color, planner: !!p.planner, joined: !!p.joined_at, pay: p.pay ? JSON.parse(p.pay) : {}, arrives: p.arrives, leaves: p.leaves, email: sees(p.id) ? p.email : null, ready: isReady(p, all, unanswered(p.id), datesLeft({ dates }, p.id).length), wants: sees(p.id) && p.wants ? JSON.parse(p.wants) : null, ...(me.planner ? { unanswered: unanswered(p.id), token: p.token } : {}) })),
     stays: all.map((s) => ({ ...s, answers: s.answers.filter((a) => sees(a.personId)) })), items, questions, packing, costs: costsOf(db, trip.id), planned: plannedOf(db, trip.id),
     draftDays: trip.starts_on ? 0 : Math.max(trip.draft_days, ...items.map((i) => i.draftDay ?? 0)),
     ...(me.planner ? { token: trip.token } : {}),
