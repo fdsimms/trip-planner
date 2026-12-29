@@ -1,6 +1,8 @@
 import { type ReactNode, useState } from "react";
 import type { Cost, Planned } from "../../../shared/types.ts";
-import { amountsProblem, plannedLines, plannedShare, settleUp, shares, type PlannedLine } from "../../../shared/costs.ts";
+import { amountsProblem, plannedLines, plannedShare, settleUp, shares, type Owes, type PlannedLine } from "../../../shared/costs.ts";
+import { payWays } from "../../../shared/pay.ts";
+import { MyPaySheet, PaySheet } from "../Pay.tsx";
 import { money } from "../../../shared/parts.ts";
 import { centsText, nameOf, names, toCents, useTrip } from "../ctx.ts";
 import { Btn, Choice, Field, Head, Icon, Nothing, Remove, Sheet } from "../ui.tsx";
@@ -11,6 +13,9 @@ export function Costs() {
   const [paying, setPaying] = useState("");
   const [estimate, setEstimate] = useState<Planned | null>(null);
   const [settling, setSettling] = useState<PlannedLine | null>(null);
+  const [sending, setSending] = useState<Owes | null>(null);
+  const [mineOpen, setMineOpen] = useState(false);
+  const waysFor = (id: string) => payWays(trip.people.find((p) => p.id === id)?.pay);
   const planned = plannedLines(trip);
   const myShare = plannedShare(planned, me.id);
   const forWhom = (l: PlannedLine) => (l.people.length === trip.people.length ? "everyone" : names(l.people.map((p) => you(p))));
@@ -22,7 +27,7 @@ export function Costs() {
       <Head title="Costs" back={`#/t/${trip.id}/more`}><Btn kind="small dark" onClick={() => setOpen("new")}><Icon name="plus" size={20} />Add</Btn></Head>
       <div className="stack narrow">
         {!trip.costs.length && !planned.length && <Nothing title="Nothing to split yet"><p>Add what you pay for as you go. The app works out who owes whom.</p></Nothing>}
-        {trip.costs.length > 0 && <section><h2>{owes.length ? "To be even" : "Everyone is even"}</h2><ul className="rows">{owes.map((o) => paying === o.from + o.to + o.currency ? <li key={paying} className="stack tight"><p>Did {you(o.from)} pay {you(o.to)} {money(o.cents, o.currency)}?</p><div className="row"><Btn kind="small dark" onClick={async () => { if (await act("POST", "/costs", { title: "Paid back", cents: o.cents, currency: o.currency, paidBy: o.from, split: [o.to], payback: true }, "Marked as paid")) setPaying(""); }}>Yes, mark it paid</Btn><Btn kind="small" onClick={() => setPaying("")}>Not yet</Btn></div></li> : <li key={o.from + o.to + o.currency} className="line"><span className="grow">{you(o.from, true)} {o.from === me.id ? "owe" : "owes"} {you(o.to)}<b className="block">{money(o.cents, o.currency)}</b></span>{(o.from === me.id || o.to === me.id || planner) && <Btn kind="small" onClick={() => setPaying(o.from + o.to + o.currency)}>Paid</Btn>}</li>)}</ul></section>}
+        {trip.costs.length > 0 && <section><h2>{owes.length ? "To be even" : "Everyone is even"}</h2><ul className="rows">{owes.map((o) => paying === o.from + o.to + o.currency ? <li key={paying} className="stack tight"><p>Did {you(o.from)} pay {you(o.to)} {money(o.cents, o.currency)}?</p><div className="row"><Btn kind="small dark" onClick={async () => { if (await act("POST", "/costs", { title: "Paid back", cents: o.cents, currency: o.currency, paidBy: o.from, split: [o.to], payback: true }, "Marked as paid")) setPaying(""); }}>Yes, mark it paid</Btn><Btn kind="small" onClick={() => setPaying("")}>Not yet</Btn></div></li> : <li key={o.from + o.to + o.currency} className="line"><span className="grow">{you(o.from, true)} {o.from === me.id ? "owe" : "owes"} {you(o.to)}<b className="block">{money(o.cents, o.currency)}</b></span>{o.from === me.id && waysFor(o.to).length ? <Btn kind="small dark" onClick={() => setSending(o)}>Pay</Btn> : (o.from === me.id || o.to === me.id || planner) && <Btn kind="small" onClick={() => setPaying(o.from + o.to + o.currency)}>Paid</Btn>}</li>)}</ul></section>}
         {planned.length > 0 && <section><h2>Planned</h2><p className="soft">What you expect to spend. Nobody owes anything for these.</p><ul className="rows">{planned.map((l) => {
           const what = <><span className="grow"><b>{l.title}</b>{l.house ? <span className="soft">From the house's price</span> : <span className="soft">{l.each != null ? `${money(l.each, l.currency)} each, for ${forWhom(l)}` : `For ${forWhom(l)}`}</span>}</span><span>{money(l.cents, l.currency)}</span></>;
           return <li key={l.id}>{l.house ? <a className="line" href={`#/t/${trip.id}/house/${l.id}`}>{what}</a> : planner ? <button type="button" className="line" onClick={() => setEstimate(trip.planned.find((p) => p.id === l.id)!)}>{what}</button> : <div className="line">{what}</div>}</li>;
@@ -32,9 +37,12 @@ export function Costs() {
           const what = <><span className="grow"><b>{c.payback ? `${you(c.paidBy, true)} paid ${you(c.split[0])} back` : c.title}</b>{!c.payback && <span className="soft">{you(c.paidBy, true)} paid, for {c.split.length === trip.people.length ? "everyone" : names(c.split.map((p) => you(p)))}</span>}{Object.keys(c.amounts).length > 0 && c.split.includes(me.id) && <span className="soft">Your part is {money(shares(c).get(me.id)!, c.currency)}</span>}</span><span>{money(c.cents, c.currency)}</span></>;
           return <li key={c.id}>{mine ? <button type="button" className="line" onClick={() => setOpen(c)}>{what}</button> : <div className="line">{what}</div>}</li>;
         })}</ul></section>}
+        <ul className="rows"><li><button type="button" className="line" onClick={() => setMineOpen(true)}><span className="grow"><b>How people can pay you</b><span className="soft">{waysFor(me.id).map((w) => w.name).join(", ") || "Nothing added"}</span></span><Icon name="next" /></button></li></ul>
       </div>
       {open && <CostSheet cost={open === "new" ? undefined : open} onClose={() => setOpen(null)} />}
       {estimate && <PlannedSheet planned={estimate} onPaid={() => { setSettling(planned.find((l) => l.id === estimate.id) ?? null); setEstimate(null); }} onClose={() => setEstimate(null)} />}
+      {sending && <PaySheet owes={sending} onClose={() => setSending(null)} />}
+      {mineOpen && <MyPaySheet onClose={() => setMineOpen(false)} />}
       {settling && <CostSheet paying={settling} onClose={() => setSettling(null)} />}
     </>
   );
