@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { setup, trip } from "./helpers.ts";
-import { bestFirst, datesLeft, holidayIn, MOST_CHOICES, spansIn, upsets } from "../../shared/when.ts";
+import { bestFirst, datesLeft, holidayIn, holidayOn, MOST_CHOICES, spansIn, upsets, weeksOf } from "../../shared/when.ts";
 import { rangeText } from "../../shared/dates.ts";
 import { reminder, waitingOn } from "../../shared/remind.ts";
 import type { DateChoice, TripView } from "../../shared/types.ts";
@@ -32,6 +32,12 @@ it("says when a weekend has a holiday in it", () => {
   expect(holidayIn({ from: "2028-05-26", to: "2028-05-29" })).toBe("Monday is Memorial Day");
   expect(holidayIn({ from: "2027-11-20", to: "2027-11-28" })).toBe("November 25 is Thanksgiving");
   expect(holidayIn({ from: "2027-12-30", to: "2028-01-02" })).toBe("Saturday is New Year's Day");
+});
+it("finds the holiday's day and the weeks to draw", () => {
+  expect(holidayOn({ from: "2027-07-03", to: "2027-07-10" })).toEqual({ day: "2027-07-04", name: "Independence Day" });
+  expect(holidayOn({ from: "2027-10-01", to: "2027-10-04" })).toBeUndefined();
+  const days = weeksOf({ from: "2027-07-03", to: "2027-07-11" });
+  expect([days[0], days.at(-1), days.length]).toEqual(["2027-06-27", "2027-07-17", 21]);
 });
 it("puts the dates the fewest people can't make first, and never counts silence as a yes", () => {
   const people = [{ id: "a" }, { id: "b" }, { id: "c" }];

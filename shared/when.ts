@@ -56,11 +56,18 @@ const holidays = (y: number): [string, string][] => [
   [`${y}-01-01`, "New Year's Day"], [nth(y, 0, 1, 3), "Martin Luther King Jr. Day"], [nth(y, 1, 1, 3), "Presidents' Day"], [nth(y, 4, 1, 0), "Memorial Day"], [`${y}-06-19`, "Juneteenth"], [`${y}-07-04`, "Independence Day"],
   [nth(y, 8, 1, 1), "Labor Day"], [nth(y, 9, 1, 2), "Columbus Day"], [`${y}-11-11`, "Veterans Day"], [nth(y, 10, 4, 4), "Thanksgiving"], [`${y}-12-25`, "Christmas Day"],
 ];
-/** "Monday is Columbus Day", or nothing. */
-export function holidayIn({ from, to }: Span): string {
+/** The first holiday inside these days, if there is one. */
+export function holidayOn({ from, to }: Span): { day: string; name: string } | undefined {
   const [day, name] = [from, to].flatMap((d) => holidays(asDate(d).getFullYear())).find(([d]) => d >= from && d <= to) ?? [];
-  return day ? `${nightsBetween(from, to) < 7 ? weekdayName(day) : dayText(day)} is ${name}` : "";
+  return day ? { day, name: name! } : undefined;
 }
+/** "Monday is Columbus Day", or nothing. */
+export function holidayIn(span: Span): string {
+  const h = holidayOn(span);
+  return h ? `${nightsBetween(span.from, span.to) < 7 ? weekdayName(h.day) : dayText(h.day)} is ${h.name}` : "";
+}
+/** The whole weeks, Sunday to Saturday, that these days fall in. */
+export const weeksOf = ({ from, to }: Span) => daysBetween(addDays(from, -asDate(from).getDay()), addDays(to, 6 - asDate(to).getDay()));
 
 /** What picking these would disturb: booked houses with a night outside them, and plans on days that wouldn't be part of the trip. */
 export function upsets<S extends Pick<StayFacts, "booked" | "checkIn" | "checkOut">>(trip: { stays: S[]; items: Pick<Item, "day" | "draftDay">[] }, { from, to }: Span): { stays: S[]; plans: number } {
