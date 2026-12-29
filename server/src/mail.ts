@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { APP_NAME } from "../../shared/app.ts";
+import { type Draft, draftLine } from "../../shared/sent.ts";
+import { dayText } from "../../shared/dates.ts";
 
 export interface Mail { to: string; subject: string; /** For mail apps that don't show HTML. */ text: string; html: string; link: string }
 
@@ -23,6 +25,21 @@ export function problemMail(to: string, m: { subject: string; trip: string; plac
     to, link: m.link, subject: `${m.subject} (${m.trip})`,
     text: `${m.place}\n${m.answer}\n${said}\n\nSee the answers:\n${m.link}\n\nStop these emails for this trip:\n${m.stop}\n`,
     html: `<div style="font-family:system-ui,sans-serif;color:#13262d;max-width:480px;margin:0 auto;padding:24px">${p(m.place, "font-weight:700")}${p(m.answer)}${said && p(said)}<p style="margin:0 0 24px"><a href="${escape(m.link)}" style="display:inline-block;background:#f5bd1f;color:#13262d;font-weight:700;font-size:16px;text-decoration:none;padding:14px 20px;border-radius:12px">See the answers</a></p><p style="margin:0;font-size:14px"><a href="${escape(m.stop)}" style="color:#0d5566">Stop these emails for this trip</a></p></div>`,
+  };
+}
+
+/** Says an email they sent in arrived, and what was read from it. `planner` is who'll check it, or null when that's them. */
+export function sentInMail(to: string, name: string, drafts: Draft[], planner: string | null, link: string): Mail {
+  const read = drafts.map((d) => {
+    const day = d.what === "plan" ? d.day : d.checkIn;
+    return day ? `${draftLine(d)} (${dayText(day)})` : draftLine(d);
+  });
+  const next = planner ? `${planner} will check it and add it to the trip. You don't need to do anything else.` : "Open the trip to check it and add it.";
+  const lines = [`Hi ${name},`, ...(read.length ? ["This is what we read:", ...read] : ["We couldn't read it, but it's been kept."]), read.length ? next : planner ? `${planner} can still see what you sent. You don't need to send it again.` : next];
+  return {
+    to, link, subject: read.length ? "We got what you sent" : "We got it, but couldn't read it",
+    text: `${lines.join("\n\n")}\n\n${link}\n`,
+    html: `<div style="font-family:system-ui,sans-serif;color:#13262d;max-width:480px;margin:0 auto;padding:24px;font-size:16px;line-height:1.5">${lines.map((l) => `<p style="margin:0 0 16px">${escape(l)}</p>`).join("")}<p><a href="${escape(link)}">Open ${APP_NAME}</a></p></div>`,
   };
 }
 

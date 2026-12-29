@@ -28,6 +28,7 @@ export function More() {
     ["email", "Your email", me.email ?? "Add it to get back in from any phone"],
     ["claude", "Use it from Claude", ""],
   ];
+  if (trip.sendsIn) rows.splice(-2, 0, ["send", "Send things in", trip.sent?.length ? `${trip.sent.length} waiting` : "Forward a booking or a screenshot"]);
   const others = trip.people.filter((p) => p.id !== me.id && !p.planner);
   return (
     <>
