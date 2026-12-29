@@ -16,7 +16,7 @@ export function Days() {
   const days = daysBetween(trip.startsOn, trip.endsOn);
   return (
     <>
-      <Head title="Day by day"><a className="btn small" href={`/api/trips/${trip.id}/calendar.ics`} download>Add to calendar</a></Head>
+      <Head title="Day by day"><div className="row"><a className="btn small" href={`#/t/${trip.id}/print/days`}>Print</a><a className="btn small" href={`/api/trips/${trip.id}/calendar.ics`} download>Add to calendar</a></div></Head>
       {!planner && !trip.items.some((i) => i.day) && <p>Nothing is planned yet. <a href={`#/t/${trip.id}/ideas`}>Add an idea</a> for something you'd like to do.</p>}
       <div className="days">{days.map((d) => <DayPlan key={d} day={d} title={weekdayText(d)} past={d < today} sleep />)}</div>
     </>
@@ -38,7 +38,7 @@ export function Draft() {
   const setDays = (draftDays: number) => act("PATCH", "", { draftDays });
   return (
     <>
-      <Head title="Days" />
+      <Head title="Days">{count > 0 && <a className="btn small" href={`#/t/${trip.id}/print/days`}>Print</a>}</Head>
       <WhichDays on="draft" />
       <p className="soft">{count || planner ? "No dates yet. Day 1 becomes the first day of the dates you pick." : "Nothing is drafted yet."}</p>
       <div className="days">{days.map((n) => <DayPlan key={n} draft={n} title={`Day ${n}`} />)}</div>

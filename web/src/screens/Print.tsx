@@ -1,0 +1,119 @@
+import { useState, type ReactNode } from "react";
+import type { Item, PackItem } from "../../../shared/types.ts";
+import { addDays, daysBetween, weekdayText } from "../../../shared/dates.ts";
+import { sleepsOn, stayOn, thereOn, yourDay } from "../../../shared/rules.ts";
+import { datesText, driveText, nameOf, timeText, useTrip } from "../ctx.ts";
+import { Btn, Choice, Head, Nothing } from "../ui.tsx";
+
+/** The plan or the lists on paper. What's above the sheet isn't printed. */
+export function Print({ what }: { what?: string }) {
+  const { trip } = useTrip();
+  const lists = what === "lists";
+  const [short, setShort] = useState(false);
+  // The owner's choice, 29 December 2026: asked for each time and off until ticked, over always or never printing them.
+  const [codes, setCodes] = useState(false);
+  // Without dates it's the draft that gets printed, by day number.
+  const draft = !lists && !trip.startsOn;
+  const back = `#/t/${trip.id}/${lists ? "packing" : draft ? "draft" : "days"}`;
+  // A copy kept on this phone from before doesn't say how many days there are.
+  if (draft && !trip.draftDays) return <><Head title="Print" back={back} /><Nothing title="There's no plan to print yet"><p>Nothing is drafted and the trip has no dates.</p></Nothing></>;
+  return (
+    <>
+      <div className="stack narrow noprint">
+        <Head title="Print" back={back} />
+        {!lists && <Choice value={short ? "short" : "full"} options={[["full", "Full"], ["short", "Short"]]} onChange={(v) => setShort(v === "short")} />}
+        {!lists && !short && <label className="tick"><input type="checkbox" checked={codes} onChange={(e) => setCodes(e.target.checked)} /><span>{draft ? "Include confirmation numbers" : <>Include arrival notes and confirmation numbers<span className="soft block">Arrival notes can have door codes and Wi-Fi passwords.</span></>}</span></label>}
+        <Btn kind="main" onClick={() => window.print()}>Print</Btn>
+      </div>
+      <article className="paper narrow">{lists ? <Lists /> : <Plan short={short} codes={codes && !short} />}</article>
+    </>
+  );
+}
+
+const Title = ({ title, sub }: { title: string; sub: ReactNode }) => <header><h1>{title}</h1><p className="soft">{sub}</p></header>;
+
+const Row = ({ time, name, children }: { time?: string; name: string; children?: ReactNode }) => (
+  <li><span className="clock">{time}</span><div><b>{name}</b>{children}</div></li>
+);
+
+function Plan({ short, codes }: { short: boolean; codes: boolean }) {
+  const { trip, me } = useTrip();
+  const row = (i: Item) => (
+    <Row key={i.id} time={i.at ? timeText(i.at) : ""} name={i.title}>
+      {i.book && <span className="block">Still to book</span>}
+      {!short && <>
+        {i.until && <span className="block">Until {timeText(i.until)}</span>}
+        {i.place && <span className="block">{i.place}</span>}
+        {!!i.driveMinutes && <span className="block">{driveText(i.driveMinutes)} of driving</span>}
+        {i.note && <span className="block pre">{i.note}</span>}
+        {codes && i.confirmation && <span className="block">Confirmation: {i.confirmation}</span>}
+      </>}
+    </Row>
+  );
+  const [first, last] = [trip.startsOn, trip.endsOn];
+  // Dates when there are some, and otherwise the draft's days, which have nowhere to sleep yet.
+  const days = first && last
+    ? daysBetween(first, last).map((day) => {
+      const tonight = day < last ? stayOn(trip.stays, day, me) : undefined;
+      return { key: day, title: weekdayText(day), on: (i: Item) => i.day === day, tonight, arriving: !!tonight && (day === first || stayOn(trip.stays, addDays(day, -1), me) !== tonight),
+        // What the Days tab says to someone who isn't there the whole trip.
+        away: thereOn(me, day) ? "" : me.arrives && day < me.arrives ? "You're not there yet" : "You've left",
+        moment: day === me.arrives ? "You arrive" : day === me.leaves ? "You leave" : "",
+        noBed: !tonight && day < last && sleepsOn(me, day) };
+    })
+    : Array.from({ length: trip.draftDays }, (_, n) => ({ key: String(n + 1), title: `Day ${n + 1}`, on: (i: Item) => i.draftDay === n + 1, tonight: undefined, arriving: false, away: "", moment: "", noBed: false }));
+  return (
+    <>
+      <Title title={trip.title} sub={<>{datesText(trip)}<span className="block">{me.name}'s {trip.startsOn ? "plan" : "draft plan"}</span></>} />
+      {days.map(({ key, title, on, tonight, arriving, away, moment, noBed }) => {
+        const items = yourDay(trip.items.filter(on), me).mine;
+        return (
+          <section key={key}>
+            <h2>{title}</h2>
+            {moment && <p><b>{moment}</b></p>}
+            <ul className={short ? "short" : ""}>
+              {away && <li><span className="clock" /><div>{away}</div></li>}
+              {items.map(row)}
+              {tonight && <Row time="Tonight" name={tonight.title}>
+                {!short && arriving && <>
+                  {(tonight.address || tonight.town) && <span className="block">{tonight.address || tonight.town}</span>}
+                  {codes && tonight.arriveNote && <span className="block pre">{tonight.arriveNote}</span>}
+                  {codes && tonight.confirmation && <span className="block">Confirmation: {tonight.confirmation}</span>}
+                </>}
+              </Row>}
+              {noBed && <Row time="Tonight" name="Nowhere to sleep yet" />}
+              {!items.length && !tonight && !noBed && !away && <li><span className="clock" /><div>Nothing planned</div></li>}
+            </ul>
+          </section>
+        );
+      })}
+    </>
+  );
+}
+
+function Lists() {
+  const { trip, me } = useTrip();
+  const group = trip.packing.filter((p) => !p.mine && !p.buy);
+  const parts: [string, PackItem[]][] = [
+    ["Just yours", trip.packing.filter((p) => p.mine)],
+    ["You're bringing for everyone", group.filter((p) => p.broughtBy === me.id)],
+    ["Others are bringing", group.filter((p) => p.broughtBy && p.broughtBy !== me.id)],
+    ["Nobody is bringing yet", group.filter((p) => !p.broughtBy)],
+    ["To buy", trip.packing.filter((p) => p.buy)],
+  ];
+  return (
+    <>
+      <Title title="Packing list" sub={<>{trip.title}<span className="block">For {me.name}</span></>} />
+      {!trip.packing.length && <p>Nothing is on the lists yet.</p>}
+      {parts.filter(([, list]) => list.length).map(([title, list]) => (
+        <section key={title}>
+          <h2>{title}</h2>
+          <ul>{list.map((p) => {
+            const theirs = title === "Others are bringing";
+            return <li key={p.id}>{!theirs && <span className="box" role="img" aria-label={p.packed ? "Done" : "Not done"}>{p.packed ? "✓" : ""}</span>}<div>{p.title}{theirs && <span className="soft block">{nameOf(trip, p.broughtBy)}</span>}</div></li>;
+          })}</ul>
+        </section>
+      ))}
+    </>
+  );
+}
