@@ -108,6 +108,11 @@ section > h2 { margin-bottom: var(--s2); }
 
 /* Lists: a hairline between rows and no boxes */
 /* A list is one box with a hairline between its rows. */
+/* A month to tap days on */
+.cal-head { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); margin-bottom: var(--s2); } .cal-head button:disabled { opacity: .35; cursor: default; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); row-gap: var(--s1); text-align: center; } .cal-grid span { color: var(--soft); font-size: var(--small); }
+.cal-grid button { min-height: 44px; text-align: center; } .cal-grid button:disabled { color: var(--soft); opacity: .45; cursor: default; }
+.cal-grid .mid { background: var(--gray); } .cal-grid .end { background: var(--sea); color: var(--on-sea); border-radius: var(--r); font-weight: 700; }
 .rows { border: 1px solid var(--line); border-radius: var(--box); } .rows:empty { display: none; }
 .rows > li { border-bottom: 1px solid var(--line); padding-inline: var(--s4); } .rows > li:last-child { border-bottom: 0; } .rows > li.stack { padding-block: var(--s3); }
 .line { width: 100%; min-height: 60px; padding: var(--s2) 0; display: flex; align-items: center; gap: var(--s3); color: var(--ink); text-decoration: none; } .line > .icon { color: var(--soft); }

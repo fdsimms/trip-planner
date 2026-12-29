@@ -1,10 +1,11 @@
 import { useState } from "react";
 import type { DateAnswer, DateChoice } from "../../../shared/types.ts";
-import { dayText, monthText, rangeText } from "../../../shared/dates.ts";
-import { bestFirst, datesLeft, holidayIn, nightsText, spansIn, upsets, weekdaysText, whoSaid, MOST_CHOICES, type Span } from "../../../shared/when.ts";
+import { asDate, dayKey, dayText, monthText, nightsBetween, rangeText, weekdayText } from "../../../shared/dates.ts";
+import { bestFirst, datesLeft, holidayIn, nightsText, spansIn, upsets, tooLong, weekdaysText, whoSaid, MOST_CHOICES, type Span } from "../../../shared/when.ts";
 import { go, nameOf, names, useTrip } from "../ctx.ts";
 import { Btn, Choice, Field, Head, Icon, Nothing, Remove, Sheet } from "../ui.tsx";
 import { Face } from "../art.tsx";
+import { Calendar } from "../Calendar.tsx";
 
 const SAID: [DateAnswer, string][] = [["works", "Works"], ["maybe", "Could make it work"], ["no", "Can't"]];
 const Facts = ({ span }: { span: Span }) => <>{[weekdaysText(span), nightsText(span), holidayIn(span)].filter(Boolean).map((t) => <span key={t} className="soft">{t}</span>)}</>;
@@ -124,39 +125,42 @@ function OneDate({ choice: c, asking, onClose }: { choice: DateChoice; asking: b
   );
 }
 
-const LONG = [["5-2", "Friday to Sunday"], ["5-3", "Friday to Monday"], ["4-3", "Thursday to Sunday"], ["6-7", "A week, from a Saturday"], ["own", "Another length"], ["one", "I know the exact dates"]] as const;
-const WEEK = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-/** Lists every weekend between two days, say, to leave some out of, so nobody types ten sets of dates. */
+/** The last day of the month after this one: far enough for a few weekends, few enough to answer. */
+const monthAfter = (day: string) => dayKey(new Date(asDate(day).getFullYear(), asDate(day).getMonth() + 2, 0, 12));
+/** Two taps on a calendar, and every week like it can come too, to leave some out of, so nobody types ten sets of dates. */
 function AddDates({ onClose }: { onClose: () => void }) {
   const { trip, act, today } = useTrip();
-  const [long, setLong] = useState<(typeof LONG)[number][0]>("5-3");
-  const [weekday, setWeekday] = useState(5);
-  const [nights, setNights] = useState("4");
-  const [f, setF] = useState({ from: "", to: "", by: trip.dates.answerBy ?? "" });
+  const [{ from, to }, setSpan] = useState({ from: "", to: "" });
+  const [weekly, setWeekly] = useState(true);
+  const [until, setUntil] = useState("");
+  const [by, setBy] = useState(trip.dates.answerBy ?? "");
   const [out, setOut] = useState<string[]>([]);
-  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
-  const n = Number(nights);
-  const good = f.from && f.to && f.from <= f.to;
-  const every = !good ? [] : long === "one" ? [{ from: f.from, to: f.to }] : long === "own" ? (Number.isInteger(n) && n >= 0 && n < 90 ? spansIn(weekday, n, f.from, f.to) : []) : spansIn(Number(long[0]), Number(long[2]), f.from, f.to);
+  const span = from && to ? { from, to } : null;
+  const long = !!span && tooLong(span);
+  const last = until || (to && monthAfter(from) >= to ? monthAfter(from) : to);
+  const every = !span || long ? [] : weekly ? spansIn(asDate(from).getDay(), nightsBetween(from, to), from, last) : [span];
   const here = every.filter((s) => trip.dates.choices.some((c) => c.from === s.from && c.to === s.to));
   const fresh = every.filter((s) => !here.includes(s));
   const picked = fresh.filter((s) => !out.includes(s.from));
   const room = MOST_CHOICES - trip.dates.choices.length;
   return (
     <Sheet title="Add dates to choose from" onClose={onClose}>
-      <Choice label="How long is the trip?" value={long} options={LONG} onChange={(v) => { setLong(v); setOut([]); }} />
-      {long === "own" && <><Choice label="Which day do you leave?" value={weekday} options={WEEK.map((d, i) => [i, d] as const)} onChange={setWeekday} /><Field label="How many nights?" type="number" min={0} max={89} inputMode="numeric" value={nights} onChange={(e) => setNights(e.target.value)} /></>}
       <div className="stack tight">
-        {long !== "one" && <p className="label">Sometime between</p>}
-        <div className="two"><Field label={long === "one" ? "First day" : "The earliest day"} type="date" min={today} value={f.from} onChange={set("from")} /><Field label={long === "one" ? "Last day" : "The latest day"} type="date" min={f.from || today} value={f.to} onChange={set("to")} /></div>
+        <p role="status">{!from ? "Tap the first day, then the last day." : !to ? `First day: ${weekdayText(from)}. Now tap the last day.` : <b>{rangeText(from, to)}</b>}</p>
+        <Calendar from={from} to={to} min={today} onChange={(from, to) => { setSpan({ from, to }); setUntil(""); setOut([]); }} />
       </div>
-      {good && !every.length && <p className="note off">There isn't room for that between those days. Pick a later last day.</p>}
+      {long && <p className="note off">That's more than 90 days. Pick an earlier last day.</p>}
+      {span && !long && <div className="stack tight">
+        <button type="button" className="line" role="checkbox" aria-checked={weekly} onClick={() => { setWeekly(!weekly); setOut([]); }}><span className={`check ${weekly ? "on" : ""}`}>{weekly && <Icon name="check" />}</span><b className="grow">{nightsBetween(from, to) < 7 ? `Add every ${weekdaysText(span)}` : "Add the same days every week"}</b></button>
+        {weekly && <Field label="Repeat until" type="date" min={to} value={last} onChange={(e) => { setUntil(e.target.value); setOut([]); }} />}
+      </div>}
+      {span && !long && !every.length && <p className="note off">There isn't room for that before then. Pick a later day to repeat until.</p>}
       {here.length > 0 && <p className="note">{here.length === every.length ? "Those are already on the list." : `${here.length} more ${here.length === 1 ? "is" : "are"} already on the list.`}</p>}
-      {long !== "one" && fresh.length > 0 && <div><p className="label">Leave out any you don't want</p><ul className="rows">{fresh.map((s) => { const on = !out.includes(s.from); return (
+      {fresh.length > 0 && <div><p className="label">{weekly ? "Leave out any you don't want" : "You're adding"}</p><ul className="rows">{fresh.map((s) => { const on = !out.includes(s.from); return (
         <li key={s.from}><button type="button" className="line" role="checkbox" aria-checked={on} onClick={() => setOut(on ? [...out, s.from] : out.filter((x) => x !== s.from))}><span className={`check ${on ? "on" : ""}`}>{on && <Icon name="check" />}</span><span className="grow"><b>{rangeText(s.from, s.to)}</b><Facts span={s} /></span></button></li>); })}</ul></div>}
-      <Field label="Ask everyone to answer by" type="date" optional min={today} value={f.by} onChange={set("by")} />
+      <Field label="Ask everyone to answer by" type="date" optional min={today} value={by} onChange={(e) => setBy(e.target.value)} />
       {picked.length > room && <p className="note off">You can ask about up to {MOST_CHOICES} at once. Leave out {picked.length - room} more.</p>}
-      <Btn kind="main" disabled={!picked.length || picked.length > room} onClick={async () => { if (await act("POST", "/dates", { choices: picked, answerBy: f.by }, "Added")) onClose(); }}>{picked.length > 1 ? `Add these ${picked.length}` : "Add these dates"}</Btn>
+      <Btn kind="main" disabled={!picked.length || picked.length > room} onClick={async () => { if (await act("POST", "/dates", { choices: picked, answerBy: by }, "Added")) onClose(); }}>{picked.length > 1 ? `Add these ${picked.length}` : "Add these dates"}</Btn>
     </Sheet>
   );
 }
