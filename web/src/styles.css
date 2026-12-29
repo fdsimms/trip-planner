@@ -50,7 +50,9 @@ section > h2 { margin-bottom: var(--s2); } section > h2 + p { margin-bottom: var
 /* The trip's name, which is also how you get to your other trips. The list opens under it. */
 .switcher { min-height: 44px; max-width: 100%; font: inherit; letter-spacing: inherit; }
 .switcher > span { white-space: nowrap; } .switcher .icon { display: inline; margin-left: .25em; vertical-align: -.1em; }
-.tabs .switcher { display: block; overflow: hidden; text-overflow: ellipsis; } .tabs .switcher > span { white-space: inherit; }
+/* In the bar a long name is cut short, so the arrow has its own room after it and is never cut off with it. */
+.tabs .switcher { display: block; position: relative; padding-right: calc(20px + .25em); overflow: hidden; text-overflow: ellipsis; } .tabs .switcher > span { white-space: inherit; }
+.tabs .switcher .icon { position: absolute; right: 0; top: calc(50% - 10px); margin: 0; }
 .triplist { position: fixed; z-index: 8; left: var(--s4); width: min(22rem, calc(100% - 2 * var(--s4))); display: flex; flex-direction: column; gap: var(--s1); overflow-y: auto; overscroll-behavior: contain; padding: var(--s2); border: 1px solid var(--line); border-radius: var(--box); background: var(--ground); box-shadow: 0 8px 24px rgb(10 25 32 / .25); }
 .triplist > a { flex-shrink: 0; display: flex; align-items: center; gap: var(--s3); min-height: 52px; padding: var(--s2) var(--s3); border-radius: var(--r); color: var(--ink); text-decoration: none; }
 .triplist > a[aria-current] { background: var(--gray); }
