@@ -3,7 +3,7 @@ import type { Item, ItemKind } from "../../../shared/types.ts";
 import { daysBetween, weekdayText } from "../../../shared/dates.ts";
 import { isIdea, notPicked, stayOn, yourDay, sleepsOn, thereOn, sleepers } from "../../../shared/rules.ts";
 import { directions, driveText, go, mapOf, names, nameOf, site, timeText, useTrip } from "../ctx.ts";
-import { BookIt, bookText } from "../Booking.tsx";
+import { BookIt, bookText, bookerText } from "../Booking.tsx";
 import { Dates } from "./Dates.tsx";
 import { Btn, Choice, Field, Head, Icon, Remove, Sheet } from "../ui.tsx";
 
@@ -75,7 +75,7 @@ export function DayPlan({ day = "", draft, title, past, sleep }: { day?: string;
         {mine.map((i) => (
           <li key={i.id}><button type="button" className="line" onClick={() => setOpen(i.id)}>
             <span className={`dot ${i.kind}`}><Icon name={i.kind} size={20} /></span>
-            <span className="grow"><b>{i.title}</b>{i.place && <span className="soft">{i.place}</span>}{i.book && <span className="tag no">{bookText(i, today)}</span>}</span>
+            <span className="grow"><b>{i.title}</b>{i.place && <span className="soft">{i.place}</span>}{i.book && <span className="tag no">{bookText(i, today)}</span>}{i.booker && <span className="soft">{bookerText(i, trip)}</span>}</span>
             {i.at && <time>{timeText(i.at)}</time>}
           </button></li>
         ))}

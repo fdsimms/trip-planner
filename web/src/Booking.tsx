@@ -9,6 +9,9 @@ import { ItemSheet } from "./screens/Days.tsx";
 
 export const bookText = (i: Item, today: string) => (!i.bookBy ? "Still to book" : i.bookBy < today ? `Should have been booked by ${dayText(i.bookBy)}` : i.bookBy === today ? "Book it today" : `Book by ${dayText(i.bookBy)}`);
 
+/** Who's booking it, or "" when nobody is down to. */
+export const bookerText = (i: Item, trip: Parameters<typeof nameOf>[0] & { me: string }) => (!i.booker ? "" : i.booker === trip.me ? "You're booking it" : `${nameOf(trip, i.booker)} is booking it`);
+
 /** On a planner's Home: what's left to book, soonest first. */
 export function StillToBook() {
   const { trip, planner, today } = useTrip();
@@ -34,7 +37,7 @@ export function BookIt({ item }: { item: Item }) {
   const [code, setCode] = useState("");
   return (
     <div className="note off"><p><b>{bookText(item, today)}</b></p>
-      {item.booker && <p>{item.booker === trip.me ? "You're booking it" : `${nameOf(trip, item.booker)} is booking it`}</p>}
+      {item.booker && <p>{bookerText(item, trip)}</p>}
       {planner && (asking ? <><Field label="Confirmation number" optional value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. AB12CD" /><Btn kind="dark" onClick={() => act("PATCH", `/items/${item.id}`, { book: false, bookBy: null, confirmation: code }, "Marked as booked")}>Save</Btn></> : <Btn kind="dark" onClick={() => setAsking(true)}>I've booked it</Btn>)}
     </div>
   );
