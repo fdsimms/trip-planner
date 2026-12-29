@@ -1,3 +1,4 @@
+import { isTravel } from "../../../shared/flights.ts";
 import { useState } from "react";
 import { HOWS, type Car, type How, type Item, type Person, type Way } from "../../../shared/types.ts";
 import { daysBetween, weekdayText } from "../../../shared/dates.ts";
@@ -22,9 +23,9 @@ export function Travel() {
   // What's this person's own: what they're in for, or haven't turned down where nothing else is at the same time.
   const planned = trip.items.filter((i) => !isIdea(i) && !isSkipped(i));
   const mine = yourDay(planned, me).mine;
-  const flights = mine.filter((i) => i.kind === "flight");
+  const legsOfMine = mine.filter((i) => isTravel(i.kind));
   const around = planned.filter((i) => i.kind === "drive" || i.kind === "car");
-  const unbooked = toBook(mine).filter((i) => i.kind === "flight" || i.kind === "car")[0];
+  const unbooked = toBook(mine).filter((i) => isTravel(i.kind) || i.kind === "car")[0];
   // A copy of the trip kept on this phone from before has neither.
   const cars = trip.cars ?? [];
   const { said, quiet } = legs(trip, way);
@@ -38,7 +39,7 @@ export function Travel() {
           <section><h2>Your way there and home</h2>
             <ul className="rows">
               <MyWay way="there" onClick={() => setSaying({ person: me.id, way: "there" })} />
-              {flights.map((i) => <PlanRow key={i.id} item={i} onClick={() => setOpen(i.id)} />)}
+              {legsOfMine.map((i) => <PlanRow key={i.id} item={i} onClick={() => setOpen(i.id)} />)}
               <MyWay way="home" onClick={() => setSaying({ person: me.id, way: "home" })} />
             </ul>
           </section>
@@ -63,7 +64,7 @@ export function Travel() {
             {cars.map((c) => <CarRow key={c.id} car={c} onChange={() => setCar(c.id)} />)}
             {around.map((i) => <PlanRow key={i.id} item={i} onClick={() => setOpen(i.id)} />)}
           </ul>
-          {planner && trip.startsOn && <Btn kind="ghost" onClick={() => setAdding(true)}>Add a flight or drive to the plan</Btn>}
+          {planner && trip.startsOn && <Btn kind="ghost" onClick={() => setAdding(true)}>Add a flight, train or drive to the plan</Btn>}
         </section>
       </div>
       {shown && <ItemSheet item={shown} onClose={() => setOpen(null)} />}
@@ -77,7 +78,7 @@ export function Travel() {
     return (
       <li><button type="button" className={`line wraps ${i.status}`} onClick={onClick}>
         <span className={`dot ${i.kind}`}><Icon name={i.kind} size={20} /></span>
-        <span className="grow"><b>{i.title}</b>{i.day && <span className="soft">{weekdayText(i.day)}</span>}{i.kind === "flight" ? <FlightLines item={i} leaves /> : i.at && <span className="soft">{timeText(i.at)}{i.until ? ` to ${timeText(i.until)}` : ""}</span>}{i.driveMinutes ? <span className="soft">{driveText(i.driveMinutes)} of driving</span> : null}{i.confirmation && <span className="soft">Confirmation {i.confirmation}</span>}</span>
+        <span className="grow"><b>{i.title}</b>{i.day && <span className="soft">{weekdayText(i.day)}</span>}{isTravel(i.kind) ? <FlightLines item={i} leaves /> : i.at && <span className="soft">{timeText(i.at)}{i.until ? ` to ${timeText(i.until)}` : ""}</span>}{i.driveMinutes ? <span className="soft">{driveText(i.driveMinutes)} of driving</span> : null}{i.confirmation && <span className="soft">Confirmation {i.confirmation}</span>}</span>
         {needsBooking(i) && <span className="tag no">To book</span>}
       </button></li>
     );
@@ -94,7 +95,7 @@ function MyWay({ way, onClick }: { way: Way; onClick: () => void }) {
     <li><button type="button" className="line wraps" onClick={onClick}>
       <span className="dot"><Icon name="travel" size={20} /></span>
       <span className="grow"><b>{way === "there" ? "Getting there" : "Going home"}</b>
-        {t ? <><span className="soft">{HOW_NAMES[t.how]}</span>{day && <span className="soft">{weekdayText(day)}</span>}{t.at && <span className="soft">{timeText(t.at)}</span>}{t.note && <span className="soft">{t.note}</span>}{t.flight && <span className="soft">From {t.flight.title} on the plan</span>}</> : <span className="soft">You haven't said</span>}
+        {t ? <><span className="soft">{HOW_NAMES[t.how]}</span>{day && <span className="soft">{weekdayText(day)}</span>}{t.at && <span className="soft">{timeText(t.at)}</span>}{t.note && <span className="soft">{t.note}</span>}{t.from && <span className="soft">From {t.from.title} on the plan</span>}</> : <span className="soft">You haven't said</span>}
       </span>
       <span className="see">{t ? "Change" : "Say how"}</span>
     </button></li>
@@ -121,7 +122,7 @@ function WaySheet({ person, way, onPick, onClose }: { person: string; way: Way; 
       <Field label={way === "there" ? "What time do you get there?" : "What time do you leave?"} optional type="time" value={f.at} onChange={(e) => setF({ ...f, at: e.target.value })} />
       <Field label="Note" optional maxLength={200} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="e.g. AC 123" />
       <Btn kind="main" disabled={!f.how} onClick={() => save(f.how || null)}>Save</Btn>
-      {t && !t.flight && <Btn kind="ghost" onClick={() => save(null)}>Take this back</Btn>}
+      {t && !t.from && <Btn kind="ghost" onClick={() => save(null)}>Take this back</Btn>}
     </Sheet>
   );
 }

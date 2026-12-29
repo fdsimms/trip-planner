@@ -1,14 +1,21 @@
-import type { Item } from "./types.ts";
+import type { Item, ItemKind } from "./types.ts";
 
-/** The furthest after it leaves that a flight can be said to land, in days. */
+/** The kinds that leave one place and arrive at another. Each has a from, a to, a company, a number and the day it arrives. */
+export const TRAVELS: readonly ItemKind[] = ["flight", "train", "bus", "boat"];
+export const isTravel = (kind: ItemKind) => TRAVELS.includes(kind);
+
+/** What arriving is called: a flight lands, and the rest arrive. */
+export const arrivesWord = (kind: ItemKind) => (kind === "flight" ? "Land" : "Arrive");
+
+/** The furthest after it leaves that one can be said to arrive, in days. */
 export const MOST_DAYS_LATER = 2;
 
 type Times = Pick<Item, "kind" | "at" | "until"> & Partial<Pick<Item, "daysLater">>;
 
-/** How many days after it starts something ends. A flight says so itself: it can land earlier on the clock than it left, the
- *  same day. Anything else that ends earlier than it starts runs into the next day. */
+/** How many days after it starts something ends. Something that travels says so itself: it can arrive earlier on the clock than it
+ *  left, the same day. Anything else that ends earlier than it starts runs into the next day. */
 export function endsAfter(i: Times): number {
   const overnight = i.at && i.until && i.until <= i.at ? 1 : 0;
-  // A copy of the trip kept on a phone from before flights said has none.
-  return i.kind === "flight" ? (i.daysLater ?? overnight) : overnight;
+  // A copy of the trip kept on a phone from before they said has none.
+  return isTravel(i.kind) ? (i.daysLater ?? overnight) : overnight;
 }

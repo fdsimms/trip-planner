@@ -53,6 +53,12 @@ describe("a flight on the plan", () => {
     await t.pat.ok("PATCH", `${t.T}/people/${t.ids.pat}`, { arrives: "2027-07-11" });
     expect(await times(t, "there")).toEqual([["06:30", ["Pat"]]]);
   });
+  it("fills in from a train, bus or boat too", async () => {
+    const t = await trip();
+    await t.robin.ok("POST", `${t.T}/items`, { kind: "boat", title: "The ferry", day: "2027-07-10", at: "13:00", until: "14:30" });
+    expect((await times(t, "there"))[0][0]).toBe("14:30");
+    expect(legs(await t.view(t.robin), "there").said[0].how).toBe("ferry");
+  });
   it("takes the end of a connection on the way there", async () => {
     const t = await trip();
     await fly(t, "2027-07-10", "06:00", "08:00");

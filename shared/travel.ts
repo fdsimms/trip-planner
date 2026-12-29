@@ -1,5 +1,5 @@
 import { addDays } from "./dates.ts";
-import { endsAfter } from "./flights.ts";
+import { endsAfter, isTravel } from "./flights.ts";
 import { isIdea, isSkipped, sameTime, yourDay } from "./rules.ts";
 import type { Away, Car, How, Item, Travel, Way } from "./types.ts";
 
@@ -13,30 +13,32 @@ export const mayChangeCar = (car: Pick<Car, "addedBy" | "driver">, me: string, p
 export const mayPickDriver = (was: string | null, now: string | null, me: string, planner: boolean): boolean => planner || was === now || ((!was || was === me) && (!now || now === me));
 
 type Trip = { startsOn: string | null; endsOn: string | null; items: Item[]; travel?: Travel[] };
-export interface Going { how: How; at: string | null; note: string; /** The flight on the plan this came from, when they haven't said. */ flight?: Item }
+export interface Going { how: How; at: string | null; note: string; /** What on the plan this came from, when they haven't said. */ from?: Item }
+
+const HOW_OF: Partial<Record<Item["kind"], How>> = { flight: "fly", train: "train", bus: "bus", boat: "ferry" };
 
 /**
- * How someone is getting there or home: what's been said, or else a flight on the plan on their first or last day. A flight
+ * How someone is getting there or home: what's been said, or else a flight, train, bus or boat on the plan on their first or last day. One
  * that people have said they're in for is theirs alone, and one nobody has is everyone's who hasn't turned it down.
  * Two at the same time are a choice, so neither counts until they're in for one.
  */
 export function going(trip: Trip, person: Away & { id: string }, way: Way): Going | undefined {
   const said = trip.travel?.find((x) => x.personId === person.id && x.way === way);
   if (said) return said;
-  // On a trip of one day there's no telling the flight there from the flight home.
+  // On a trip of one day there's no telling the way there from the way home.
   if (trip.startsOn === trip.endsOn) return;
   const day = way === "there" ? (person.arrives ?? trip.startsOn) : (person.leaves ?? trip.endsOn);
   if (!day) return;
-  // There, it's the day a flight lands, which can be after the day it leaves. Home, it's the day it leaves.
+  // There, it's the day it arrives, which can be after the day it leaves. Home, it's the day it leaves.
   const onDay = (i: Item) => !isIdea(i) && !!i.day && (way === "there" ? addDays(i.day, endsAfter(i)) : i.day) === day;
-  // Their first and last day are left out: an overnight flight leaves before they're there.
-  const theirs = yourDay(trip.items.filter(onDay), { id: person.id, arrives: null, leaves: null }).mine.filter((i) => i.kind === "flight" && !isSkipped(i) && (i.in.includes(person.id) || !i.in.length));
-  const flights = theirs.filter((i) => i.in.includes(person.id) || !theirs.some((o) => o !== i && sameTime(i, o)));
+  // Their first and last day are left out: an overnight one leaves before they're there.
+  const theirs = yourDay(trip.items.filter(onDay), { id: person.id, arrives: null, leaves: null }).mine.filter((i) => isTravel(i.kind) && !isSkipped(i) && (i.in.includes(person.id) || !i.in.length));
+  const taken = theirs.filter((i) => i.in.includes(person.id) || !theirs.some((o) => o !== i && sameTime(i, o)));
   // With a connection, it's the last one in and the first one out.
   const order = (i: Item) => (way === "there" ? i.until : i.at) ?? "";
-  flights.sort((a, b) => order(a).localeCompare(order(b)));
-  const flight = way === "there" ? flights.at(-1) : flights[0];
-  return flight && { how: "fly", at: way === "there" ? flight.until : flight.at, note: "", flight };
+  taken.sort((a, b) => order(a).localeCompare(order(b)));
+  const one = way === "there" ? taken.at(-1) : taken[0];
+  return one && { how: HOW_OF[one.kind]!, at: way === "there" ? one.until : one.at, note: "", from: one };
 }
 
 export interface Leg<P> { day: string | null; at: string | null; how: How; people: P[] }

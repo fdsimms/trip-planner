@@ -194,7 +194,7 @@ export interface Car {
   addedBy: string | null;
 }
 
-export const ITEM_KINDS = ["do", "eat", "drive", "flight", "car", "other"] as const;
+export const ITEM_KINDS = ["do", "eat", "drive", "flight", "train", "bus", "boat", "car", "other"] as const;
 export type ItemKind = (typeof ITEM_KINDS)[number];
 
 /** How firm something on the plan is. A skipped one stays on the plan, and nothing counts it (shared/rules.ts). */

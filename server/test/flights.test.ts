@@ -51,3 +51,15 @@ describe("flights", () => {
     expect(timeline([lunch], undefined, undefined, null, [item]).map((e) => e.kind)).toEqual(["land", "item"]);
   });
 });
+
+describe("trains, buses and boats", () => {
+  it("keep the same details as a flight, and arrive on their own day", async () => {
+    for (const kind of ["train", "bus", "boat"]) {
+      const s = await trip();
+      await s.robin.ok("POST", `${s.T}/items`, { ...flight, kind });
+      const [i] = (await s.view(s.pat)).items;
+      expect(i).toMatchObject({ kind, from: "Halifax", to: "Gull Cove", daysLater: 1 });
+      expect(landingsOn([i], guest("x"), { day: "2027-07-11" })).toEqual([i]);
+    }
+  });
+});
