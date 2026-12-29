@@ -65,3 +65,13 @@ it("takes no bookings from someone who isn't planning, and nothing without a tok
   expect((await s.view(s.robin)).items[0].book).toBe(true);
   expect((await s.robin.call("GET", "/connected/trips")).status).toBe(401);
 });
+
+it("sees a trip started after connecting, when the browser that allowed it was signed in", async () => {
+  const s = await trip();
+  const email = "robin@example.com";
+  await s.robin.ok("POST", "/sign-in", { email, trip: s.id });
+  await s.robin.ok("POST", "/sign-in/code", { email, code: s.codeFor(email) });
+  const app = await connect(s);
+  const { id } = await s.robin.ok("POST", "/trips", { title: "The lake", name: "Robin", others: [] });
+  expect((await app("GET", "/trips")).json.trips.map((t: any) => t.id)).toContain(id);
+});

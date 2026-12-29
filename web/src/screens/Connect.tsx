@@ -47,7 +47,7 @@ export function Connect({ search }: { search: string }) {
         {asking.tasks ? <ul className="plain">
           <li>It gets what you have to do on a trip, such as things to book, and checks them off.</li>
           <li>The tasks you keep in that trip's project show up here, where only you can see them.</li>
-          {asking.later && <li>It can use trips you join later, too.</li>}
+          <li>{asking.later ? "It can use trips you join later, too." : "You aren't signed in, so it won't get trips you start later. To change that, sign in with your email under More, then connect again."}</li>
         </ul> : <ul className="plain">
           {asking.later && <li>It can use trips you join later, too.</li>}
           <li>It can see what you can, addresses and door codes too.</li>
