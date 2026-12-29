@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createHmac } from "node:crypto";
 import { openDb } from "../src/db.ts";
 import { createApp } from "../src/app.ts";
-import { draftsFrom, type Email, type Inbox, type Read, READS_A_DAY } from "../src/inbox.ts";
+import { ALL_READS_A_DAY, draftsFrom, type Email, type Inbox, type Read, READS_A_DAY } from "../src/inbox.ts";
 import { resendInbox, signed } from "../src/resendInbox.ts";
 import type { Mail } from "../src/mail.ts";
 import type { TripView } from "../../shared/types.ts";
@@ -130,6 +130,17 @@ describe("sending things in", () => {
     for (let i = 0; i <= READS_A_DAY; i++) await s.deliver(`e${i}`);
     expect(reads).toBe(READS_A_DAY);
     expect((await s.view(s.robin)).sent).toHaveLength(READS_A_DAY + 1);
+  });
+
+  it("stops reading past the whole app's limit, whoever it's from", async () => {
+    let reads = 0;
+    const s = await setup(async () => { reads++; return FLIGHT; });
+    const lees: string = (await s.lee.call("GET", `${s.T}/inbox`)).json.address;
+    for (let i = 0; i < READS_A_DAY + 5; i++) await s.deliver(`p${i}`);
+    for (let i = 0; i < READS_A_DAY; i++) await s.deliver(`l${i}`, { to: [lees] });
+    // What Pat sent past their own limit wasn't read, so it doesn't count against everyone's.
+    expect(reads).toBe(ALL_READS_A_DAY);
+    expect((await s.view(s.robin)).sent).toHaveLength(READS_A_DAY * 2 + 5);
   });
 
   it("ignores an address nobody has, and a new link ends the old address", async () => {
