@@ -10,6 +10,7 @@ import { datesLeft } from "../../shared/when.ts";
 import { type Account, accountOf, keep } from "./accounts.ts";
 import { isIdea, isReady, isSkipped } from "../../shared/rules.ts";
 import { leavePlanned, plannedOf } from "./planned.ts";
+import { carsOf, travelOf } from "./travel.ts";
 import { newsFor } from "./news.ts";
 import { addComment, mayTalk, removeComment, sawComments, talkOf, type Thing } from "./comments.ts";
 
@@ -148,7 +149,7 @@ export function addPerson(db: DB, on: Me, b: Body) {
   insertPerson(db, on.trip.id, nameOf(b.name, on.people), free, false);
 }
 /** Which of the trip's days someone is there for. The first and last day are stored as null, so they follow the trip. */
-function setDays(db: DB, on: Me, p: PersonRow, b: Body) {
+export function setDays(db: DB, on: Me, p: PersonRow, b: Body) {
   const { starts_on: from, ends_on: to } = on.trip;
   if (!from || !to) throw new HttpError(409, "Pick the trip's dates first.");
   const pick = (key: "arrives" | "leaves", label: string) => {
@@ -160,7 +161,7 @@ function setDays(db: DB, on: Me, p: PersonRow, b: Body) {
   if (arrives && leaves && arrives > leaves) throw new HttpError(400, "The last day can't be before the first day.");
   db.prepare("UPDATE people SET arrives = ?, leaves = ? WHERE id = ?").run(arrives === from ? null : arrives, leaves === to ? null : leaves, p.id);
 }
-const personIn = (on: Me, id: string) => {
+export const personIn = (on: Me, id: string) => {
   const p = on.people.find((x) => x.id === id);
   if (!p) throw new HttpError(404, "They aren't on this trip anymore.");
   return p;
@@ -283,7 +284,7 @@ export function tripView(db: DB, on: Me): TripView {
   return {
     id: trip.id, title: trip.title, scene: trip.scene, startsOn: trip.starts_on || null, endsOn: trip.ends_on || null, dates, notes: trip.notes, me: me.id, signedIn: !!on.person.account_id && on.account?.id === on.person.account_id,
     people: people.map((p): Person => ({ id: p.id, name: p.name, color: p.color, planner: !!p.planner, joined: !!p.joined_at, pay: p.pay ? JSON.parse(p.pay) : {}, arrives: p.arrives, leaves: p.leaves, email: sees(p.id) ? p.email : null, ready: isReady(p, all, unanswered(p.id), datesLeft({ dates }, p.id).length), wants: sees(p.id) && p.wants ? JSON.parse(p.wants) : null, ...(me.planner ? { unanswered: unanswered(p.id), token: p.token } : {}) })),
-    stays: all.map((s) => ({ ...s, answers: s.answers.filter((a) => sees(a.personId)) })), items, questions, packing, costs: costsOf(db, trip.id), planned: plannedOf(db, trip.id),
+    stays: all.map((s) => ({ ...s, answers: s.answers.filter((a) => sees(a.personId)) })), items, questions, travel: travelOf(db, trip.id), cars: carsOf(db, trip.id), packing, costs: costsOf(db, trip.id), planned: plannedOf(db, trip.id),
     draftDays: trip.starts_on ? 0 : Math.max(trip.draft_days, ...items.map((i) => i.draftDay ?? 0)),
     ...(me.planner ? { token: trip.token, news: newsFor(db, on, all, dates), alerts: !on.person.no_alerts } : {}),
   };

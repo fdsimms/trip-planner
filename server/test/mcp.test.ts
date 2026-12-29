@@ -540,6 +540,16 @@ describe("what Claude changes", () => {
     const s = await trip();
     const c = await connect(s, s.robin);
     const { json } = await rpc(s, c.tokens.access_token, "tools/list");
-    expect(json.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(["add_comment", "add_cost", "add_dates", "add_good_to_know", "add_person", "add_picture", "add_planned_cost", "add_to_list", "answer_dates", "ask_dates_again", "ask_question", "change_cost", "change_good_to_know", "change_person", "change_planned_cost", "change_trip", "check_off", "delete_trip", "get_house", "get_lists_and_costs", "get_trip", "get_trips", "pick_dates", "remove_comment", "remove_cost", "remove_dates", "remove_from_list", "remove_house", "remove_person", "remove_picture", "remove_plan_item", "remove_planned_cost", "remove_question", "save_house", "save_plan_item", "say_bringing", "set_coming", "set_wants", "settle_question", "start_trip", "vote", "whats_left"]);
+    expect(json.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(["add_comment", "add_cost", "add_dates", "add_good_to_know", "add_person", "add_picture", "add_planned_cost", "add_to_list", "answer_dates", "ask_dates_again", "ask_question", "change_cost", "change_good_to_know", "change_person", "change_planned_cost", "change_trip", "check_off", "delete_trip", "get_house", "get_lists_and_costs", "get_trip", "get_trips", "pick_dates", "remove_car", "remove_comment", "remove_cost", "remove_dates", "remove_from_list", "remove_house", "remove_person", "remove_picture", "remove_plan_item", "remove_planned_cost", "remove_question", "ride_in_car", "save_car", "save_house", "save_plan_item", "say_bringing", "set_coming", "set_travel", "set_wants", "settle_question", "start_trip", "vote", "whats_left"]);
   });
+});
+
+it("says how someone's getting there and who's in which car, as them", async () => {
+  const s = await trip();
+  const c = await connect(s, s.pat);
+  await c.tool("set_travel", { trip_id: s.id, person: "me", way: "there", how: "fly", at: "12:40" });
+  const { data } = await c.tool("save_car", { trip_id: s.id, title: "The van", driver: "me", seats: 5 });
+  expect((await c.tool("ride_in_car", { trip_id: s.id, car_id: data.car_id, person: "Lee", riding: true })).error).toBe(true);
+  expect((await c.tool("get_trip", { trip_id: s.id })).data).toMatchObject({ gettingThereAndHome: [{ person: "Pat", way: "there", how: "fly", at: "12:40" }], cars: [{ title: "The van", driver: "Pat", seatsOpen: 4, inIt: ["Pat"] }] });
+  expect((await c.tool("remove_car", { trip_id: s.id, car_id: data.car_id })).error).toBe(false);
 });

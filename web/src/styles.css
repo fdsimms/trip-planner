@@ -145,7 +145,7 @@ section > h2 { margin-bottom: var(--s2); } section > h2 + p { margin-bottom: var
 .see { flex: none; color: var(--sea); text-decoration: underline; text-underline-offset: 3px; }
 .line { width: 100%; min-height: 60px; padding: var(--s2) 0; display: flex; align-items: center; gap: var(--s3); color: var(--ink); text-decoration: none; } .line > .icon { color: var(--soft); }
 /* With large text on a small phone, a row's button moves under its words. */
-div.line, li.line { flex-wrap: wrap; } div.line > .grow, li.line > .grow { min-width: min(9rem, 60%); }
+div.line, li.line, .line.wraps { flex-wrap: wrap; } div.line > .grow, li.line > .grow, .line.wraps > .grow { min-width: min(9rem, 60%); }
 /* An arrow straight after the words stays beside them: the words can wrap instead. */
 li.line > .grow:has(+ .round:last-child) { min-width: 0; }
 .head > .grow { min-width: min(8rem, 100%); }
@@ -168,6 +168,10 @@ li.line > .grow:has(+ .round:last-child) { min-width: 0; }
 /* Days */
 .days { display: grid; gap: var(--s8) var(--s8); grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr)); }
 .day > header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 var(--s3); padding-bottom: var(--s2); } .past { opacity: .6; }
+/* Several people's circles lap over each other, so the words and the time beside them still fit. */
+.faces { display: flex; flex-wrap: wrap; flex: none; max-width: 40%; padding-left: 10px; } .faces > .face { margin-left: -10px; }
+.line time { flex: none; font-variant-numeric: tabular-nums; }
+li.line.leg > .grow { min-width: min(7rem, 60%); }
 .day time { flex: none; font-variant-numeric: tabular-nums; }
 .dot { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--gray); color: var(--ink); }
 .dot.do { background: #5d8f7b; color: #fff; } .dot.eat { background: #e58a3c; color: #13262d; } .dot.drive, .dot.car { background: #2f7f9b; color: #fff; } .dot.flight { background: #c23b2a; color: #fff; } .dot.sleep { background: #13262d; color: #ffd75e; }

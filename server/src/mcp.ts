@@ -9,6 +9,8 @@ import { addPhoto, removePhoto, removeStay, saveStay } from "./stays.ts";
 import { fetchPicture } from "./fetchPicture.ts";
 import { accountOf } from "./accounts.ts";
 import * as T from "./trips.ts";
+import { removeCar, saveCar, setRiding, setTravel } from "./travel.ts";
+import { onBoard, seatsLeft } from "../../shared/travel.ts";
 import { APP_NAME } from "../../shared/app.ts";
 import { plannedLines, plannedShare, settleUp, shares } from "../../shared/costs.ts";
 import { removePlanned, savePlanned } from "./planned.ts";
@@ -19,7 +21,7 @@ import { bestFirst, isOver, MOST_CHOICES, whoSaid } from "../../shared/when.ts";
 import { addDates, answerDates, askAgain, pickDates, removeDates } from "./dates.ts";
 import { problemLine } from "../../shared/news.ts";
 import { ANSWERS, isIdea, openNights, share, sleepers, stayProblems, hasPlan, needsBooking } from "../../shared/rules.ts";
-import { ITEM_KINDS, STATUSES, PARTS, PHOTO_KINDS, SCENES, type Item, type Stay, type TripView } from "../../shared/types.ts";
+import { HOWS, WAYS, ITEM_KINDS, STATUSES, PARTS, PHOTO_KINDS, SCENES, type Item, type Stay, type TripView } from "../../shared/types.ts";
 import type { Comment } from "../../shared/types.ts";
 
 /**
@@ -131,13 +133,15 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
 
   tool("get_trips", "Trips", "The trips you can see, with their ids and dates, and who you are on each. Start here.", read, {}, () => json({ trips: T.tripsAs(db, keyHash).map(({ name, ...t }) => ({ ...t, youAre: name })) }));
 
-  tool("get_trip", "Read a trip", "The dates, who's coming, the houses, the plan day by day, ideas nobody has put on a day, open questions and the good-to-know notes. get_house has everything about one house, and get_lists_and_costs the lists and money. Everyone on the trip sees the plan and the ideas. saidTheyreIn and saidNotForThem are who has answered about each (set_coming). Anyone in neither hasn't said, and can still see it. hasOpenedIt: false means they haven't seen the trip yet. A trip with no dates can have a draft, by day number: Day 1 becomes the first day of whatever dates are picked.", read, { trip_id: TRIP }, ({ trip_id }) => {
+  tool("get_trip", "Read a trip", "The dates, who's coming, the houses, the plan day by day, ideas nobody has put on a day, how people are getting there and home, the cars, open questions and the good-to-know notes. get_house has everything about one house, and get_lists_and_costs the lists and money. Everyone on the trip sees the plan and the ideas. saidTheyreIn and saidNotForThem are who has answered about each (set_coming). Anyone in neither hasn't said, and can still see it. hasOpenedIt: false means they haven't seen the trip yet. A trip with no dates can have a draft, by day number: Day 1 becomes the first day of whatever dates are picked.", read, { trip_id: TRIP }, ({ trip_id }) => {
     const t = see(trip_id);
     const n = names(t);
     const me = t.people.find((p) => p.id === t.me)!;
     return json({
       id: t.id, title: t.title, scene: t.scene, startsOn: t.startsOn, endsOn: t.endsOn, youAre: me.name, youPlanIt: me.planner,
       people: t.people.map((p) => trim({ name: p.name, planner: p.planner || null, hasOpenedIt: p.joined, arrives: p.arrives, leaves: p.leaves, wantsInAHouse: p.wants })),
+      gettingThereAndHome: (t.travel ?? []).map((x) => trim({ person: n(x.personId), way: x.way, how: x.how, at: x.at, note: x.note })),
+      cars: (t.cars ?? []).map((c) => trim({ id: c.id, title: c.title, driver: c.driver && n(c.driver), seats: c.seats, seatsOpen: seatsLeft(c), inIt: onBoard(c).map(n), note: c.note })),
       datesPeopleAreChoosingFrom: t.dates.asking ? { answerBy: t.dates.answerBy, bestFirst: bestFirst(t.dates.choices, t.people).map((c) => { const w = whoSaid(c, t.people); const l = (p: { name: string }[]) => p.map((x) => x.name); return { id: c.id, from: c.from, to: c.to, works: l(w.works), couldMakeItWork: l(w.maybe), cant: l(w.no), hasntAnswered: l(w.quiet) }; }), notes: t.dates.notes.map((x) => `${n(x.personId)}: ${x.text}`) } : null,
       houses: t.stays.map((s) => trim({ id: s.id, title: s.title, town: s.town, booked: s.booked, who: sleepers(s, t.people).length < t.people.length ? sleepers(s, t.people).map((p) => p.name) : null, everyoneCanSeeIt: s.shown, checkIn: s.checkIn, checkOut: s.checkOut })),
       nightsWithNothingBooked: openNights(t),
@@ -475,6 +479,29 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     const o = on(trip_id);
     T.changePerson(db, o, who(o, person), { ...(name === undefined ? {} : { name }), ...(planner === undefined ? {} : { planner }), ...(arrives === undefined ? {} : { arrives }), ...(leaves === undefined ? {} : { leaves }), ...(alerts === undefined ? {} : { alerts }) });
     return done("Saved.");
+  });
+
+  tool("set_travel", "Say how someone gets there or home", "How and when they arrive (way there) or leave (way home). It replaces what was said for that way. how: null takes it back. Their own, or anyone's if they plan the trip. Everyone on the trip sees it.", write, { trip_id: TRIP, person: z.string().describe('Their name, or "me"'), way: z.enum(WAYS), how: z.enum(HOWS).nullable().describe('"ride" is getting a ride with someone'), at: z.string().nullable().optional().describe("When they get there, or when they leave for home, e.g. 16:20, on the clock there"), day: DAY.nullable().optional().describe("Their first day (way there) or last (way home), if it isn't the trip's. null: the trip's"), note: z.string().optional().describe("e.g. a flight number") }, ({ trip_id, person, ...said }) => {
+    const o = on(trip_id);
+    setTravel(db, o, who(o, person), said);
+    return done("Saved.");
+  });
+
+  tool("save_car", "Add a car or change one", "A car people are in on the trip, rented or their own. Leave car_id out to add one. Anyone can add one; the driver, whoever added it and planners can change it. Only a planner can make someone else the driver.", write, { trip_id: TRIP, car_id: z.string().optional(), title: z.string().optional().describe('e.g. "The van"'), driver: z.string().nullable().optional().describe('Their name, or "me". null: nobody yet'), seats: z.number().int().min(1).max(60).optional().describe("Counting the driver's. Needed for a new car. Don't guess it"), note: z.string().optional().describe("e.g. where and when it's picked up") }, ({ trip_id, car_id, driver, ...facts }) => {
+    const o = on(trip_id);
+    const id = saveCar(db, o, car_id ?? null, { ...facts, ...(driver === undefined ? {} : { driver: driver === null ? null : who(o, driver) }) });
+    return done("Saved.", { car_id: id });
+  });
+
+  tool("ride_in_car", "Get in or out of a car", "Puts someone in a car, or takes them out. Yourself, or anyone if you plan the trip.", write, { trip_id: TRIP, car_id: z.string(), person: z.string().describe('Their name, or "me"'), riding: z.boolean() }, ({ trip_id, car_id, person, riding }) => {
+    const o = on(trip_id);
+    setRiding(db, o, car_id, { person: who(o, person), riding });
+    return done("Saved.");
+  });
+
+  tool("remove_car", "Delete a car", "Deletes it for everyone. The driver, whoever added it and planners can.", destructive, { trip_id: TRIP, car_id: z.string() }, ({ trip_id, car_id }) => {
+    removeCar(db, on(trip_id), car_id);
+    return done("Deleted.");
   });
 
   tool("remove_person", "Take someone off the trip", "Takes them off with their answers, and their link stops working. It can't be brought back. Only planners can, and only when they've said to.", destructive, { trip_id: TRIP, person: z.string().describe("Their name") }, ({ trip_id, person }) => {
