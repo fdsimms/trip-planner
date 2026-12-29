@@ -45,7 +45,7 @@ It runs on [Fly.io](https://fly.io) as one small machine with a volume for the d
 
    ```bash
    fly apps create wanderment
-   fly volumes create trips_data --region ewr --size 1
+   fly volumes create trips_data --region iad --size 1
    fly secrets set START_CODE="something only you know"
    fly deploy --ha=false
    ```
