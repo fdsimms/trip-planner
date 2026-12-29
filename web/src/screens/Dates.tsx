@@ -2,14 +2,14 @@ import { useSawNews } from "../NewNews.tsx";
 import { type ReactNode, useState } from "react";
 import type { Stay, DateAnswer, DateChoice } from "../../../shared/types.ts";
 import { asDate, dayKey, dayText, monthText, nightsBetween, rangeText, weekdayText } from "../../../shared/dates.ts";
-import { bestFirst, datesLeft, holidayIn, nightsText, spansIn, upsets, tooLong, weekdaysText, whoSaid, MOST_CHOICES, type Span } from "../../../shared/when.ts";
+import { bestFirst, datesLeft, spansIn, upsets, tooLong, weekdaysText, whoSaid, MOST_CHOICES, type Span } from "../../../shared/when.ts";
 import { go, nameOf, names, useTrip } from "../ctx.ts";
 import { Btn, Choice, Field, Head, Icon, Nothing, Remove, Sheet } from "../ui.tsx";
 import { Face } from "../art.tsx";
 import { Calendar } from "../Calendar.tsx";
+import { DateSpan } from "../DateSpan.tsx";
 
 const SAID: [DateAnswer, string][] = [["works", "Works"], ["maybe", "Could make it work"], ["no", "Can't"]];
-const Facts = ({ span }: { span: Span }) => <>{[weekdaysText(span), nightsText(span), holidayIn(span)].filter(Boolean).map((t) => <span key={t} className="soft">{t}</span>)}</>;
 
 /** Agreeing on when to go. While nobody knows, this is what the Days tab shows too. */
 export function Dates({ under }: { under?: ReactNode }) {
@@ -70,7 +70,7 @@ function Mine({ done }: { done: () => void }) {
         <section key={m}><h2>{m}</h2>
           <ul className="rows">{choices.filter((c) => monthText(c.from) === m).map((c) => (
             <li key={c.id} className="when" role="group" aria-label={rangeText(c.from, c.to)}>
-              <p className="grow"><b>{rangeText(c.from, c.to)}</b><Facts span={c} /></p>
+              <p><DateSpan span={c} /></p>
               <div className="choice">{SAID.map(([v, t]) => <button type="button" key={v} className={v} aria-pressed={mine(c) === v} onClick={() => say({ [c.id]: v })}>{t}</button>)}</div>
             </li>))}</ul>
         </section>
@@ -97,7 +97,7 @@ function Everyone() {
         const all = w.works.length === trip.people.length;
         const said = (l: typeof trip.people, yes: string, some = yes) => l.length > 0 && <span>{l.length < 4 ? names(l.map((p) => p.name)) : `${l.length} people`} {l.length === 1 ? yes : some}</span>;
         return <li key={c.id}><button type="button" className="line whenline" onClick={() => setOpen(c.id)}>
-          <span className="grow"><b>{rangeText(c.from, c.to)}</b><Facts span={c} />
+          <span className="grow"><DateSpan span={c} />
             <span className="faces" aria-hidden="true">{trip.people.map((p) => { const a = c.answers.find((x) => x.personId === p.id)?.answer; return <i key={p.id} className={a}><Face person={p} size={30} />{a && <svg viewBox="0 0 12 12"><path d={{ works: "M2.500 6.500 5 9l4.500-6", maybe: "M2.500 6h7", no: "M3 3l6 6M9 3 3 9" }[a]} /></svg>}</i>; })}</span>
             {all ? <span className="tag works">Works for everyone</span> : <span className="block">{said(w.no, "can't")}{said(w.maybe, "could make it work")}{!w.no.length && !w.maybe.length && <span>{w.works.length ? `Works for ${w.works.length} so far` : "No answers yet"}</span>}</span>}
           </span><Icon name="next" /></button></li>;
@@ -124,7 +124,7 @@ function OneDate({ choice: c, asking, onClose }: { choice: DateChoice; asking: b
   const rows = ([["Works", w.works], ["Could make it work", w.maybe], ["Can't", w.no], ["Hasn't answered", w.quiet]] as const).filter(([, l]) => l.length);
   return (
     <Sheet title={rangeText(c.from, c.to)} onClose={onClose}>
-      <p className="grow"><Facts span={c} /></p>
+      <p><DateSpan span={c} title={false} /></p>
       <dl className="saids">{rows.map(([t, l]) => <div key={t}><dt>{t}</dt><dd>{l.length === trip.people.length ? "Everyone" : names(l.map((p) => p.name))}</dd></div>)}</dl>
       {planner && asking && <>
         {stays.map((s) => <p key={s.id} className="note off"><b>{s.title} is booked for {rangeText(s.checkIn!, s.checkOut!)}.</b> That isn't all inside these dates.{cancelNote(s, today)}</p>)}
@@ -169,7 +169,7 @@ function AddDates({ onClose }: { onClose: () => void }) {
       {span && !long && !every.length && <p className="note off">There isn't room for that before then. Pick a later day to repeat until.</p>}
       {here.length > 0 && <p className="note">{here.length === every.length ? "Those are already on the list." : `${here.length} more ${here.length === 1 ? "is" : "are"} already on the list.`}</p>}
       {fresh.length > 0 && <div><p className="label">{weekly ? "Leave out any you don't want" : "You're adding"}</p><ul className="rows">{fresh.map((s) => { const on = !out.includes(s.from); return (
-        <li key={s.from}><button type="button" className="line" role="checkbox" aria-checked={on} onClick={() => setOut(on ? [...out, s.from] : out.filter((x) => x !== s.from))}><span className={`check ${on ? "on" : ""}`}>{on && <Icon name="check" />}</span><span className="grow"><b>{rangeText(s.from, s.to)}</b><Facts span={s} /></span></button></li>); })}</ul></div>}
+        <li key={s.from}><button type="button" className="line" role="checkbox" aria-checked={on} onClick={() => setOut(on ? [...out, s.from] : out.filter((x) => x !== s.from))}><span className={`check ${on ? "on" : ""}`}>{on && <Icon name="check" />}</span><span className="grow"><DateSpan span={s} /></span></button></li>); })}</ul></div>}
       <Field label="Ask everyone to answer by" type="date" optional min={today} value={by} onChange={(e) => setBy(e.target.value)} />
       {picked.length > room && <p className="note off">You can ask about up to {MOST_CHOICES} at once. Leave out {picked.length - room} more.</p>}
       <Btn kind="main" disabled={!picked.length || picked.length > room} onClick={async () => { if (await act("POST", "/dates", { choices: picked, answerBy: by }, "Added")) onClose(); }}>{picked.length > 1 ? `Add these ${picked.length}` : "Add these dates"}</Btn>
