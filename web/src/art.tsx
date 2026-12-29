@@ -22,7 +22,7 @@ export function Face({ person, size = 36 }: { person: Pick<Person, "color" | "na
   );
 }
 
-export const SCENE_NAMES: Record<Scene, string> = { harbor: "Harbor", mountains: "Mountains", beach: "Beach", city: "City", lake: "Lake and woods", desert: "Desert" };
+export const SCENE_NAMES: Record<Scene, string> = { harbor: "Harbor", mountains: "Mountains", beach: "Beach", city: "City", lake: "Lake and woods", desert: "Desert", jungle: "Jungle" };
 
 interface Shape { scene: Scene; x: number; base: number; w: number; h: number; paint: number }
 /** One building of the scene's kind, standing on `base`. */
@@ -78,6 +78,17 @@ function Building({ scene, x, base, w, h, paint }: Shape) {
       {win(x + w * 0.16, y + h * 0.2)}{door(x + w * 0.6, base, h * 0.56)}
     </g>
   );
+  if (scene === "jungle") {
+    const floor = base - w * 0.22;
+    return (
+      <g>
+        {[0.12, 0.8].map((k) => <rect key={k} x={x + w * k} y={floor} width={w * 0.09} height={w * 0.24} fill="#6d5138" />)}
+        <rect x={x} y={floor - h} width={w} height={h} fill={color} />
+        <path d={`M${x - w * 0.1} ${floor - h + 2}L${mid} ${floor - h - w * 0.45}L${x + w * 1.1} ${floor - h + 2}Z`} fill={INK} className="roof" />
+        {win(x + w * 0.16, floor - h * 0.78)}{door(x + w * 0.6, floor, h * 0.6)}
+      </g>
+    );
+  }
   const r = w * 0.42;
   return (
     <g>
@@ -102,7 +113,7 @@ const Palm = ({ x, y, h }: { x: number; y: number; h: number }) => (
 const Cactus = ({ x, y, h }: { x: number; y: number; h: number }) => <path d={`M${x} ${y}V${y - h}M${x} ${y - h * 0.45}h${-h * 0.19}v${-h * 0.3}M${x} ${y - h * 0.6}h${h * 0.19}v${-h * 0.25}`} stroke="#3f7a5c" strokeWidth={h / 8} fill="none" strokeLinecap="round" strokeLinejoin="round" />;
 /** Whatever grows there. */
 const Plant = ({ scene, x, y, h }: { scene: Scene; x: number; y: number; h: number }) =>
-  scene === "beach" ? <Palm x={x} y={y} h={h} /> : scene === "desert" ? <Cactus x={x} y={y} h={h * 0.7} />
+  scene === "beach" || scene === "jungle" ? <Palm x={x} y={y} h={h} /> : scene === "desert" ? <Cactus x={x} y={y} h={h * 0.7} />
     : scene === "city" ? <g><rect x={x - 2} y={y - h * 0.4} width="5" height={h * 0.4} fill="#8a6347" /><circle cx={x} cy={y - h * 0.5} r={h * 0.24} fill="#4d7d69" /></g> : <Pine x={x} y={y} h={h} />;
 
 // The banner: 1000 by 250, with the land running on well past both sides so any width is filled.
@@ -152,6 +163,15 @@ const LANDS: Record<Scene, Land> = {
     sky: "#f6dcc0", base: 200, width: 58, heights: [58, 48, 70, 54, 64, 46],
     back: <path d="M-900 206V140h120l30-60h90l26 60h520V130h50l20-52h80l24 52h70v70h500v-30h40l30-70h96l24 60h200V110h56l26-50h88l30 80h60v66Z" fill="#c4866a" />,
     ground: <><Band y={200} height={50} fill="#d9a873" /><Cactus x={104} y={208} h={72} /><Cactus x={902} y={210} h={54} /></>,
+  },
+  jungle: {
+    sky: "#d8eee2", base: 198, width: 58, heights: [50, 44, 58, 46, 54, 44],
+    back: <>
+      <path d="M-900 150C-700 150-640 50-540 60S-430 150-340 140C-260 130-240 66-180 70S-90 150 0 150C60 150 70 40 130 46S190 150 250 140C300 130 300 66 350 70S410 150 480 132C540 118 560 30 620 44S670 140 730 120C800 100 850 130 1000 90C1150 50 1200 150 1300 130S1400 40 1500 70S1700 150 1900 110V212H-900Z" fill="#8fbfa6" />
+      {Array.from({ length: 62 }, (_, i) => { const r = [44, 34, 52, 38][i % 4]!, x = -880 + i * 46; return <g key={i} fill={i % 2 ? "#3f7f58" : "#4f9468"}><circle cx={x} cy={178 - r} r={r * 0.7} /><circle cx={x - r * 0.5} cy={192 - r} r={r * 0.5} /><circle cx={x + r * 0.5} cy={190 - r} r={r * 0.55} /><rect x={x - 4} y={186 - r} width="8" height={r} /></g>; })}
+      <Band y={184} height={16} fill="#3f7a55" />
+    </>,
+    ground: <><Band y={198} height={52} fill="#6f9c8a" />{ripples("#b7d6c8")}<Palm x={92} y={208} h={126} /><Palm x={914} y={212} h={108} /></>,
   },
 };
 const ORDER = [0, 1, 2, 3, 4, 5, 7, 6];
@@ -205,10 +225,10 @@ export function AroundArt({ around, scene = "harbor" }: { around: StayFacts["aro
   const kind = LANDS[scene] ? scene : "harbor";
   const [far, near, open] = ({
     harbor: ["#cfe8ee", "#7fb0ac", "#6fa571"], mountains: ["#d5e9f2", "#8fb0bd", "#4f7f5f"], beach: ["#cfeaf0", "#3d97a8", "#ecd3a2"],
-    city: ["#d9ecf2", "#a9c6d1", "#6fa571"], lake: ["#d3ebe6", "#5a8f7c", "#6fa571"], desert: ["#f6dcc0", "#c4866a", "#d9a873"],
+    city: ["#d9ecf2", "#a9c6d1", "#6fa571"], lake: ["#d3ebe6", "#5a8f7c", "#6fa571"], desert: ["#f6dcc0", "#c4866a", "#d9a873"], jungle: ["#d8eee2", "#4f9468", "#3f7a55"],
   } as const)[kind];
   // How tall a neighbor is drawn here, next to 70 for a house along the harbor.
-  const tall = { harbor: 1, mountains: 1.35, beach: 0.75, city: 1.5, lake: 0.9, desert: 0.9 }[kind];
+  const tall = { harbor: 1, mountains: 1.35, beach: 0.75, city: 1.5, lake: 0.9, desert: 0.9, jungle: 0.8 }[kind];
   const house = (x: number, w: number, h: number, paint: number, base: number) => <Building key={x} scene={kind} x={x} base={base} w={w} h={h * tall} paint={paint} />;
   return (
     <svg viewBox="0 0 390 230" role="img" aria-label={`A drawing of ${label}`}>

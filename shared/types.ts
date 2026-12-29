@@ -138,7 +138,7 @@ export interface Stay extends StayFacts {
 }
 
 /** What the drawing at the top of a trip shows (web/src/art.tsx). A planner picks it. */
-export const SCENES = ["harbor", "mountains", "beach", "city", "lake", "desert"] as const;
+export const SCENES = ["harbor", "mountains", "beach", "city", "lake", "desert", "jungle"] as const;
 export type Scene = (typeof SCENES)[number];
 
 /** The days someone is there for, when it isn't the whole trip. Null means from the first day, or to the last. */
@@ -236,6 +236,8 @@ export interface Item {
   /** Who's in, and who'd rather not. Anyone not here hasn't said. */
   in: string[];
   out: string[];
+  /** The last of the days it runs over, when it's more than one. Travel says `daysLater` instead. */
+  lastDay: string | null;
 }
 
 export interface Question {
@@ -294,7 +296,21 @@ export type DateAnswer = "works" | "maybe" | "no";
 /** One set of dates the trip could be. Everyone sees everyone's answers: that's how a group settles on one. */
 export interface DateChoice { id: string; from: string; to: string; answers: { personId: string; answer: DateAnswer }[] }
 
+/** A stretch of the trip's days in one place, such as a city, with a time zone of its own when it's in another. */
+export interface Stop {
+  id: string;
+  name: string;
+  firstDay: string;
+  lastDay: string;
+  /** "" is the trip's. */
+  timeZone: string;
+}
+
 export interface TripView {
+  /** A copy of the trip kept from before there were these has neither. */
+  stops?: Stop[];
+  /** A note on a day, by the day. */
+  dayNotes?: Record<string, string>;
   /** Things can be sent in by email here. */
   sendsIn?: boolean;
   /** What's been sent in and not dealt with: everyone's for a planner, your own otherwise. */

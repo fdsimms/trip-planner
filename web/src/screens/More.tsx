@@ -6,13 +6,14 @@ import { money } from "../../../shared/parts.ts";
 import { api } from "../api.ts";
 import { datesText, go, useTrip } from "../ctx.ts";
 import { Btn, Field, Head, Icon, Remove, Sheet } from "../ui.tsx";
+import { StopsSheet } from "../Stops.tsx";
 import { Face } from "../art.tsx";
 import { ScenePicker } from "../ScenePicker.tsx";
 import { ZonePicker } from "../ZonePicker.tsx";
 
 export function More() {
   const { trip, me, planner, act } = useTrip();
-  const [sheet, setSheet] = useState<"trip" | "switch" | "currencies" | null>(null);
+  const [sheet, setSheet] = useState<"trip" | "switch" | "currencies" | "stops" | null>(null);
   const T = `#/t/${trip.id}`;
   const open = trip.questions.filter((q) => q.mine == null && q.settled == null).length;
   const needed = trip.packing.filter((p) => !p.mine && !p.buy && !p.broughtBy).length;
@@ -35,12 +36,14 @@ export function More() {
       <Head title="More" />
       <div className="stack narrow">
         <ul className="rows">{rows.map(([p, a, b]) => <li key={p}><a className="line" href={`${T}/${p}`}><span className="grow"><b>{a}</b>{b && <span className="soft">{b}</span>}</span><Icon name="next" /></a></li>)}
+          {planner && <li><button type="button" className="line" onClick={() => setSheet("stops")}><span className="grow"><b>Stops</b><span className="soft">{trip.stops?.length ? trip.stops.map((s) => s.name).join(", ") : "For a trip that moves around"}</span></span><Icon name="next" /></button></li>}
           {planner && <li><button type="button" className="line" onClick={() => setSheet("currencies")}><span className="grow"><b>Currencies</b><span className="soft">{offeredCurrencies(trip).join(", ")}</span></span><Icon name="next" /></button></li>}</ul>
         <div className="line"><Face person={me} size={44} /><span className="grow">You're <b>{me.name}</b></span>{!planner && others.length > 0 && <Btn kind="small" onClick={() => setSheet("switch")}>Not you?</Btn>}</div>
         {planner && <Btn onClick={() => setSheet("trip")}>Change the trip's name, dates or drawing</Btn>}
         <a href="#/">See all your trips</a>
       </div>
       {sheet === "switch" && <Sheet title="Who's using this?" onClose={() => setSheet(null)}><div className="who">{others.map((p) => <Btn key={p.id} onClick={async () => { if (await act("POST", "/switch", { personId: p.id })) { setSheet(null); location.hash = T; } }}><Face person={p} size={44} />{p.name}</Btn>)}</div></Sheet>}
+      {sheet === "stops" && <StopsSheet onClose={() => setSheet(null)} />}
       {sheet === "currencies" && <CurrencySheet onClose={() => setSheet(null)} />}
       {sheet === "trip" && <TripSheet onClose={() => setSheet(null)} />}
     </>

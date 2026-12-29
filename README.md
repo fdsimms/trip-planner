@@ -26,7 +26,7 @@ Everyone else opens a link: no password, nothing to install, and an email addres
 - **Each thing on a day** is firm, optional, probably skipping or skipped, which planners set. A skipped one stays on its day and isn't booked,
   counted or put in the calendar. Days can show only what's firm.
 - **The time where you're going** can be set by a planner, so today is the right day on a phone set somewhere else.
-- **Days** is the plan: flights, trains, buses, boats, the car, drives, meals and things to do, with times, directions and confirmation numbers. It goes into any
+- **Days** is the plan, with a note on any day, things that run over several days, and named stops for a trip that moves around: flights, trains, buses, boats, the car, drives, meals and things to do, with times, directions and confirmation numbers. It goes into any
   calendar app as a file.
 - **Comments** go on a place to stay, and on anything on the plan or in Ideas. Whoever is staying somewhere sees what was said about it once they've
   answered all five parts. Home lists the ones you haven't seen.

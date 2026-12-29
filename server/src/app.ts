@@ -7,6 +7,7 @@ import { HttpError } from "./errors.ts";
 import type { Body } from "./check.ts";
 import { addPhoto, MAX_PHOTO, removePhoto, removeStay, saveAnswer, saveStay, stayIn } from "./stays.ts";
 import * as T from "./trips.ts";
+import * as S from "./stops.ts";
 import * as V from "./travel.ts";
 import { removePlanned, savePlanned } from "./planned.ts";
 import { accountOf, askToSignIn, emailLimit, emailOf, signIn, signOut } from "./accounts.ts";
@@ -160,6 +161,10 @@ export function createApp(db: DB, cfg: Config) {
   api.delete("/trips/:trip/photos/:id", change((o, _, c) => removePhoto(db, T.planning(o).trip.id, id(c))));
 
   // Something sent in by email is a planner's to add, idea or not.
+  api.put("/trips/:trip/days/:day", change((o, b, c) => S.setDayNote(db, T.planning(o), c.req.param("day")!, b)));
+  api.post("/trips/:trip/stops", change((o, b) => void S.saveStop(db, T.planning(o), null, b)));
+  api.patch("/trips/:trip/stops/:id", change((o, b, c) => void S.saveStop(db, T.planning(o), id(c), b)));
+  api.delete("/trips/:trip/stops/:id", change((o, _, c) => S.removeStop(db, T.planning(o), id(c))));
   api.post("/trips/:trip/items", change((o, b) => adding(db, b.sent ? T.planning(o) : o, b.sent, () => {
     const made = T.saveItem(db, o, null, b);
     if (b.sent && Array.isArray(b.who)) for (const person of b.who) T.setComing(db, o, made, { person, coming: true });

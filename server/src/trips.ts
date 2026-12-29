@@ -7,6 +7,8 @@ import { HttpError } from "./errors.ts";
 import { type Body, clock, day, link, notPast, oneOf, text, whole, yes } from "./check.ts";
 import { sentOf } from "./inbox.ts";
 import { partKey, photosOf, roomsOf, staysOf } from "./stays.ts";
+import { addDays, daysBetween } from "../../shared/dates.ts";
+import { dayNotesOf, stopsOf } from "./stops.ts";
 import { ITEM_KINDS, PARTS, SCENES, STATUSES, type Answer, type Cost, type Item, type Part, type Person, type Scene, type TripCard, type TripView, type Wants } from "../../shared/types.ts";
 import { datesOf, setDates, span } from "./dates.ts";
 import { datesLeft } from "../../shared/when.ts";
@@ -65,7 +67,7 @@ const rememberAs = (db: DB, keyHash: string, tripId: string, personId: string, a
 };
 
 const sceneOf = (v: unknown) => oneOf(v, SCENES, "The kind of place");
-function zoneOf(v: unknown): string {
+export function zoneOf(v: unknown): string {
   const zone = text(v, "The time zone", 60);
   try {
     if (zone) new Intl.DateTimeFormat("en-US", { timeZone: zone });
@@ -258,10 +260,10 @@ const costsOf = (db: DB, tripId: string): Cost[] =>
 
 function itemsOf(db: DB, tripId: string): Omit<Item, "talk">[] {
   const who = db.prepare("SELECT ip.* FROM item_people ip JOIN items i ON i.id = ip.item_id WHERE i.trip_id = ? ORDER BY ip.rowid").all(tripId) as { item_id: string; person_id: string; coming: number }[];
-  const rows = db.prepare("SELECT * FROM items WHERE trip_id = ? ORDER BY day IS NULL, day, draft_day, at IS NULL, at, rowid").all(tripId) as unknown as (Omit<Item, "talk" | "draftDay" | "driveMinutes" | "addedBy" | "in" | "out" | "book" | "bookBy" | "from" | "to" | "flightNumber" | "daysLater"> & { from_place: string; to_place: string; flight_number: string; days_later: number; draft_day: number | null; drive_minutes: number | null; added_by: string | null; book: number; book_by: string | null })[];
+  const rows = db.prepare("SELECT * FROM items WHERE trip_id = ? ORDER BY day IS NULL, day, draft_day, at IS NULL, at, rowid").all(tripId) as unknown as (Omit<Item, "talk" | "draftDay" | "driveMinutes" | "addedBy" | "in" | "out" | "book" | "bookBy" | "from" | "to" | "flightNumber" | "daysLater" | "lastDay"> & { last_day: string | null; from_place: string; to_place: string; flight_number: string; days_later: number; draft_day: number | null; drive_minutes: number | null; added_by: string | null; book: number; book_by: string | null })[];
   return rows.map((r) => ({
     id: r.id, kind: r.kind, title: r.title, day: r.day, draftDay: r.draft_day, at: r.at, until: r.until, place: r.place, note: r.note, url: r.url, confirmation: r.confirmation,
-    from: r.from_place, to: r.to_place, airline: r.airline, flightNumber: r.flight_number, daysLater: r.days_later,
+    lastDay: r.last_day, from: r.from_place, to: r.to_place, airline: r.airline, flightNumber: r.flight_number, daysLater: r.days_later,
     // What was said about it on a day doesn't follow it back to the ideas.
     status: isIdea({ day: r.day, draftDay: r.draft_day }) ? "firm" : r.status, driveMinutes: r.drive_minutes, addedBy: r.added_by, book: !!r.book, bookBy: r.book_by, booker: r.booker,
     in: who.filter((w) => w.item_id === r.id && w.coming).map((w) => w.person_id),
@@ -305,7 +307,7 @@ export function tripView(db: DB, on: Me): TripView {
   const packing = (db.prepare("SELECT * FROM packing WHERE trip_id = ? AND (owner_id IS NULL OR owner_id = ?) ORDER BY rowid").all(trip.id, me.id) as { id: string; title: string; owner_id: string | null; brought_by: string | null; buy: number; packed: number }[]).map((p) => ({
     id: p.id, title: p.title, mine: !!p.owner_id, buy: !!p.buy, broughtBy: p.brought_by, packed: !!p.packed }));
   return {
-    id: trip.id, title: trip.title, scene: trip.scene, startsOn: trip.starts_on || null, endsOn: trip.ends_on || null, dates, timeZone: trip.time_zone, currencies: JSON.parse(trip.currencies), notes: trip.notes, me: me.id, signedIn: !!on.person.account_id && on.account?.id === on.person.account_id,
+    id: trip.id, title: trip.title, scene: trip.scene, startsOn: trip.starts_on || null, endsOn: trip.ends_on || null, dates, timeZone: trip.time_zone, currencies: JSON.parse(trip.currencies), notes: trip.notes, stops: stopsOf(db, trip.id), dayNotes: dayNotesOf(db, trip.id), me: me.id, signedIn: !!on.person.account_id && on.account?.id === on.person.account_id,
     people: people.map((p): Person => ({ id: p.id, name: p.name, color: p.color, planner: !!p.planner, joined: !!p.joined_at, pay: p.pay ? JSON.parse(p.pay) : {}, arrives: p.arrives, leaves: p.leaves, email: sees(p.id) ? p.email : null, ready: isReady(p, all, unanswered(p.id), datesLeft({ dates }, p.id).length), wants: sees(p.id) && p.wants ? JSON.parse(p.wants) : null, ...(me.planner ? { unanswered: unanswered(p.id), token: p.token } : {}) })),
     stays: all.map((s) => ({ ...s, answers: s.answers.filter((a) => sees(a.personId)) })), items, questions, travel: travelOf(db, trip.id), cars: carsOf(db, trip.id), packing, costs: costsOf(db, trip.id), planned: plannedOf(db, trip.id), sent: sentOf(db, on),
     draftDays: trip.starts_on ? 0 : Math.max(trip.draft_days, ...items.map((i) => i.draftDay ?? 0)),
@@ -346,10 +348,24 @@ export function saveItem(db: DB, on: Me, id: string | null, b: Body): string {
   const flight = <K extends "from" | "to" | "airline" | "flightNumber">(k: K, what: string, max: number) => (travelling ? text(v(k), what, max) : "");
   // A page from before flights said which day sends none: earlier on the clock than it left meant the next day.
   const later = !travelling ? 0 : (whole(v("daysLater") ?? (at && until && until <= at ? 1 : 0), "The days until it arrives", MOST_DAYS_LATER) ?? 0);
-  const row = [kind, text(v("title"), "What it is", 100, true), on_, timed ? at : null, timed ? until : null, text(v("place"), "Where it is", 200), text(v("note"), "The note", 600), link(v("url")), text(v("confirmation"), "The confirmation number", 60), whole(v("driveMinutes"), "The driving time", 1440), book ? 1 : 0, bookBy, draft, placed ? status : "firm", flight("from", "Where it's from", 60), flight("to", "Where it's to", 60), flight("airline", "The company", 60), flight("flightNumber", "The number", 20), later] as const;
+  // Travel says the day it arrives instead.
+  if (travelling && b.lastDay) throw new HttpError(400, "A flight, train, bus or boat says how many days later it arrives, not a last day.");
+  let lastDay: string | null = null;
+  if (!travelling && "lastDay" in b) {
+    lastDay = day(b.lastDay, "The last day");
+    if (lastDay && !on_) throw new HttpError(400, "A last day needs the day it starts.");
+    if (lastDay && on_ && lastDay < on_) throw new HttpError(400, "The last day is before it starts.");
+    if (lastDay && lastDay > on.trip.ends_on) throw new HttpError(400, "That last day isn't part of the trip.");
+  } else if (!travelling && on_ && old?.day && old.lastDay) {
+    // Moved by something that didn't say, such as a page from before: it runs as many days as it did.
+    lastDay = addDays(on_, daysBetween(old.day, old.lastDay).length - 1);
+    if (lastDay > on.trip.ends_on) lastDay = on.trip.ends_on;
+  }
+  if (lastDay && lastDay === on_) lastDay = null;
+  const row = [kind, text(v("title"), "What it is", 100, true), on_, timed ? at : null, timed ? until : null, text(v("place"), "Where it is", 200), text(v("note"), "The note", 600), link(v("url")), text(v("confirmation"), "The confirmation number", 60), whole(v("driveMinutes"), "The driving time", 1440), book ? 1 : 0, bookBy, draft, placed ? status : "firm", flight("from", "Where it's from", 60), flight("to", "Where it's to", 60), flight("airline", "The company", 60), flight("flightNumber", "The number", 20), later, lastDay] as const;
   if (id) {
     tx(db, () => {
-      db.prepare("UPDATE items SET kind = ?, title = ?, day = ?, at = ?, until = ?, place = ?, note = ?, url = ?, confirmation = ?, drive_minutes = ?, book = ?, book_by = ?, draft_day = ?, status = ?, from_place = ?, to_place = ?, airline = ?, flight_number = ?, days_later = ? WHERE id = ?").run(...row, id);
+      db.prepare("UPDATE items SET kind = ?, title = ?, day = ?, at = ?, until = ?, place = ?, note = ?, url = ?, confirmation = ?, drive_minutes = ?, book = ?, book_by = ?, draft_day = ?, status = ?, from_place = ?, to_place = ?, airline = ?, flight_number = ?, days_later = ?, last_day = ? WHERE id = ?").run(...row, id);
       // Once it's booked, nobody is still booking it.
       if (!book) db.prepare("UPDATE items SET booker = NULL WHERE id = ?").run(id);
     });
@@ -357,7 +373,7 @@ export function saveItem(db: DB, on: Me, id: string | null, b: Body): string {
   }
   const made = newId();
   tx(db, () => {
-    db.prepare("INSERT INTO items (kind, title, day, at, until, place, note, url, confirmation, drive_minutes, book, book_by, draft_day, status, from_place, to_place, airline, flight_number, days_later, id, trip_id, added_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(...row, made, on.trip.id, on.me.id);
+    db.prepare("INSERT INTO items (kind, title, day, at, until, place, note, url, confirmation, drive_minutes, book, book_by, draft_day, status, from_place, to_place, airline, flight_number, days_later, last_day, id, trip_id, added_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(...row, made, on.trip.id, on.me.id);
     // Whoever suggests something wants to do it.
     if (!placed) db.prepare("INSERT INTO item_people (item_id, person_id, coming) VALUES (?, ?, 1)").run(made, on.me.id);
   });

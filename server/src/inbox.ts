@@ -32,7 +32,7 @@ export interface About { title: string; startsOn: string | null; endsOn: string 
 
 /** What a reader makes of an email, before it's checked. `people` are names. */
 export interface Read {
-  plan: { kind: string; title: string; day: string | null; starts: string | null; ends: string | null; from?: string | null; to?: string | null; airline?: string | null; flightNumber?: string | null; landsDaysLater?: number | null; where: string | null; note: string | null; link: string | null; confirmation: string | null; people: string[] }[];
+  plan: { kind: string; title: string; day: string | null; starts: string | null; ends: string | null; from?: string | null; to?: string | null; airline?: string | null; flightNumber?: string | null; landsDaysLater?: number | null; lastDay?: string | null; where: string | null; note: string | null; link: string | null; confirmation: string | null; people: string[] }[];
   places: { title: string; town: string | null; address: string | null; link: string | null; bookedOn: string | null; firstNight: string | null; leaveDay: string | null; total: number | null; currency: string | null; confirmation: string | null; lastFreeCancel: string | null; arrival: string | null; doorCode: string | null; isBooked: boolean }[];
 }
 
@@ -80,7 +80,9 @@ export function draftsFrom(read: Read, people: { id: string; name: string }[]): 
     const later = p.landsDaysLater;
     const flight = !isTravel(kind) ? {} : { from: words(p.from, 60), to: words(p.to, 60), airline: words(p.airline, 60), flightNumber: words(p.flightNumber, 20),
       daysLater: typeof later === "number" && Number.isInteger(later) && later >= 0 && later <= MOST_DAYS_LATER ? later : null };
-    return [{ id: newId(), what: "plan", ...flight, kind, title, day: dayOr(p.day), at, until: at ? timeOr(p.ends) : null,
+    const day = dayOr(p.day), last = dayOr(p.lastDay);
+    const lastDay = !isTravel(kind) && day && last && last > day ? last : null;
+    return [{ id: newId(), what: "plan", ...flight, ...(lastDay ? { lastDay } : {}), kind, title, day, at, until: at ? timeOr(p.ends) : null,
       place: words(p.where, 200), note: words(p.note, 600), url: webOr(p.link), confirmation: words(p.confirmation, 60),
       people: people.filter((x) => p.people.some((n) => n.trim().toLowerCase() === x.name.toLowerCase())).map((x) => x.id) }];
   });

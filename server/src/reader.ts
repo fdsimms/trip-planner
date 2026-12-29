@@ -14,6 +14,7 @@ const SCHEMA = z.object({
     day: text.describe("YYYY-MM-DD"),
     starts: text.describe("24-hour HH:MM, on the clock where it happens"),
     ends: text.describe("24-hour HH:MM, only if it ends the same day. For a flight, train, bus or boat, when it arrives, on the clock where it arrives, whichever day that is"),
+    lastDay: text.describe("YYYY-MM-DD, only for something that runs over several days, such as a tour. Not for flights, trains, buses or boats"),
     from: text.describe("Flights, trains, buses and boats only: the city, airport, station or port it leaves"),
     to: text.describe("Flights, trains, buses and boats only: where it arrives"),
     airline: text.describe("Flights, trains, buses and boats only: the airline or company"),
