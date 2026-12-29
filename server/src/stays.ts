@@ -65,6 +65,14 @@ export function stayIn(db: DB, tripId: string, id: string): StayRow {
   if (!s) throw new HttpError(404, "That place isn't here anymore.");
   return s;
 }
+export function removeStay(db: DB, tripId: string, id: string) {
+  stayIn(db, tripId, id);
+  db.prepare("DELETE FROM stays WHERE id = ?").run(id);
+}
+export function removePhoto(db: DB, tripId: string, id: string) {
+  const gone = db.prepare("DELETE FROM photos WHERE id = ? AND stay_id IN (SELECT id FROM stays WHERE trip_id = ?)").run(id, tripId);
+  if (!gone.changes) throw new HttpError(404, "That picture isn't here anymore.");
+}
 export function roomsOf(db: DB, stayId: string): Room[] {
   const who = db.prepare("SELECT room_id, person_id FROM room_people WHERE stay_id = ? ORDER BY rowid").all(stayId) as { room_id: string; person_id: string }[];
   return (db.prepare("SELECT id, name, bed, steps, shower, note FROM rooms WHERE stay_id = ? ORDER BY sort").all(stayId) as unknown as Omit<Room, "people">[]).map((r) => ({ ...r, people: who.filter((w) => w.room_id === r.id).map((w) => w.person_id) }));
