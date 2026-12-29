@@ -100,6 +100,8 @@ export interface Person {
   planner: boolean;
   /** Has opened their link. */
   joined: boolean;
+  /** What they sign in with, once they've added it. Only they and the planners are sent it. */
+  email: string | null;
   /** Nothing is waiting for them. Everyone sees this (it lights their windows), but not what they answered. */
   ready: boolean;
   /** Only the planner is sent anyone else's. */
@@ -191,6 +193,8 @@ export interface TripView {
     notes: { personId: string; text: string }[];
   };
   me: string;
+  /** This browser is signed in with your email, rather than only having opened a link. */
+  signedIn: boolean;
   people: Person[];
   stays: Stay[];
   /** Good to know: what everyone may need to look up. */
@@ -208,6 +212,14 @@ export interface Connection {
   id: string;
   name: string;
   lastUsedAt: string | null;
+}
+
+/** What opens without a link: this browser's trips, and the email it's signed in with. */
+export interface Front {
+  trips: TripCard[];
+  email: string | null;
+  /** Starting a trip takes an email first. */
+  asks: boolean;
 }
 
 export interface TripCard {

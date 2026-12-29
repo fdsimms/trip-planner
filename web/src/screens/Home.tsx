@@ -10,6 +10,7 @@ import { Harbor } from "../art.tsx";
 import { DayPlan } from "./Days.tsx";
 import { StillToBook } from "../Booking.tsx";
 import { isWaiting, waitingOn } from "../../../shared/remind.ts";
+import { EmailOffer } from "./Email.tsx";
 import { Tonight } from "./Houses.tsx";
 
 export function Home() {
@@ -29,6 +30,7 @@ export function Home() {
         </div>
         {during && <><DayPlan day={today} title="Today" /><Tonight night={today} /></>}
         <ForYou />
+        <EmailOffer />
         {during && tomorrow <= endsOn && <DayPlan day={tomorrow} title="Tomorrow" />}
         {(before > 0 || !startsOn) && <><StillToBook /><Planning /></>}
         {isOver(trip, today) && <p>Home again. <a href={`#/t/${trip.id}/costs`}>See who owes whom</a>, and thank whoever planned it.</p>}

@@ -6,6 +6,9 @@ primary_region = "iad"
 [env]
   DATABASE_PATH = "/data/trips.db"
   PORT = "8080"
+  # Links in emails start with this, so it has to be the address people use.
+  WEB_URL = "https://wanderment.frankiesimms.com"
+  MAIL_FROM = "Wanderment <wanderment@frankiesimms.com>"
 
 [[mounts]]
   source = "trips_data"

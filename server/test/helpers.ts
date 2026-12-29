@@ -1,15 +1,17 @@
 import { openDb } from "../src/db.ts";
 import { createApp } from "../src/app.ts";
+import type { Mail } from "../src/mail.ts";
 import type { Part, Stay, TripView } from "../../shared/types.ts";
 
 export const HOST = "https://trips.example.com";
 export const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 
 /** The real app over a database in memory. `browser` is one phone or computer with its own cookies. */
-export function setup(startCode = "") {
+export function setup(starters: string[] = [], send?: (m: Mail) => Promise<unknown>) {
   const db = openDb(":memory:");
   const clock = { now: new Date(2027, 2, 1, 12) };
-  const app = createApp(db, { startCode, secureCookies: true, now: () => clock.now });
+  const mail: Mail[] = [];
+  const app = createApp(db, { starters, url: HOST, send: send ?? (async (m) => mail.push(m)), secureCookies: true, now: () => clock.now });
   const browser = () => {
     let cookie = "";
     const raw = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
@@ -31,7 +33,9 @@ export function setup(startCode = "") {
     };
     return { raw, call, ok };
   };
-  return { db, app, clock, browser };
+  /** The code in the newest email, or "" when nothing was sent to that address. */
+  const codeFor = (to: string) => [...mail].reverse().find((m) => m.to === to)?.subject.slice(0, 6) ?? "";
+  return { db, app, clock, browser, mail, codeFor };
 }
 export type Browser = ReturnType<ReturnType<typeof setup>["browser"]>;
 

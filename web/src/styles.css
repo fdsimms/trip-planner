@@ -165,3 +165,5 @@ dl > div { display: flex; justify-content: space-between; gap: var(--s3); paddin
 .saids dt { flex: none; max-width: 50%; } .saids dd { font-weight: 700; }
 /* A roof the color of the dark page can't be seen on it. */
 .face .roof { fill: var(--ink); } .paints .roof { fill: #13262d; }
+/* Signing in */
+.digits input { font-size: 1.75rem; letter-spacing: .3em; max-width: 13rem; }

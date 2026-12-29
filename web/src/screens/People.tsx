@@ -48,10 +48,11 @@ function PersonSheet({ person: p, invite, onClose }: { person: Person; invite: (
       <Field label="Name" value={name} onChange={(e) => setName(e.target.value)} />
       <Btn kind="main" disabled={name.trim() === p.name} onClick={() => act("PATCH", `/people/${p.id}`, { name }, "Saved")}>Save the name</Btn>
       {planner && !mine && (p.wants ? <section><h3>What they want in a house</h3><dl>{wantsLines(p.wants).map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}</dl>{p.wants.more && <p className="quote">{p.wants.more}</p>}</section> : <p className="soft">They haven't said what they want in a house.</p>)}
-      {planner && mine && <section className="stack tight"><h3>Your link</h3><p>Open it on your other phone or computer. Anyone with it can change the trip, so don't share it.</p><Btn onClick={() => send(linkFor(p.token!), say)}>Copy my link</Btn></section>}
+      {planner && !mine && p.joined && <p className="soft">{p.email ? `Signs in with ${p.email}` : "Hasn't added an email. Their link is how they get in."}</p>}
+      {planner && mine && !p.email && <section className="stack tight"><h3>Your link</h3><p>Open it on your other phone or computer. Anyone with it can change the trip, so don't share it.</p><Btn onClick={() => send(linkFor(p.token!), say)}>Copy my link</Btn></section>}
       {planner && !mine && <Btn onClick={invite}>Send {p.name} their link</Btn>}
       {planner && !mine && <Choice label="Can they change the plan?" value={p.planner ? "yes" : "no"} options={[["no", "No"], ["yes", "Yes, like you"]]} onChange={(v) => act("PATCH", `/people/${p.id}`, { planner: v === "yes" })} />}
-      {planner && <Remove label="Make a new link" sure={mine ? "Your old link will stop working, and your other phones and computers will be signed out." : `${p.name}'s old link will stop working, and they'll be signed out until you send the new one.`} onRemove={() => act("POST", `/people/${p.id}/link`, {}, "The old link doesn't work anymore")} />}
+      {planner && <Remove label="Make a new link" sure={mine ? "Your old link will stop working, and your other phones and computers will be signed out." : `${p.name}'s old link will stop working, and they'll be signed out until you send the new one.${p.email ? " Their email comes off too, and goes back on if they're signed in when they open it." : ""}`} onRemove={() => act("POST", `/people/${p.id}/link`, {}, "The old link doesn't work anymore")} />}
       {planner && !mine && <Remove label="Take them off the trip" sure={`Take ${p.name} off? Their answers go too.`} onRemove={async () => { if (await act("DELETE", `/people/${p.id}`, undefined, "Taken off")) onClose(); }} />}
     </Sheet>
   );

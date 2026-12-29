@@ -5,15 +5,17 @@ import { dayKey, dayText } from "../../../shared/dates.ts";
 import { api } from "../api.ts";
 import { send, useTrip } from "../ctx.ts";
 import { Btn, Field, Head, Nothing, Remove } from "../ui.tsx";
+import { SignInSteps } from "../SignIn.tsx";
 import { Loading } from "../App.tsx";
 
-interface Asking { name: string; host: string; trips: TripCard[] }
+interface Asking { name: string; host: string; trips: TripCard[]; /** Signed in, so it gets trips they join later. */ later: boolean }
 
 /** Where Claude sends someone who's connecting it. Allow or Cancel goes back to Claude, which hears the answer. */
 export function Connect({ search }: { search: string }) {
   const [asking, setAsking] = useState<Asking | null>(null);
   const [error, setError] = useState("");
   const [link, setLink] = useState("");
+  const [signedIn, setSignedIn] = useState(false);
   const query = Object.fromEntries(new URLSearchParams(search));
   const load = useCallback(() => api<Asking>("POST", "/connect", { query: Object.fromEntries(new URLSearchParams(search)) }).then(setAsking, (e: Error) => setError(e.message)), [search]);
   useEffect(() => { void load(); }, [load]);
@@ -33,13 +35,15 @@ export function Connect({ search }: { search: string }) {
     <main className="page narrow"><div className="stack">
       <h1>Let {asking.name} use {trips.length === 1 ? "your trip" : trips.length ? "your trips" : APP_NAME}?</h1>
       {!trips.length ? <>
-        <p>First, say who you are. Paste the link you were sent.</p>
+        {signedIn ? <p className="note off">You're signed in, but you aren't on a trip yet.</p> : <><p>First, say who you are.</p><SignInSteps done={async () => { await load(); setSignedIn(true); }} /></>}
+        <p>Or paste the link you were sent.</p>
         <Field label="Your own link" value={link} onChange={(e) => setLink(e.target.value)} placeholder="e.g. https://.../#/p/..." />
         {error && <p className="note off" role="alert">{error}</p>}
-        <Btn kind="main" onClick={enter}>Continue</Btn>
+        <Btn disabled={!link.trim()} onClick={enter}>Use this link</Btn>
       </> : <>
         <ul className="rows">{trips.map((t) => <li key={t.id} className="line"><span className="grow"><b>{t.title}</b><span className="soft">You're {t.name}</span></span></li>)}</ul>
         <ul className="plain">
+          {asking.later && <li>It can use trips you join later, too.</li>}
           <li>It can see what you can, addresses and door codes too.</li>
           <li>It can change what you can: the plan, houses, lists and costs.</li>
           <li>It can't answer about a house for anyone, or show a house to everyone.</li>

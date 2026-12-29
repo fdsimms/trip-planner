@@ -189,6 +189,39 @@ export const MIGRATIONS: string[] = [
     PRIMARY KEY (choice_id, person_id)
   );
   `,
+  // Signing in by email (accounts.ts). A person on a trip is somebody's once account_id says whose.
+  `
+  CREATE TABLE accounts (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL
+  );
+  -- A browser that has signed in. The key itself is only in its cookie, as in devices.
+  CREATE TABLE sessions (
+    key_hash TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL
+  );
+  -- An email that was sent and hasn't been used. person_id is whose place on a trip it's being added to.
+  CREATE TABLE sign_ins (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL,
+    person_id TEXT REFERENCES people(id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL UNIQUE,
+    code_hash TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    tries INTEGER NOT NULL DEFAULT 0
+  );
+  ALTER TABLE people ADD COLUMN account_id TEXT REFERENCES accounts(id) ON DELETE SET NULL;
+  CREATE UNIQUE INDEX people_account ON people(trip_id, account_id);
+  -- Who a browser (or a connected app) is on each trip. A link it opened comes before the email it's signed in with, so two
+  -- people can share a computer.
+  CREATE VIEW places AS
+    SELECT key_hash, trip_id, person_id FROM devices
+    UNION ALL
+    SELECT s.key_hash, p.trip_id, p.id FROM sessions s JOIN people p ON p.account_id = s.account_id
+    WHERE NOT EXISTS (SELECT 1 FROM devices d WHERE d.key_hash = s.key_hash AND d.trip_id = p.trip_id);
+  `,
 ];
 
 export function openDb(path: string): DB {

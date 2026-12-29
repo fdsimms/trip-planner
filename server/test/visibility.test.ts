@@ -34,15 +34,6 @@ describe("getting in", () => {
     expect((await t.pat.call("GET", t.T)).status).toBe(401);
     expect((await t.browser().call("POST", "/enter", { token: t.people[1].token })).status).toBe(404);
   });
-  it("needs the code to start a trip, and slows down guessing", async () => {
-    const s = setup("lighthouse");
-    const b = s.browser();
-    const trip = { title: "X", startsOn: "2027-07-10", endsOn: "2027-07-11", name: "A" };
-    expect((await b.call("POST", "/trips", { ...trip, code: "lighthous" })).status).toBe(403);
-    expect((await b.call("POST", "/trips", { ...trip, code: " lighthouse " })).status).toBe(200);
-    for (let i = 0; i < 19; i++) await b.call("POST", "/trips", { ...trip, code: "no" });
-    expect((await b.call("POST", "/trips", { ...trip, code: "lighthouse" })).status).toBe(429);
-  });
   it("refuses a change sent from another site", async () => {
     const t = await trip();
     for (const Origin of ["https://evil.example", "null"]) expect((await t.robin.raw("PATCH", t.T, { title: "Hi", startsOn: "2027-07-10", endsOn: "2027-07-11" }, { Origin })).status).toBe(403);

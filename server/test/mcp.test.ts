@@ -262,6 +262,31 @@ describe("what Claude changes", () => {
     expect((await (await connect(s, pat)).tool("add_dates", { trip_id: id, choices })).error).toBe(true);
   });
 
+  it("follows someone who signed in to the trips they join later, and never hears an email address", async () => {
+    const s = await trip();
+    const email = "pat@example.com";
+    await s.pat.ok("POST", "/sign-in", { email, trip: s.id });
+    await s.pat.ok("POST", "/sign-in/code", { email, code: s.codeFor(email) });
+    const c = await connect(s, s.pat);
+    expect([(await s.pat.ok("POST", "/connect", { query: c.query })).later, (await s.robin.ok("POST", "/connect", { query: c.query })).later]).toEqual([true, false]);
+    const { id } = await s.robin.ok("POST", "/trips", { title: "The lake", name: "Robin", others: ["Pat"] });
+    await s.pat.ok("POST", "/enter", { token: (await s.robin.ok("GET", `/trips/${id}`)).people[1].token });
+    expect((await c.tool("get_trip", { trip_id: id })).data.title).toBe("The lake");
+    const robins = await connect(s, s.robin);
+    for (const t of [c, robins]) for (const [tool, args] of [["get_trip", {}], ["whats_left", { today: "2027-06-01" }]] as const) expect((await t.tool(tool, { trip_id: s.id, ...args })).text).not.toContain("example.com");
+    const list = await s.pat.ok("GET", `${s.T}/connections`);
+    expect(list).toHaveLength(1);
+    expect((await s.robin.ok("GET", `/trips/${id}/connections`)).map((x: { id: string }) => x.id)).not.toContain(list[0].id);
+    // Off one trip, it still has the other. Disconnected, it has neither.
+    await s.robin.ok("POST", `${s.T}/people/${s.ids.pat}/link`, {});
+    expect([(await c.tool("get_trip", { trip_id: s.id })).error, (await c.tool("get_trip", { trip_id: id })).error]).toEqual([true, false]);
+    const { me } = await s.pat.ok("GET", `/trips/${id}`);
+    expect(me).toBeTruthy();
+    await s.pat.ok("DELETE", `/trips/${id}/connections/${list[0].id}`);
+    expect((await rpc(s, c.tokens.access_token, "tools/list")).status).toBe(401);
+    expect(s.db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE key_hash LIKE 'app:%'").get()).toMatchObject({ n: 0 });
+  });
+
   it("has no tool for answering about a house or a question, or for links", async () => {
     const s = await trip();
     const c = await connect(s, s.robin);

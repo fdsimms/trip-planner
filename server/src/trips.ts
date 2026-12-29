@@ -5,25 +5,26 @@ import { partKey, photosOf, roomsOf, staysOf } from "./stays.ts";
 import { ITEM_KINDS, PARTS, type Answer, type Cost, type Item, type Part, type Person, type TripCard, type TripView, type Wants } from "../../shared/types.ts";
 import { datesOf, setDates, span } from "./dates.ts";
 import { datesLeft } from "../../shared/when.ts";
+import { type Account, accountOf, keep } from "./accounts.ts";
 import { isReady } from "../../shared/rules.ts";
 
 export interface TripRow { id: string; title: string; /** '' for both until the dates are picked. */ starts_on: string; ends_on: string; asking: number; dates_by: string | null; token: string; notes: string }
-export interface PersonRow { id: string; trip_id: string; name: string; color: number; planner: number; token: string; wants: string | null; joined_at: string | null; dates_note: string }
-export interface Me { trip: TripRow; me: { id: string; name: string; planner: boolean }; people: PersonRow[] }
+export interface PersonRow { id: string; trip_id: string; name: string; color: number; planner: number; token: string; wants: string | null; joined_at: string | null; dates_note: string; account_id: string | null; email: string | null }
+export interface Me { trip: TripRow; me: { id: string; name: string; planner: boolean }; person: PersonRow; people: PersonRow[]; /** Who this browser is signed in as, if anyone. */ account?: Account }
 
-const NOT_ON_IT = "This trip doesn't exist, or you aren't on it. Open the link you were sent.";
-const peopleOf = (db: DB, tripId: string) => db.prepare("SELECT * FROM people WHERE trip_id = ? ORDER BY rowid").all(tripId) as unknown as PersonRow[];
+const NOT_ON_IT = "This trip doesn't exist, or you aren't on it. Open the link you were sent, or sign in.";
+const peopleOf = (db: DB, tripId: string) => db.prepare("SELECT p.*, a.email FROM people p LEFT JOIN accounts a ON a.id = p.account_id WHERE p.trip_id = ? ORDER BY p.rowid").all(tripId) as unknown as PersonRow[];
 
 /** The trip and who's asking, or an error that doesn't say whether the trip exists. Every route on a trip starts here. */
 export const onTrip = (db: DB, key: string | undefined, tripId: string): Me => onTripAs(db, key && sha256(key), tripId);
 /** The same for a key that's already a row in devices, as a connected app's is (oauth.ts). */
 export function onTripAs(db: DB, keyHash: string | undefined, tripId: string): Me {
-  const place = keyHash ? (db.prepare("SELECT person_id FROM devices WHERE key_hash = ? AND trip_id = ?").get(keyHash, tripId) as { person_id: string } | undefined) : undefined;
+  const place = keyHash ? (db.prepare("SELECT person_id FROM places WHERE key_hash = ? AND trip_id = ?").get(keyHash, tripId) as { person_id: string } | undefined) : undefined;
   if (!place) throw new HttpError(401, NOT_ON_IT);
   const trip = db.prepare("SELECT * FROM trips WHERE id = ?").get(tripId) as unknown as TripRow;
   const people = peopleOf(db, tripId);
   const p = people.find((x) => x.id === place.person_id)!;
-  return { trip, me: { id: p.id, name: p.name, planner: !!p.planner }, people };
+  return { trip, me: { id: p.id, name: p.name, planner: !!p.planner }, person: p, people, account: accountOf(db, keyHash!) };
 }
 export function planning(on: Me): Me {
   if (!on.me.planner) throw new HttpError(403, "Only someone planning the trip can change that.");
@@ -32,7 +33,7 @@ export function planning(on: Me): Me {
 
 export const tripsFor = (db: DB, key: string | undefined): TripCard[] => (key ? tripsAs(db, sha256(key)) : []);
 export const tripsAs = (db: DB, keyHash: string): TripCard[] =>
-  db.prepare("SELECT t.id, t.title, NULLIF(t.starts_on, '') AS startsOn, NULLIF(t.ends_on, '') AS endsOn, p.name FROM devices d JOIN trips t ON t.id = d.trip_id JOIN people p ON p.id = d.person_id WHERE d.key_hash = ? ORDER BY t.starts_on = '' DESC, t.starts_on DESC").all(keyHash) as unknown as TripCard[];
+  db.prepare("SELECT t.id, t.title, NULLIF(t.starts_on, '') AS startsOn, NULLIF(t.ends_on, '') AS endsOn, p.name FROM places x JOIN trips t ON t.id = x.trip_id JOIN people p ON p.id = x.person_id WHERE x.key_hash = ? ORDER BY t.starts_on = '' DESC, t.starts_on DESC").all(keyHash) as unknown as TripCard[];
 
 const nameOf = (v: unknown, people: PersonRow[], except?: string) => {
   const name = text(v, "The name", 30, true);
@@ -47,6 +48,9 @@ const insertPerson = (db: DB, tripId: string, name: string, color: number, plann
 const remember = (db: DB, key: string, tripId: string, personId: string, at: string) => {
   db.prepare("INSERT INTO devices (key_hash, trip_id, person_id) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET person_id = excluded.person_id").run(sha256(key), tripId, personId);
   db.prepare("UPDATE people SET joined_at = COALESCE(joined_at, ?) WHERE id = ?").run(at, personId);
+  // Someone who's signed in keeps the trip a link opened.
+  const account = accountOf(db, sha256(key));
+  if (account) keep(db, account.id, personId);
 };
 
 export function startTrip(db: DB, key: string, b: Body, at: string): string {
@@ -146,7 +150,11 @@ export function freshLink(db: DB, key: string, on: Me, id: string) {
   personIn(planning(on), id);
   tx(db, () => {
     db.prepare("UPDATE people SET token = ? WHERE id = ?").run(newToken(), id);
-    db.prepare("DELETE FROM devices WHERE person_id = ? AND key_hash != ?").run(id, id === on.me.id ? sha256(key) : "");
+    const mine = id === on.me.id, hash = sha256(key);
+    db.prepare("DELETE FROM devices WHERE person_id = ? AND key_hash != ?").run(id, mine ? hash : "");
+    // Whoever had the old link could have added an email of their own, so for anyone else that goes too.
+    if (mine) db.prepare("DELETE FROM sessions WHERE account_id = ? AND key_hash != ?").run(on.person.account_id, hash);
+    else db.prepare("UPDATE people SET account_id = NULL WHERE id = ?").run(id);
   });
 }
 export function removePerson(db: DB, on: Me, id: string) {
@@ -205,8 +213,8 @@ export function tripView(db: DB, on: Me): TripView {
   const packing = (db.prepare("SELECT * FROM packing WHERE trip_id = ? AND (owner_id IS NULL OR owner_id = ?) ORDER BY rowid").all(trip.id, me.id) as { id: string; title: string; owner_id: string | null; brought_by: string | null; buy: number; packed: number }[]).map((p) => ({
     id: p.id, title: p.title, mine: !!p.owner_id, buy: !!p.buy, broughtBy: p.brought_by, packed: !!p.packed }));
   return {
-    id: trip.id, title: trip.title, startsOn: trip.starts_on || null, endsOn: trip.ends_on || null, dates, notes: trip.notes, me: me.id,
-    people: people.map((p): Person => ({ id: p.id, name: p.name, color: p.color, planner: !!p.planner, joined: !!p.joined_at, ready: isReady(p, all, unanswered(p.id), datesLeft({ dates }, p.id).length), wants: sees(p.id) && p.wants ? JSON.parse(p.wants) : null, ...(me.planner ? { unanswered: unanswered(p.id), token: p.token } : {}) })),
+    id: trip.id, title: trip.title, startsOn: trip.starts_on || null, endsOn: trip.ends_on || null, dates, notes: trip.notes, me: me.id, signedIn: !!on.person.account_id && on.account?.id === on.person.account_id,
+    people: people.map((p): Person => ({ id: p.id, name: p.name, color: p.color, planner: !!p.planner, joined: !!p.joined_at, email: sees(p.id) ? p.email : null, ready: isReady(p, all, unanswered(p.id), datesLeft({ dates }, p.id).length), wants: sees(p.id) && p.wants ? JSON.parse(p.wants) : null, ...(me.planner ? { unanswered: unanswered(p.id), token: p.token } : {}) })),
     stays: all.map((s) => ({ ...s, answers: s.answers.filter((a) => sees(a.personId)) })), items: itemsOf(db, trip.id), questions, packing, costs: costsOf(db, trip.id),
     ...(me.planner ? { token: trip.token } : {}),
   };

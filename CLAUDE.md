@@ -46,6 +46,9 @@ without asking the owner:
   routes call. It's never given anyone's link, and it can't answer about a house or dates, pick the dates, vote, say what's around a house or show one to everyone: it would take
   that from the listing, which is the mistake this app exists to prevent. Something new for planners to fill in gets a field in `save_house` or
   `save_plan_item`, unless somebody has to have looked first.
+- **Who a browser is on a trip comes from the `places` view** (`server/src/db.ts`): a link it opened, or the email it's signed in with. Ask it, never `devices` or
+  `sessions` alone. `server/src/accounts.ts` has the rest: an email is seen by its person and the planners and never by Claude, asking for a code says the same thing to
+  everyone, and only someone signed in with a trip's email can move it to another. A link has to keep working without an email. `server/test/accounts.test.ts`.
 - **Links to a person's own place go in a request's body, never its address**, so they don't end up in a log.
 - **Migrations** (`server/src/db.ts`) are append-only once the app is online: add yours at the end and its hash at the end of `SHIPPED` in
   `server/test/migrations.test.ts`.

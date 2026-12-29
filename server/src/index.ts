@@ -4,15 +4,21 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { openDb } from "./db.ts";
 import { createApp } from "./app.ts";
+import { emailOf } from "./accounts.ts";
+import { type Mail, resend } from "./mail.ts";
 import { APP_NAME } from "../../shared/app.ts";
 
 const env = process.env;
 const path = env.DATABASE_PATH ?? "./data/trips.db";
 mkdirSync(dirname(path), { recursive: true });
 const online = !!env.FLY_APP_NAME;
-if (online && !env.START_CODE) throw new Error("Set START_CODE first, or anyone could start trips here: fly secrets set START_CODE=...");
+const starters = (env.ADMIN_EMAILS ?? "").split(",").map((e) => e.trim()).filter(Boolean).map(emailOf);
+const missing = online ? ["ADMIN_EMAILS", "RESEND_API_KEY", "MAIL_FROM", "WEB_URL"].filter((k) => !env[k]) : [];
+if (missing.length) throw new Error(`Set ${missing.join(" and ")} first. Without them anyone could start trips here, or nobody could sign in. README.md, "Putting it online", has the commands.`);
+// Without a key, an email is printed here instead of sent.
+const send = env.RESEND_API_KEY ? resend(env.RESEND_API_KEY, env.MAIL_FROM ?? "") : async (m: Mail) => console.log(`\nEmail to ${m.to}: ${m.subject}\n${m.text}\n`);
 
-const app = createApp(openDb(path), { startCode: env.START_CODE ?? "", secureCookies: online, now: () => new Date() });
+const app = createApp(openDb(path), { starters, url: env.WEB_URL ?? "http://localhost:5173", send, secureCookies: online, now: () => new Date() });
 app.use("*", async (c, next) => {
   await next();
   // The page itself is checked each time, so a new version arrives. Its files have a hash in their names.

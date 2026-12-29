@@ -12,7 +12,7 @@ import { PARTS, type TripView } from "../../shared/types.ts";
 
 const path = process.env.DATABASE_PATH ?? "./data/trips.db";
 mkdirSync(dirname(path), { recursive: true });
-const app = createApp(openDb(path), { startCode: "", secureCookies: false, now: () => new Date() });
+const app = createApp(openDb(path), { starters: [], url: "", send: async () => {}, secureCookies: false, now: () => new Date() });
 
 function browser() {
   let cookie = "";

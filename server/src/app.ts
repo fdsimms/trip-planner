@@ -2,20 +2,26 @@ import { Hono, type Context } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
-import { timingSafeEqual } from "node:crypto";
 import { type DB, newToken, sha256 } from "./db.ts";
 import { HttpError } from "./errors.ts";
 import type { Body } from "./check.ts";
 import { addPhoto, MAX_PHOTO, saveAnswer, saveStay, stayIn } from "./stays.ts";
 import * as T from "./trips.ts";
+import { accountOf, askToSignIn, emailLimit, emailOf, signIn, signOut } from "./accounts.ts";
+import type { Mail } from "./mail.ts";
+import type { Front } from "../../shared/types.ts";
 import { addDates, answerDates, askAgain, pickDates, removeDates } from "./dates.ts";
 import { mountConnect } from "./connect.ts";
 import { checkAuthorize, connectionsOf, denyRedirect, disconnect, issueCode, OAuthError } from "./oauth.ts";
 import { calendarFile } from "./calendar.ts";
 
 export interface Config {
-  /** Typed to start a trip, so strangers can't fill the server. Without one anyone can, which is only for a computer of your own. */
-  startCode: string;
+  /** Emails that can sign in without having been on a trip. Everyone else needs a link first, so strangers can't fill the
+   *  server. With none, anyone can start a trip without signing in, which is only for a computer of your own. */
+  starters: string[];
+  /** Where the app is, for links in emails. */
+  url: string;
+  send: (mail: Mail) => Promise<unknown>;
   secureCookies: boolean;
   now: () => Date;
 }
@@ -69,20 +75,29 @@ export function createApp(db: DB, cfg: Config) {
   };
   const id = (c: Context) => c.req.param("id")!;
 
-  // Wrong codes are slowed for everyone at once: only a person starting a trip ever types one.
-  let wrong: number[] = [];
-  api.get("/trips", (c) => c.json({ trips: T.tripsFor(db, key(c)), needsCode: !!cfg.startCode }));
+  api.get("/trips", (c) => { const k = key(c); return c.json({ trips: T.tripsFor(db, k), email: (k && accountOf(db, sha256(k))?.email) || null, asks: cfg.starters.length > 0 } satisfies Front); });
   api.post("/trips", async (c) => {
-    const b = await body(c);
-    if (cfg.startCode) {
-      const now = cfg.now().getTime();
-      wrong = wrong.filter((t) => now - t < 15 * 60_000);
-      if (wrong.length >= 20) throw new HttpError(429, "Too many wrong codes. Try again in 15 minutes.");
-      const [a, e] = [sha256(String(b.code ?? "").trim()), sha256(cfg.startCode)];
-      if (!timingSafeEqual(Buffer.from(a), Buffer.from(e))) { wrong.push(now); throw new HttpError(403, "That isn't the code for starting a trip."); }
-    }
-    return c.json({ id: T.startTrip(db, newKey(c), b, at()) });
+    const b = await body(c), k = newKey(c);
+    if (cfg.starters.length && !accountOf(db, sha256(k))) throw new HttpError(403, "Sign in with your email first, then start the trip.");
+    return c.json({ id: T.startTrip(db, k, b, at()) });
   });
+
+  // The answer is the same whether or not the address is on a trip here, so nobody can find out who has one.
+  const limit = emailLimit();
+  api.post("/sign-in", async (c) => {
+    const b = await body(c), email = emailOf(b.email), k = newKey(c);
+    const from = typeof b.trip === "string" ? T.onTrip(db, k, b.trip) : null;
+    const now = cfg.now();
+    limit.ask(email, now.getTime());
+    const mail = askToSignIn(db, sha256(k), from, email, cfg.starters, cfg.url, now);
+    if (mail) limit.sent(now.getTime());
+    if (mail) await cfg.send(mail).catch((e) => { console.error(e); throw new HttpError(502, "Couldn't send the email. Try again in a minute."); });
+    return c.json({ sent: true });
+  });
+  api.post("/sign-in/code", async (c) => { const b = await body(c); return c.json({ id: signIn(db, newKey(c), { email: emailOf(b.email), code: String(b.code ?? "") }, cfg.now()) }); });
+  api.post("/sign-in/link", async (c) => { const b = await body(c); return c.json({ id: signIn(db, newKey(c), { token: String(b.token ?? "") }, cfg.now()) }); });
+  api.post("/sign-out", async (c) => { const k = key(c); if (k) signOut(db, sha256(k)); return c.json({ out: true }); });
+
   // Links are sent in the body, never the address, so they don't end up in a log.
   api.post("/enter", async (c) => { const b = await body(c); return c.json({ id: T.enter(db, newKey(c), b, at()) }); });
   api.post("/group", async (c) => c.json(T.lookAtGroupLink(db, await body(c))));
@@ -143,7 +158,7 @@ export function createApp(db: DB, cfg: Config) {
 
   // Letting an app in (oauth.ts): what it's asking for, then Allow or Cancel, which both answer with where to go next.
   const asked = (b: Body) => checkAuthorize(db, b.query && typeof b.query === "object" ? (b.query as Body) : {});
-  api.post("/connect", async (c) => { const r = asked(await body(c)); return c.json({ name: r.clientName, host: new URL(r.redirectUri).host, trips: T.tripsFor(db, key(c)) }); });
+  api.post("/connect", async (c) => { const r = asked(await body(c)); return c.json({ name: r.clientName, host: new URL(r.redirectUri).host, trips: T.tripsFor(db, key(c)), later: !!accountOf(db, sha256(key(c) ?? "")) }); });
   api.post("/connect/answer", async (c) => {
     const b = await body(c);
     const r = asked(b);
