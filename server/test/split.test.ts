@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import { notPicked, sameTime, yourDay } from "../../shared/rules.ts";
 import { withHeld } from "../../shared/held.ts";
 import type { Item } from "../../shared/types.ts";
-import { trip } from "./helpers.ts";
+import { trip, guest } from "./helpers.ts";
 
 const item = (title: string, at: string | null, inFor: string[] = [], out: string[] = [], until: string | null = null): Item =>
   ({ id: title, kind: "do", title, day: "2027-07-11", at, until, place: "", note: "", url: "", confirmation: "", driveMinutes: null, book: false, bookBy: null, addedBy: null, in: inFor, out });
 const titles = (l: Item[]) => l.map((i) => i.title);
-const people = ["robin", "pat", "lee"].map((id) => ({ id }));
+const people = ["robin", "pat", "lee"].map(guest);
 
 describe("splitting up", () => {
   it("knows what's at the same time", () => {
@@ -19,15 +19,15 @@ describe("splitting up", () => {
   });
   it("gives each person their own day", () => {
     const day = [item("Breakfast", "09:00"), item("Hockey", "19:00", ["robin"]), item("Dog", "19:00", ["pat"])];
-    expect(titles(yourDay(day, "robin").mine)).toEqual(["Breakfast", "Hockey"]);
-    expect(titles(yourDay(day, "pat").others)).toEqual(["Hockey"]);
+    expect(titles(yourDay(day, guest("robin")).mine)).toEqual(["Breakfast", "Hockey"]);
+    expect(titles(yourDay(day, guest("pat")).others)).toEqual(["Hockey"]);
     // Lee hasn't said, so both are still theirs to choose from.
-    expect(titles(yourDay(day, "lee").mine)).toEqual(["Breakfast", "Hockey", "Dog"]);
-    expect(titles(yourDay([item("Museum", null, [], ["lee"])], "lee").others)).toEqual(["Museum"]);
+    expect(titles(yourDay(day, guest("lee")).mine)).toEqual(["Breakfast", "Hockey", "Dog"]);
+    expect(titles(yourDay([item("Museum", null, [], ["lee"])], guest("lee")).others)).toEqual(["Museum"]);
   });
   it("says who hasn't picked, only where there's a choice", () => {
     expect(notPicked([item("Breakfast", "09:00")], people)).toEqual([]);
-    expect(notPicked([item("Hockey", "19:00", ["robin"]), item("Dog", "19:00", ["pat"])], people)).toEqual([{ id: "lee" }]);
+    expect(notPicked([item("Hockey", "19:00", ["robin"]), item("Dog", "19:00", ["pat"])], people)).toEqual([guest("lee")]);
     // Turning both down is an answer.
     expect(notPicked([item("Hockey", "19:00", ["robin"], ["lee"]), item("Dog", "19:00", ["pat"], ["lee"])], people)).toEqual([]);
   });

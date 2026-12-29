@@ -19,6 +19,8 @@ export function span(b: Body): [string, string] {
 /** The trip is on these days now, and nobody is being asked anymore. */
 export function setDates(db: DB, tripId: string, from: string, to: string): number {
   db.prepare("UPDATE trips SET starts_on = ?, ends_on = ?, asking = 0 WHERE id = ?").run(from, to, tripId);
+  // Someone's own first or last day that isn't part of the new dates no longer means anything.
+  db.prepare("UPDATE people SET arrives = CASE WHEN arrives > ? AND arrives <= ? THEN arrives END, leaves = CASE WHEN leaves >= ? AND leaves < ? THEN leaves END WHERE trip_id = ?").run(from, to, from, to, tripId);
   // A plan on a day that isn't part of the trip anymore would be on no screen, so it's an idea again. It keeps its times,
   // for when it's put on a day again. Says how many went.
   return Number(db.prepare("UPDATE items SET day = NULL WHERE trip_id = ? AND day IS NOT NULL AND (day < ? OR day > ?)").run(tripId, from, to).changes);

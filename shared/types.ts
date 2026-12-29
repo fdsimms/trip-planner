@@ -109,7 +109,13 @@ export interface Stay extends StayFacts {
 export const SCENES = ["harbor", "mountains", "beach", "city", "lake", "desert"] as const;
 export type Scene = (typeof SCENES)[number];
 
-export interface Person {
+/** The days someone is there for, when it isn't the whole trip. Null means from the first day, or to the last. */
+export interface Away {
+  arrives: string | null;
+  leaves: string | null;
+}
+
+export interface Person extends Away {
   id: string;
   name: string;
   /** Their color, behind their initial wherever they're shown (web/src/art.tsx). */

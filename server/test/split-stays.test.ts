@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { openNights, stayOn, stayProblems, waitingFor } from "../../shared/rules.ts";
 import type { TripView } from "../../shared/types.ts";
-import { trip } from "./helpers.ts";
+import { trip, guest } from "./helpers.ts";
 
 describe("splitting between places", () => {
   it("asks only the people staying there, and follows them", async () => {
@@ -17,9 +17,9 @@ describe("splitting between places", () => {
     await t.robin.ok("PATCH", `${t.T}/stays/${house}`, { who: [robin] });
     let now = await view();
     // Pat no longer stays there: nothing waits for them, and they can't answer.
-    expect(waitingFor(now.stays, { id: pat })).toEqual([]);
+    expect(waitingFor(now.stays, guest(pat))).toEqual([]);
     expect((await t.pat.call("PUT", `${t.T}/stays/${house}/answers`, { part: "cost", answer: "works", key: before.keys.cost })).status).toBe(409);
-    expect(stayOn(now.stays, "2027-07-10", pat)).toBeUndefined();
+    expect(stayOn(now.stays, "2027-07-10", guest(pat))).toBeUndefined();
     expect(openNights(now)).toContain("2027-07-10");
     expect(stayProblems(now).map((p) => p.text).join(" ")).toContain("Nowhere to sleep");
 
@@ -27,7 +27,7 @@ describe("splitting between places", () => {
     await t.house({ ...nights, title: "The hotel", who: everyone.filter((p) => p !== robin) });
     now = await view();
     expect(stayProblems(now)).toEqual([]);
-    expect(stayOn(now.stays, "2027-07-10", pat)?.title).toBe("The hotel");
+    expect(stayOn(now.stays, "2027-07-10", guest(pat))?.title).toBe("The hotel");
     expect(openNights(now)).not.toContain("2027-07-10");
 
     // Naming everyone is the same as everyone.

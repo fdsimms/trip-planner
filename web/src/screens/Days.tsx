@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Item, ItemKind } from "../../../shared/types.ts";
 import { daysBetween, weekdayText } from "../../../shared/dates.ts";
-import { notPicked, stayOn, yourDay, sleepers, staysHere } from "../../../shared/rules.ts";
+import { notPicked, stayOn, yourDay, sleepsOn, thereOn, sleepers } from "../../../shared/rules.ts";
 import { directions, driveText, mapOf, names, nameOf, site, timeText, useTrip } from "../ctx.ts";
 import { BookIt, bookText } from "../Booking.tsx";
 import { Dates } from "./Dates.tsx";
@@ -28,17 +28,22 @@ export function DayPlan({ day, title, past, sleep }: { day: string; title: strin
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const items = trip.items.filter((i) => i.day === day);
-  const [from, to] = [stayOn(trip.stays, daysBetween(trip.startsOn ?? day, day).at(-2) ?? "", me.id), stayOn(trip.stays, day, me.id)];
+  const [from, to] = [stayOn(trip.stays, daysBetween(trip.startsOn ?? day, day).at(-2) ?? "", me), stayOn(trip.stays, day, me)];
   // The rest of the group's places that night, when it's split.
-  const elsewhere = trip.stays.filter((s) => s.booked && s.checkIn && s.checkOut && s.checkIn <= day && day < s.checkOut && !staysHere(s, me.id));
+  const elsewhere = trip.stays.filter((s) => s.booked && s.checkIn && s.checkOut && s.checkIn <= day && day < s.checkOut && s !== to)
+    .map((s) => ({ stay: s, here: sleepers(s, trip.people).filter((p) => sleepsOn(p, day)) })).filter((e) => e.here.length);
   const shown = items.find((i) => i.id === open);
-  const { mine, others } = yourDay(items, me.id);
+  const { mine, others } = yourDay(items, me);
+  const away = !thereOn(me, day) ? (me.arrives && day < me.arrives ? "You're not there yet" : "You've left") : null;
+  const moment = day === me.arrives ? "You arrive" : day === me.leaves ? "You leave" : null;
   const drive = mine.reduce((n, i) => n + (i.driveMinutes ?? 0), 0);
   const waiting = planner ? notPicked(items, trip.people) : [];
   return (
     <section className={`day ${past ? "past" : ""}`}>
       <header><h2>{title}</h2>{drive > 0 && <span className="soft">{driveText(drive)} of driving</span>}</header>
+      {moment && <p><b>{moment}</b></p>}
       <ul className="rows">
+        {away && <li className="line soft">{away}</li>}
         {mine.map((i) => (
           <li key={i.id}><button type="button" className="line" onClick={() => setOpen(i.id)}>
             <span className={`dot ${i.kind}`}><Icon name={i.kind} size={20} /></span>
@@ -54,9 +59,9 @@ export function DayPlan({ day, title, past, sleep }: { day: string; title: strin
             <span className="see">See it</span>
           </button></li>;
         })}
-        {sleep && trip.endsOn && day < trip.endsOn && <li>{to ? <a className="line" href={`#/t/${trip.id}/house/${to.id}`}><span className="dot sleep"><Icon name="bed" size={20} /></span><span className="grow">{from && from !== to ? "Move to " : from ? "Another night at " : "Sleep at "}<b>{to.title}</b></span></a> : <a className="line soft" href={`#/t/${trip.id}/houses`}><span className="dot"><Icon name="bed" size={20} /></span><span className="grow">Nowhere to sleep yet</span></a>}</li>}
-        {sleep && elsewhere.map((s) => <li key={s.id} className="others"><a className="line" href={`#/t/${trip.id}/house/${s.id}`}><span className="grow"><b>{names(sleepers(s, trip.people).map((p) => p.name)) || "Nobody picked yet"}</b><span className="soft">At {s.title}</span></span><span className="see">See it</span></a></li>)}
-        {!sleep && !items.length && <li className="line soft">Nothing planned. Take it slow.</li>}
+        {sleep && trip.endsOn && day < trip.endsOn && sleepsOn(me, day) && <li>{to ? <a className="line" href={`#/t/${trip.id}/house/${to.id}`}><span className="dot sleep"><Icon name="bed" size={20} /></span><span className="grow">{from && from !== to ? "Move to " : from ? "Another night at " : "Sleep at "}<b>{to.title}</b></span></a> : <a className="line soft" href={`#/t/${trip.id}/houses`}><span className="dot"><Icon name="bed" size={20} /></span><span className="grow">Nowhere to sleep yet</span></a>}</li>}
+        {sleep && elsewhere.map(({ stay: s, here }) => <li key={s.id} className="others"><a className="line" href={`#/t/${trip.id}/house/${s.id}`}><span className="grow"><b>{names(here.map((p) => p.name))}</b><span className="soft">At {s.title}</span></span><span className="see">See it</span></a></li>)}
+        {!sleep && !away && !items.length && <li className="line soft">Nothing planned. Take it slow.</li>}
       </ul>
       {waiting.length > 0 && <p className="soft">{names(waiting.map((p) => p.name))} {waiting.length === 1 ? "hasn't" : "haven't"} picked yet.</p>}
       {planner && <Btn kind="ghost" onClick={() => setAdding(true)}><Icon name="plus" size={20} />Add to this day</Btn>}

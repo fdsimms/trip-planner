@@ -22,8 +22,9 @@ export function calendarFile(trip: TripView, stamp: Date): string {
     ["BEGIN:VEVENT", `UID:${id}@trip-planner`, `DTSTAMP:${now}`, ...when, `SUMMARY:${esc(title)}`, ...(place ? [`LOCATION:${esc(place)}`] : []), ...(note ? [`DESCRIPTION:${esc(note)}`] : []), "END:VEVENT"];
   const days = (from: string, to: string) => [`DTSTART;VALUE=DATE:${ymd(from)}`, `DTEND;VALUE=DATE:${ymd(to)}`];
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", `PRODID:-//${APP_NAME}//EN`, "CALSCALE:GREGORIAN", `X-WR-CALNAME:${esc(trip.title)}`];
-  for (const s of trip.stays) if (s.booked && s.checkIn && s.checkOut && staysHere(s, trip.me)) lines.push(...ev(s.id, `Staying at ${s.title}`, days(s.checkIn, s.checkOut), s.address || s.town, [s.arriveNote, s.confirmation && `Confirmation: ${s.confirmation}`].filter(Boolean).join("\n")));
-  for (const i of yourDay(trip.items, trip.me).mine) {
+  const me = trip.people.find((p) => p.id === trip.me)!;
+  for (const s of trip.stays) if (s.booked && s.checkIn && s.checkOut && staysHere(s, me)) lines.push(...ev(s.id, `Staying at ${s.title}`, days(me.arrives && me.arrives > s.checkIn ? me.arrives : s.checkIn, me.leaves && me.leaves < s.checkOut ? me.leaves : s.checkOut), s.address || s.town, [s.arriveNote, s.confirmation && `Confirmation: ${s.confirmation}`].filter(Boolean).join("\n")));
+  for (const i of yourDay(trip.items, me).mine) {
     if (!i.day) continue;
     const time = (day: string, t: string) => `${ymd(day)}T${t.replace(":", "")}00`;
     // Ending earlier on the clock than it starts means the next day.

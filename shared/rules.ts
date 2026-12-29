@@ -1,5 +1,5 @@
 import { addDays, dayText, daysBetween } from "./dates.ts";
-import { PARTS, type Answer, type GivenAnswer, type Item, type Part, type Person, type Stay, type StayFacts, type Wants } from "./types.ts";
+import { PARTS, type Answer, type Away, type GivenAnswer, type Item, type Part, type Person, type Stay, type StayFacts, type Wants } from "./types.ts";
 
 /** How far someone has got with a house. An answer about something that has changed since doesn't count. */
 export interface Standing<P = Person> {
@@ -16,9 +16,41 @@ export function standing<P extends { id: string }>(stay: Pick<Stay, "answers">, 
   };
 }
 
+// Someone can arrive late or leave early. The day they leave is one of their days, but not one of their nights.
+export const thereOn = (p: Away, day: string): boolean => (!p.arrives || day >= p.arrives) && (!p.leaves || day <= p.leaves);
+export const sleepsOn = (p: Away, night: string): boolean => (!p.arrives || night >= p.arrives) && (!p.leaves || night < p.leaves);
+const nightsOf = (s: Pick<StayFacts, "checkIn" | "checkOut">): string[] => (!s.checkIn || !s.checkOut || s.checkIn >= s.checkOut ? [] : daysBetween(s.checkIn, addDays(s.checkOut, -1)));
+
 // A group can split between places. A place with nobody named is everyone's.
-export const staysHere = (stay: Pick<StayFacts, "who">, person: string): boolean => !stay.who.length || stay.who.includes(person);
-export const sleepers = <P extends { id: string }>(stay: Pick<StayFacts, "who">, people: P[]): P[] => people.filter((p) => staysHere(stay, p.id));
+export const namedOn = (stay: Pick<StayFacts, "who">, person: string): boolean => !stay.who.length || stay.who.includes(person);
+type Guest = Away & { id: string };
+type Nights = Pick<StayFacts, "who" | "checkIn" | "checkOut">;
+/** Named on it, and there for at least one of its nights. */
+export const staysHere = (stay: Nights, person: Guest): boolean => {
+  const nights = nightsOf(stay);
+  return namedOn(stay, person.id) && (!nights.length || nights.some((n) => sleepsOn(person, n)));
+};
+export const sleepers = <P extends Guest>(stay: Nights, people: P[]): P[] => people.filter((p) => staysHere(stay, p));
+
+/** One person's part of a place's price. `uneven` when someone isn't there for every night of it. */
+export interface Share {
+  cents: number;
+  nights: number;
+  of: number;
+  uneven: boolean;
+}
+/** Each night's part of the price is split among whoever is there that night. Without dates, or with everyone there
+ *  throughout, it's the same for each. Null while there's no price or nobody to pay it. */
+export function share(stay: Nights & Pick<StayFacts, "totalCents">, people: Guest[], me: string): Share | null {
+  const here = sleepers(stay, people);
+  if (stay.totalCents == null || !here.length) return null;
+  const nights = nightsOf(stay);
+  const there = nights.map((n) => here.filter((p) => sleepsOn(p, n))).filter((g) => g.length);
+  if (there.every((g) => g.length === here.length)) return { cents: Math.round(stay.totalCents / here.length), nights: nights.length, of: nights.length, uneven: false };
+  const mine = there.filter((g) => g.some((p) => p.id === me));
+  const night = stay.totalCents / there.length;
+  return { cents: Math.round(mine.reduce((sum, g) => sum + night / g.length, 0)), nights: mine.length, of: nights.length, uneven: true };
+}
 
 /** A house suits everyone once each person staying there has looked at every part of it and said it works. Silence is never a yes. */
 export function everyoneHappy(stay: Pick<Stay, "answers">, people: Person[]): boolean {
@@ -26,21 +58,21 @@ export function everyoneHappy(stay: Pick<Stay, "answers">, people: Person[]): bo
 }
 
 /** Houses waiting for this person: shown to them, with parts they haven't looked at. Soonest answer first. */
-export function waitingFor<S extends Stay>(stays: S[], person: { id: string }): S[] {
+export function waitingFor<S extends Stay>(stays: S[], person: Guest): S[] {
   return stays
-    .filter((s) => s.shown && staysHere(s, person.id) && standing(s, person).left.length)
+    .filter((s) => s.shown && staysHere(s, person) && standing(s, person).left.length)
     .sort((a, b) => (a.answerBy ?? "9999").localeCompare(b.answerBy ?? "9999"));
 }
 
 type Booking = Pick<StayFacts, "booked" | "checkIn" | "checkOut" | "who">;
 const covers = (s: Booking, night: string) => s.booked && !!s.checkIn && !!s.checkOut && s.checkIn <= night && night < s.checkOut;
 
-/** Where one person sleeps on a night: only a house that's booked counts. */
-export const stayOn = <S extends Booking>(stays: S[], night: string, person: string): S | undefined => stays.find((s) => covers(s, night) && staysHere(s, person));
+/** Where one person sleeps on a night: only a house that's booked counts, and nowhere on a night they aren't there. */
+export const stayOn = <S extends Booking>(stays: S[], night: string, person: Guest): S | undefined => (sleepsOn(person, night) ? stays.find((s) => covers(s, night) && namedOn(s, person.id)) : undefined);
 
-type Booked = { startsOn: string | null; endsOn: string | null; people: { id: string; name: string }[]; stays: Booking[] };
+type Booked = { startsOn: string | null; endsOn: string | null; people: (Guest & { name: string })[]; stays: Booking[] };
 const tripNights = (trip: Pick<Booked, "startsOn" | "endsOn">) => (!trip.startsOn || !trip.endsOn || trip.startsOn >= trip.endsOn ? [] : daysBetween(trip.startsOn, addDays(trip.endsOn, -1)));
-const noBed = (trip: Booked, night: string) => trip.people.filter((p) => !stayOn(trip.stays, night, p.id));
+const noBed = (trip: Booked, night: string) => trip.people.filter((p) => sleepsOn(p, night) && !stayOn(trip.stays, night, p));
 
 /** The trip's nights when someone has nowhere booked. */
 export const openNights = (trip: Booked): string[] => tripNights(trip).filter((n) => noBed(trip, n).length);
@@ -55,7 +87,8 @@ export function stayProblems(trip: Omit<Booked, "stays"> & { stays: (Booking & P
     if (checkIn && checkOut) {
       for (const o of booked.slice(n + 1)) {
         if (!o.checkIn || !o.checkOut || o.checkIn >= checkOut || checkIn >= o.checkOut) continue;
-        const both = sleepers(o, here);
+        const shared = daysBetween(checkIn > o.checkIn ? checkIn : o.checkIn, addDays(checkOut < o.checkOut ? checkOut : o.checkOut, -1));
+        const both = sleepers(o, here).filter((p) => shared.some((n) => sleepsOn(p, n)));
         if (!both.length) continue;
         const who = both.length < trip.people.length ? ` for ${both.map((p) => p.name).join(", ")}` : "";
         out.push(`${s.title} and ${o.title} are both booked${who} for the night of ${dayText(checkIn > o.checkIn ? checkIn : o.checkIn)}.`);
@@ -79,7 +112,7 @@ export function stayProblems(trip: Omit<Booked, "stays"> & { stays: (Booking & P
 export const ANSWERS: Record<Answer, string> = { works: "Works for me", unsure: "Not sure", no: "Doesn't work" };
 
 /** Whether nothing is waiting for someone: they've said what they want, looked at every house, and answered every open question and set of dates. */
-export const isReady = (person: { id: string; wants: Wants | string | null }, stays: Stay[], openQuestions: number, dates: number): boolean => !!person.wants && !waitingFor(stays, person).length && !openQuestions && !dates;
+export const isReady = (person: Guest & { wants: Wants | string | null }, stays: Stay[], openQuestions: number, dates: number): boolean => !!person.wants && !waitingFor(stays, person).length && !openQuestions && !dates;
 
 // Splitting up. A split is only two things on the plan at the same time with different people in them.
 
@@ -92,14 +125,15 @@ export function sameTime(a: Pick<Item, "day" | "at" | "until">, b: Pick<Item, "d
   return from < end && start < to;
 }
 /** The plan as it is for one person: what they're doing, and what's left to others. Something they said isn't for them is
- *  others', and so is something they haven't answered that's at the same time as something they're in for. */
-export function yourDay<I extends Item>(items: I[], person: string): { mine: I[]; others: I[] } {
-  const isMine = (i: I) => i.in.includes(person) || (!i.out.includes(person) && !items.some((o) => o !== i && o.in.includes(person) && sameTime(i, o)));
+ *  others', and so is something they haven't answered that's at the same time as something they're in for, or on a day
+ *  they aren't there. */
+export function yourDay<I extends Item>(items: I[], person: Guest): { mine: I[]; others: I[] } {
+  const isMine = (i: I) => (!i.day || thereOn(person, i.day)) && (i.in.includes(person.id) || (!i.out.includes(person.id) && !items.some((o) => o !== i && o.in.includes(person.id) && sameTime(i, o))));
   return { mine: items.filter(isMine), others: items.filter((i) => !isMine(i)) };
 }
 /** Who still has to say which way they're going where there's a choice: things at the same time, none of which they're in for,
  *  and at least one of which they haven't turned down. */
-export function notPicked<P extends { id: string }>(items: Item[], people: P[]): P[] {
+export function notPicked<P extends Guest>(items: Item[], people: P[]): P[] {
   const choices = items.map((i) => items.filter((o) => o === i || sameTime(i, o))).filter((c) => c.length > 1);
-  return people.filter((p) => choices.some((c) => !c.some((i) => i.in.includes(p.id)) && !c.every((i) => i.out.includes(p.id))));
+  return people.filter((p) => choices.some((c) => (!c[0].day || thereOn(p, c[0].day)) && !c.some((i) => i.in.includes(p.id)) && !c.every((i) => i.out.includes(p.id))));
 }
