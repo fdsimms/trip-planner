@@ -1,3 +1,4 @@
+import { money } from "./parts.ts";
 import type { Cost } from "./types.ts";
 
 export interface Owes {
@@ -7,6 +8,24 @@ export interface Owes {
   currency: Cost["currency"];
 }
 
+/** What each person it was for owes of one cost: their own amount where one was typed, and an even part of the rest for
+ *  everyone else. Cents that don't divide go one each to the first few, so nothing is lost to rounding. */
+export function shares({ cents, split, amounts }: Pick<Cost, "cents" | "split" | "amounts">): Map<string, number> {
+  const out = new Map(split.filter((id) => id in amounts).map((id) => [id, amounts[id]]));
+  const rest = split.filter((id) => !(id in amounts)).sort();
+  const left = Math.max(0, cents - [...out.values()].reduce((a, b) => a + b, 0));
+  rest.forEach((id, i) => out.set(id, Math.floor(left / rest.length) + (i < left % rest.length ? 1 : 0)));
+  return out;
+}
+
+/** Why the typed amounts don't work for this cost, or null when they do. */
+export function amountsProblem({ cents, split, amounts }: Pick<Cost, "cents" | "split" | "amounts">, currency: string): string | null {
+  const typed = Object.values(amounts).reduce((a, b) => a + b, 0);
+  if (typed > cents) return `The amounts add up to ${money(typed, currency)}, which is more than the ${money(cents, currency)} paid.`;
+  if (split.length && split.every((id) => id in amounts) && typed !== cents) return `The amounts add up to ${money(typed, currency)}, not ${money(cents, currency)}. Fix one, or leave a box empty to split what's left.`;
+  return null;
+}
+
 /** What each person has paid beyond their part (above zero) or still owes (below), in one currency. Always adds up to zero. */
 export function balances(costs: Cost[], currency: Cost["currency"]): Map<string, number> {
   const out = new Map<string, number>();
@@ -14,10 +33,7 @@ export function balances(costs: Cost[], currency: Cost["currency"]): Map<string,
   for (const c of costs) {
     if (c.currency !== currency || !c.split.length) continue;
     add(c.paidBy, c.cents);
-    // Cents that don't divide go one each to the first few, so nothing is lost to rounding.
-    const each = Math.floor(c.cents / c.split.length);
-    const extra = c.cents - each * c.split.length;
-    [...c.split].sort().forEach((id, i) => add(id, -(each + (i < extra ? 1 : 0))));
+    for (const [id, owes] of shares(c)) add(id, -owes);
   }
   return out;
 }

@@ -5,7 +5,7 @@ import { addDays, dayText, isDay, rangeText, weekdayText } from "../../shared/da
 import type { Cost } from "../../shared/types.ts";
 import { trip } from "./helpers.ts";
 
-const cost = (paidBy: string, cents: number, split: string[], over: Partial<Cost> = {}): Cost => ({ id: "", title: "", cents, currency: "CAD", paidBy, split, payback: false, addedBy: null, ...over });
+const cost = (paidBy: string, cents: number, split: string[], over: Partial<Cost> = {}): Cost => ({ id: "", title: "", cents, currency: "CAD", paidBy, split, amounts: {}, payback: false, addedBy: null, ...over });
 
 it("splits to the cent and always adds up to zero", () => {
   const b = balances([cost("a", 1000, ["a", "b", "c"]), cost("b", 1, ["a", "b", "c"])], "CAD");

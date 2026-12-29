@@ -9,7 +9,7 @@ import { fetchPicture } from "./fetchPicture.ts";
 import { accountOf } from "./accounts.ts";
 import * as T from "./trips.ts";
 import { APP_NAME } from "../../shared/app.ts";
-import { settleUp } from "../../shared/costs.ts";
+import { settleUp, shares } from "../../shared/costs.ts";
 import { daysBetween, isDay } from "../../shared/dates.ts";
 import { partText } from "../../shared/parts.ts";
 import { isWaiting, reminder, toBook, waitingLines, waitingOn } from "../../shared/remind.ts";
@@ -162,7 +162,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     const list = (f: (p: TripView["packing"][number]) => boolean) => t.packing.filter(f).map((p) => trim({ id: p.id, title: p.title, done: p.packed, broughtBy: p.broughtBy && n(p.broughtBy) }));
     return json({
       toBring: list((p) => !p.mine && !p.buy), toBuy: list((p) => p.buy), justYours: list((p) => p.mine),
-      costs: t.costs.map((c) => trim({ id: c.id, title: c.title, amount: c.cents / 100, currency: c.currency, paidBy: n(c.paidBy), for: c.split.map(n), paidBack: c.payback || null })),
+      costs: t.costs.map((c) => trim({ id: c.id, title: c.title, amount: c.cents / 100, currency: c.currency, paidBy: n(c.paidBy), for: c.split.map(n), amounts: Object.keys(c.amounts).length ? Object.fromEntries([...shares(c)].map(([p, cents]) => [n(p), cents / 100])) : null, paidBack: c.payback || null })),
       toBeEven: settleUp(t.costs).map((o) => ({ from: n(o.from), to: n(o.to), amount: o.cents / 100, currency: o.currency })),
     });
   });
@@ -468,20 +468,28 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
   const CURRENCY = z.enum(["CAD", "USD"]);
   const PAID_BY = z.string().describe('A name on the trip, or "me"');
 
-  tool("add_cost", "Add a cost", "Adds something that was paid for, split evenly between the people it was for, or one person paying another back (payback). Everyone sees it.", write, { trip_id: TRIP, title: z.string().describe('What it was. "Paid back" for a payback'), amount: AMOUNT, currency: CURRENCY, paid_by: PAID_BY, for: z.array(z.string()).optional().describe("Who it was for, by name, the payer too if it was also for them. Left out, everyone"), payback: z.boolean().optional().describe("true: paid_by paid someone back. for is then that one person") }, (a) => {
+  const AMOUNTS = z.array(z.object({ name: z.string(), amount: z.number().min(0) })).describe("When it isn't the same each: what some of the people in for owe, in dollars. Whoever isn't listed splits the rest evenly");
+  const typed = (o: ReturnType<typeof on>, list: { name: string; amount: number }[], split: string[]) => Object.fromEntries(list.map((a) => {
+    const id = who(o, a.name);
+    if (!split.includes(id)) throw new HttpError(400, `${a.name} isn't one of the people it was for. Add them to for.`);
+    return [id, toCents(a.amount)!];
+  }));
+
+  tool("add_cost", "Add a cost", "Adds something that was paid for, split between the people it was for (evenly, unless amounts says otherwise), or one person paying another back (payback). Everyone sees it.", write, { trip_id: TRIP, title: z.string().describe('What it was. "Paid back" for a payback'), amount: AMOUNT, currency: CURRENCY, paid_by: PAID_BY, for: z.array(z.string()).optional().describe("Who it was for, by name, the payer too if it was also for them. Left out, everyone"), amounts: AMOUNTS.optional(), payback: z.boolean().optional().describe("true: paid_by paid someone back. for is then that one person") }, (a) => {
     const o = on(a.trip_id);
     const split = a.for ? a.for.map((n) => who(o, n)) : o.people.map((p) => p.id);
-    const id = T.saveCost(db, o, null, { title: a.title, cents: toCents(a.amount), currency: a.currency, paidBy: who(o, a.paid_by), split, payback: !!a.payback });
+    const id = T.saveCost(db, o, null, { title: a.title, cents: toCents(a.amount), currency: a.currency, paidBy: who(o, a.paid_by), split, amounts: typed(o, a.amounts ?? [], split), payback: !!a.payback });
     return done("Added.", { cost_id: id });
   });
 
-  tool("change_cost", "Change a cost", "Fixes something already added. Send only what's wrong: what you leave out stays as it was. Only planners, whoever added it and whoever paid can.", write, { trip_id: TRIP, cost_id: z.string().describe("From get_lists_and_costs"), title: z.string().optional(), amount: AMOUNT.optional(), currency: CURRENCY.optional(), paid_by: PAID_BY.optional(), for: z.array(z.string()).optional().describe("Who it was for, by name. It replaces who's there") }, (a) => {
+  tool("change_cost", "Change a cost", "Fixes something already added. Send only what's wrong: what you leave out stays as it was. Only planners, whoever added it and whoever paid can.", write, { trip_id: TRIP, cost_id: z.string().describe("From get_lists_and_costs"), title: z.string().optional(), amount: AMOUNT.optional(), currency: CURRENCY.optional(), paid_by: PAID_BY.optional(), for: z.array(z.string()).optional().describe("Who it was for, by name. It replaces who's there"), amounts: AMOUNTS.optional().describe("It replaces the typed amounts. [] makes it the same each again") }, (a) => {
     const o = on(a.trip_id);
     const old = T.tripView(db, o).costs.find((c) => c.id === a.cost_id);
     if (!old) throw new HttpError(404, "That cost isn't here anymore.");
+    const split = a.for ? a.for.map((n) => who(o, n)) : old.split;
     T.saveCost(db, o, old.id, {
       title: a.title ?? old.title, cents: toCents(a.amount) ?? old.cents, currency: a.currency ?? old.currency,
-      paidBy: a.paid_by === undefined ? old.paidBy : who(o, a.paid_by), split: a.for ? a.for.map((n) => who(o, n)) : old.split, payback: old.payback,
+      paidBy: a.paid_by === undefined ? old.paidBy : who(o, a.paid_by), split, amounts: a.amounts ? typed(o, a.amounts, split) : old.amounts, payback: old.payback,
     });
     return done("Saved.");
   });

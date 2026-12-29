@@ -16,7 +16,7 @@ export function withHeld(trip: TripView, held: Held[]): TripView {
       return { ...t, packing: [...t.packing, one] };
     }
     if (what === "packing") return { ...t, packing: t.packing.map((p) => (p.id !== id ? p : "bring" in body ? { ...p, broughtBy: body.bring ? t.me : null, packed: false } : { ...p, packed: !!body.packed })) };
-    if (what === "costs") return t.costs.some((c) => c.id === body.id) ? t : { ...t, costs: [...t.costs, { payback: false, addedBy: t.me, ...body } as unknown as Cost] };
+    if (what === "costs") return t.costs.some((c) => c.id === body.id) ? t : { ...t, costs: [...t.costs, { payback: false, amounts: {}, addedBy: t.me, ...body } as unknown as Cost] };
     return { ...t, items: t.items.map((i) => {
       if (i.id !== id) return i;
       const who = (body.person as string | undefined) ?? t.me;
