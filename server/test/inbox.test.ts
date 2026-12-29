@@ -4,6 +4,7 @@ import { openDb } from "../src/db.ts";
 import { createApp } from "../src/app.ts";
 import { ALL_READS_A_DAY, draftsFrom, type Email, type Inbox, type Read, READS_A_DAY } from "../src/inbox.ts";
 import { resendInbox, signed } from "../src/resendInbox.ts";
+import { subjectLine } from "../../shared/sent.ts";
 import type { Mail } from "../src/mail.ts";
 import type { TripView } from "../../shared/types.ts";
 
@@ -201,4 +202,11 @@ describe("flights and currencies read from an email", () => {
     const [plan] = draftsFrom({ plan: [{ ...FLIGHT.plan[0], kind: "eat", from: "Halifax" }], places: [] }, []);
     expect(plan).not.toHaveProperty("from");
   });
+});
+
+it("takes what forwarding adds off the front of a subject", () => {
+  expect(subjectLine("Fwd: Subject: Your flight is booked")).toBe("Your flight is booked");
+  expect(subjectLine("RE: FW: Your flight is booked")).toBe("Your flight is booked");
+  expect(subjectLine("Regarding your booking: Gull Cove")).toBe("Regarding your booking: Gull Cove");
+  expect(subjectLine("Fwd: ")).toBe("No subject");
 });
