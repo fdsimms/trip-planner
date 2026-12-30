@@ -650,6 +650,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     const o = on(a.trip_id);
     const split = a.for ? a.for.map((n) => who(o, n)) : o.people.map((p) => p.id);
     const id = T.saveCost(db, o, null, { title: a.title, cents: toCents(a.amount), currency: a.currency, paidBy: who(o, a.paid_by), split, amounts: typed(o, a.amounts ?? [], split), payback: !!a.payback, planned: a.planned_id });
+    if (!id) return done("That's already marked as paid, so nothing was added.");
     return done("Added.", { cost_id: id });
   });
 

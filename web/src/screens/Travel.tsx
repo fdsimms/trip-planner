@@ -9,6 +9,8 @@ import { driveText, names, nameOf, timeText, useTrip } from "../ctx.ts";
 import { bookText, bookerText } from "../Booking.tsx";
 import { Face } from "../art.tsx";
 import { Btn, Choice, Field, Head, Icon, Remove, Sheet } from "../ui.tsx";
+import { changed } from "../../../shared/edits.ts";
+import { useOpened } from "../unsaved.ts";
 import { ItemForm, ItemSheet } from "./Days.tsx";
 import { Legs } from "../Legs.tsx";
 import type { Leg } from "../../../shared/legs.ts";
@@ -113,14 +115,15 @@ function WaySheet({ person, way, onPick, onClose }: { person: string; way: Way; 
   const t = going(trip, p, way);
   const theirDay = (way === "there" ? (p.arrives ?? trip.startsOn) : (p.leaves ?? trip.endsOn)) ?? "";
   const [f, setF] = useState({ how: t?.how ?? ("" as How | ""), day: theirDay, at: t?.at ?? "", note: t?.note ?? "" });
+  const [was, edited] = useOpened(f);
   const save = async (how: How | null) => {
     // The day is only sent when it's changed, so saying how doesn't undo one set since.
-    const day = how && f.day !== theirDay ? { day: f.day } : {};
-    if (await act("PUT", `/travel/${p.id}`, { way, how, at: f.at, note: f.note, ...day }, "Saved")) onClose();
+    const day = how && f.day !== was.day ? { day: f.day } : {};
+    if (await act("PUT", `/travel/${p.id}`, { way, how, at: f.at, note: f.note, ...day, was: { way, how: was.how, at: was.at, note: was.note } }, "Saved")) onClose();
   };
   const what = way === "there" ? "Getting there" : "Going home";
   return (
-    <Sheet title={p.id === me.id ? what : `${what}: ${p.name}`} onClose={onClose}>
+    <Sheet title={p.id === me.id ? what : `${what}: ${p.name}`} unsaved={edited} onClose={onClose}>
       {p.id !== me.id && <label className="field"><span className="label">Who</span><select value={p.id} onChange={(e) => onPick(e.target.value)}>{trip.people.filter((x) => x.id !== me.id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>}
       <Choice label="How?" value={f.how} options={HOWS.map((h) => [h, HOW_NAMES[h]] as const)} onChange={(how) => setF({ ...f, how })} />
       {trip.startsOn && trip.endsOn && <label className="field"><span className="label">{way === "there" ? "Which day do you get there?" : "Which day do you leave?"}</span><select value={f.day} onChange={(e) => setF({ ...f, day: e.target.value })}>{daysBetween(trip.startsOn, trip.endsOn).map((d) => <option key={d} value={d}>{weekdayText(d)}</option>)}</select></label>}
@@ -156,11 +159,13 @@ function CarSheet({ car, onClose }: { car?: Car; onClose: () => void }) {
   const [f, setF] = useState({ title: car?.title ?? "", driver: car?.driver ?? "", seats: car ? String(car.seats) : "", note: car?.note ?? "" });
   const was = car?.driver ?? null;
   const drivers = trip.people.filter((p) => mayPickDriver(was, p.id, me.id, planner));
+  const body = { ...f, driver: f.driver || null, seats: f.seats ? Number(f.seats) : null };
+  const [opened, edited] = useOpened(body);
   const save = async () => {
-    if (await act(car ? "PATCH" : "POST", car ? `/cars/${car.id}` : "/cars", { ...f, driver: f.driver || null, seats: f.seats ? Number(f.seats) : null }, car ? "Saved" : "Added")) onClose();
+    if (await act(car ? "PATCH" : "POST", car ? `/cars/${car.id}` : "/cars", car ? changed(opened, body) : body, car ? "Saved" : "Added")) onClose();
   };
   return (
-    <Sheet title={car ? "Change this car" : "Add a car"} onClose={onClose}>
+    <Sheet title={car ? "Change this car" : "Add a car"} unsaved={edited} onClose={onClose}>
       <Field label="What should it be called?" maxLength={60} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="e.g. The rental van" />
       <label className="field"><span className="label">Driver</span><select value={f.driver} onChange={(e) => setF({ ...f, driver: e.target.value })}>
         {mayPickDriver(was, null, me.id, planner) && <option value="">Nobody yet</option>}

@@ -18,8 +18,9 @@ const plannedIn = (db: DB, on: Me, id: string) => {
 };
 
 /** app.ts and mcp.ts check who's planning first. */
-export function savePlanned(db: DB, on: Me, id: string | null, b: Body): string {
-  if (id) plannedIn(db, on, id);
+export function savePlanned(db: DB, on: Me, id: string | null, sent: Body): string {
+  // A field that isn't sent stays as it was.
+  const b: Body = id ? { ...plannedIn(db, on, id), ...sent } : sent;
   const cents = whole(b.cents, "The amount", 100_000_000);
   if (!cents) throw new HttpError(400, "Type how much you expect it to be.");
   const split = [...new Set(Array.isArray(b.split) ? (b.split as string[]) : [])];

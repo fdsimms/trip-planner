@@ -4,6 +4,7 @@ import { datesLeft } from "../../../shared/when.ts";
 import { money } from "../../../shared/parts.ts";
 import { datesText, useTrip } from "../ctx.ts";
 import { Btn, Field, Head } from "../ui.tsx";
+import { useUnsaved } from "../unsaved.ts";
 import { Face } from "../art.tsx";
 import { LineLink } from "../Lines.tsx";
 
@@ -50,13 +51,16 @@ export function More() {
 export function Notes() {
   const { trip, planner, act } = useTrip();
   const [text, setText] = useState<string | null>(null);
+  // What was there when they started, so lines somebody else adds meanwhile are kept.
+  const [was, setWas] = useState("");
+  useUnsaved(text != null && text !== was);
   const linked = trip.notes.split(/(https?:\/\/[^\s]+)/).map((t, i) => (i % 2 ? <a key={i} href={t} target="_blank" rel="noreferrer">{t}</a> : t));
   return (
     <>
       <Head title="Good to know" back={`#/t/${trip.id}/more`} />
       <div className="stack narrow">
-        {text != null ? <><Field label="What should everyone be able to look up?" area maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} placeholder={"e.g. Rental car help: 555-0100\nShared photo album: https://..."} /><Btn kind="main" onClick={async () => { if (await act("PATCH", "", { notes: text }, "Saved")) setText(null); }}>Save</Btn></>
-          : <>{trip.notes ? <p className="pre">{linked}</p> : <p>{planner ? "Phone numbers, the photo album, what to do if the car breaks down. It works without a signal." : "Nothing here yet."}</p>}{planner && <Btn onClick={() => setText(trip.notes)}>{trip.notes ? "Change this" : "Add something"}</Btn>}</>}
+        {text != null ? <><Field label="What should everyone be able to look up?" area maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} placeholder={"e.g. Rental car help: 555-0100\nShared photo album: https://..."} /><Btn kind="main" onClick={async () => { if (await act("PATCH", "", { notes: text, was: { notes: was } }, "Saved")) setText(null); }}>Save</Btn></>
+          : <>{trip.notes ? <p className="pre">{linked}</p> : <p>{planner ? "Phone numbers, the photo album, what to do if the car breaks down. It works without a signal." : "Nothing here yet."}</p>}{planner && <Btn onClick={() => { setText(trip.notes); setWas(trip.notes); }}>{trip.notes ? "Change this" : "Add something"}</Btn>}</>}
       </div>
     </>
   );

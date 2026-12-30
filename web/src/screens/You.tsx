@@ -21,7 +21,7 @@ export function You() {
           <li><LineLink href={`${T}/claude`} name="Use it from Claude" /></li>
         </ul>
       </div>
-      {switching && <Sheet title="Who's using this?" onClose={() => setSwitching(false)}><div className="who">{others.map((p) => <Btn key={p.id} onClick={async () => { if (await act("POST", "/switch", { personId: p.id })) { setSwitching(false); location.hash = T; } }}><Face person={p} size={44} />{p.name}</Btn>)}</div></Sheet>}
+      {switching && <Sheet title="Who's using this?" unsaved={false} onClose={() => setSwitching(false)}><div className="who">{others.map((p) => <Btn key={p.id} onClick={async () => { if (await act("POST", "/switch", { personId: p.id })) { setSwitching(false); location.hash = T; } }}><Face person={p} size={44} />{p.name}</Btn>)}</div></Sheet>}
     </>
   );
 }

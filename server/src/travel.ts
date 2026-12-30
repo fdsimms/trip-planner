@@ -2,7 +2,7 @@ import { type DB, newId, tx } from "./db.ts";
 import { HttpError } from "./errors.ts";
 import { type Body, clock, oneOf, text, whole, yes } from "./check.ts";
 import { type Me, personIn, planning, setDays } from "./trips.ts";
-import { mayChangeCar, mayPickDriver, onBoard } from "../../shared/travel.ts";
+import { mayChangeCar, mayPickDriver, onBoard, travelNow } from "../../shared/travel.ts";
 import { HOWS, WAYS, type Car, type Travel } from "../../shared/types.ts";
 
 // How people get there and home, and who's in which car. Everyone on the trip sees all of it.
@@ -22,7 +22,8 @@ export function setTravel(db: DB, on: Me, personId: string, b: Body) {
   if (p.id !== on.me.id) planning(on);
   const way = oneOf(b.way, WAYS, "Which way");
   if (b.how == null) return void db.prepare("DELETE FROM travel WHERE person_id = ? AND way = ?").run(p.id, way);
-  const row = [oneOf(b.how, HOWS, "How they're going"), clock(b.at, "The time"), text(b.note, "The note", 200)] as const;
+  const said = travelNow(b, travelOf(db, on.trip.id).find((t) => t.personId === p.id && t.way === way));
+  const row = [oneOf(said.how, HOWS, "How they're going"), clock(said.at, "The time"), text(said.note, "The note", 200)] as const;
   tx(db, () => {
     if (b.day !== undefined) setDays(db, on, p, { [way === "there" ? "arrives" : "leaves"]: b.day });
     db.prepare("INSERT INTO travel (person_id, way, how, at, note) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET how = excluded.how, at = excluded.at, note = excluded.note").run(p.id, way, ...row);

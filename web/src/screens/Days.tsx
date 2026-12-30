@@ -18,6 +18,8 @@ import { timeline } from "../../../shared/timeline.ts";
 import { FirmOnly, StatusTag, isFirm } from "../Status.tsx";
 import { Comments } from "../Comments.tsx";
 import { Btn, Choice, Field, Head, Icon, Remove, Sheet } from "../ui.tsx";
+import { changed } from "../../../shared/edits.ts";
+import { useOpened } from "../unsaved.ts";
 
 export function Days() {
   const { trip, planner, there } = useTrip();
@@ -153,7 +155,7 @@ export function ItemSheet({ item, onClose }: { item: Item; onClose: () => void }
   if (editing) return <ItemForm item={item} day={item.day} draft={item.draftDay} onClose={() => setEditing(false)} />;
   const mine = planner || (isIdea(item) && item.addedBy === me.id);
   return (
-    <Sheet title={item.title} onClose={onClose}>
+    <Sheet title={item.title} unsaved={false} onClose={onClose}>
       <div>{item.day && <p><b>{weekdayText(item.day)}</b></p>}{item.lastDay && <p>{spanText(item, item.day!)}</p>}{item.draftDay && <p><b>Day {item.draftDay}</b></p>}{isTravel(item.kind) ? <FlightLines item={item} leaves /> : item.at && <p>{timeText(item.at)}{item.until ? ` to ${timeText(item.until)}` : ""}</p>}{item.driveMinutes ? <p>{driveText(item.driveMinutes)} of driving</p> : null}<StatusTag item={item} /></div>
       {needsBooking(item) && <BookIt item={item} />}
       {item.note && <p className="pre">{item.note}</p>}
@@ -233,20 +235,26 @@ export function ItemForm({ item, day, draft, kind: first = "do", leg: asked, fro
   const idea = !f.day && !f.draft;
   // Without dates a planner places things by the draft's day instead.
   const drafting = planner && !trip.startsOn && (trip.draftDays ?? 0) > 0;
-  const save = async () => {
-    const { drive, draft, from: leaving, to, airline, flightNumber, lastDay, ...shared } = f;
+  const daysLater = later ?? endsAfter({ kind: "drive", at: f.at || null, until: f.until || null });
+  const { drive, draft: draftDay, from: leaving, to, airline, flightNumber, lastDay, ...shared } = f;
+  const body = {
+    ...shared, status: idea ? "firm" : f.status, book: f.book && f.kind !== "drive", driveMinutes: drive ? Number(drive) : null,
+    lastDay: f.day && !isTravel(f.kind) ? lastDay || null : null,
     // Something that isn't a flight has none of these.
-    const fields = { ...shared, lastDay: f.day && !isTravel(f.kind) ? lastDay || null : null, ...(isTravel(f.kind) ? { from: leaving, to, airline, flightNumber, daysLater } : {}) };
-    const rest = trip.startsOn ? fields : { ...fields, draftDay: draft ? Number(draft) : null };
+    ...(isTravel(f.kind) ? { from: leaving, to, airline, flightNumber, daysLater } : {}),
+    ...(trip.startsOn ? {} : { draftDay: draftDay ? Number(draftDay) : null }),
+  };
+  const [opened] = useOpened(body);
+  const [, edited] = useOpened({ f, later, who });
+  const save = async () => {
     const sent = from && { sent: { id: from.id, draft: from.start?.id }, who };
-    if (await act(item ? "PATCH" : "POST", item ? `/items/${item.id}` : "/items", { ...rest, status: idea ? "firm" : f.status, book: f.book && f.kind !== "drive", driveMinutes: drive ? Number(drive) : null, ...sent }, item ? "Saved" : "Added")) onClose();
+    if (await act(item ? "PATCH" : "POST", item ? `/items/${item.id}` : "/items", item ? changed(opened, body, [["day", "lastDay", "draftDay"], ["at", "until", "daysLater"]]) : { ...body, ...sent }, item ? "Saved" : "Added")) onClose();
   };
   const booked = isTravel(f.kind) || f.kind === "car";
   const travelling = !idea && isTravel(f.kind);
   const flying = f.kind === "flight";
-  const daysLater = later ?? endsAfter({ kind: "drive", at: f.at || null, until: f.until || null });
   return (
-    <Sheet title={from ? `Sent in by ${from.by}` : item ? "Change this" : day ? `Add to ${weekdayText(day)}` : draft ? `Add to Day ${draft}` : "Add an idea"} onClose={onClose}>
+    <Sheet title={from ? `Sent in by ${from.by}` : item ? "Change this" : day ? `Add to ${weekdayText(day)}` : draft ? `Add to Day ${draft}` : "Add an idea"} unsaved={edited} onClose={onClose}>
       {!idea && (
         <KindPick value={f.kind} onChange={(kind) => setF({ ...f, kind })}>
           {planner && legs.length > 0 && <LegPick legs={legs} value={leg?.key ?? ""} onChange={pickLeg} />}

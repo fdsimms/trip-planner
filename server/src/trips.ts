@@ -1,7 +1,8 @@
 import { MOST_DAYS_LATER, isTravel } from "../../shared/flights.ts";
 import { CURRENCIES, type Currency } from "../../shared/types.ts";
 import { HANDLES, PAY_KINDS, PAY_NAMES, type PayWays } from "../../shared/pay.ts";
-import { amountsProblem } from "../../shared/costs.ts";
+import { alreadyPaid, amountsProblem } from "../../shared/costs.ts";
+import { mergeList } from "../../shared/edits.ts";
 import { type DB, newId, newToken, sha256, tx } from "./db.ts";
 import { HttpError } from "./errors.ts";
 import { type Body, clock, day, link, notPast, oneOf, text, whole, yes } from "./check.ts";
@@ -108,11 +109,17 @@ function changesOf(v: unknown): TimeChange[] {
 /** Says how many things on the plan went back to the ideas. */
 export function changeTrip(db: DB, on: Me, b: Body): number | void {
   if ("draftDays" in b) return void setDraftDays(db, on, b.draftDays);
-  if ("currencies" in b) return void setCurrencies(db, on, b.currencies);
-  if ("notes" in b) return void db.prepare("UPDATE trips SET notes = ? WHERE id = ?").run(text(b.notes, "Good to know", 4000), on.trip.id);
-  const [from, to] = on.trip.starts_on || b.startsOn || b.endsOn ? span(b) : ["", ""];
-  const title = text(b.title, "Where you're going", 60, true);
-  // A page from before there was a choice doesn't send one.
+  // What the page opened with. Only the page sends it, so what somebody else has added to a list since is kept.
+  const was = (b.was && typeof b.was === "object" ? b.was : {}) as Body;
+  if ("currencies" in b) return void setCurrencies(db, on, Array.isArray(b.currencies) && Array.isArray(was.currencies) ? mergeList<unknown>(was.currencies, b.currencies, JSON.parse(on.trip.currencies)) : b.currencies);
+  if ("notes" in b) {
+    const notes = text(b.notes, "Good to know", 4000);
+    const merged = typeof was.notes === "string" ? mergeList(was.notes.split("\n"), notes.split("\n"), on.trip.notes.split("\n")).join("\n") : notes;
+    return void db.prepare("UPDATE trips SET notes = ? WHERE id = ?").run(text(merged, "Good to know", 4000), on.trip.id);
+  }
+  // A field that isn't sent stays as it was. Sending no days while there are some is refused, since they can't be cleared.
+  const [from, to] = !("startsOn" in b || "endsOn" in b) ? [on.trip.starts_on, on.trip.ends_on] : on.trip.starts_on || b.startsOn || b.endsOn ? span(b) : ["", ""];
+  const title = b.title === undefined ? on.trip.title : text(b.title, "Where you're going", 60, true);
   const scene = b.scene === undefined ? on.trip.scene : sceneOf(b.scene);
   const zone = b.timeZone === undefined ? on.trip.time_zone : zoneOf(b.timeZone);
   const changes = b.timeChanges === undefined ? on.trip.time_changes : JSON.stringify(changesOf(b.timeChanges));
@@ -503,9 +510,12 @@ export function removePacking(db: DB, on: Me, id: string) {
   db.prepare("DELETE FROM packing WHERE id = ?").run(id);
 }
 
-export function saveCost(db: DB, on: Me, id: string | null, b: Body): string | null {
+/** Null when it's already here: sent twice, or a payback the other person marked first. */
+export function saveCost(db: DB, on: Me, id: string | null, sent: Body): string | null {
   if (id) mayChangeCost(db, on, id);
-  const old = id ? costsOf(db, on.trip.id).find((c) => c.id === id) : undefined;
+  const all = costsOf(db, on.trip.id);
+  // A field that isn't sent stays as it was. A page from before there were amounts sends none, and {} clears them.
+  const b: Body = { ...all.find((c) => c.id === id), ...sent };
   const here = new Set(on.people.map((p) => p.id));
   const cents = whole(b.cents, "The amount", 100_000_000);
   if (!cents) throw new HttpError(400, "Type how much it was.");
@@ -516,14 +526,14 @@ export function saveCost(db: DB, on: Me, id: string | null, b: Body): string | n
   const payback = yes(b.payback);
   if (payback && (split.length !== 1 || split[0] === paidBy)) throw new HttpError(400, "Pick one other person who was paid back.");
   const currency = oneOf(b.currency, CURRENCIES, "The currency");
-  // A page from before this sends no amounts, so what was typed stays. Sending {} clears them.
-  const sent = Object.entries((b.amounts ?? old?.amounts ?? {}) as Record<string, unknown>).filter(([p]) => split.includes(p) && !payback);
-  const amounts = Object.fromEntries(sent.map(([p, n]) => [p, whole(n, "Each amount", 100_000_000)!]).filter(([, n]) => n != null));
+  const typed = Object.entries((b.amounts ?? {}) as Record<string, unknown>).filter(([p]) => split.includes(p) && !payback);
+  const amounts = Object.fromEntries(typed.map(([p, n]) => [p, whole(n, "Each amount", 100_000_000)!]).filter(([, n]) => n != null));
   const wrong = amountsProblem({ cents, split, amounts, currency });
   if (wrong) throw new HttpError(400, wrong);
+  if (!id && payback && alreadyPaid(all, { paidBy, split, cents, currency })) return null;
   const row = [text(b.title, "What it was", 80, true), cents, currency, paidBy, JSON.stringify(split), JSON.stringify(amounts), payback ? 1 : 0] as const;
   if (id) db.prepare("UPDATE costs SET title = ?, cents = ?, currency = ?, paid_by = ?, split = ?, amounts = ?, payback = ? WHERE id = ?").run(...row, id);
-  const made = id ? null : named(db, "costs", b.id);
+  const made = id ? null : named(db, "costs", sent.id);
   // Paying something that was planned takes it off that list, so it isn't counted in both. If it's already gone, the money was still paid.
   const planned = !id && typeof b.planned === "string" ? b.planned : null;
   if (planned) planning(on);

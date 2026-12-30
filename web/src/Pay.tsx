@@ -4,6 +4,7 @@ import { money } from "../../shared/parts.ts";
 import { PAY_KINDS, PAY_NAMES, payWays, type PayKind } from "../../shared/pay.ts";
 import { nameOf, useTrip } from "./ctx.ts";
 import { Btn, Field, Sheet } from "./ui.tsx";
+import { useOpened } from "./unsaved.ts";
 
 const WHO_SEES = "Only people on this trip see these.";
 const EXAMPLES: Record<PayKind, string> = { venmo: "e.g. @robin", cashapp: "e.g. $robin", zelle: "e.g. 555-0100", interac: "e.g. robin@example.com", other: "e.g. PayPal, robin@example.com" };
@@ -17,7 +18,7 @@ export function PaySheet({ owes, onClose }: { owes: Owes; onClose: () => void })
   };
   const paid = async () => { if (await act("POST", "/costs", { title: "Paid back", cents: owes.cents, currency: owes.currency, paidBy: owes.from, split: [owes.to], payback: true }, "Marked as paid")) onClose(); };
   return (
-    <Sheet title={`Pay ${name} ${money(owes.cents, owes.currency)}`} onClose={onClose}>
+    <Sheet title={`Pay ${name} ${money(owes.cents, owes.currency)}`} unsaved={false} onClose={onClose}>
       <ul className="rows">{payWays(trip.people.find((p) => p.id === owes.to)?.pay).map((w) => <li key={w.kind} className="line">
         <span className="grow"><b>{w.name}</b><span className="soft code">{w.text}</span></span>
         {w.url ? <a className="btn small" href={w.url} target="_blank" rel="noreferrer">Open</a> : <Btn kind="small" onClick={() => copy(w.text)}>Copy</Btn>}
@@ -32,8 +33,9 @@ export function PaySheet({ owes, onClose }: { owes: Owes; onClose: () => void })
 export function MyPaySheet({ onClose }: { onClose: () => void }) {
   const { trip, me, act } = useTrip();
   const [f, setF] = useState(() => Object.fromEntries(payWays(trip.people.find((p) => p.id === me.id)?.pay).map((w) => [w.kind, w.text])) as Partial<Record<PayKind, string>>);
+  const [, edited] = useOpened(f);
   return (
-    <Sheet title="How people can pay you" onClose={onClose}>
+    <Sheet title="How people can pay you" unsaved={edited} onClose={onClose}>
       <p className="soft">{WHO_SEES}</p>
       {PAY_KINDS.map((k) => <Field key={k} label={`${PAY_NAMES[k]} (optional)`} value={f[k] ?? ""} autoCapitalize="off" autoCorrect="off" onChange={(e) => setF({ ...f, [k]: e.target.value })} placeholder={EXAMPLES[k]} />)}
       <Btn kind="main" onClick={async () => { if (await act("PUT", "/pay", f, "Saved")) onClose(); }}>Save</Btn>

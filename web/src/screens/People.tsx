@@ -44,7 +44,7 @@ function PersonSheet({ person: p, invite, onClose }: { person: Person; invite: (
   const [name, setName] = useState(p.name);
   const mine = p.id === me.id;
   return (
-    <Sheet title={mine ? "You" : p.name} onClose={onClose}>
+    <Sheet title={mine ? "You" : p.name} unsaved={name.trim() !== p.name} onClose={onClose}>
       <div className="paints" role="group" aria-label="Color">{PAINTS.map((_, i) => <button type="button" key={i} aria-label={PAINT_NAMES[i]} aria-pressed={p.color === i} onClick={() => act("PATCH", `/people/${p.id}`, { color: i })}><Face person={{ color: i, name }} size={44} /></button>)}</div>
       <Field label="Name" value={name} onChange={(e) => setName(e.target.value)} />
       <Btn kind="main" disabled={name.trim() === p.name} onClick={() => act("PATCH", `/people/${p.id}`, { name }, "Saved")}>Save the name</Btn>

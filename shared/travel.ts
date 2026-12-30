@@ -1,3 +1,4 @@
+import { changed } from "./edits.ts";
 import { addDays } from "./dates.ts";
 import { endsAfter, isTravel } from "./flights.ts";
 import { isIdea, isSkipped, sameTime, yourDay } from "./rules.ts";
@@ -56,4 +57,10 @@ export function legs<P extends Away & { id: string }>(trip: Trip & { people: P[]
   }
   const order = (l: Leg<P>) => `${l.day ?? ""} ${l.at ?? "99:99"}`;
   return { said: said.sort((a, b) => order(a).localeCompare(order(b))), quiet };
+}
+
+/** What's sent about a way there or home, with what's there `now` kept wherever it wasn't changed on the page. Only the page says what it `was`. */
+export function travelNow(sent: Record<string, unknown>, now: Travel | undefined): Record<string, unknown> {
+  const { was, ...rest } = sent;
+  return now && was && typeof was === "object" ? { ...now, ...changed<Record<string, unknown>>(was, rest) } : rest;
 }

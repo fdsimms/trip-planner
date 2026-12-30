@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { lastRefundDay } from "../../../shared/refunds.ts";
 import type { Answer, Part, PhotoKind, Stay } from "../../../shared/types.ts";
 import { PARTS } from "../../../shared/types.ts";
@@ -7,8 +7,14 @@ import { ANSWERS, share, staysHere } from "../../../shared/rules.ts";
 import { fromAboveLink, streetViewLink } from "../../../shared/maps.ts";
 import { mapOf, useTrip } from "../ctx.ts";
 import { Btn, Field, Nothing } from "../ui.tsx";
+import { same } from "../../../shared/edits.ts";
+import { useLeaving } from "../unsaved.ts";
 import { AroundArt, Face, RoomArt, StairsArt } from "../art.tsx";
 import { photoUrl } from "./Houses.tsx";
+
+interface Said { answer: Answer; note: string; key: string }
+/** What was sent, or is on its way, so nothing goes twice and a change of mind arrives after what it changes. */
+type Sent = { said: Said & { part: Part }; done: Promise<boolean> };
 
 /**
  * A place to stay, one part at a time. There's no "looks good" for the whole of it: each part is shown, then answered.
@@ -18,8 +24,23 @@ export function Look({ id }: { id: string }) {
   const s = trip.stays.find((x) => x.id === id);
   const given = (p: Part) => s?.answers.find((a) => a.personId === me.id && a.part === p);
   const [step, setStep] = useState(() => Math.max(0, PARTS.findIndex((p) => { const a = given(p); return !a || a.stale; })));
-  // Answers not sent yet. One is sent when they press Next, and thrown away if that part changes first.
-  const [draft, setDraft] = useState<Partial<Record<Part, { answer: Answer; note: string; key: string }>>>({});
+  // What they picked here. "Works for me" is sent at once. The others are sent when they go on, or leave, so the planner
+  // gets the reason along with them. Any of them is thrown away if that part changes first.
+  const [draft, setDraft] = useState<Partial<Record<Part, Said>>>({});
+  const last = useRef<Sent | null>(null);
+  const send = (part: Part, d: Said): Promise<boolean> => {
+    const said = { ...d, part };
+    if (last.current && same(last.current.said, said)) return last.current.done;
+    const mine: Sent = { said, done: (last.current?.done ?? Promise.resolve(true)).then(() => act("PUT", `/stays/${id}/answers`, said)).then((ok) => { if (!ok && last.current === mine) last.current = null; return ok; }) };
+    last.current = mine;
+    return mine.done;
+  };
+  /** Theirs for a part, when it isn't what's saved. */
+  const unsaid = (p: Part) => {
+    const d = draft[p], a = given(p);
+    return d && d.key === s?.keys[p] && !(a && !a.stale && a.answer === d.answer && a.note === (d.answer === "works" ? "" : d.note.trim())) ? d : null;
+  };
+  useLeaving(() => { for (const p of PARTS) { const d = unsaid(p); if (d) void send(p, d); } });
   if (!s) return <Nothing title="That place isn't here anymore"><a className="btn" href={`#/t/${trip.id}/houses`}>See the places</a></Nothing>;
   const back = `#/t/${trip.id}/house/${s.id}`;
   const top = <header className="looktop"><div><b>{s.title}</b><a href={back}>Close</a></div><ol aria-label={`Part ${Math.min(step + 1, 5)} of 5`}>{PARTS.map((p, i) => <li key={p} className={i <= step ? "on" : ""} />)}</ol></header>;
@@ -31,11 +52,14 @@ export function Look({ id }: { id: string }) {
   const t = partText(part, s, room, me.wants, share(s, trip.people, me.id));
   const old = given(part);
   const d = draft[part]?.key === s.keys[part] ? draft[part] : old && !old.stale ? { answer: old.answer, note: old.note, key: s.keys[part] } : undefined;
-  const set = (answer: Answer, note = d?.note ?? "") => setDraft({ ...draft, [part]: { answer, note, key: s.keys[part] } });
-  const next = async () => {
-    const saved = old && !old.stale && old.answer === d!.answer && old.note === d!.note;
-    if (saved || (await act("PUT", `/stays/${s.id}/answers`, { part, ...d! }))) { setStep(step + 1); scrollTo(0, 0); }
+  const set = (answer: Answer, note = d?.note ?? "") => {
+    const now = { answer, note, key: s.keys[part] };
+    setDraft({ ...draft, [part]: now });
+    if (answer === "works") void send(part, now);
   };
+  const waiting = unsaid(part);
+  const next = async () => { if (!waiting || (await send(part, waiting))) { setStep(step + 1); scrollTo(0, 0); } };
+  const before = () => { if (waiting) void send(part, waiting); setStep(step - 1); };
   return (
     <>
       {top}
@@ -49,7 +73,7 @@ export function Look({ id }: { id: string }) {
           <div className="answer">
             {d && d.answer !== "works" && <Field label="What bothers you?" optional maxLength={400} value={d.note} onChange={(e) => set(d.answer, e.target.value)} placeholder={{ around: "e.g. too close to the road", room: "e.g. we need two bedside tables", stairs: "e.g. I'd rather sleep downstairs", nearby: "e.g. I want to walk to the water", cost: "e.g. more than I want to spend" }[part]} />}
             <div className="choice big">{(["works", "unsure", "no"] as const).map((a) => <button type="button" key={a} aria-pressed={d?.answer === a} onClick={() => set(a)}>{ANSWERS[a]}</button>)}</div>
-            <div className="row"><Btn onClick={() => setStep(step - 1)} disabled={!step}>Back</Btn><Btn kind="main grow" disabled={!d} onClick={next}>{!d ? "Pick an answer first" : step === 4 ? "See my answers" : "Next"}</Btn></div>
+            <div className="row"><Btn onClick={before} disabled={!step}>Back</Btn><Btn kind="main grow" disabled={!d} onClick={next}>{!d ? "Pick an answer first" : step === 4 ? "See my answers" : "Next"}</Btn></div>
           </div>
         </div>
       </div>
