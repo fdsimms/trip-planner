@@ -275,7 +275,7 @@ dl > div { display: flex; justify-content: space-between; gap: var(--s3); paddin
   :root { color-scheme: light; --ground: #fff; --ink: #13262d; --soft: #48606a; --line: #d5dee1; }
   html { font-size: 11pt; } html:has(.paper.large) { font-size: 15pt; } .paper.large { zoom: 1; }
   body:has(.tabs) { padding-top: 0; }
-  .tabs, .brand, .btn, .offline, .toasts, .noprint { display: none; }
+  .tabs, .brand, .btn, .offline, .toasts, .noprint, .in-app body::before { display: none; } .in-app body .page { margin-top: 0 !important; }
   .page { padding: 0; max-width: none; display: block; } .day { break-inside: avoid; }
   .paper { border: 0; padding: 0; max-width: none; }
 }
