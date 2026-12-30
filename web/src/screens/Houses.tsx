@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { useSawNews } from "../NewNews.tsx";
+import { AskToShow, OnlyPlanners } from "../ShowIt.tsx";
 import type { Person, Stay } from "../../../shared/types.ts";
 import { refundShort } from "../../../shared/refunds.ts";
 import { dayText, rangeText } from "../../../shared/dates.ts";
@@ -114,9 +116,11 @@ function Arriving({ stay: s }: { stay: Stay }) {
   );
 }
 
-export function HousePage({ id }: { id: string }) {
+/** `ask` is for coming here right after it was marked as booked. */
+export function HousePage({ id, ask = false }: { id: string; ask?: boolean }) {
   const { trip, me, planner, act, say } = useTrip();
   const s = trip.stays.find((x) => x.id === id);
+  const [asking, setAsking] = useState(ask);
   useSawNews(id);
   if (!s) return <Nothing title="That place isn't here anymore"><a className="btn" href={`#/t/${trip.id}/houses`}>See the places</a></Nothing>;
   const T = `#/t/${trip.id}`;
@@ -148,11 +152,12 @@ export function HousePage({ id }: { id: string }) {
           <p className={`note ${happy ? "good" : ""}`}>{happy ? <><b>Everyone looked at all of it, and it works for everyone.</b> {s.booked ? "Keep it." : "You can book it."}</> : <>{unfinished.length > 0 && <>Waiting for {names(unfinished)}. </>}{worried.length > 0 && <>{names(worried)} {worried.length === 1 ? "isn't" : "aren't"} happy with it yet.</>}</>}</p>
         </section>}
         {planner && <section className="stack tight">
-          {!s.shown && <div className="note"><p><b>Only planners see this.</b></p><Btn kind="main" onClick={() => act("PATCH", `/stays/${s.id}`, { shown: true }, "Everyone can see it now")}>Show it to everyone</Btn></div>}
+          {!s.shown && <OnlyPlanners stay={s} />}
           <Btn onClick={() => go(`/t/${trip.id}/edit/${s.id}`)}>Change the details or add pictures</Btn>
-          {!s.booked && <Btn onClick={() => act("PATCH", `/stays/${s.id}`, { booked: true }, "Marked as booked")}>I've booked it</Btn>}
+          {!s.booked && <Btn onClick={async () => { if (await act("PATCH", `/stays/${s.id}`, { booked: true }, "Marked as booked")) setAsking(true); }}>I've booked it</Btn>}
         </section>}
       </div></div>
+      {asking && planner && s.booked && !s.shown && <AskToShow stay={s} onClose={() => { setAsking(false); if (ask) location.replace(`${T}/house/${s.id}`); }} />}
     </>
   );
 }

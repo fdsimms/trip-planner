@@ -166,10 +166,13 @@ describe("what Claude sees", () => {
     const { data } = await c.tool("whats_left", { trip_id: s.id, today: "2027-03-01" });
     expect(data.stillToBook).toMatchObject([{ title: "Boat tour", bookBy: "2027-02-20", bookingIt: "Robin", late: true }]);
     expect(data.nightsWithNothingBooked).toEqual(["2027-07-13", "2027-07-14", "2027-07-15", "2027-07-16"]);
+    expect(data.nowhereToSleepWhenOthersDo).toBeUndefined();
     expect(data.cancelBy).toEqual([{ house: "Blue house", booked: true, lastDayToCancelForFree: "2027-05-01" }]);
     expect(data.daysWithNothingPlanned).toHaveLength(7);
     expect(data.waitingForOthers.map((w: { person: string }) => w.person)).toEqual(["Pat", "Lee"]);
     expect(data.waitingForOthers[0].reminder).toBe("Hi Pat! When you get a chance, could you open our trip and say what you'd like in a place to stay and look at Blue house?");
+    await s.robin.ok("PATCH", `${s.T}/stays/${(await s.view(s.robin)).stays[0].id}`, { who: [s.ids.robin, s.ids.pat] });
+    expect((await c.tool("whats_left", { trip_id: s.id, today: "2027-07-11" })).data.nowhereToSleepWhenOthersDo).toEqual([{ people: ["Lee"], nights: ["2027-07-11", "2027-07-12"] }]);
   });
 });
 
@@ -177,6 +180,10 @@ describe("what Claude changes", () => {
   it("fills in a place to stay, seen only by planners", async () => {
     const s = await trip();
     const c = await connect(s, s.robin);
+    const kept = await c.tool("save_house", { trip_id: s.id, title: "The hotel", booked: true });
+    expect(kept.data.next).toContain("booked, but only planners can see it");
+    expect((await c.tool("whats_left", { trip_id: s.id, today: "2027-03-01" })).data.bookingsToCheck).toEqual(["The hotel is booked, but only planners can see it."]);
+    await c.tool("remove_house", { trip_id: s.id, house_id: kept.data.id });
     const made = await c.tool("save_house", { trip_id: s.id, title: "Red cottage", url: "https://stays.example/1", total: 812.5, currency: "CAD", rooms: [{ name: "Loft", bed: "Queen" }] });
     const id = made.data.id;
     expect(made.data.next).toContain("send shown: true");

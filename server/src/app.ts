@@ -112,9 +112,9 @@ export function createApp(db: DB, cfg: Config) {
   api.post("/sign-out", async (c) => { const k = key(c); if (k) signOut(db, sha256(k)); return c.json({ out: true }); });
 
   // Links are sent in the body, never the address, so they don't end up in a log.
-  api.post("/enter", async (c) => { const b = await body(c); return c.json({ id: T.enter(db, newKey(c), b, at()) }); });
-  api.post("/group", async (c) => c.json(T.lookAtGroupLink(db, await body(c))));
-  api.post("/join", async (c) => { const b = await body(c); return c.json({ id: T.joinByGroupLink(db, newKey(c), b, at()) }); });
+  api.post("/enter", async (c) => { const b = await body(c); return c.json(T.enter(db, newKey(c), b, at())); });
+  api.post("/group", async (c) => c.json(T.lookAtGroupLink(db, key(c), await body(c))));
+  api.post("/join", async (c) => { const b = await body(c); return c.json(T.joinByGroupLink(db, newKey(c), b, at())); });
 
   api.get("/trips/:trip", (c) => c.json(view(on(c))));
   api.patch("/trips/:trip", change((o, b) => T.changeTrip(db, T.planning(o), b)));

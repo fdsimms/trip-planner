@@ -97,12 +97,11 @@ const Faces = ({ people, size = 36 }: { people: Person[]; size?: number }) => <s
 function MyWay({ way, onClick }: { way: Way; onClick: () => void }) {
   const { trip, me } = useTrip();
   const t = going(trip, me, way);
-  const day = way === "there" ? (me.arrives ?? trip.startsOn) : (me.leaves ?? trip.endsOn);
   return (
     <li><button type="button" className="line wraps" onClick={onClick}>
       <span className="dot"><Icon name="travel" size={20} /></span>
       <span className="grow"><b>{way === "there" ? "Getting there" : "Going home"}</b>
-        {t ? <><span className="soft">{HOW_NAMES[t.how]}</span>{day && <span className="soft">{weekdayText(day)}</span>}{t.at && <span className="soft">{timeText(t.at)}</span>}{t.note && <span className="soft">{t.note}</span>}{t.from && <span className="soft">From {t.from.title} on the plan</span>}</> : <span className="soft">You haven't said</span>}
+        {t ? <><span className="soft">{HOW_NAMES[t.how]}</span>{t.day && <span className="soft">{weekdayText(t.day)}</span>}{t.at && <span className="soft">{timeText(t.at)}</span>}{t.note && <span className="soft">{t.note}</span>}{t.from && <span className="soft">From {t.from.title} on the plan</span>}</> : <span className="soft">You haven't said</span>}
       </span>
       <span className="see">{t ? "Change" : "Say how"}</span>
     </button></li>
@@ -113,12 +112,13 @@ function WaySheet({ person, way, onPick, onClose }: { person: string; way: Way; 
   const { trip, me, act } = useTrip();
   const p = trip.people.find((x) => x.id === person) ?? me;
   const t = going(trip, p, way);
-  const theirDay = (way === "there" ? (p.arrives ?? trip.startsOn) : (p.leaves ?? trip.endsOn)) ?? "";
+  const stored = (way === "there" ? (p.arrives ?? trip.startsOn) : (p.leaves ?? trip.endsOn)) ?? "";
+  const theirDay = t?.day ?? stored;
   const [f, setF] = useState({ how: t?.how ?? ("" as How | ""), day: theirDay, at: t?.at ?? "", note: t?.note ?? "" });
   const [was, edited] = useOpened(f);
   const save = async (how: How | null) => {
-    // The day is only sent when it's changed, so saying how doesn't undo one set since.
-    const day = how && f.day !== was.day ? { day: f.day } : {};
+    // The day is only sent when it's changed, so saying how doesn't undo one set since. One read off an overnight flight was never saved, so it's sent too.
+    const day = how && (f.day !== was.day || (t?.from && t.day !== stored)) ? { day: f.day } : {};
     if (await act("PUT", `/travel/${p.id}`, { way, how, at: f.at, note: f.note, ...day, was: { way, how: was.how, at: was.at, note: was.note } }, "Saved")) onClose();
   };
   const what = way === "there" ? "Getting there" : "Going home";

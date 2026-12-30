@@ -100,8 +100,8 @@ it("knows where you sleep each night, and which nights are open", () => {
   const people = [guest("r")];
   expect(stayOn(stays, "2027-07-11", guest("r"))).toBe(stays[0]);
   expect(stayOn(stays, "2027-07-12", guest("r"))).toBeUndefined();
-  expect(openNights({ startsOn: "2027-07-10", endsOn: "2027-07-14", people, stays })).toEqual(["2027-07-12", "2027-07-13"]);
-  expect(openNights({ startsOn: "2027-07-10", endsOn: "2027-07-10", people, stays: [] })).toEqual([]);
+  expect(openNights({ startsOn: "2027-07-10", endsOn: "2027-07-14", people, stays, items: [] })).toEqual(["2027-07-12", "2027-07-13"]);
+  expect(openNights({ startsOn: "2027-07-10", endsOn: "2027-07-10", people, stays: [], items: [] })).toEqual([]);
 });
 
 it("refuses what isn't a picture, a web link or a real date", async () => {

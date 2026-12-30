@@ -140,7 +140,7 @@ address is on a trip, and someone else holding a person's link can't move their 
 each person and place until they've looked, and they can turn it off under Your email. `server/src/news.ts`.
 
 Everyone has their own link, which signs in any phone or computer that opens it. The group's link asks which name is
-yours, and never offers a planner's. A link's secret is after the `#`, so browsers don't send it in an address or tell other sites, and it's taken out of the address
+yours, and never offers a planner's. A planner stays themselves whoever's link they open, since they send everyone's. A link's secret is after the `#`, so browsers don't send it in an address or tell other sites, and it's taken out of the address
 once it's used. "Make a new link" (More, Who's coming) stops an old one, takes the person's email off the trip and signs out whoever used it.
 
 **Claude connects over MCP** at `/mcp`, with OAuth (`server/src/connect.ts`, `oauth.ts`; the tools are `mcp.ts`). A connection is one more device that has

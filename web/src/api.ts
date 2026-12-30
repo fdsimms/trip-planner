@@ -5,6 +5,8 @@ export class ApiError extends Error {
     this.status = status;
   }
 }
+// These open a trip and save nothing, so without a signal there's nothing to say was lost.
+const OPENS = /^\/(enter|group|join|sign-in)\b/;
 /** Whether the last answer was one kept on this device, because the server couldn't be reached. */
 export let fromKept = false;
 
@@ -14,7 +16,7 @@ export async function api<T>(method: string, path: string, body?: unknown, wait?
   try {
     res = await fetch(`/api${path}`, { method, signal: wait ? AbortSignal.timeout(wait) : undefined, headers: body === undefined || picture ? {} : { "Content-Type": "application/json" }, body: body === undefined ? undefined : picture ? body : JSON.stringify(body) });
   } catch {
-    throw new ApiError(0, method === "GET" ? "Couldn't connect. Check your internet and try again." : "You're offline, so that wasn't saved. Try again when you have a signal.");
+    throw new ApiError(0, method === "GET" || OPENS.test(path) ? "Couldn't connect. Check your internet and try again." : "You're offline, so that wasn't saved. Try again when you have a signal.");
   }
   const json = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
   // An answer that isn't the trip's own comes from in front of it (a restart, a hotel's sign-in page), so nothing got through.

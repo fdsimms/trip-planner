@@ -153,12 +153,24 @@ export function removeTrip(db: DB, on: Me) {
 }
 
 const BAD_LINK = "That link doesn't work anymore. Ask whoever is planning the trip for a new one.";
+/**
+ * The planner this browser already is on a trip, when a link would make it someone else. Planners have everyone's links, so one tap on a link they sent
+ * would take away what they can do. They stay themselves (the owner's choice, 30 December 2026, over asking which of the two to be).
+ */
+function plannerHere(db: DB, key: string | undefined, tripId: string, personId = ""): string | null {
+  const p = key && (db.prepare("SELECT p.id, p.name, p.planner FROM places x JOIN people p ON p.id = x.person_id WHERE x.key_hash = ? AND x.trip_id = ?").get(sha256(key), tripId) as { id: string; name: string; planner: number } | undefined);
+  return p && p.planner && p.id !== personId ? p.name : null;
+}
+/** Which trip a link opened. When it was opened by a planner who stays themselves: whose link it is ("" for the group's), and who they are. */
+export interface Opened { id: string; still?: { link: string; you: string } }
 /** Someone's own link signs them in, on as many phones and computers as they open it on. */
-export function enter(db: DB, key: string, b: Body, at: string): string {
+export function enter(db: DB, key: string, b: Body, at: string): Opened {
   const p = typeof b.token === "string" ? (db.prepare("SELECT * FROM people WHERE token = ?").get(b.token) as PersonRow | undefined) : undefined;
   if (!p) throw new HttpError(404, BAD_LINK);
+  const you = plannerHere(db, key, p.trip_id, p.id);
+  if (you) return { id: p.trip_id, still: { link: p.name, you } };
   remember(db, key, p.trip_id, p.id, at);
-  return p.trip_id;
+  return { id: p.trip_id };
 }
 const byGroupLink = (db: DB, token: unknown) => {
   const t = typeof token === "string" ? (db.prepare("SELECT * FROM trips WHERE token = ?").get(token) as TripRow | undefined) : undefined;
@@ -166,21 +178,25 @@ const byGroupLink = (db: DB, token: unknown) => {
   return t;
 };
 /** What the group's link shows before someone says who they are. Planners aren't offered: that takes their own link. */
-export function lookAtGroupLink(db: DB, b: Body) {
+export function lookAtGroupLink(db: DB, key: string | undefined, b: Body) {
   const t = byGroupLink(db, b.token);
-  return { title: t.title, scene: t.scene, startsOn: t.starts_on || null, endsOn: t.ends_on || null, people: peopleOf(db, t.id).filter((p) => !p.planner).map(({ id, name, color }) => ({ id, name, color })) };
+  const you = plannerHere(db, key, t.id);
+  return { ...(you && { opened: { id: t.id, still: { link: "", you } } satisfies Opened }), title: t.title, scene: t.scene, startsOn: t.starts_on || null, endsOn: t.ends_on || null, people: peopleOf(db, t.id).filter((p) => !p.planner).map(({ id, name, color }) => ({ id, name, color })) };
 }
-export function joinByGroupLink(db: DB, key: string, b: Body, at: string): string {
+export function joinByGroupLink(db: DB, key: string, b: Body, at: string): Opened {
   const t = byGroupLink(db, b.token);
   const p = peopleOf(db, t.id).find((x) => x.id === b.personId);
   if (!p || p.planner) throw new HttpError(403, "Open the link that was sent just to you.");
+  const you = plannerHere(db, key, t.id);
+  if (you) return { id: t.id, still: { link: "", you } };
   remember(db, key, t.id, p.id, at);
-  return t.id;
+  return { id: t.id };
 }
 /** Two people sharing one computer: the browser says who's using it now. Never into a planner's place. */
 export function switchTo(db: DB, key: string, on: Me, b: Body, at: string) {
   const p = on.people.find((x) => x.id === b.personId);
   if (!p || p.planner) throw new HttpError(403, "Open the link that was sent just to them.");
+  if (on.me.planner) throw new HttpError(403, "You're planning this trip, so it stays open as you here.");
   remember(db, key, on.trip.id, p.id, at);
 }
 

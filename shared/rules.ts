@@ -1,5 +1,5 @@
 import { endsAfter, isTravel } from "./flights.ts";
-import { addDays, dayText, daysBetween, weekdayText } from "./dates.ts";
+import { addDays, dayText, daysBetween, rangeText, runs, weekdayText } from "./dates.ts";
 import { PARTS, type Answer, type Away, type GivenAnswer, type Item, type Part, type Person, type Stay, type StayFacts, type Wants } from "./types.ts";
 
 /** How far someone has got with a house. An answer about something that has changed since doesn't count. */
@@ -71,20 +71,50 @@ const covers = (s: Booking, night: string) => s.booked && !!s.checkIn && !!s.che
 /** Where one person sleeps on a night: only a house that's booked counts, and nowhere on a night they aren't there. */
 export const stayOn = <S extends Booking>(stays: S[], night: string, person: Guest): S | undefined => (sleepsOn(person, night) ? stays.find((s) => covers(s, night) && namedOn(s, person.id)) : undefined);
 
-type Booked = { startsOn: string | null; endsOn: string | null; people: (Guest & { name: string })[]; stays: Booking[] };
+// Early enough that a night which ends by then still needs a bed.
+const SMALL_HOURS = "04:00";
+/** Whether something is on its way all night. One that lands at 1 AM still leaves them a night to sleep somewhere. */
+const allNight = (i: Item, night: string): boolean => {
+  if (!isTravel(i.kind) || !i.day || i.day > night) return false;
+  const lands = addDays(i.day, endsAfter(i)), morning = addDays(night, 1);
+  return lands > morning || (lands === morning && (!i.until || i.until >= SMALL_HOURS));
+};
+/** Whether someone spends the night on a plane, a train, a bus or a boat, so they need no bed. */
+export function nightAboard(items: Item[], person: Guest, night: string): boolean {
+  const long = items.filter((i) => allNight(i, night));
+  return long.length > 0 && theirTravel(items.filter((o) => long.some((i) => i.day === o.day)), person).some((i) => long.includes(i));
+}
+
+type Booked = { startsOn: string | null; endsOn: string | null; people: (Guest & { name: string })[]; stays: Booking[]; items: Item[] };
 const tripNights = (trip: Pick<Booked, "startsOn" | "endsOn">) => (!trip.startsOn || !trip.endsOn || trip.startsOn >= trip.endsOn ? [] : daysBetween(trip.startsOn, addDays(trip.endsOn, -1)));
-const noBed = (trip: Booked, night: string) => trip.people.filter((p) => sleepsOn(p, night) && !stayOn(trip.stays, night, p));
+/** Whether someone is there on a night with nothing booked for them and isn't traveling through it. */
+export const nowhereToSleep = (trip: Pick<Booked, "stays" | "items">, person: Guest, night: string): boolean => sleepsOn(person, night) && !stayOn(trip.stays, night, person) && !nightAboard(trip.items, person, night);
+const noBed = <P extends Guest>(trip: Pick<Booked, "stays" | "items"> & { people: P[] }, night: string) => trip.people.filter((p) => nowhereToSleep(trip, p, night));
+const anyBed = (trip: Booked, night: string) => trip.people.some((p) => stayOn(trip.stays, night, p));
 
-/** The trip's nights when someone has nowhere booked. */
-export const openNights = (trip: Booked): string[] => tripNights(trip).filter((n) => noBed(trip, n).length);
+/** The trip's nights with nothing booked for anyone. When only some have a place, that's `leftOut`. */
+export const openNights = (trip: Booked): string[] => tripNights(trip).filter((n) => !anyBed(trip, n) && noBed(trip, n).length);
+/** Who has nowhere to sleep on nights when others do, with those who are missing the same nights together. */
+export function leftOut<P extends Guest & { name: string }>(trip: Omit<Booked, "people"> & { people: P[] }): { people: P[]; nights: string[] }[] {
+  const nights = tripNights(trip).filter((n) => anyBed(trip, n)).map((n) => ({ n, without: noBed(trip, n) }));
+  const out: { people: P[]; nights: string[] }[] = [];
+  for (const p of trip.people) {
+    const theirs = nights.filter((x) => x.without.includes(p)).map((x) => x.n);
+    const same = out.find((o) => o.nights.join() === theirs.join());
+    if (same) same.people.push(p);
+    else if (theirs.length) out.push({ people: [p], nights: theirs });
+  }
+  return out;
+}
 
-/** Booked places that don't add up: someone in two on the same night or in none while others have one, nights that aren't part of the trip, and people with no room. */
-export function stayProblems(trip: Omit<Booked, "stays"> & { stays: (Booking & Pick<Stay, "id" | "title"> & { rooms: { people: string[] }[] })[] }): { stayId: string; text: string }[] {
+/** Booked places that don't add up: one that's hidden from everyone who'd sleep there, someone in two on the same night or in none while others have one, nights that aren't part of the trip, and people with no room. */
+export function stayProblems(trip: Omit<Booked, "stays"> & { stays: (Booking & Pick<Stay, "id" | "title" | "shown"> & { rooms: { people: string[] }[] })[] }): { stayId: string; text: string }[] {
   const booked = trip.stays.filter((s) => s.booked);
   const out = booked.flatMap((s, n) => {
     const out: string[] = [];
     const { checkIn, checkOut } = s;
     const here = sleepers(s, trip.people);
+    if (!s.shown) out.push(`${s.title} is booked, but only planners can see it.`);
     if (checkIn && checkOut) {
       for (const o of booked.slice(n + 1)) {
         if (!o.checkIn || !o.checkOut || o.checkIn >= checkOut || checkIn >= o.checkOut) continue;
@@ -102,11 +132,8 @@ export function stayProblems(trip: Omit<Booked, "stays"> & { stays: (Booking & P
     return out.map((text) => ({ stayId: s.id, text }));
   });
   // Some have a bed and some don't, which "nothing booked" alone wouldn't show.
-  for (const night of tripNights(trip)) {
-    const without = noBed(trip, night);
-    const other = booked.find((s) => covers(s, night));
-    if (other && without.length) out.push({ stayId: other.id, text: `Nowhere to sleep on ${dayText(night)}: ${without.map((p) => p.name).join(", ")}.` });
-  }
+  for (const { people, nights } of leftOut(trip)) for (const { from, to } of runs(nights))
+    out.push({ stayId: booked.find((s) => covers(s, from))!.id, text: `Nowhere to sleep ${from === to ? "on " : ""}${rangeText(from, to)}: ${people.map((p) => p.name).join(", ")}.` });
   return out;
 }
 
@@ -127,18 +154,24 @@ export function sameTime(a: Timed, b: Timed): boolean {
   const [[from, to], [start, end]] = [span(a, a.at), span(b, b.at)];
   return from < end && start < to;
 }
+/** Whether someone is on the trip for something on the plan. What gets them there can leave on a day before their first. */
+const thereFor = (p: Away, i: Timed): boolean => !i.day || thereOn(p, i.day) || (isTravel(i.kind) && !!p.arrives && i.day < p.arrives && addDays(i.day, endsAfter(i)) >= p.arrives);
 /** The plan as it is for one person: what they're doing, and what's left to others. Something they said isn't for them is
  *  others', and so is something they haven't answered that's at the same time as something they're in for, or on a day
  *  they aren't there. A skipped one is nobody's to pick, so it stays where everyone sees that it's off. */
 export function yourDay<I extends Item>(items: I[], person: Guest): { mine: I[]; others: I[] } {
-  const isMine = (i: I) => (!i.day || thereOn(person, i.day)) && (isSkipped(i) || i.in.includes(person.id) || (!i.out.includes(person.id) && !items.some((o) => o !== i && o.in.includes(person.id) && sameTime(i, o))));
+  const isMine = (i: I) => thereFor(person, i) && (isSkipped(i) || i.in.includes(person.id) || (!i.out.includes(person.id) && !items.some((o) => o !== i && o.in.includes(person.id) && sameTime(i, o))));
   return { mine: items.filter(isMine), others: items.filter((i) => !isMine(i)) };
 }
+/** The flights, trains, buses and boats someone is on: what they've said they're in for, and what nobody has and they haven't turned down. One can leave
+ *  before they count as there, so their first and last day don't come into it. */
+export const theirTravel = <I extends Item>(items: I[], person: Guest): I[] =>
+  yourDay(items, { ...person, arrives: null, leaves: null }).mine.filter((i) => isTravel(i.kind) && !isSkipped(i) && !!i.day && (i.in.includes(person.id) || !i.in.length));
 /** Who still has to say which way they're going where there's a choice: things at the same time, none of which they're in for,
  *  and at least one of which they haven't turned down. */
 export function notPicked<P extends Guest>(items: Item[], people: P[]): P[] {
   const choices = items.map((i) => items.filter((o) => o === i || sameTime(i, o))).filter((c) => c.length > 1);
-  return people.filter((p) => choices.some((c) => (!c[0].day || thereOn(p, c[0].day)) && !c.some((i) => i.in.includes(p.id)) && !c.every((i) => i.out.includes(p.id))));
+  return people.filter((p) => choices.some((all) => { const c = all.filter((i) => thereFor(p, i)); return c.length > 1 && !c.some((i) => i.in.includes(p.id)) && !c.every((i) => i.out.includes(p.id)); }));
 }
 
 /** Not on a day, neither a date nor one of the draft's. */

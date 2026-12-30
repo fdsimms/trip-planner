@@ -24,7 +24,7 @@ import { isWaiting, reminder, toBook, waitingLines, waitingOn } from "../../shar
 import { bestFirst, isOver, MOST_CHOICES, whoSaid } from "../../shared/when.ts";
 import { addDates, answerDates, askAgain, pickDates, removeDates } from "./dates.ts";
 import { problemLine } from "../../shared/news.ts";
-import { ANSWERS, isIdea, openNights, share, sleepers, stayProblems, hasPlan, needsBooking } from "../../shared/rules.ts";
+import { ANSWERS, isIdea, leftOut, openNights, share, sleepers, stayProblems, hasPlan, needsBooking } from "../../shared/rules.ts";
 import { CURRENCIES, HOWS, WAYS, ITEM_KINDS, STATUSES, PARTS, PHOTO_KINDS, SCENES, type Item, type Stay, type TripView } from "../../shared/types.ts";
 import type { Comment } from "../../shared/types.ts";
 
@@ -102,6 +102,10 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
 
   const on = (trip: string) => T.onTripAs(db, keyHash, trip);
   const see = (trip: string) => T.tripView(db, on(trip));
+  const withoutBed = (t: TripView, from: string) => {
+    const out = leftOut(t).map((l) => ({ people: l.people.map((p) => p.name), nights: l.nights.filter((d) => d >= from) })).filter((l) => l.nights.length);
+    return out.length ? out : undefined;
+  };
   const names = (t: TripView) => (id: string | null) => t.people.find((p) => p.id === id)?.name ?? "Someone";
   /** Someone by their name, or "me". */
   const who = (o: T.Me, name: string) => {
@@ -144,11 +148,12 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     return json({
       id: t.id, title: t.title, scene: t.scene, startsOn: t.startsOn, endsOn: t.endsOn, timeZone: t.timeZone || null, currencies: offeredCurrencies(t), timeChanges: t.timeChanges.length ? t.timeChanges.map((c) => ({ from: c.from, time_zone: c.zone })) : undefined, youAre: me.name, youPlanIt: me.planner,
       people: t.people.map((p) => trim({ name: p.name, planner: p.planner || null, hasOpenedIt: p.joined, arrives: p.arrives, leaves: p.leaves, wantsInAHouse: p.wants })),
-      gettingThereAndHome: t.people.flatMap((p) => WAYS.flatMap((way) => { const g = going(t, p, way); return g ? [trim({ person: p.name, way, how: g.how, at: g.at, note: g.note, fromThePlan: g.from?.title })] : []; })),
+      gettingThereAndHome: t.people.flatMap((p) => WAYS.flatMap((way) => { const g = going(t, p, way); return g ? [trim({ person: p.name, way, how: g.how, day: g.day, at: g.at, note: g.note, fromThePlan: g.from?.title })] : []; })),
       cars: (t.cars ?? []).map((c) => trim({ id: c.id, title: c.title, driver: c.driver && n(c.driver), seats: c.seats, seatsOpen: seatsLeft(c), inIt: onBoard(c).map(n), note: c.note })),
       datesPeopleAreChoosingFrom: t.dates.asking ? { answerBy: t.dates.answerBy, bestFirst: bestFirst(t.dates.choices, t.people).map((c) => { const w = whoSaid(c, t.people); const l = (p: { name: string }[]) => p.map((x) => x.name); return { id: c.id, from: c.from, to: c.to, works: l(w.works), couldMakeItWork: l(w.maybe), cant: l(w.no), hasntAnswered: l(w.quiet) }; }), notes: t.dates.notes.map((x) => `${n(x.personId)}: ${x.text}`) } : null,
       houses: t.stays.map((s) => trim({ id: s.id, title: s.title, town: s.town, booked: s.booked, who: sleepers(s, t.people).length < t.people.length ? sleepers(s, t.people).map((p) => p.name) : null, everyoneCanSeeIt: s.shown, checkIn: s.checkIn, checkOut: s.checkOut })),
       nightsWithNothingBooked: openNights(t),
+      nowhereToSleepWhenOthersDo: withoutBed(t, ""),
       stops: t.stops?.length ? t.stops : undefined,
       legs: t.stops?.length ? stopLegs(t.stops).map((l) => ({ leg: l.title, day: l.day, onThePlan: onLeg(l, t.items).map((i) => ({ id: i.id, title: i.title })) })) : undefined,
       days: tripDays(t).map((day) => ({ day, note: t.dayNotes?.[day], plan: t.items.filter((i) => i.day === day).map((i) => planItem(t, i)) })),
@@ -178,7 +183,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     });
   });
 
-  tool("whats_left", "What's left to do", "What still has to happen before the trip: things to book, nights with nothing booked, days to cancel a house by, houses that aren't ready to show, days with nothing planned, and what's waiting for you. A planner also gets who hasn't answered, with a reminder to send each of them.", read, { trip_id: TRIP, today: DAY.describe("Today's date where the person is, YYYY-MM-DD") }, ({ trip_id, today }) => {
+  tool("whats_left", "What's left to do", "What still has to happen before the trip: things to book, nights with nothing booked, who has nowhere to sleep on a night when others do, days to cancel a house by, houses that aren't ready to show, days with nothing planned, and what's waiting for you. A planner also gets who hasn't answered, with a reminder to send each of them.", read, { trip_id: TRIP, today: DAY.describe("Today's date where the person is, YYYY-MM-DD") }, ({ trip_id, today }) => {
     if (!isDay(today)) throw new HttpError(400, "Today isn't a date.");
     const t = see(trip_id);
     const me = t.people.find((p) => p.id === t.me)!;
@@ -186,6 +191,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     return json(trim({
       stillToBook: toBook(t.items).map((i) => trim({ id: i.id, title: i.title, day: i.day, draftDay: i.draftDay, bookBy: i.bookBy, bookingIt: i.booker && names(t)(i.booker), late: (!!i.bookBy && i.bookBy < today) || null })),
       nightsWithNothingBooked: openNights(t).filter((d) => d >= today),
+      nowhereToSleepWhenOthersDo: withoutBed(t, today),
       cancelBy: t.stays.filter((s) => (lastRefundDay(s) ?? "") >= today).map((s) => trim({ house: s.title, booked: s.booked, lastDayToCancelForFree: s.cancelBy && s.cancelBy >= today ? s.cancelBy : null, lastDayToGetPartBack: s.partBy, percentBack: s.partPercent })),
       cannotBeRefunded: t.stays.filter((s) => s.cancelPolicy === "none").map((s) => s.title),
       housesOnlyPlannersSee: t.stays.filter((s) => !s.shown).map((s) => ({ id: s.id, title: s.title, notKnownYet: unknowns(t, s) })),
@@ -310,7 +316,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     const again = s.answers.filter((x) => x.stale && !before?.answers.find((y) => y.personId === x.personId && y.part === x.part)?.stale).length;
     return done(before ? "Saved." : s.shown ? "Added. Everyone can see it." : "Added. Only planners can see it.", trim({
       id, notKnownYet: unknowns(t, s), answersThatNoLongerCount: again || null,
-      next: s.shown ? null : "To show it to everyone, send shown: true, once they've said to.",
+      next: s.shown ? null : s.booked ? "It's booked, but only planners can see it, so everyone else still sees nowhere to sleep on those nights. Ask whether to show it to everyone, and send shown: true once they've said to." : "To show it to everyone, send shown: true, once they've said to.",
       map: a.address !== undefined && before && a.address.trim() !== before.address && s.lat != null ? "The address changed, but the spot on the map is still the old one. Send map_spot to move it." : null,
     }));
   });

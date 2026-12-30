@@ -96,12 +96,18 @@ function AddStay({ sent, start, onClose }: { sent: string; start: StayDraft; onC
       town: start.town, url: start.url, via: start.via, cancelBy: start.cancelBy, arriveNote: start.arriveNote, doorCode: start.doorCode, booked: start.booked || "",
     }).filter(([, v]) => v !== "" && v != null));
     const body = { ...facts, sent: { id: sent, draft: start.id } };
-    if (which) { if (await act("PATCH", `/stays/${which}`, body, "Saved")) onClose(); return; }
+    if (which) {
+      if (!(await act("PATCH", `/stays/${which}`, body, "Saved"))) return;
+      onClose();
+      const s = trip.stays.find((x) => x.id === which);
+      if (start.booked && s && !s.booked && !s.shown) go(`/t/${trip.id}/house/${which}/show`);
+      return;
+    }
     try {
       const r = await api<{ made: string; trip: TripView }>("POST", `/trips/${trip.id}/stays`, body);
       take(r.trip);
-      say("Added. Only planners see it until you show it.");
-      go(`/t/${trip.id}/house/${r.made}`);
+      say(start.booked ? "Added" : "Added. Only planners see it until you show it.");
+      go(`/t/${trip.id}/house/${r.made}${start.booked ? "/show" : ""}`);
     } catch (e) { say((e as Error).message, true); }
   };
   return (

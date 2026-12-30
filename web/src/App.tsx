@@ -32,6 +32,7 @@ import { Email } from "./screens/Email.tsx";
 import { SendIn } from "./screens/SendIn.tsx";
 import { Print } from "./screens/Print.tsx";
 import { Questions } from "./screens/Questions.tsx";
+import { type Toast, Toasts, takeNext } from "./Toasts.tsx";
 import { TripSwitch } from "./TripSwitch.tsx";
 
 const read = () => location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
@@ -89,7 +90,7 @@ function Trip({ id, path }: { id: string; path: string[] }) {
   const [kept, setKept] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const today = dayKey(now);
-  const [toast, setToast] = useState<{ text: string; bad: boolean; n: number } | null>(null);
+  const [toast, setToast] = useState<Toast | null>(null);
   // A change that lands while the trip is being read again wins over that older copy.
   const turn = useRef(0);
 
@@ -113,7 +114,7 @@ function Trip({ id, path }: { id: string; path: string[] }) {
   }, [load]);
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), toast.bad ? 7000 : 3000);
+    const t = setTimeout(() => setToast(null), toast.bad ? 7000 : toast.text.length > 40 ? 5000 : 3000);
     return () => clearTimeout(t);
   }, [toast]);
 
@@ -123,6 +124,7 @@ function Trip({ id, path }: { id: string; path: string[] }) {
   const trip = useMemo(() => saved && withHeld(saved, held), [saved, held]);
   useEffect(() => { if (saved && !kept) void flush(); }, [saved, kept, flush]);
   useEffect(() => { if (trip) document.title = trip.title; }, [trip?.title]);
+  useEffect(() => { const text = trip ? takeNext() : ""; if (text) say(text); }, [!trip, say]);
   // Read again soon after a change, so the copy kept for when there's no signal has it too.
   const soon = useRef(0);
   const act: Ctx["act"] = useCallback(async (method, p, body, done) => {
@@ -155,7 +157,7 @@ function Trip({ id, path }: { id: string; path: string[] }) {
   const choosing = datesLeft(trip, me.id).length > 0;
   const waiting: Record<string, boolean> = { days: choosing && !trip.startsOn, houses: waitingFor(trip.stays, me).length > 0, more: (choosing && !!trip.startsOn) || trip.questions.some((q) => q.mine == null && q.settled == null) };
   const screen = {
-    "": <Home />, days: <Days />, draft: <Draft />, dates: <Dates />, houses: <Houses />, house: <HousePage id={arg} />, look: <Look key={arg} id={arg} />, edit: <EditHouse key={arg} id={arg} />, ideas: <Ideas />, travel: <Travel />,
+    "": <Home />, days: <Days />, draft: <Draft />, dates: <Dates />, houses: <Houses />, house: <HousePage key={arg} id={arg} ask={path[2] === "show"} />, look: <Look key={arg} id={arg} />, edit: <EditHouse key={arg} id={arg} added={path[2] === "new"} />, ideas: <Ideas />, travel: <Travel />,
     more: <More />, settings: me.planner ? <Settings /> : <More />, you: <You />, notes: <Notes />, packing: <Packing />, costs: <Costs />, people: <People />, wants: <WantsPage />, questions: <Questions />, claude: <Claude />, email: <Email />, send: <SendIn />, print: <Print key={arg} what={arg} />,
     item: <><Home />{trip.items.filter((i) => i.id === arg).map((i) => <ItemSheet key={i.id} item={i} onClose={() => go(`/t/${id}/`)} />)}</>,
   }[page] ?? <Home />;
@@ -169,7 +171,7 @@ function Trip({ id, path }: { id: string; path: string[] }) {
         <strong><TripSwitch /></strong>
         {TABS.map(([p, icon, label]) => <a key={p} href={`#/t/${id}/${p}`} aria-current={at === p ? "page" : undefined}><span className="tabicon"><Icon name={icon} />{waiting[p] && <i title="Something is waiting for you" />}</span>{label}</a>)}
       </nav>
-      <div className="toasts" aria-live="polite">{toast && <button key={toast.n} type="button" className={`toast ${toast.bad ? "bad" : ""}`} onClick={() => setToast(null)}>{toast.text}</button>}</div>
+      <Toasts toast={toast} onClose={() => setToast(null)} />
     </TripContext.Provider>
   );
 }

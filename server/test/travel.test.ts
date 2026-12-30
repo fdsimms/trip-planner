@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { trip } from "./helpers.ts";
+import { yourDay } from "../../shared/rules.ts";
 import { legs } from "../../shared/travel.ts";
 
 describe("getting there and home", () => {
@@ -49,9 +50,37 @@ describe("a flight on the plan", () => {
   it("goes by the day an overnight flight lands", async () => {
     const t = await trip();
     await t.robin.ok("POST", `${t.T}/items`, { kind: "flight", title: "Red-eye", day: "2027-07-10", at: "22:00", until: "06:30", daysLater: 1 });
-    expect(await times(t, "there")).toEqual([]);
+    // Nobody has said which day they get there, so one that leaves on the first day gets them there on the second.
+    const days = async (way: "there" | "home") => legs(await t.view(t.robin), way).said.map((l) => [l.day, l.at, l.people.map((p) => p.name)]);
+    expect(await days("there")).toEqual([["2027-07-11", "06:30", ["Robin", "Pat", "Lee"]]]);
     await t.pat.ok("PATCH", `${t.T}/people/${t.ids.pat}`, { arrives: "2027-07-11" });
-    expect(await times(t, "there")).toEqual([["06:30", ["Pat"]]]);
+    expect(await days("there")).toEqual([["2027-07-11", "06:30", ["Robin", "Pat", "Lee"]]]);
+    // It's still Pat's, though it leaves before their first day.
+    const v = await t.view(t.pat), pat = v.people.find((p) => p.id === t.ids.pat)!;
+    expect(yourDay(v.items, pat).mine.map((i) => i.title)).toEqual(["Red-eye"]);
+    expect(await (await t.pat.raw("GET", `${t.T}/calendar.ics`)).text()).toContain("SUMMARY:Red-eye");
+    await t.pat.ok("PUT", `${t.T}/items/${v.items[0].id}/coming`, { coming: false });
+    expect(await days("there")).toEqual([["2027-07-11", "06:30", ["Robin", "Lee"]]]);
+  });
+  it("finds the overnight one home, which leaves the day before the last", async () => {
+    const t = await trip();
+    await t.robin.ok("POST", `${t.T}/items`, { kind: "flight", title: "Night flight", day: "2027-07-16", at: "21:00", until: "07:00", daysLater: 1 });
+    expect(legs(await t.view(t.robin), "home").said.map((l) => [l.day, l.at, l.people.length])).toEqual([["2027-07-16", "21:00", 3]]);
+  });
+  it("tells a connection from a night train that's part of the trip", async () => {
+    const t = await trip();
+    await fly(t, "2027-07-10", "09:00", "12:00");
+    await t.robin.ok("POST", `${t.T}/items`, { kind: "train", title: "Night train", day: "2027-07-10", at: "20:00", until: "07:00", daysLater: 1 });
+    expect(await times(t, "there")).toEqual([["12:00", ["Robin", "Pat", "Lee"]]]);
+  });
+  it("takes the overnight one after a short hop, and the one after that", async () => {
+    const t = await trip();
+    await fly(t, "2027-07-10", "09:00", "12:00");
+    await t.robin.ok("POST", `${t.T}/items`, { kind: "flight", title: "Red-eye", day: "2027-07-10", at: "15:00", until: "06:30", daysLater: 1 });
+    expect(await times(t, "there")).toEqual([["06:30", ["Robin", "Pat", "Lee"]]]);
+    // And the next morning's flight from where that one lands.
+    await fly(t, "2027-07-11", "08:00", "10:15");
+    expect(await times(t, "there")).toEqual([["10:15", ["Robin", "Pat", "Lee"]]]);
   });
   it("fills in from a train, bus or boat too", async () => {
     const t = await trip();
