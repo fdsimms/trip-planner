@@ -56,14 +56,14 @@ it("starts without dates, asks everyone, and becomes a trip with days once some 
   expect((await t.robin.call("POST", `${t.T}/items`, { title: "Swim", day: "2027-10-09" })).status).toBe(400);
   await t.robin.ok("POST", `${t.T}/items`, { title: "Swim" });
   v = await t.pat.ok("PUT", `${t.T}/dates/answers`, { answers: { [t.ids[0]]: "no", [t.ids[1]]: "works", [t.ids[2]]: "maybe" }, note: "Not before 6 on Fridays" });
-  expect(datesLeft(v, v.me)).toEqual([]);
+  expect(datesLeft(v, v.people[1])).toEqual([]);
   // Everyone sees everyone's answers and notes: that's how a group settles on one.
   const r: TripView = await t.robin.ok("GET", t.T);
-  expect(r.dates.choices[0].answers).toEqual([{ personId: v.me, answer: "no" }]);
+  expect(r.dates.choices[0].answers).toEqual([{ personId: v.me, answer: "no", by: null }]);
   expect(r.dates.notes).toEqual([{ personId: v.me, text: "Not before 6 on Fridays" }]);
   v = await t.robin.ok("POST", `${t.T}/dates/${t.ids[1]}/pick`, {});
   expect([v.startsOn, v.endsOn, v.dates.asking]).toEqual(["2027-10-08", "2027-10-11", false]);
-  expect(datesLeft(v, v.me)).toEqual([]);
+  expect(datesLeft(v, v.people[1])).toEqual([]);
   expect((await t.pat.call("PUT", `${t.T}/dates/answers`, { answers: { [t.ids[1]]: "no" } })).status).toBe(409);
   v = await t.robin.ok("POST", `${t.T}/dates/again`, {});
   expect([v.startsOn, v.dates.asking]).toEqual(["2027-10-08", true]);

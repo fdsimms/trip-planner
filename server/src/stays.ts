@@ -2,12 +2,14 @@ import { type DB, newId, sha256, tx } from "./db.ts";
 import { HttpError } from "./errors.ts";
 import { type Body, clock, day, link, notPast, oneOf, text, whole, yes } from "./check.ts";
 import { namedOn, share, staysHere } from "../../shared/rules.ts";
+import { answeringFor, type For, theyAnswered } from "./answering.ts";
+import type { Me } from "./trips.ts";
 import { partText } from "../../shared/parts.ts";
 import { CANCEL_POLICIES, LONG_STAY, policyDays, policySite } from "../../shared/refunds.ts";
 import { nightsBetween } from "../../shared/dates.ts";
 import { amountProblem } from "../../shared/costs.ts";
 import { mergeList, mergeRooms } from "../../shared/edits.ts";
-import { CURRENCIES, KINDS, PARTS, PHOTO_KINDS, type Answer, type Away, type Part, type Photo, type PhotoKind, type Room, type StayFacts } from "../../shared/types.ts";
+import { CURRENCIES, KINDS, PARTS, PHOTO_KINDS, type Answer, type Away, type Part, type Photo, type PhotoKind, type Room, type StayFacts, type UsesApp } from "../../shared/types.ts";
 
 export const BLANK: StayFacts = {
   title: "", town: "", url: "", kind: "unknown", via: "", address: "", lat: null, lng: null, spot: "rough", around: "unknown", neighbors: "unknown", aroundNote: "",
@@ -134,7 +136,7 @@ const PHOTOS_FOR: Record<Part, PhotoKind[]> = { around: ["road", "above", "listi
  * once it's different the answer doesn't count, so nobody's yes covers something they never saw. What they want is left out:
  * changing that doesn't change the house.
  */
-export function partKey(part: Part, facts: StayFacts, rooms: Room[], photos: Photo[], personId: string, people: (Away & { id: string })[]): string {
+export function partKey(part: Part, facts: StayFacts, rooms: Room[], photos: Photo[], personId: string, people: (Away & { id: string; app?: UsesApp })[]): string {
   const room = rooms.find((r) => r.people.includes(personId)) ?? null;
   const t = partText(part, facts, room, null, share(facts, people, personId));
   const pics = photos.filter((p) => PHOTOS_FOR[part].includes(p.kind) && (part !== "room" || p.roomId === room?.id)).map((p) => p.id);
@@ -194,19 +196,23 @@ function saveRooms(db: DB, stayId: string, sent: unknown, people: ReadonlySet<st
   for (const id of here) if (!kept.has(id)) db.prepare("DELETE FROM rooms WHERE id = ?").run(id);
 }
 
-export function saveAnswer(db: DB, tripId: string, stayId: string, me: { id: string; planner: boolean }, b: Body, people: (Away & { id: string })[], at: string): Part {
-  const { facts } = stayIn(db, tripId, stayId);
-  if (!facts.shown && !me.planner) throw new HttpError(404, "That place isn't here anymore.");
+/** Their own, or what a planner went through with them. Either way it's about what that person would be shown. Says whose it was. */
+export function saveAnswer(db: DB, on: Me, stayId: string, b: Body, at: string): { part: Part; whose: For } {
+  const { facts } = stayIn(db, on.trip.id, stayId);
+  if (!facts.shown && !on.me.planner) throw new HttpError(404, "That place isn't here anymore.");
   const part = oneOf(b.part, PARTS, "That part");
-  const you = people.find((p) => p.id === me.id);
-  if (!you || !staysHere(facts, you)) throw new HttpError(409, "You aren't staying there, so there's nothing to answer.");
+  const whose = answeringFor(db, on, b), who = whose.person;
+  if (whose.by && !facts.shown) throw new HttpError(409, "Only planners see this place. Show it to everyone first.");
+  if (!staysHere(facts, who)) throw new HttpError(409, whose.by ? `${who.name} isn't staying there, so there's nothing to answer.` : "You aren't staying there, so there's nothing to answer.");
   const answer: Answer = oneOf(b.answer, ["works", "unsure", "no"], "Your answer");
-  const key = partKey(part, facts, roomsOf(db, stayId), photosOf(db, stayId), me.id, people);
+  const key = partKey(part, facts, roomsOf(db, stayId), photosOf(db, stayId), who.id, on.people);
   if (b.key !== key) throw new HttpError(409, "This part just changed. Take another look, then answer again.");
-  // The time only moves when something is different, so saying the same again isn't news.
-  db.prepare("INSERT INTO answers (stay_id, person_id, part, answer, note, seen_key, at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET at = CASE WHEN answer = excluded.answer AND note = excluded.note AND seen_key = excluded.seen_key THEN at ELSE excluded.at END, answer = excluded.answer, note = excluded.note, seen_key = excluded.seen_key").run(
-    stayId, me.id, part, answer, answer === "works" ? "" : text(b.note, "Your note", 400), key, at);
-  return part;
+  // The time only moves when something is different, so saying the same again isn't news. An answer of their own about what was there before doesn't
+  // count anymore, so a planner can answer for them about what's there now.
+  const saved = db.prepare("INSERT INTO answers (stay_id, person_id, part, answer, note, seen_key, at, by) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET at = CASE WHEN answer = excluded.answer AND note = excluded.note AND seen_key = excluded.seen_key AND by IS excluded.by THEN at ELSE excluded.at END, answer = excluded.answer, note = excluded.note, seen_key = excluded.seen_key, by = excluded.by WHERE excluded.by IS NULL OR answers.by IS NOT NULL OR answers.seen_key != excluded.seen_key").run(
+    stayId, who.id, part, answer, answer === "works" ? "" : text(b.note, "Your note", 400), key, at, whose.by);
+  if (!saved.changes) throw theyAnswered(whose);
+  return { part, whose };
 }
 
 export const MAX_PHOTO = 2_500_000;

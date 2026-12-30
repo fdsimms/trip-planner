@@ -108,6 +108,8 @@ export interface GivenAnswer {
   note: string;
   /** What they looked at has changed since, so it doesn't count until they look again. */
   stale: boolean;
+  /** The planner who answered for them. Null when they did it themselves. */
+  by?: string | null;
 }
 
 export interface Comment {
@@ -135,6 +137,8 @@ export interface Stay extends StayFacts {
   answers: GivenAnswer[];
   /** Names what you're being shown of each part. It's sent back with an answer, so nobody answers about something else. */
   keys: Record<Part, string>;
+  /** For a planner: the same for each part they can answer for someone else, by person. What somebody answered themselves isn't there. */
+  keysFor?: Record<string, Partial<Record<Part, string>>>;
 }
 
 /** What the drawing at the top of a trip shows (web/src/art.tsx). A planner picks it. */
@@ -147,6 +151,10 @@ export interface Away {
   leaves: string | null;
 }
 
+/** Whether someone uses the app. A planner answers for whoever doesn't, and a child isn't asked anything (shared/asked.ts). */
+export const USES_APP = ["yes", "no", "child"] as const;
+export type UsesApp = (typeof USES_APP)[number];
+
 export interface Person extends Away {
   id: string;
   name: string;
@@ -155,6 +163,8 @@ export interface Person extends Away {
   planner: boolean;
   /** Has opened their link. */
   joined: boolean;
+  /** A copy kept on a phone from before doesn't have it. */
+  app?: UsesApp;
   /** What they sign in with, once they've added it. Only they and the planners are sent it. */
   email: string | null;
   /** Nothing is waiting for them. The web app no longer draws it, but a page that was already open still reads it. */
@@ -163,6 +173,8 @@ export interface Person extends Away {
   pay?: PayWays;
   /** Only the planner is sent anyone else's. */
   wants: Wants | null;
+  /** The planner who said it for them. Null when they did it themselves. */
+  wantsBy?: string | null;
   /** How many open questions they haven't answered. Only the planner is sent it, and never what anyone picked. */
   unanswered?: number;
   /** Their own link, which signs them in. Only the planner is sent it. */
@@ -249,9 +261,13 @@ export interface Question {
   settled: number | null;
   /** Your own answer. */
   mine: number | null;
+  /** What a planner answered for you. You're still asked, and your own answer replaces it. */
+  forYou?: { by: string; option: number } | null;
   /** Everyone's, once you've answered. Before that, only how many have. */
-  votes: { personId: string; option: number }[] | null;
+  votes: { personId: string; option: number; by?: string | null }[] | null;
   answered: number;
+  /** For a planner: who has an answer and who gave it. What it was is only there for one they gave, or once `votes` is. */
+  said?: { personId: string; by: string | null; option: number | null }[];
 }
 
 /** Something to bring or buy. `mine` ones are your own list, and nobody else is sent them. */
@@ -294,7 +310,7 @@ export interface Planned {
 
 export type DateAnswer = "works" | "maybe" | "no";
 /** One set of dates the trip could be. Everyone sees everyone's answers: that's how a group settles on one. */
-export interface DateChoice { id: string; from: string; to: string; answers: { personId: string; answer: DateAnswer }[] }
+export interface DateChoice { id: string; from: string; to: string; answers: { personId: string; answer: DateAnswer; /** The planner who answered for them. */ by?: string | null }[] }
 
 /** A stretch of the trip's days in one place, such as a city. */
 export interface Stop {

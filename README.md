@@ -13,6 +13,9 @@ Everyone else opens a link: no password, nothing to install, and an email addres
 - **Stays** are looked at one part at a time: what's around it, your bedroom, stairs and showers, what's nearby, what it costs. Each part
   gets its own answer. What you said you want is checked against every house, and what nobody knows is said out loud.
   If a part changes after you answered, you're asked again.
+- **People who don't use the app.** A planner marks someone as not using it (More, Who's coming), asks them, and answers for them on one page: which dates work, the open
+  questions, what they want in a place, and each place one part at a time. A planner can do this for anyone who hasn't answered. Everyone sees who gave the answer,
+  and someone's own answer always replaces it. A child isn't asked anything, and is only in a cost that somebody adds them to.
 - **Choosing dates.** A trip can start before anyone knows when it is. A planner adds sets of dates of any length, or has every weekend between two days
   listed, and everyone says which ones work, which they could make work and which they can't. Everyone sees the answers, best dates first, and a
   planner picks. Until then this is what the Days tab shows.
@@ -33,6 +36,7 @@ Everyone else opens a link: no password, nothing to install, and an email addres
   answered all five parts. Home lists the ones you haven't seen.
 - **Printing** (on Days, its draft included, and on Lists, in a browser) puts your own plan on paper, in full or as a short list of times and names, and a packing and shopping
   list with boxes to check. Arrival notes and confirmation numbers are left off unless you tick them.
+  It can be anyone's plan, in larger text, with who to call at the top.
 - **Travel** is its own tab: how each person gets there and home, your flights, trains, buses and boats (with company, number, from, to and the day they arrive), the drives, and cars with their drivers and open seats. You say your own, and a planner can say anyone's. Until someone says, a flight, train, bus or boat on the plan that arrives on their first day, or leaves on their last, fills it in. Cars and arrivals are on the printed plan, and your own are in your calendar file.
 - **Ideas**, under Days, come from anyone, and people say which ones they're in for. A planner puts them on a day.
 - **Splitting up** is two things on the plan at the same time with different people in them. Each person's day shows their own in full and the others' as one
@@ -49,7 +53,7 @@ Everyone else opens a link: no password, nothing to install, and an email addres
   and who's coming.
 - **Use it from Claude** (More) gives an address to add to Claude as a connector. Then Claude can add a flight from its confirmation email, fill in a
   house from its listing, say what's left to do and draft reminders, as whoever connected it. It can do what that person can in the app, saying
-  which dates work and a planner's calls included. It can't answer about a house or see anyone's link.
+  which dates work, a planner's calls, and answers from someone a planner has asked included. It can't answer about a house or see anyone's link.
 
 With no signal, the last copy of the trip and the pictures you've seen still open. You can check off the lists, add to them, add a cost, say
 you're in for something or how you're getting there, and get in or out of a car. It's sent once there's a connection. If a car has filled up
@@ -141,7 +145,7 @@ each person and place until they've looked, and they can turn it off under Your 
 
 Everyone has their own link, which signs in any phone or computer that opens it. The group's link asks which name is
 yours, and never offers a planner's. A planner stays themselves whoever's link they open, since they send everyone's. A link's secret is after the `#`, so browsers don't send it in an address or tell other sites, and it's taken out of the address
-once it's used. "Make a new link" (More, Who's coming) stops an old one, takes the person's email off the trip and signs out whoever used it.
+once it's used. Replacing someone's link (More, Who's coming, their name) stops the old one, takes the person's email off the trip and signs out whoever used it.
 
 **Claude connects over MCP** at `/mcp`, with OAuth (`server/src/connect.ts`, `oauth.ts`; the tools are `mcp.ts`). A connection is one more device that has
 opened someone's link, or signed in as them, with a key of its own, so it sees and changes what they can, and a new link cuts it off too.

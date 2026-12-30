@@ -21,6 +21,7 @@ export function NewNews() {
             {person && <Face person={person} />}
             <span className="grow"><b>{n.kind === "stay" ? problemLine(name, n.part, n.answer) : `${name} answered about the dates`}</b>
               <span className="soft">{n.kind === "stay" ? stay?.title : `${n.works} of ${n.total} work`}</span>
+              {n.by && <span className="soft">{nameOf(trip, n.by)} answered for {name}</span>}
               {n.kind === "stay" && n.note && <span className="soft">“{n.note}”</span>}</span>
             <Icon name="next" />
           </a>

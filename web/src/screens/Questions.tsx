@@ -1,8 +1,10 @@
 import { useState } from "react";
 import type { Question } from "../../../shared/types.ts";
 import { dayText } from "../../../shared/dates.ts";
+import { asked, isAsked } from "../../../shared/asked.ts";
 import { nameOf, names, useTrip } from "../ctx.ts";
 import { Btn, Field, Head, Icon, Nothing, Remove, Sheet } from "../ui.tsx";
+import { AnsweredFor, Ballot, SaidForYou } from "../Answers.tsx";
 import { useOpened } from "../unsaved.ts";
 
 export function Questions() {
@@ -20,16 +22,19 @@ export function Questions() {
 }
 
 function Ask({ q }: { q: Question }) {
-  const { trip, planner, act } = useTrip();
+  const { trip, me, planner, act } = useTrip();
   const [closing, setClosing] = useState(false);
-  const total = trip.people.length;
+  const total = asked(trip.people).length;
   return (
     <li className="card stack">
       <div><h2>{q.title}</h2>{q.settled != null ? <p><b>Decided: {q.options[q.settled]}</b></p> : <p className="soft">{q.answered} of {total} answered{q.answerBy && <><br />Please answer by {dayText(q.answerBy)}</>}</p>}</div>
-      <div className="ballot">{q.options.map((o, i) => {
+      <Ballot label={q.title} picked={q.mine} off={q.settled != null || !isAsked(me)} onPick={(option) => act("PUT", `/questions/${q.id}/vote`, { option })} options={q.options.map((text, i) => {
         const who = q.votes?.filter((v) => v.option === i).map((v) => nameOf(trip, v.personId)) ?? [];
-        return <button type="button" key={i} disabled={q.settled != null} aria-pressed={q.mine === i} onClick={() => act("PUT", `/questions/${q.id}/vote`, { option: i })}>{q.votes && <i style={{ width: `${(who.length / total) * 100}%` }} />}<span><b>{o}</b>{who.length > 0 && <small>{names(who)}</small>}</span>{q.mine === i && <Icon name="check" />}</button>;
-      })}</div>
+        return { text, more: names(who), fill: q.votes ? who.length / total : undefined };
+      })} />
+      {q.forYou && q.settled == null && <SaidForYou by={q.forYou.by} answer={q.options[q.forYou.option]} />}
+      {/* What you did for them shows even before the votes do. */}
+      <AnsweredFor given={q.votes ?? q.said?.filter((s) => s.by === me.id) ?? []} />
       {planner && (q.settled != null ? <Btn kind="ghost" onClick={() => act("PUT", `/questions/${q.id}/settled`, { option: null })}>Open it again</Btn> : <Btn kind="ghost" onClick={() => setClosing(true)}>Decide, or delete it</Btn>)}
       {closing && <Sheet title="What did you decide?" unsaved={false} onClose={() => setClosing(false)}>
         <div className="stack tight">{q.options.map((o, i) => <Btn key={i} onClick={async () => { if (await act("PUT", `/questions/${q.id}/settled`, { option: i }, "Decided")) setClosing(false); }}>{o}</Btn>)}</div>

@@ -34,7 +34,7 @@ button { cursor: pointer; background: none; border: 0; padding: 0; text-align: i
 .stack { display: grid; gap: var(--s6); align-content: start; grid-template-columns: minmax(0, 1fr); } .tight { gap: var(--s3); }
 .narrow { max-width: 600px; width: 100%; }
 main.narrow { max-width: 632px; }
-section > h2 { margin-bottom: var(--s2); } section > h2 + p { margin-bottom: var(--s2); } section > .rows + .note { margin-top: var(--s2); }
+section > h2 { margin-bottom: var(--s2); } section > h2 + p { margin-bottom: var(--s2); } section > .rows + :is(.note, .soft, .btn) { margin-top: var(--s2); }
 .row { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
 .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: var(--s4); }
 .head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s3); }
@@ -204,7 +204,11 @@ li.line.leg > .grow { min-width: min(7rem, 60%); }
 .house { display: block; color: var(--ink); text-decoration: none; } .house > div:last-child { display: grid; padding-top: var(--s2); } .house .tag { margin-top: var(--s1); }
 .cover { border-radius: 16px; overflow: hidden; aspect-ratio: 39 / 23; background: var(--gray); } .cover img, .cover svg { width: 100%; height: 100%; object-fit: cover; display: block; }
 .split { display: grid; gap: var(--s6); grid-template-columns: minmax(0, 1fr); } @media (min-width: 900px) { .split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; } }
-.looker { padding-bottom: var(--s2); }
+.looker:has(> .line + *) { padding-bottom: var(--s2); }
+/* Someone's name with what they are, and under it, across the whole row, what's still to do for them. */
+.named { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); } .rows .named .tag { margin-top: 0; flex: 0 1 auto; }
+.strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); padding: var(--s2) var(--s2) var(--s2) var(--s4); background: var(--gray); border-radius: var(--r); } .strip .btn { background: var(--ground); }
+.someone { display: grid; gap: var(--s3); padding: var(--s4) 0; } .someone > .line { padding: 0; min-height: 44px; }
 .scroll { overflow-x: auto; margin: var(--s3) calc(-1 * var(--s4)) 0; padding: 0 var(--s4); } table { border-collapse: collapse; min-width: 100%; } th, td { text-align: left; vertical-align: top; padding: var(--s2) var(--s3) var(--s2) 0; border-bottom: 1px solid var(--line); min-width: 7rem; } tbody th { font-weight: 400; color: var(--soft); min-width: 5.4rem; } td { padding-left: var(--s2); } thead th { padding-left: var(--s2); }
 td.off { background: var(--flag); font-weight: 700; } td.unknown { background: var(--gray); color: var(--soft); }
 mark { background: var(--flag); color: inherit; padding: 0 4px; border-radius: 4px; font-weight: 700; } mark.unknown { background: var(--gray); }
@@ -245,13 +249,14 @@ dl > div { display: flex; justify-content: space-between; gap: var(--s3); paddin
 .paper h2 { font-size: 1rem; border-bottom: 2px solid var(--ink); padding-bottom: 2px; break-after: avoid; }
 .paper li { display: flex; flex-wrap: wrap; column-gap: var(--s3); padding: var(--s2) 0; border-bottom: 1px solid var(--line); break-inside: avoid; } .paper li > div { flex: 1 1 8rem; min-width: 0; }
 .paper ul.short li { padding: 2px 0; border: 0; }
+.paper.large { zoom: 1.25; }
 .paper .clock { flex: none; width: 4.8rem; }
 .paper .box { flex: none; width: .9rem; height: .9rem; margin-top: .2rem; border: 1.5px solid var(--ink); font-size: .8rem; line-height: .75rem; text-align: center; }
 @page { margin: 14mm; }
 @media print {
   /* Black on white, whatever the phone is set to. */
   :root { color-scheme: light; --ground: #fff; --ink: #13262d; --soft: #48606a; --line: #d5dee1; }
-  html { font-size: 11pt; }
+  html { font-size: 11pt; } html:has(.paper.large) { font-size: 15pt; } .paper.large { zoom: 1; }
   body:has(.tabs) { padding-top: 0; }
   .tabs, .brand, .btn, .offline, .toasts, .noprint { display: none; }
   .page { padding: 0; max-width: none; display: block; } .day { break-inside: avoid; }

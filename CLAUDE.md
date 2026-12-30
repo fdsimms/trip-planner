@@ -32,6 +32,11 @@ without asking the owner:
 
 - **`tripView` (`server/src/trips.ts`) is the only place that decides who sees what**: answers and wants go to their person and the planners,
   links to planners only, your own list to you only, votes once you've voted, and answers about dates to everyone. Anything new gets a case in `server/test/visibility.test.ts`.
+- **A planner can answer for anyone who hasn't** (the owner's choice, 30 December 2026, over only for people marked as not using the app), about houses too. It counts, and
+  says who gave it (`by`). Someone who uses the app is still asked, and their own answer replaces it, never the other way round. Every answer starts at `answeringFor`
+  (`server/src/answering.ts`), and what's still asked of whoever is looking is their own answers only (`theirOwn`, `shared/asked.ts`). It's done on one page for each
+  person (`web/src/screens/Answer.tsx`, the owner's pick, the same day, over a switch on every screen), and a house still one part at a time.
+- **A child isn't asked anything, isn't waited for and isn't in a new cost** (`asked`, `payers`, `shared/asked.ts`). Anything that counts people or splits money starts from those.
 - **Every change checks permission on the server**, starting from `onTrip` and `planning`. The app only hides buttons.
 - **A screen that shows what a rule decides calls it** (`shared/rules.ts`, `shared/costs.ts`), never a second copy.
 - **Days are "2027-07-10"** and go through `shared/dates.ts`. Never cut one out of `toISOString()` (UTC). Times on the plan have no zone: 9:00 is
@@ -49,7 +54,7 @@ without asking the owner:
   they're ranked and what a pick disturbs is `shared/when.ts`. Silence is never a yes, and a planner sees who can't come before picking.
 - **Claude acts as the person who connected it** (`server/src/mcp.ts`): every tool goes through `onTripAs`, `tripView` and the functions the app's
   routes call. It does what that person can do in the app, so something new in the app gets a tool or a field there too (the owner's choice, 29 December
-  2026). That includes their own answers about dates, votes and wants, only as they say them, and a planner's calls: picking the dates, showing a place to
+  2026). That includes answers about dates, votes and wants, their own or for somebody a planner has asked, only as they were said, and a planner's calls: picking the dates, showing a place to
   everyone and taking someone off. Never anyone's link, and never an answer about a house (the owner's choice, the same day). It may say
   what's around a place (the owner's choice, 29 December 2026). Something new for planners to fill in gets a field in `save_house` or
   `save_plan_item`, unless somebody has to have looked first.

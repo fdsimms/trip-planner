@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from "react";
+import { isAsked, payers } from "../../../shared/asked.ts";
 import type { Cost, Planned } from "../../../shared/types.ts";
 import { amountProblem, amountsProblem, offeredCurrencies, plannedLines, plannedShare, settleUp, shares, toCents, type Owes, type PlannedLine } from "../../../shared/costs.ts";
 import { payWays } from "../../../shared/pay.ts";
@@ -20,7 +21,10 @@ export function Costs() {
   const waysFor = (id: string) => payWays(trip.people.find((p) => p.id === id)?.pay);
   const planned = plannedLines(trip);
   const myShare = plannedShare(planned, me.id);
-  const forWhom = (l: PlannedLine) => (l.people.length === trip.people.length ? "everyone" : names(l.people.map((p) => you(p))));
+  const forWhom = (ids: string[]) => {
+    const others = trip.people.filter((p) => !ids.includes(p.id));
+    return !others.length ? "everyone" : others.every((p) => !isAsked(p)) ? `everyone but ${names(others.map((p) => p.name))}` : names(ids.map((p) => you(p)));
+  };
   const mineFirst = (o: { from: string; to: string }) => Number(o.from !== me.id && o.to !== me.id);
   const owes = settleUp(trip.costs).sort((a, b) => mineFirst(a) - mineFirst(b));
   const you = (id: string, start = false) => (id === me.id ? (start ? "You" : "you") : nameOf(trip, id));
@@ -31,12 +35,12 @@ export function Costs() {
         {!trip.costs.length && !planned.length && <Nothing title="Nothing to split yet"><p>Add what you pay for as you go. The app works out who owes whom.</p></Nothing>}
         {trip.costs.length > 0 && <section><h2>{owes.length ? "To be even" : "Everyone is even"}</h2><ul className="rows">{owes.map((o) => paying === o.from + o.to + o.currency ? <li key={paying} className="stack tight"><p>Did {you(o.from)} pay {you(o.to)} {money(o.cents, o.currency)}?</p><div className="row"><Btn kind="small dark" onClick={async () => { if (await act("POST", "/costs", { title: "Paid back", cents: o.cents, currency: o.currency, paidBy: o.from, split: [o.to], payback: true }, "Marked as paid")) setPaying(""); }}>Yes, mark it paid</Btn><Btn kind="small" onClick={() => setPaying("")}>Not yet</Btn></div></li> : <li key={o.from + o.to + o.currency} className="line"><span className="grow">{you(o.from, true)} {o.from === me.id ? "owe" : "owes"} {you(o.to)}<b className="block">{money(o.cents, o.currency)}</b></span>{o.from === me.id && waysFor(o.to).length ? <Btn kind="small dark" onClick={() => setSending(o)}>Pay</Btn> : (o.from === me.id || o.to === me.id || planner) && <Btn kind="small" onClick={() => setPaying(o.from + o.to + o.currency)}>Paid</Btn>}</li>)}</ul></section>}
         {planned.length > 0 && <section><h2>Planned</h2><p className="soft">What you expect to spend. Nobody owes anything for these.</p><ul className="rows">{planned.map((l) => {
-          const what = <><span className="grow"><b>{l.title}</b>{l.house ? <span className="soft">From the house's price</span> : <span className="soft">{l.each != null ? `${money(l.each, l.currency)} each, for ${forWhom(l)}` : `For ${forWhom(l)}`}</span>}</span><span>{money(l.cents, l.currency)}</span></>;
+          const what = <><span className="grow"><b>{l.title}</b>{l.house ? <span className="soft">From the house's price</span> : <span className="soft">{l.each != null ? `${money(l.each, l.currency)} each, for ${forWhom(l.people)}` : `For ${forWhom(l.people)}`}</span>}</span><span>{money(l.cents, l.currency)}</span></>;
           return <li key={l.id}>{l.house ? <a className="line" href={`#/t/${trip.id}/house/${l.id}`}>{what}</a> : planner ? <button type="button" className="line" onClick={() => setEstimate(trip.planned.find((p) => p.id === l.id)!)}>{what}</button> : <div className="line">{what}</div>}</li>;
         })}</ul>{myShare.length > 0 && <div className="note"><span className="soft">Your share of what's planned</span>{myShare.map((s) => <b key={s.currency} className="big">About {money(s.cents, s.currency)}</b>)}</div>}</section>}
         {trip.costs.length > 0 && <section><h2>What was paid</h2><ul className="rows">{trip.costs.map((c) => {
           const mine = planner || c.addedBy === me.id || c.paidBy === me.id;
-          const what = <><span className="grow"><b>{c.payback ? `${you(c.paidBy, true)} paid ${you(c.split[0])} back` : c.title}</b>{!c.payback && <span className="soft">{you(c.paidBy, true)} paid, for {c.split.length === trip.people.length ? "everyone" : names(c.split.map((p) => you(p)))}</span>}{Object.keys(c.amounts).length > 0 && c.split.includes(me.id) && <span className="soft">Your part is {money(shares(c).get(me.id)!, c.currency)}</span>}</span><span>{money(c.cents, c.currency)}</span></>;
+          const what = <><span className="grow"><b>{c.payback ? `${you(c.paidBy, true)} paid ${you(c.split[0])} back` : c.title}</b>{!c.payback && <span className="soft">{you(c.paidBy, true)} paid, for {forWhom(c.split)}</span>}{Object.keys(c.amounts).length > 0 && c.split.includes(me.id) && <span className="soft">Your part is {money(shares(c).get(me.id)!, c.currency)}</span>}</span><span>{money(c.cents, c.currency)}</span></>;
           return <li key={c.id}>{mine ? <button type="button" className="line" onClick={() => setOpen(c)}>{what}</button> : <div className="line">{what}</div>}</li>;
         })}</ul></section>}
         <ul className="rows"><li><button type="button" className="line" onClick={() => setMineOpen(true)}><span className="grow"><b>How people can pay you</b><span className="soft">{waysFor(me.id).map((w) => w.name).join(", ") || "Nothing added"}</span></span><Icon name="next" /></button></li></ul>
@@ -57,7 +61,7 @@ function CostSheet({ cost, paying, onClose }: { cost?: Cost; paying?: PlannedLin
   const [amount, setAmount] = useState(centsText(cost?.cents ?? paying?.cents ?? null));
   const [currency, setCurrency] = useState(cost?.currency ?? paying?.currency ?? trip.costs[0]?.currency ?? offeredCurrencies(trip)[0]);
   const [paidBy, setPaidBy] = useState(cost?.paidBy ?? me.id);
-  const [split, setSplit] = useState(cost?.split ?? paying?.people ?? trip.people.map((p) => p.id));
+  const [split, setSplit] = useState(cost?.split ?? paying?.people ?? payers(trip.people).map((p) => p.id));
   const [uneven, setUneven] = useState(Object.keys(cost?.amounts ?? {}).length > 0);
   const [typed, setTyped] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(cost?.amounts ?? {}).map(([id, n]) => [id, centsText(n)])));
   const cents = toCents(amount);
@@ -106,7 +110,7 @@ function PlannedSheet({ planned, which, onPaid, onClose }: { planned?: Planned; 
   const [amount, setAmount] = useState(centsText(planned?.cents ?? null));
   const [each, setEach] = useState(planned?.each ?? false);
   const [currency, setCurrency] = useState(planned?.currency ?? trip.planned?.[0]?.currency ?? trip.costs[0]?.currency ?? offeredCurrencies(trip)[0]);
-  const everyone = trip.people.map((p) => p.id);
+  const everyone = payers(trip.people).map((p) => p.id);
   const [split, setSplit] = useState(planned?.split.length ? planned.split : everyone);
   const cents = toCents(amount);
   const body = { title, cents, each, currency, split };

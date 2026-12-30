@@ -4,6 +4,7 @@ import { type Body, oneOf, text, whole, yes } from "./check.ts";
 import type { Me } from "./trips.ts";
 import { CURRENCIES, type Planned } from "../../shared/types.ts";
 import { amountProblem } from "../../shared/costs.ts";
+import { payers } from "../../shared/asked.ts";
 
 // What the trip is expected to cost. Everyone sees it, only planners change it, and it never counts toward who owes whom.
 
@@ -28,8 +29,9 @@ export function savePlanned(db: DB, on: Me, id: string | null, sent: Body): stri
   const currency = oneOf(b.currency, CURRENCIES, "The currency");
   const parts = amountProblem(cents, currency);
   if (parts) throw new HttpError(400, parts);
-  // Everyone by name is kept as everyone, so whoever joins later is counted too.
-  const row = [text(b.title, "What it is", 80, true), cents, yes(b.each) ? 1 : 0, currency, JSON.stringify(split.length === on.people.length ? [] : split)] as const;
+  // Everyone who pays, by name, is kept as everyone, so whoever joins later is counted too. A child is only in it by name.
+  const everyone = payers(on.people);
+  const row = [text(b.title, "What it is", 80, true), cents, yes(b.each) ? 1 : 0, currency, JSON.stringify(split.length === everyone.length && everyone.every((p) => split.includes(p.id)) ? [] : split)] as const;
   if (id) {
     db.prepare("UPDATE planned SET title = ?, cents = ?, each = ?, currency = ?, split = ? WHERE id = ?").run(...row, id);
     return id;

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { settleUp } from "../../../shared/costs.ts";
 import { datesLeft } from "../../../shared/when.ts";
+import { myQuestions } from "../../../shared/asked.ts";
 import { money } from "../../../shared/parts.ts";
 import { datesText, useTrip } from "../ctx.ts";
 import { Btn, Field, Head } from "../ui.tsx";
@@ -14,11 +15,11 @@ const FACES = 7;
 export function More() {
   const { trip, me, planner } = useTrip();
   const T = `#/t/${trip.id}`;
-  const open = trip.questions.filter((q) => q.mine == null && q.settled == null).length;
+  const open = myQuestions(trip).length;
   const needed = trip.packing.filter((p) => !p.mine && !p.buy && !p.broughtBy).length;
   const mine = settleUp(trip.costs).filter((o) => o.from === me.id || o.to === me.id);
   // Dates being asked about are a reason for the dot on the More tab, so they get a row here that says so.
-  const asked = !!trip.startsOn && datesLeft(trip, me.id).length > 0;
+  const asked = !!trip.startsOn && datesLeft(trip, me).length > 0;
   const rows: { page: string; name: string; note?: string; yours?: boolean }[] = [
     ...(asked ? [{ page: "dates", name: "Trip dates", note: "Say which dates work for you", yours: true }] : []),
     { page: "questions", name: "Questions", note: open ? `${open} waiting for you` : "", yours: open > 0 },

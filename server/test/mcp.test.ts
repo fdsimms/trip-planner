@@ -422,6 +422,50 @@ describe("what Claude changes", () => {
     expect(await s.view(s.robin)).toEqual(v);
   });
 
+  it("saves what somebody told a planner, never over their own answer and never about a house", async () => {
+    const s = await trip();
+    const [c, pats] = [await connect(s, s.robin), await connect(s, s.pat)];
+    const ok = async (name: string, args: object) => { const r = await c.tool(name, { trip_id: s.id, ...args }); expect(r.error, r.text).toBe(false); return r.data; };
+    await ok("change_person", { person: "Lee", uses_the_app: "no" });
+    await ok("add_person", { name: "Bo" });
+    await ok("change_person", { person: "Bo", uses_the_app: "child" });
+    await ok("add_dates", { choices: [{ from: "2027-10-01", to: "2027-10-04" }] });
+    await ok("ask_question", { title: "Dinner?", options: ["Fish", "Pizza"] });
+    const thing = (await s.robin.ok("POST", `${s.T}/packing`, { title: "Cooler" })).packing[0].id;
+    const house = await s.house();
+    const v = await s.view(s.robin), dates = { answers: [{ choice_id: v.dates.choices[0].id, answer: "works" }] }, dinner = { question_id: v.questions[0].id, choice: "Pizza" };
+    const waiting = async () => (await ok("whats_left", { today: "2027-03-01" })).waitingForOthers;
+    const before = await waiting();
+    // Nobody waits for the child, and Lee is asked in person rather than sent a link.
+    expect(before.map((w: { person: string }) => w.person)).toEqual(["Pat", "Lee"]);
+    expect(before[1].how).toContain("They don't use the app");
+    expect(before[1].reminder).toBeUndefined();
+    await ok("answer_dates", { person: "Lee", ...dates });
+    await ok("vote", { person: "Lee", ...dinner });
+    expect((await c.tool("set_wants", { trip_id: s.id, person: "Lee", around: "town" })).text).toContain("neighbors, stairs, shower");
+    await ok("set_wants", { person: "Lee", around: "town", neighbors: "fine", stairs: "few", shower: "own" });
+    await ok("say_bringing", { person: "Lee", thing_id: thing, bringing: true });
+    const t = await ok("get_trip", {});
+    expect(t.people.slice(2)).toMatchObject([{ name: "Lee", usesTheApp: false, wantsSaidBy: "Robin" }, { name: "Bo", child: true }]);
+    expect(t.datesPeopleAreChoosingFrom.bestFirst[0]).toMatchObject({ works: ["Lee"], hasntAnswered: ["Robin", "Pat"], answeredByAPlanner: ["Robin for Lee"] });
+    expect(t.questions[0].answeredByAPlanner).toEqual(["Robin for Lee"]);
+    expect((await s.view(s.robin)).packing[0].broughtBy).toBe(s.ids.lee);
+    // Only the house is left, and that's for the app.
+    expect((await waiting())[1].left).toEqual(["1 place to stay to look at"]);
+    const { tools } = (await rpc(s, c.tokens.access_token, "tools/list")).json.result;
+    expect(tools.filter((x: { description: string }) => /answer/i.test(x.description) && /works for (me|them)/i.test(x.description))).toEqual([]);
+    // Somebody's own answer stays, and nobody else can answer for them.
+    await pats.tool("answer_dates", { trip_id: s.id, answers: [{ ...dates.answers[0], answer: "no" }] });
+    expect((await c.tool("answer_dates", { trip_id: s.id, person: "Pat", ...dates })).text).toBe("Pat already answered that, so only Pat can change it.");
+    for (const [name, args] of [["answer_dates", dates], ["vote", dinner], ["set_wants", { around: "town", neighbors: "fine", stairs: "few", shower: "own" }], ["say_bringing", { thing_id: thing, bringing: false }]] as const) expect((await pats.tool(name, { trip_id: s.id, person: "Lee", ...args })).error, name).toBe(true);
+    // A cost for everyone leaves the child out, unless they're named.
+    await ok("add_cost", { title: "Boat", amount: 90, currency: "USD", paid_by: "me" });
+    expect((await s.view(s.robin)).costs[0].split).toEqual([s.ids.robin, s.ids.pat, s.ids.lee]);
+    // Answered in the app, a house says who gave the answer.
+    const key = (await s.view(s.robin)).stays[0].keysFor![s.ids.lee].cost;
+    await s.robin.ok("PUT", `${s.T}/stays/${house}/answers`, { part: "cost", answer: "works", key, person: s.ids.lee });
+    expect((await ok("get_house", { house_id: house })).answers).toMatchObject([{ person: "Lee", answeredForThemBy: "Robin" }]);
+  });
   it("saves their own dates, vote and wants, and a planner's calls", async () => {
     const s = await trip();
     const c = await connect(s, s.robin);

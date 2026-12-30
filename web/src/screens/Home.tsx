@@ -15,6 +15,7 @@ import { StillToBook } from "../Booking.tsx";
 import { TripSwitch } from "../TripSwitch.tsx";
 import { YourTodos } from "../Todos.tsx";
 import { isWaiting, waitingOn } from "../../../shared/remind.ts";
+import { isAsked, myQuestions, usesApp } from "../../../shared/asked.ts";
 import { EmailOffer } from "./Email.tsx";
 import { Tonight } from "./Houses.tsx";
 
@@ -63,17 +64,17 @@ function ForYou() {
   const T = `#/t/${trip.id}`;
   const todo: { title: string; text: ReactNode; label: string; href: string }[] = [];
   if (!isOver(trip, today)) {
-    const dates = datesLeft(trip, me.id).length;
+    const { dates, wants, stays } = waitingOn(trip, me, today);
     const { asking, choices, answerBy } = trip.dates;
     if (dates) todo.push({ title: "Which dates work for you?", text: `${dates === 1 ? "1 set of dates to answer." : `${dates} sets of dates. One tap each.`}${answerBy && answerBy >= today ? ` Please answer by ${dayText(answerBy)}.` : ""}`, label: "Choose dates", href: `${T}/dates` });
     else if (planner && !trip.startsOn && !choices.length) todo.push({ title: "When should you go?", text: "Add some dates, and everyone says which ones work for them.", label: "Add dates", href: `${T}/dates` });
-    else if (planner && asking && choices.length && trip.people.every((p) => !datesLeft(trip, p.id).length)) todo.push({ title: "Everyone has answered about the dates", text: "Pick the ones that work best.", label: "Pick the dates", href: `${T}/dates` });
-    if (!me.wants) todo.push({ title: `${me.name}, what do you want in a place to stay?`, text: "Four quick choices. We'll check every place for them.", label: "Say what you want", href: `${T}/wants` });
-    for (const s of waitingOn(trip, me, today).stays) {
-      const again = s.answers.some((a) => a.personId === me.id && a.stale);
+    else if (planner && asking && choices.length && trip.people.every((p) => !datesLeft(trip, p).length)) todo.push({ title: "Everyone has answered about the dates", text: "Pick the ones that work best.", label: "Pick the dates", href: `${T}/dates` });
+    if (wants) todo.push({ title: `${me.name}, what do you want in a place to stay?`, text: me.wantsBy ? `${nameOf(trip, me.wantsBy)} answered this for you. See if it's right.` : "Four quick choices. We'll check every place for them.", label: "Say what you want", href: `${T}/wants` });
+    for (const s of stays) {
+      const again = s.answers.some((a) => a.personId === me.id && a.stale && !a.by);
       todo.push({ title: s.title, text: `${again ? "Something changed since you looked." : "See if it's right for you."}${s.answerBy && s.answerBy >= today ? ` Please answer by ${dayText(s.answerBy)}.` : ""}`, label: again ? "Look again" : "Take a look", href: `${T}/look/${s.id}` });
     }
-    const open = trip.questions.filter((q) => q.mine == null && q.settled == null);
+    const open = myQuestions(trip);
     if (open.length) todo.push({ title: open.length === 1 ? open[0].title : `${open.length} quick questions`, text: open.length === 1 ? "One tap." : "One tap each.", label: "Answer", href: `${T}/questions` });
   }
   // What's been forwarded in waits for a planner to check it.
@@ -138,14 +139,18 @@ function Problems() {
 function Coming() {
   const { trip, me, planner, today } = useTrip();
   const href = `#/t/${trip.id}/people`;
-  const unsent = planner ? trip.people.filter((p) => !p.joined).length : 0;
-  const slow = planner ? trip.people.filter((p) => p.joined && p.id !== me.id && isWaiting(waitingOn(trip, p, today))).map((p) => p.name) : [];
+  const unsent = planner ? trip.people.filter((p) => !p.joined && usesApp(p)).length : 0;
+  const late = planner ? trip.people.filter((p) => p.id !== me.id && isWaiting(waitingOn(trip, p, today))) : [];
+  const slow = late.filter((p) => p.joined && usesApp(p)).map((p) => p.name);
+  // They're asked in person, so there's nobody to remind.
+  const toAsk = late.filter((p) => !usesApp(p));
   const count = trip.people.length;
   return (
     <section><h2>{count === 1 ? "1 person coming" : `${count} people coming`}</h2>
       <ul className="rows">
         <li><a className="line" href={href} aria-label="See who's coming"><span className="grow everyone">{trip.people.map((p) => <Face key={p.id} person={p} />)}</span><Icon name="next" /></a></li>
         {slow.length > 0 && <li><a className="line" href={href}><span className="grow"><b>Waiting for {names(slow)}</b><span className="soft">Send a reminder</span></span><Icon name="next" /></a></li>}
+        {toAsk.length > 0 && <li><a className="line" href={toAsk.length === 1 ? `#/t/${trip.id}/answer/${toAsk[0].id}` : href}><span className="grow"><b>Answer for {names(toAsk.map((p) => p.name))}</b><span className="soft">{toAsk.length === 1 ? `${toAsk[0].name} doesn't use the app` : "They don't use the app"}</span></span><Icon name="next" /></a></li>}
         {unsent > 0 && <li><a className="line" href={href}><span className="grow"><b>{unsent === 1 ? "1 person hasn't opened the trip" : `${unsent} people haven't opened the trip`}</b><span className="soft">{unsent === 1 ? "Send them their link" : "Send them their links"}</span></span><Icon name="next" /></a></li>}
       </ul>
     </section>

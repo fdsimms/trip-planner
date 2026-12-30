@@ -13,6 +13,15 @@ export const PART_TITLES: Record<Part, string> = {
   cost: "What it costs",
 };
 
+/** The same in a list of what somebody else answered, where "your bedroom" would be the reader's. */
+export const partTitle = (part: Part, name?: string): string => (part === "room" && name ? `${name}'s bedroom` : PART_TITLES[part]);
+
+/** How a part speaks to the person it's for, or about them by `name` to a planner who's answering for them. */
+const voice = (name?: string) => (name
+  ? { asked: `${name} asked`, would: `${name} would`, Your: `${name}'s`, your: `${name}'s`, own: "their own", you: name, again: "We'll ask again" }
+  : { asked: "You asked", would: "You'd", Your: "Your", your: "your", own: "your own", you: "you", again: "We'll ask you to look again" });
+type Voice = ReturnType<typeof voice>;
+
 /** `off`: not what they asked for. `unknown`: nobody knows yet, which people are told rather than left to assume. */
 export interface Flag {
   kind: "off" | "unknown";
@@ -49,53 +58,55 @@ export const money = (cents: number, currency: string) => {
 /** Steps from outside to their bed, or null while either count is missing. */
 export const stepsToBed = (stay: Pick<StayFacts, "doorSteps">, room: Room | null) => (stay.doorSteps == null || room?.steps == null ? null : stay.doorSteps + room.steps);
 
-const surroundings = (stay: StayFacts, wants: Wants | null): Flag | null => {
+const surroundings = (stay: StayFacts, wants: Wants | null, v: Voice): Flag | null => {
   if (stay.around === "unknown") return { kind: "unknown", title: "We don't know what's around it yet", text: "We're finding out." };
   if (wants?.around === "nature" && stay.around !== "alone")
-    return { kind: "off", title: "You asked for nature, not a town", text: stay.around === "town" ? "This one is in a town." : "This one is at the edge of a town." };
+    return { kind: "off", title: `${v.asked} for nature, not a town`, text: stay.around === "town" ? "This one is in a town." : "This one is at the edge of a town." };
   if (wants?.around === "town" && stay.around !== "town")
-    return { kind: "off", title: "You asked to be in a town", text: stay.around === "alone" ? "This one is out on its own." : "This one is at the edge of a town." };
+    return { kind: "off", title: `${v.asked} to be in a town`, text: stay.around === "alone" ? "This one is out on its own." : "This one is at the edge of a town." };
   return null;
 };
-const closeness = (stay: StayFacts, wants: Wants | null): Flag | null => {
+const closeness = (stay: StayFacts, wants: Wants | null, v: Voice): Flag | null => {
   if (stay.neighbors === "unknown") return { kind: "unknown", title: "We don't know how close the neighbors are", text: "We're finding out." };
-  if (wants?.neighbors === "far" && stay.neighbors !== "far") return { kind: "off", title: "You asked not to be close to neighbors", text: NEIGHBORS[stay.neighbors] };
+  if (wants?.neighbors === "far" && stay.neighbors !== "far") return { kind: "off", title: `${v.asked} not to be close to neighbors`, text: NEIGHBORS[stay.neighbors] };
   return null;
 };
-const climbing = (stay: StayFacts, room: Room | null, wants: Wants | null): Flag | null => {
+const climbing = (stay: StayFacts, room: Room | null, wants: Wants | null, v: Voice): Flag | null => {
   const n = stepsToBed(stay, room);
   if (n == null) return { kind: "unknown", title: "We don't know how many steps there are", text: "We're finding out." };
-  return wants?.stairs === "few" && n >= MANY_STEPS ? { kind: "off", title: "You asked for few stairs", text: `There are ${steps(n)} from outside to your room.` } : null;
+  return wants?.stairs === "few" && n >= MANY_STEPS ? { kind: "off", title: `${v.asked} for few stairs`, text: `There are ${steps(n)} from outside to ${v.your} room.` } : null;
 };
-const showering = (room: Room | null, wants: Wants | null): Flag | null => {
-  if (!room || room.shower === "unknown") return { kind: "unknown", title: "We don't know who shares your shower", text: "We're finding out." };
-  return wants?.shower === "own" && room.shower === "shared" ? { kind: "off", title: "You asked for your own shower", text: "You'd share one with other people." } : null;
+const showering = (room: Room | null, wants: Wants | null, v: Voice): Flag | null => {
+  if (!room || room.shower === "unknown") return { kind: "unknown", title: `We don't know who shares ${v.your} shower`, text: "We're finding out." };
+  return wants?.shower === "own" && room.shower === "shared" ? { kind: "off", title: `${v.asked} for ${v.own} shower`, text: `${v.would} share one with other people.` } : null;
 };
 const cancelling = (stay: StayFacts): Flag | null => {
   if (stay.cancelPolicy === "none") return { kind: "off", title: "We can't get our money back", text: "Once it's booked, cancelling doesn't return anything." };
   return termsKnown(stay) ? null : { kind: "unknown", title: "We don't know if we can cancel", text: "We may not get our money back." };
 };
 
-export function partText(part: Part, stay: StayFacts, room: Room | null, wants: Wants | null, mine: Share | null): PartText {
+/** `name` is whoever a planner is answering for. Without it, the part speaks to the person it's for. */
+export function partText(part: Part, stay: StayFacts, room: Room | null, wants: Wants | null, mine: Share | null, name?: string): PartText {
+  const v = voice(name);
   const lines: string[] = [];
   const flags: (Flag | null)[] = [];
   if (part === "around") {
     lines.push([AROUND[stay.around], NEIGHBORS[stay.neighbors]].filter(Boolean).join(" "), stay.aroundNote);
-    flags.push(surroundings(stay, wants), closeness(stay, wants));
+    flags.push(surroundings(stay, wants, v), closeness(stay, wants, v));
     if (stay.spot === "rough")
-      flags.push({ kind: "unknown", title: "We don't have the exact address yet", text: "We'll ask you to look again once we know." });
+      flags.push({ kind: "unknown", title: "We don't have the exact address yet", text: `${v.again} once we know.` });
   } else if (part === "room") {
-    if (!room) flags.push({ kind: "unknown", title: "Nobody has picked rooms yet", text: "We'll ask you to look again once we know which is yours." });
+    if (!room) flags.push({ kind: "unknown", title: "Nobody has picked rooms yet", text: `${v.again} once we know which is ${name ? v.your : "yours"}.` });
     else {
-      lines.push(`You'd be in ${room.name}.`, room.bed ? `The bed: ${room.bed}.` : "", room.note);
+      lines.push(`${v.would} be in ${room.name}.`, room.bed ? `The bed: ${room.bed}.` : "", room.note);
       if (!room.bed) flags.push({ kind: "unknown", title: "We don't know what bed it has", text: "We're finding out." });
     }
   } else if (part === "stairs") {
     if (stay.doorSteps != null) lines.push(`There ${stay.doorSteps === 1 ? "is" : "are"} ${steps(stay.doorSteps)} at the front door.`);
-    if (room?.steps != null) lines.push(room.steps ? `Then ${steps(room.steps)} up to your room.` : "Your room is on the same floor as the front door.");
-    if (room && room.shower !== "unknown") lines.push(room.shower === "own" ? "You'd have your own shower." : "You'd share a shower.");
+    if (room?.steps != null) lines.push(room.steps ? `Then ${steps(room.steps)} up to ${v.your} room.` : `${v.Your} room is on the same floor as the front door.`);
+    if (room && room.shower !== "unknown") lines.push(room.shower === "own" ? `${v.would} have ${v.own} shower.` : `${v.would} share a shower.`);
     lines.push(stay.stairsNote);
-    flags.push(climbing(stay, room, wants), showering(room, wants));
+    flags.push(climbing(stay, room, wants, v), showering(room, wants, v));
   } else if (part === "nearby") {
     lines.push(stay.nearbyNote);
     if (!stay.nearby.length && !stay.nearbyNote) flags.push({ kind: "unknown", title: "We don't know what's nearby yet", text: "We're finding out." });
@@ -104,12 +115,12 @@ export function partText(part: Part, stay: StayFacts, room: Room | null, wants: 
     else {
       const { cents, nights, of, uneven } = mine;
       const span = !of ? "" : uneven && nights < of ? `, for ${nights} of the ${of} nights` : `, for ${of === 1 ? "one night" : `all ${of} nights`}`;
-      lines.push(`${money(cents, stay.currency)} for ${uneven ? "you" : "each person"}${span}.`, uneven ? "It's split night by night among whoever is there." : "", `The whole place is ${money(stay.totalCents!, stay.currency)}.`);
+      lines.push(`${money(cents, stay.currency)} for ${uneven ? v.you : "each person"}${span}.`, uneven ? "It's split night by night among whoever is there." : "", mine.children ? "Children aren't counted." : "", `The whole place is ${money(stay.totalCents!, stay.currency)}.`);
     }
     lines.push(...refundLines(stay), stay.costNote);
     flags.push(cancelling(stay));
   }
-  return { title: PART_TITLES[part], lines: lines.filter(Boolean), flags: flags.filter((f): f is Flag => !!f) };
+  return { title: partTitle(part, name), lines: lines.filter(Boolean), flags: flags.filter((f): f is Flag => !!f) };
 }
 
 export interface Cell {
@@ -120,12 +131,13 @@ const cell = (text: string, flag: Flag | null = null): Cell => ({ text: flag?.ki
 
 /** One house's column in the table that compares them, for one person. */
 export function compareCells(stay: StayFacts, room: Room | null, wants: Wants | null, mine: Share | null): Record<"around" | "neighbors" | "spot" | "steps" | "shower" | "cost" | "cancel", Cell> {
+  const v = voice();
   return {
-    around: cell({ town: "In a town", edge: "Edge of a town", alone: "On its own", unknown: "" }[stay.around], surroundings(stay, wants)),
-    neighbors: cell({ next: "Next door", near: "In sight", far: "Out of sight", unknown: "" }[stay.neighbors], closeness(stay, wants)),
+    around: cell({ town: "In a town", edge: "Edge of a town", alone: "On its own", unknown: "" }[stay.around], surroundings(stay, wants, v)),
+    neighbors: cell({ next: "Next door", near: "In sight", far: "Out of sight", unknown: "" }[stay.neighbors], closeness(stay, wants, v)),
     spot: stay.spot === "exact" ? cell("Known") : { text: "Only the rough area", flag: "unknown" },
-    steps: cell(String(stepsToBed(stay, room) || "None"), climbing(stay, room, wants)),
-    shower: cell(room?.shower === "own" ? "Your own" : "Shared", showering(room, wants)),
+    steps: cell(String(stepsToBed(stay, room) || "None"), climbing(stay, room, wants, v)),
+    shower: cell(room?.shower === "own" ? "Your own" : "Shared", showering(room, wants, v)),
     cost: !mine ? { text: "Don't know yet", flag: "unknown" } : cell(money(mine.cents, stay.currency)),
     cancel: cell(refundShort(stay), cancelling(stay)),
   };

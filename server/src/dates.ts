@@ -3,6 +3,7 @@ import { HttpError } from "./errors.ts";
 import { type Body, day, notPast, oneOf, text } from "./check.ts";
 import { addDays } from "../../shared/dates.ts";
 import type { Me } from "./trips.ts";
+import { answeringFor, theyAnswered } from "./answering.ts";
 import type { DateAnswer, TripView } from "../../shared/types.ts";
 import { MOST_CHOICES, tooLong } from "../../shared/when.ts";
 
@@ -40,11 +41,11 @@ export function setDates(db: DB, tripId: string, from: string, to: string): numb
 }
 
 export function datesOf(db: DB, { trip, people }: Me): TripView["dates"] {
-  const said = db.prepare("SELECT a.* FROM date_answers a JOIN date_choices c ON c.id = a.choice_id WHERE c.trip_id = ? ORDER BY a.rowid").all(trip.id) as { choice_id: string; person_id: string; answer: DateAnswer }[];
+  const said = db.prepare("SELECT a.* FROM date_answers a JOIN date_choices c ON c.id = a.choice_id WHERE c.trip_id = ? ORDER BY a.rowid").all(trip.id) as { choice_id: string; person_id: string; answer: DateAnswer; by: string | null }[];
   const rows = db.prepare("SELECT id, starts_on, ends_on FROM date_choices WHERE trip_id = ? ORDER BY starts_on, ends_on").all(trip.id) as { id: string; starts_on: string; ends_on: string }[];
   return {
     asking: !!trip.asking, answerBy: trip.dates_by,
-    choices: rows.map((c) => ({ id: c.id, from: c.starts_on, to: c.ends_on, answers: said.filter((a) => a.choice_id === c.id).map((a) => ({ personId: a.person_id, answer: a.answer })) })),
+    choices: rows.map((c) => ({ id: c.id, from: c.starts_on, to: c.ends_on, answers: said.filter((a) => a.choice_id === c.id).map((a) => ({ personId: a.person_id, answer: a.answer, by: a.by })) })),
     notes: people.filter((p) => p.dates_note).map((p) => ({ personId: p.id, text: p.dates_note })),
   };
 }
@@ -80,12 +81,18 @@ export function removeDates(db: DB, on: Me, id: string) {
   choiceIn(db, on, id);
   db.prepare("DELETE FROM date_choices WHERE id = ?").run(id);
 }
-/** Always your own answers. Any number at once, so "the others all work" is one change. */
+/** Your own answers, or someone's a planner asked. Any number at once, so "the others all work" is one change. */
 export function answerDates(db: DB, on: Me, b: Body, at: string) {
   if (!on.trip.asking) throw new HttpError(409, "The dates have been picked.");
   const given = Object.entries(b.answers && typeof b.answers === "object" ? (b.answers as Body) : {}).map(([id, a]) => [choiceIn(db, on, id).id, oneOf(a, ["works", "maybe", "no"], "Your answer")] as const);
+  const whose = answeringFor(db, on, b);
+  // The note is in their own words, with their name on it.
+  if (whose.by && "note" in b) throw new HttpError(403, `Only ${whose.person.name} can write that note.`);
   tx(db, () => {
-    for (const [id, a] of given) db.prepare("INSERT INTO date_answers (choice_id, person_id, answer, at) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET at = CASE WHEN answer = excluded.answer THEN at ELSE excluded.at END, answer = excluded.answer").run(id, on.me.id, a, at);
+    for (const [id, a] of given) {
+      const saved = db.prepare("INSERT INTO date_answers (choice_id, person_id, answer, at, by) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET at = CASE WHEN answer = excluded.answer AND by IS excluded.by THEN at ELSE excluded.at END, answer = excluded.answer, by = excluded.by WHERE excluded.by IS NULL OR date_answers.by IS NOT NULL").run(id, whose.person.id, a, at, whose.by);
+      if (!saved.changes) throw theyAnswered(whose);
+    }
     if ("note" in b) db.prepare("UPDATE people SET dates_note = ? WHERE id = ?").run(text(b.note, "Your note", 300), on.me.id);
   });
 }

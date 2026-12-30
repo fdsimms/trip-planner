@@ -91,7 +91,7 @@ describe("a yes only counts for what someone saw", () => {
     const t = await trip();
     const [a, b, c] = [await t.house(), await t.house({ answerBy: "2027-05-01" }), await t.house({ answerBy: "2027-04-01" })];
     const v = await t.view(t.pat);
-    expect(waitingFor(v.stays, v.people[1]).map((s) => s.id)).toEqual([c, b, a]);
+    expect(waitingFor(v.stays, v.people[1], true).map((s) => s.id)).toEqual([c, b, a]);
   });
 });
 
