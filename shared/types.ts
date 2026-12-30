@@ -417,4 +417,6 @@ export interface TripCard {
   startsOn: string | null;
   endsOn: string | null;
   name: string;
+  /** Everyone on the trip. A copy kept on a phone from before doesn't have it. */
+  people?: Pick<Person, "id" | "name" | "color">[];
 }
