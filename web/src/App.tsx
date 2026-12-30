@@ -32,7 +32,7 @@ import { Email } from "./screens/Email.tsx";
 import { SendIn } from "./screens/SendIn.tsx";
 import { Print } from "./screens/Print.tsx";
 import { Questions } from "./screens/Questions.tsx";
-import { type Toast, Toasts } from "./Toasts.tsx";
+import { type Toast, Toasts, takeNext } from "./Toasts.tsx";
 import { TripSwitch } from "./TripSwitch.tsx";
 
 const read = () => location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
@@ -114,7 +114,7 @@ function Trip({ id, path }: { id: string; path: string[] }) {
   }, [load]);
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), toast.bad ? 7000 : 3000);
+    const t = setTimeout(() => setToast(null), toast.bad ? 7000 : toast.text.length > 40 ? 5000 : 3000);
     return () => clearTimeout(t);
   }, [toast]);
 
@@ -124,6 +124,7 @@ function Trip({ id, path }: { id: string; path: string[] }) {
   const trip = useMemo(() => saved && withHeld(saved, held), [saved, held]);
   useEffect(() => { if (saved && !kept) void flush(); }, [saved, kept, flush]);
   useEffect(() => { if (trip) document.title = trip.title; }, [trip?.title]);
+  useEffect(() => { const text = trip ? takeNext() : ""; if (text) say(text); }, [!trip, say]);
   // Read again soon after a change, so the copy kept for when there's no signal has it too.
   const soon = useRef(0);
   const act: Ctx["act"] = useCallback(async (method, p, body, done) => {

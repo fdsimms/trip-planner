@@ -153,3 +153,46 @@ describe("whose trip it is", () => {
     expect((await t.view(t.robin)).me).toBe(t.ids.robin);
   });
 });
+
+describe("a planner who opens somebody else's link", () => {
+  it("stays themselves, and it doesn't count as that person opening the trip", async () => {
+    const t = await trip();
+    const { people } = await t.robin.ok("POST", `${t.T}/people`, { name: "Kit" });
+    const kit = people.find((p: { name: string }) => p.name === "Kit");
+    expect(await t.robin.ok("POST", "/enter", { token: kit.token })).toEqual({ id: t.id, still: { link: "Kit", you: "Robin" } });
+    const v = await t.view(t.robin);
+    expect([v.me, v.people.find((p) => p.id === kit.id)!.joined]).toEqual([t.ids.robin, false]);
+    // Their own link says nothing about it.
+    expect(await t.robin.ok("POST", "/enter", { token: t.people[0].token })).toEqual({ id: t.id });
+    expect((await t.robin.call("POST", `${t.T}/switch`, { personId: t.ids.lee })).status).toBe(403);
+    // It's the same on a phone that only signed in with their email, and with another planner's link.
+    await signIn(t, t.robin, R, t.id);
+    const phone = t.browser();
+    await signIn(t, phone, R);
+    await t.robin.ok("PATCH", `${t.T}/people/${t.ids.lee}`, { planner: true });
+    expect((await phone.ok("POST", "/enter", { token: t.people[2].token })).still).toEqual({ link: "Lee", you: "Robin" });
+    expect((await t.view(phone)).me).toBe(t.ids.robin);
+  });
+  it("goes straight to the trip from the group's link", async () => {
+    const t = await trip();
+    const still = { id: t.id, still: { link: "", you: "Robin" } };
+    expect((await t.robin.ok("POST", "/group", { token: t.token })).opened).toEqual(still);
+    // A page from before doesn't know that, and asks who they are.
+    expect(await t.robin.ok("POST", "/join", { token: t.token, personId: t.ids.pat })).toEqual(still);
+    expect((await t.view(t.robin)).me).toBe(t.ids.robin);
+    expect((await t.browser().ok("POST", "/group", { token: t.token })).opened).toBeUndefined();
+  });
+  it("changes nothing for anyone else, or on a trip they don't plan", async () => {
+    const t = await trip();
+    expect(await t.pat.ok("POST", "/enter", { token: t.people[2].token })).toEqual({ id: t.id });
+    expect((await t.view(t.pat)).me).toBe(t.ids.lee);
+    const { id } = await t.lee.ok("POST", "/trips", TRIP);
+    const { people } = await t.lee.ok("GET", `/trips/${id}`);
+    expect(await t.robin.ok("POST", "/enter", { token: people[1].token })).toEqual({ id });
+    // Nor once somebody else plans it.
+    await t.robin.ok("PATCH", `${t.T}/people/${t.ids.lee}`, { planner: true });
+    await t.lee.ok("PATCH", `${t.T}/people/${t.ids.robin}`, { planner: false });
+    expect(await t.robin.ok("POST", "/enter", { token: t.people[1].token })).toEqual({ id: t.id });
+    expect((await t.view(t.robin)).me).toBe(t.ids.pat);
+  });
+});

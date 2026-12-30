@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Front as FrontView, Scene } from "../../../shared/types.ts";
-import { api, type ApiError } from "../api.ts";
+import { api } from "../api.ts";
 import { datesText, go } from "../ctx.ts";
 import { Btn, Choice, Field, Icon, Nothing } from "../ui.tsx";
 import { Banner, Face } from "../art.tsx";
@@ -8,7 +8,7 @@ import { Logo, TopBar } from "../Logo.tsx";
 import { ScenePicker } from "../ScenePicker.tsx";
 import { SignInSteps, signOut } from "../SignIn.tsx";
 import { Loading } from "../App.tsx";
-import { keepLink, type Opening, tripOf, useOpening } from "../links.ts";
+import { type Opened, type Opening, openTrip, orKept, useOpening } from "../links.ts";
 
 /** Without a link: signing in, then your trips, or a new one. */
 export function Front() {
@@ -92,30 +92,22 @@ const CouldNot = ({ title, opening: { error, lost, again }, start }: { title: st
 
 /** Someone's own link. It signs them in, then leaves the address, so it isn't sitting there to be copied. */
 export function Personal({ token }: { token: string }) {
-  const opening = useOpening(async () => {
-    const before = await tripOf(token);
-    try {
-      // Opened here before, so on a weak signal the copy kept on this device is better than a long wait.
-      const { id } = await api<{ id: string }>("POST", "/enter", { token }, before ? 6000 : undefined);
-      await keepLink(token, id);
-      location.replace(`#/t/${id}`);
-    } catch (e) {
-      if ((e as ApiError).status !== 0 || !before) throw e;
-      location.replace(`#/t/${before}`);
-    }
-  }, token);
+  const opening = useOpening(() => orKept(token, async (wait) => openTrip(token, await api<Opened>("POST", "/enter", { token }, wait))), token);
   return opening.error ? <CouldNot title="Couldn't open your trip" opening={opening} start="Go to the start" /> : <Loading />;
 }
 
 /** The link for a group text: which of these are you? */
 export function Group({ token }: { token: string }) {
-  const [got, setGot] = useState<{ title: string; scene: Scene; startsOn: string | null; endsOn: string | null; people: { id: string; name: string; color: number }[] } | null>(null);
+  const [got, setGot] = useState<{ opened?: Opened; title: string; scene: Scene; startsOn: string | null; endsOn: string | null; people: { id: string; name: string; color: number }[] } | null>(null);
   const [error, setError] = useState("");
-  const opening = useOpening(() => api<NonNullable<typeof got>>("POST", "/group", { token }).then(setGot), token);
+  const opening = useOpening(() => orKept(token, async (wait) => {
+    const g = await api<NonNullable<typeof got>>("POST", "/group", { token }, wait);
+    if (g.opened) await openTrip(token, g.opened); else setGot(g);
+  }), token);
   if (opening.error && !got) return <CouldNot title="Couldn't open the trip" opening={opening} />;
   if (!got) return <Loading />;
   const join = async (personId: string) => {
-    try { const { id } = await api<{ id: string }>("POST", "/join", { token, personId }); location.replace(`#/t/${id}`); } catch (e) { setError((e as Error).message); }
+    try { await openTrip(token, await api<Opened>("POST", "/join", { token, personId })); } catch (e) { setError((e as Error).message); }
   };
   return (
     <><TopBar />

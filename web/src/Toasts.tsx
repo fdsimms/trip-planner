@@ -10,6 +10,11 @@ const set = (next: HTMLElement[]) => { open = next; for (const f of asking) f();
 export const inFront = (panel: HTMLElement) => { set([...open, panel]); return () => set(open.filter((p) => p !== panel)); };
 const listen = (f: () => void) => { asking.add(f); return () => void asking.delete(f); };
 
+/** Something to say on the trip that's about to open. */
+let next = "";
+export const sayNext = (text: string) => { next = text; };
+export const takeNext = () => { const text = next; next = ""; return text; };
+
 export interface Toast { text: string; bad: boolean; n: number }
 export function Toasts({ toast, onClose }: { toast: Toast | null; onClose: () => void }) {
   const panel = useSyncExternalStore(listen, () => open.at(-1));
