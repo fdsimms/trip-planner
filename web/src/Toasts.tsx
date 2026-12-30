@@ -15,10 +15,10 @@ let next = "";
 export const sayNext = (text: string) => { next = text; };
 export const takeNext = () => { const text = next; next = ""; return text; };
 
-export interface Toast { text: string; bad: boolean; n: number }
+export interface Toast { text: string; bad: boolean; n: number; /** Stays until it's tapped, for what they may not be looking at the screen for. */ stays?: boolean }
 export function Toasts({ toast, onClose }: { toast: Toast | null; onClose: () => void }) {
   const panel = useSyncExternalStore(listen, () => open.at(-1));
-  const said = toast && <button key={toast.n} type="button" className={`toast ${toast.bad ? "bad" : ""}`} onClick={onClose}>{toast.text}</button>;
+  const said = toast && <button key={toast.n} type="button" className={`toast ${toast.bad ? "bad" : ""}`} onClick={onClose}>{toast.text}{toast.stays && <><br /><u>OK</u></>}</button>;
   // Each place is there before it has anything to say, so a screen reader reads it out.
   return <><div className="toasts" aria-live="polite">{!panel && said}</div>{panel && createPortal(<div className="toasts" aria-live="polite">{said}</div>, panel)}</>;
 }

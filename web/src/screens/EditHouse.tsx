@@ -1,4 +1,4 @@
-import { offeredCurrencies, toCents } from "../../../shared/costs.ts";
+import { likelyCurrency, offeredCurrencies, toCents } from "../../../shared/costs.ts";
 import { changed } from "../../../shared/edits.ts";
 import { useRef, useState, type ReactNode } from "react";
 import type { Person, PhotoKind, Room, Stay, StayFacts, TripView } from "../../../shared/types.ts";
@@ -11,6 +11,7 @@ import { photoUrl } from "./Houses.tsx";
 import { RefundPicker } from "../RefundPicker.tsx";
 import { policySite } from "../../../shared/refunds.ts";
 import { sleepers } from "../../../shared/rules.ts";
+import { roomDoubts } from "../../../shared/parts.ts";
 
 const ASK_HOST = "Hi! Could you tell me roughly where the place is before we book?";
 const KIND = [["house", "House"], ["apartment", "Apartment"], ["cabin", "Cabin"], ["hotel", "Hotel"], ["campsite", "Campsite"], ["unknown", "Don't know"]] as const;
@@ -86,7 +87,7 @@ const TOGETHER = [["lat", "lng"], ["totalCents", "currency"], ["cancelPolicy", "
 function Edit({ stay, added }: { stay: Stay; added: boolean }) {
   const { trip, act, say } = useTrip();
   // Someone taken off the trip since isn't picked anymore.
-  const [f, setF] = useState(() => ({ ...start(stay), currency: stay.totalCents == null && !offeredCurrencies(trip).includes(stay.currency) ? offeredCurrencies(trip)[0] : stay.currency, who: stay.who.filter((id) => trip.people.some((p) => p.id === id)) }));
+  const [f, setF] = useState(() => ({ ...start(stay), currency: stay.totalCents == null ? likelyCurrency(trip) : stay.currency, who: stay.who.filter((id) => trip.people.some((p) => p.id === id)) }));
   useUnsaved(useOpened(f)[1]);
   const [was] = useOpened(asSaved(f, trip.people));
   const staying = staysIn(f, trip.people);
@@ -95,7 +96,7 @@ function Edit({ stay, added }: { stay: Stay; added: boolean }) {
   const text = (k: keyof Draft, label: string, placeholder: string, area = false) => <Field label={label} optional area={area} value={f[k] as string} onChange={set(k)} placeholder={placeholder} />;
   const room = (i: number, r: Partial<Draft["rooms"][number]>) => setF({ ...f, rooms: f.rooms.map((x, j) => (j === i ? { ...x, ...r } : x)) });
   const near = (i: number, n: Partial<Draft["nearby"][number]>) => setF({ ...f, nearby: f.nearby.map((x, j) => (j === i ? { ...x, ...n } : x)) });
-  const spot = spotOf(f);
+  const spot = spotOf(f), saved = asSaved(f, trip.people);
 
   /** Saves what was changed on the page. The rooms and what's nearby go with what they were, so the server can keep what somebody else added. */
   const save = async (done?: string) => {
@@ -134,6 +135,7 @@ function Edit({ stay, added }: { stay: Stay; added: boolean }) {
               <Field label="Steps up to it" optional inputMode="numeric" value={r.steps} onChange={(e) => room(i, { steps: digits(e.target.value) })} placeholder="e.g. 13" hint="From the front door's floor. 0 if it's on the same floor." />
               <Choice label="Shower" value={r.shower} options={[["own", "Their own"], ["shared", "Shared"], ["unknown", "Don't know"]]} onChange={(shower) => room(i, { shower })} />
               <div className="field" role="group" aria-label="Who sleeps here"><span className="label">Who sleeps here?</span><div className="choice wrap">{trip.people.filter((p) => staying(p.id)).map((p) => <button type="button" key={p.id} aria-pressed={r.people.includes(p.id)} onClick={() => setF({ ...f, rooms: f.rooms.map((x, j) => ({ ...x, people: j === i && !x.people.includes(p.id) ? [...x.people, p.id] : x.people.filter((q) => q !== p.id) })) })}>{p.name}</button>)}</div></div>
+              {trip.people.filter((p) => r.people.includes(p.id)).flatMap((p) => roomDoubts(saved, saved.rooms[i], p.wants, p.name)).map((d) => <p key={d.title} className="note off"><b>{d.title}.</b> {d.text}</p>)}
               <Field label="Note" optional value={r.note} onChange={(e) => room(i, { note: e.target.value })} placeholder="e.g. The window faces the street" />
               {r.id ? pics("room", "Pictures of this room", r.id) : <p className="soft">Save, then add pictures of it.</p>}
               <Btn kind="ghost" onClick={() => setF({ ...f, rooms: f.rooms.filter((_, j) => j !== i) })}>Take this room off</Btn>

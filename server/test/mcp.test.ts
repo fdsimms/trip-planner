@@ -623,8 +623,29 @@ describe("what Claude changes", () => {
     const s = await trip();
     const c = await connect(s, s.robin);
     const { json } = await rpc(s, c.tokens.access_token, "tools/list");
-    expect(json.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(["add_comment", "add_cost", "add_dates", "add_good_to_know", "add_person", "add_picture", "add_planned_cost", "add_to_list", "answer_dates", "ask_dates_again", "ask_question", "change_cost", "change_good_to_know", "change_person", "change_planned_cost", "change_trip", "check_off", "delete_trip", "get_house", "get_lists_and_costs", "get_sent_in", "get_trip", "get_trips", "pick_dates", "put_person_back", "remove_car", "remove_comment", "remove_cost", "remove_dates", "remove_from_list", "remove_house", "remove_person", "remove_picture", "remove_plan_item", "remove_planned_cost", "remove_question", "remove_sent_in", "remove_stop", "ride_in_car", "save_car", "save_house", "save_plan_item", "save_stop", "say_bringing", "say_not_coming", "set_coming", "set_day_note", "set_travel", "set_wants", "settle_question", "start_trip", "vote", "whats_left"]);
+    expect(json.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(["add_comment", "add_cost", "add_dates", "add_good_to_know", "add_person", "add_picture", "add_planned_cost", "add_to_list", "answer_dates", "ask_dates_again", "ask_question", "change_cost", "change_good_to_know", "change_person", "change_planned_cost", "change_trip", "check_off", "delete_trip", "get_house", "get_lists_and_costs", "get_sent_in", "get_trip", "get_trips", "mark_changes", "pick_dates", "put_person_back", "remove_car", "remove_comment", "remove_cost", "remove_dates", "remove_from_list", "remove_house", "remove_person", "remove_picture", "remove_plan_item", "remove_planned_cost", "remove_question", "remove_sent_in", "remove_stop", "ride_in_car", "save_car", "save_house", "save_plan_item", "save_stop", "say_bringing", "say_not_coming", "set_coming", "set_day_note", "set_travel", "set_wants", "settle_question", "share_money", "start_trip", "vote", "whats_changed", "whats_left"]);
   });
+});
+
+it("says what others changed, and what it changes itself is written down too", async () => {
+  const s = await trip(), trip_id = s.id, later = () => { s.clock.now = new Date(s.clock.now.getTime() + 60_000); };
+  const [c, pats] = [await connect(s, s.robin), await connect(s, s.pat)];
+  later();
+  await c.tool("save_plan_item", { trip_id, items: [{ title: "Boat ride", kind: "do", day: "2027-07-11", at: "14:00" }] });
+  const { data } = await pats.tool("whats_changed", { trip_id });
+  expect(data).toEqual({ newToThem: [{ what: "New on the plan: Boat ride", more: ["Sunday, July 11 at 2:00 PM"], by: "Robin added it", at: s.clock.now.toISOString() }] });
+  expect((await c.tool("whats_changed", { trip_id })).data).toMatchObject({ textForTheGroup: expect.stringContaining("Boat ride, on Sunday, July 11 at 2:00 PM.") });
+  expect((await c.tool("whats_changed", { trip_id, everything: true })).data.everything).toMatchObject([{ by: "You added it" }]);
+  // Nothing in it can be used to get in.
+  expect((await c.tool("whats_changed", { trip_id })).text).not.toContain(s.token);
+  expect((await pats.tool("mark_changes", { trip_id, sent_to_group: true })).error).toBe(true);
+  await pats.tool("mark_changes", { trip_id });
+  expect((await pats.tool("whats_changed", { trip_id })).data).toEqual({});
+  await c.tool("mark_changes", { trip_id, sent_to_group: true });
+  const told = (await c.tool("whats_changed", { trip_id })).data;
+  expect([told.textForTheGroup, told.groupLastSentThis]).toEqual([undefined, `${s.clock.now.toISOString()}, by Robin`]);
+  await pats.tool("say_not_coming", { trip_id, not_coming: true });
+  expect(s.mail).toEqual([]);
 });
 
 it("takes someone off a trip a cost at a time, says what that leaves, and puts them back", async () => {

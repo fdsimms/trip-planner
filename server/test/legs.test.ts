@@ -25,6 +25,12 @@ describe("legs from the stops", () => {
   it("leaves out something between two other places", () => {
     expect(found({ kind: "boat", day: "2027-07-14", from: "Seal Rock", to: "Tern Island" })).toEqual([]);
   });
+  it("finds the flight home from another city, and the one there to another", () => {
+    expect(found({ day: "2027-07-17", from: "Harbor City", to: "Halifax" })).toEqual(["home"]);
+    expect(found({ day: "2027-07-10", from: "Halifax", to: "Harbor City" })).toEqual(["a"]);
+    // Getting back to a stop on that day isn't going home.
+    expect(found({ day: "2027-07-17", from: "Seal Rock", to: "Port Ellis" })).toEqual([]);
+  });
   it("names them", () => {
     expect(legName("flight", "", "Port Ellis")).toBe("Fly to Port Ellis");
     expect(legName("train", "Gull Cove", "")).toBe("Train home from Gull Cove");

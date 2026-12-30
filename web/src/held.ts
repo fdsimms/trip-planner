@@ -16,7 +16,7 @@ const write = (key: string, held: Held[]) => {
 export const madeId = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(9)))).replace(/\+/g, "-").replace(/\//g, "_");
 
 /** What one person changed on one trip with no signal, in the order they did it. */
-export function useHeld(trip: string, me: string | undefined, take: (t: TripView) => void, say: (text: string, bad?: boolean) => void) {
+export function useHeld(trip: string, me: string | undefined, take: (t: TripView) => void, say: (text: string, bad?: boolean, stays?: boolean) => void) {
   const key = me ? `held-${trip}-${me}` : "";
   const [held, setHeld] = useState<Held[]>([]);
   const sending = useRef(false);
@@ -36,7 +36,7 @@ export function useHeld(trip: string, me: string | undefined, take: (t: TripView
         set(read(key).slice(1));
       }
     } finally { sending.current = false; }
-    if (refused) say(`Something you changed with no signal couldn't be saved. ${refused}`, true);
+    if (refused) say(`Something you changed with no signal couldn't be saved. ${refused}`, true, true);
     else if (last && !read(key).length) say("You're back online. Your changes are saved.");
   }, [key, trip, take, say, set]);
   return { held, hold, flush };

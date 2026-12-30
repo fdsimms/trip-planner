@@ -15,18 +15,21 @@ export interface Leg {
   day: string;
   first: string;
   last: string;
+  /** For getting to the first stop and going home, which can start or end anywhere else: the stops it isn't between. */
+  stops?: string[];
 }
 
 export function stopLegs(stops: Stop[] | undefined): Leg[] {
   const s = [...(stops ?? [])].sort((a, b) => a.firstDay.localeCompare(b.firstDay));
   if (!s.length) return [];
+  const names = s.map((x) => x.name);
   const into = s.map((to, i): Leg => {
     const from = s[i - 1];
     // Getting to the first one can leave up to two days ahead.
-    return { key: to.id, title: from ? `${from.name} to ${to.name}` : `Getting to ${to.name}`, from: from?.name ?? "", to: to.name, day: to.firstDay, first: from ? from.lastDay : addDays(to.firstDay, -2), last: to.firstDay };
+    return { key: to.id, ...(from ? {} : { stops: names }), title: from ? `${from.name} to ${to.name}` : `Getting to ${to.name}`, from: from?.name ?? "", to: to.name, day: to.firstDay, first: from ? from.lastDay : addDays(to.firstDay, -2), last: to.firstDay };
   });
   const end = s[s.length - 1]!;
-  return [...into, { key: "home", title: `Going home from ${end.name}`, from: end.name, to: "", day: end.lastDay, first: end.lastDay, last: addDays(end.lastDay, 1) }];
+  return [...into, { key: "home", stops: names, title: `Going home from ${end.name}`, from: end.name, to: "", day: end.lastDay, first: end.lastDay, last: addDays(end.lastDay, 1) }];
 }
 
 /** What can get someone from one stop to another. A rental car is picked up, so it isn't a leg of its own. */
@@ -40,8 +43,14 @@ export function isFor(leg: Leg, i: Moving) {
   if (!moves(i.kind) || !i.day) return false;
   const lands = isTravel(i.kind) ? addDays(i.day, endsAfter(i)) : i.day;
   if (i.day > leg.last || lands < leg.first) return false;
-  return !i.from || !i.to || says(i.to, leg.to) || says(i.from, leg.from);
+  if (!i.from || !i.to || says(i.to, leg.to) || says(i.from, leg.from)) return true;
+  // The flight home can leave from another city than the last stop, and the one there can land in another than the first.
+  const outside = (text: string) => !!leg.stops && !leg.stops.some((name) => says(text, name));
+  return leg.key === "home" ? outside(i.to) : outside(i.from);
 }
+
+/** Whether something on the plan says itself that it goes to this leg's stop, wherever it's from. */
+export const goesTo = (leg: Leg, i: Moving) => isFor(leg, i) && says(i.to, leg.to);
 
 /** What's on the plan for a leg. */
 export const onLeg = <I extends Item>(leg: Leg, items: I[]): I[] => items.filter((i) => !isIdea(i) && !isSkipped(i) && isFor(leg, i));

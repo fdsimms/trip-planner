@@ -14,7 +14,7 @@
   dialog.sheet::backdrop { background: rgb(0 0 0 / .7); }
 }
 * { box-sizing: border-box; }
-html { font-size: 18px; -webkit-text-size-adjust: 100%; }
+html { /* 18px, or more for someone who has made their browser's text larger. */ font-size: 112.5%; -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--ground); color: var(--ink); font: 400 1rem/1.45 "Atkinson Hyperlegible", system-ui, sans-serif; overflow-wrap: break-word; }
 h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; padding: 0; }
 h1, h2, .count b { font-family: var(--head); font-weight: 800; letter-spacing: -.01em; }
@@ -27,6 +27,7 @@ button { cursor: pointer; background: none; border: 0; padding: 0; text-align: i
 .icon, .face, .mark { flex: none; display: block; }
 .soft { color: var(--soft); font-weight: 400; } .grow { flex: 1; min-width: 0; } .pre { white-space: pre-line; } .block { display: block; }
 .grow > .soft { display: block; font-size: var(--small); }
+.link { overflow-wrap: anywhere; user-select: all; }
 .code { font-size: var(--big); letter-spacing: .04em; user-select: all; }
 
 /* The page. The tabs are along the bottom on a phone and along the top on anything wider. */
@@ -35,7 +36,7 @@ button { cursor: pointer; background: none; border: 0; padding: 0; text-align: i
 .narrow { max-width: 600px; width: 100%; }
 main.narrow { max-width: 632px; }
 section > h2 { margin-bottom: var(--s2); } section > h2 + p { margin-bottom: var(--s2); } section > .rows + :is(.note, .soft, .btn) { margin-top: var(--s2); }
-.row { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+.row { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; } .row.links { column-gap: var(--s6); } .row.links > .btn { text-align: left; }
 .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: var(--s4); }
 .head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s3); }
 .front { padding-top: 0; } .front > .stack { max-width: 600px; width: 100%; margin: 0 auto; }
@@ -197,7 +198,7 @@ li.line > .grow:has(+ .round:last-child) { min-width: 0; }
 /* Several people's circles lap over each other, so the words and the time beside them still fit. */
 .faces { display: flex; flex-wrap: wrap; flex: none; max-width: 40%; padding-left: 10px; } .faces > .face { margin-left: -10px; }
 .line time { flex: none; font-variant-numeric: tabular-nums; }
-li.line.leg > .grow { min-width: min(7rem, 60%); }
+.riders { display: flex; align-items: center; gap: var(--s2); margin-top: var(--s1); font-size: var(--small); color: var(--soft); }
 .day time { flex: none; font-variant-numeric: tabular-nums; }
 .day > .note { margin-bottom: var(--s2); }
 .dot { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--gray); color: var(--ink); }
@@ -304,4 +305,4 @@ dl > div { display: flex; justify-content: space-between; gap: var(--s3); paddin
 .column .narrow { max-width: none; }
 
 /* A stop's name, across the days it covers. */
-.leg { grid-column: 1 / -1; border-top: 3px solid var(--ink); padding-top: var(--s2); }
+.stophead { grid-column: 1 / -1; border-top: 3px solid var(--ink); padding-top: var(--s2); }

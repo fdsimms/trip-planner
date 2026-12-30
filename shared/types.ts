@@ -1,4 +1,5 @@
 import type { News } from "./news.ts";
+import type { Change } from "./changes.ts";
 import type { PayWays } from "./pay.ts";
 import type { SentIn } from "./sent.ts";
 import type { CancelPolicy } from "./refunds.ts";
@@ -7,9 +8,19 @@ import type { OwnLine } from "./off.ts";
 // What the server sends and the web app shows.
 
 /** What money can be in. Each is totaled by itself: nobody agreed on a rate. */
-export const CURRENCIES = ["CAD", "USD", "MXN", "THB", "EUR", "GBP", "JPY"] as const;
+export const CURRENCIES = [
+  "CAD", "USD", "MXN", "THB", "EUR", "GBP", "JPY", "AED", "AUD", "BRL", "CHF", "COP", "CRC", "CZK", "DKK", "HKD", "HUF", "IDR", "INR", "ISK", "KRW", "MAD", "MYR", "NOK", "NZD", "PEN", "PHP", "PLN", "SEK", "SGD", "TRY",
+  "TWD", "VND", "ZAR",
+] as const;
 export type Currency = (typeof CURRENCIES)[number];
-export const CURRENCY_NAMES: Record<Currency, string> = { CAD: "Canadian dollars", USD: "US dollars", MXN: "Mexican pesos", THB: "Thai baht", EUR: "Euros", GBP: "British pounds", JPY: "Japanese yen" };
+export const CURRENCY_NAMES: Record<Currency, string> = { CAD: "Canadian dollars", USD: "US dollars", MXN: "Mexican pesos", THB: "Thai baht", EUR: "Euros", GBP: "British pounds", JPY: "Japanese yen",
+  AED: "Emirati dirhams", AUD: "Australian dollars", BRL: "Brazilian reais", CHF: "Swiss francs", COP: "Colombian pesos", CRC: "Costa Rican colones", CZK: "Czech crowns", DKK: "Danish crowns", HKD: "Hong Kong dollars",
+  HUF: "Hungarian forints", IDR: "Indonesian rupiah", INR: "Indian rupees", ISK: "Icelandic crowns", KRW: "South Korean won", MAD: "Moroccan dirhams", MYR: "Malaysian ringgit", NOK: "Norwegian crowns",
+  NZD: "New Zealand dollars", PEN: "Peruvian soles", PHP: "Philippine pesos", PLN: "Polish zlotys", SEK: "Swedish crowns", SGD: "Singapore dollars", TRY: "Turkish lira", TWD: "New Taiwan dollars", VND: "Vietnamese dong",
+  ZAR: "South African rand",
+};
+/** The ones with nothing smaller than one of them. */
+export const WHOLE_ONLY: readonly string[] = ["JPY", "KRW", "VND", "ISK"];
 
 /** The parts of a house people look at, one at a time, in this order. What's around it is always first. */
 export const PARTS = ["around", "room", "stairs", "nearby", "cost"] as const;
@@ -171,6 +182,8 @@ export interface Person extends Away {
   email: string | null;
   /** Nothing is waiting for them. The web app no longer draws it, but a page that was already open still reads it. */
   ready: boolean;
+  /** The same for everyone who shares their money (`pursesOf`, shared/purse.ts). */
+  purse?: string | null;
   /** How to pay them back, for everyone on the trip. A copy kept on a phone from before doesn't have it. */
   pay?: PayWays;
   /** Only the planner is sent anyone else's. */
@@ -298,6 +311,7 @@ export interface PackItem {
 export interface Cost {
   id: string;
   title: string;
+  /** Below zero is money that came back, to `paidBy`, for everyone in `split`. The amounts typed for it are below zero too. */
   cents: number;
   currency: Currency;
   paidBy: string;
@@ -308,6 +322,8 @@ export interface Cost {
   /** One person paying another back, rather than something bought. */
   payback: boolean;
   addedBy: string | null;
+  /** The place to stay it pays for, all of it or a part. A copy kept from before doesn't say. */
+  stayId?: string | null;
 }
 
 /** Something the trip is expected to cost. Nobody has paid it here, so nobody owes anything for it. */
@@ -346,7 +362,9 @@ export interface TripView {
   sent?: SentIn[];
   /** For a planner: what they haven't seen (news.ts), newest first. */
   news?: News[];
-  /** For a planner: whether they're emailed when something doesn't work for someone. */
+  /** What others changed since they last looked, newest first, and only what they're told about (shared/changes.ts). */
+  changes?: Change[];
+  /** For a planner: whether they're emailed when someone isn't coming anymore, or something doesn't work for someone. */
   alerts?: boolean;
   id: string;
   title: string;
@@ -370,6 +388,8 @@ export interface TripView {
   off?: NotComing[];
   /** Only for someone who isn't coming anymore, who's sent this and nearly nothing else: how what they owe adds up, and who pays whom. */
   notComing?: { lines: OwnLine[]; owes: Owes[] };
+  /** The end of your own calendar link, once you've made one. Nobody else is sent it. */
+  calendar?: string | null;
   stays: Stay[];
   /** The time zone where the trip is, such as "America/Halifax". "" uses each phone's own. */
   timeZone: string;

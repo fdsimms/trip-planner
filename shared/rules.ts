@@ -1,5 +1,5 @@
 import { endsAfter, isTravel } from "./flights.ts";
-import { addDays, dayText, daysBetween, rangeText, runs, weekdayText } from "./dates.ts";
+import { addDays, dayText, daysBetween, rangeText, runs, weekdayText, timeText } from "./dates.ts";
 import { PARTS, type Answer, type Away, type GivenAnswer, type Item, type Part, type Person, type Stay, type StayFacts, type UsesApp, type Wants } from "./types.ts";
 import { asked, isAsked, payers, theirOwn } from "./asked.ts";
 
@@ -156,8 +156,11 @@ export function stayProblems(trip: Omit<Booked, "stays"> & { stays: (Booking & P
 
 export const ANSWERS: Record<Answer, string> = { works: "Works for me", unsure: "Not sure", no: "Doesn't work" };
 
-/** Whether nothing is waiting for someone: they've said what they want, looked at every house, and answered every open question and set of dates. */
-export const isReady = (person: Guest & { wants: Wants | string | null }, stays: Stay[], openQuestions: number, dates: number): boolean => !isAsked(person) || (!!person.wants && !waitingFor(stays, person, false).length && !openQuestions && !dates);
+/** Whether what people want in a place to stay still matters. It doesn't on a trip with no nights, or once a place is booked for every one of them. */
+export const choosingPlaces = (trip: Booked): boolean => !trip.startsOn || !trip.endsOn || openNights(trip).length > 0;
+
+/** Whether nothing is waiting for someone: they've said what they want, if it still matters, looked at every house, and answered every open question and set of dates. */
+export const isReady = (person: Guest & { wants: Wants | string | null }, stays: Stay[], openQuestions: number, dates: number, choosing: boolean): boolean => !isAsked(person) || ((!choosing || !!person.wants) && !waitingFor(stays, person, false).length && !openQuestions && !dates);
 
 // Splitting up. A split is only two things on the plan at the same time with different people in them.
 
@@ -247,9 +250,9 @@ export function continuingOn<I extends Item>(items: I[], person: Guest, day: str
   return items.filter((i) => !!i.day && !!i.lastDay && i.day < day && day <= i.lastDay && !isSkipped(i) && thereOn(person, day)
     && doing(items.filter((o) => o.day === i.day), anytime, i));
 }
-/** Where one of its days falls, for a thing that runs several. "" for anything else. */
-export function spanText(i: Pick<Item, "day" | "lastDay">, day: string): string {
+/** Where one of its days falls, for a thing that runs several, with the time it ends. "" for anything else. */
+export function spanText(i: Pick<Item, "day" | "lastDay" | "until">, day: string): string {
   if (!i.day || !i.lastDay) return "";
-  if (day <= i.day) return `Until ${weekdayText(i.lastDay)}`;
-  return day >= i.lastDay ? "Last day" : `Day ${daysBetween(i.day, day).length} of ${daysBetween(i.day, i.lastDay).length}`;
+  if (day <= i.day) return `Until ${weekdayText(i.lastDay)}${i.until ? ` at ${timeText(i.until)}` : ""}`;
+  return day >= i.lastDay ? (i.until ? `Last day, until ${timeText(i.until)}` : "Last day") : `Day ${daysBetween(i.day, day).length} of ${daysBetween(i.day, i.lastDay).length}`;
 }

@@ -14,6 +14,7 @@ export function Questions() {
   return (
     <>
       <Head title="Questions" back={`#/t/${trip.id}/more`}>{planner && <Btn kind="small dark" onClick={() => setAsking(true)}><Icon name="plus" size={20} />Ask</Btn>}</Head>
+      {order.some((q) => q.settled == null) && trip.people.length > 1 && <p className="soft">Everyone who has answered can see who picked what.</p>}
       {!order.length && <Nothing title="No questions yet"><p>{planner ? "Ask everyone something with a few choices, like where to spend the last night." : "You'll see them here when there's something to decide."}</p></Nothing>}
       <ul className="cards">{order.map((q) => <Ask key={q.id} q={q} />)}</ul>
       {asking && <AskSheet onClose={() => setAsking(false)} />}

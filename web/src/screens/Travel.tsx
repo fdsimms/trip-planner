@@ -1,115 +1,63 @@
-import { isTravel } from "../../../shared/flights.ts";
 import { useState } from "react";
-import { HOWS, type Car, type How, type Item, type Person, type Way } from "../../../shared/types.ts";
+import { HOWS, type Car, type How, type Way } from "../../../shared/types.ts";
 import { daysBetween, weekdayText } from "../../../shared/dates.ts";
-import { hasLeft, isIdea, isSkipped, needsBooking, yourDay } from "../../../shared/rules.ts";
-import { toBook } from "../../../shared/remind.ts";
-import { HOW_NAMES, drivingText, going, legs, mayChangeCar, mayPickDriver, seatsLeft, stillIn } from "../../../shared/travel.ts";
-import { driveText, names, nameOf, timeText, useTrip } from "../ctx.ts";
-import { bookText, bookerText } from "../Booking.tsx";
-import { Face } from "../art.tsx";
-import { Btn, Choice, Field, Head, Icon, Remove, Sheet } from "../ui.tsx";
 import { changed } from "../../../shared/edits.ts";
+import type { Leg } from "../../../shared/legs.ts";
+import { travelParts } from "../../../shared/rides.ts";
+import { hasLeft } from "../../../shared/rules.ts";
+import { HOW_NAMES, drivingText, going, mayChangeCar, mayPickDriver, seatsLeft, stillIn } from "../../../shared/travel.ts";
+import { useTrip } from "../ctx.ts";
+import { newAbout, useSawNews } from "../NewNews.tsx";
+import { Part, RideRow, Riders } from "../Rides.tsx";
+import { Btn, Choice, Field, Head, Icon, Remove, Sheet } from "../ui.tsx";
 import { useOpened } from "../unsaved.ts";
 import { ItemForm, ItemSheet } from "./Days.tsx";
-import { Legs } from "../Legs.tsx";
-import type { Leg } from "../../../shared/legs.ts";
 
-/** Getting there, getting around and getting home. */
-import { FlightLines } from "../Flight.tsx";
+/** Getting there, between the stops, home, and the cars, in the order it happens, with each thing once (the owner's choice, 30 December 2026, over a tab
+ *  each for yours, everyone's and cars, and over keeping "Your way there and home" and "Who gets there when" apart). What goes where is `travelParts`. */
 export function Travel() {
-  const { trip, me, planner, today } = useTrip();
+  const { trip, me, planner } = useTrip();
+  useSawNews(newAbout(trip, "car", "ride"));
   const [open, setOpen] = useState<string | null>(null);
   const [saying, setSaying] = useState<{ person: string; way: Way } | null>(null);
   const [car, setCar] = useState<string | "new" | null>(null);
-  const [adding, setAdding] = useState(false);
-  const [leg, setLeg] = useState<Leg | null>(null);
-  const [way, setWay] = useState<Way>("there");
-  // What's this person's own: what they're in for, or haven't turned down where nothing else is at the same time.
-  const planned = trip.items.filter((i) => !isIdea(i) && !isSkipped(i));
-  const mine = yourDay(planned, me, trip.people).mine;
-  const legsOfMine = mine.filter((i) => isTravel(i.kind));
-  const around = planned.filter((i) => i.kind === "drive" || i.kind === "car");
-  const unbooked = toBook(mine).filter((i) => isTravel(i.kind) || i.kind === "car")[0];
-  // A copy of the trip kept on this phone from before has neither.
+  const [adding, setAdding] = useState<"which" | { day: string; leg?: Leg } | null>(null);
+  // A copy of the trip kept on this phone from before has none.
   const cars = trip.cars ?? [];
-  const { said, quiet } = legs(trip, way);
+  const { parts, around } = travelParts(trip, me.id);
   const shown = trip.items.find((i) => i.id === open);
+  const both = planner && !!trip.startsOn;
+  const list = parts.map((p) => <Part key={p.key} part={p} onOpen={setOpen} onSay={(person, way) => setSaying({ person, way })} onAdd={() => setAdding({ day: p.leg!.day, leg: p.leg })} />);
   return (
     <>
-      <Head title="Travel" sub="Getting there, around and home"><Btn kind="small" onClick={() => setCar("new")}><Icon name="plus" size={20} />Add a car</Btn></Head>
-      {unbooked && <section className="call narrow"><h2>{unbooked.title} isn't booked yet</h2><p>{bookText(unbooked, today)}</p>{unbooked.booker && <p>{bookerText(unbooked, trip)}</p>}{planner && <Btn kind="dark" onClick={() => setOpen(unbooked.id)}>I've booked it</Btn>}</section>}
-      <div className="split">
-        <div className="stack">
-          <Legs onOpen={setOpen} onAdd={setLeg} />
-          <section><h2>Your way there and home</h2>
+      <Head title="Travel"><Btn kind="small" onClick={() => (both ? setAdding("which") : setCar("new"))}><Icon name="plus" size={20} />{both ? "Add" : "Add a car"}</Btn></Head>
+      {!cars.length && !around.length ? <div className="stack narrow">{list}</div> : (
+        <div className="split">
+          {list.length > 0 && <div className="stack">{list}</div>}
+          <section><h2>Getting around</h2>
             <ul className="rows">
-              <MyWay way="there" onClick={() => setSaying({ person: me.id, way: "there" })} />
-              {legsOfMine.map((i) => <PlanRow key={i.id} item={i} onClick={() => setOpen(i.id)} />)}
-              <MyWay way="home" onClick={() => setSaying({ person: me.id, way: "home" })} />
+              {around.map((r) => <RideRow key={r.key} ride={r} day={null} onOpen={setOpen} onSay={() => {}} />)}
+              {cars.map((c) => <CarRow key={c.id} car={c} onChange={() => setCar(c.id)} />)}
             </ul>
-          </section>
-          <section className="stack tight"><h2>{way === "there" ? "Who gets there when" : "Who leaves when"}</h2>
-            <Choice value={way} options={[["there", "Getting there"], ["home", "Going home"]]} onChange={setWay} />
-            <ul className="rows">
-              {said.map((l) => (
-                <li key={`${l.day} ${l.at} ${l.how} ${l.planned}`} className="line leg">
-                  <Faces people={l.people} />
-                  <span className="grow"><b>{names(l.people.map((p) => p.name))}</b><span className="soft">{HOW_NAMES[l.how]}</span>{l.day && <span className="soft">{weekdayText(l.day)}</span>}{l.planned && <span className="soft">From the plan</span>}</span>
-                  {l.at && <time>{timeText(l.at)}</time>}
-                </li>
-              ))}
-              {quiet.length > 0 && <li className="line"><Faces people={quiet} /><span className="grow"><b>{names(quiet.map((p) => p.name))}</b><span className="soft">{quiet.length === 1 ? "Hasn't said" : "Haven't said"}</span></span></li>}
-            </ul>
-            {planner && trip.people.length > 1 && <Btn kind="ghost" onClick={() => setSaying({ person: trip.people.find((p) => p.id !== me.id)!.id, way })}>Say it for someone else</Btn>}
           </section>
         </div>
-        <section className="stack tight"><h2>Getting around</h2>
-          {!cars.length && !around.length && <p className="soft">No cars or drives yet. Add a car so people can see who's in it.</p>}
-          <ul className="rows">
-            {cars.map((c) => <CarRow key={c.id} car={c} onChange={() => setCar(c.id)} />)}
-            {around.map((i) => <PlanRow key={i.id} item={i} onClick={() => setOpen(i.id)} />)}
-          </ul>
-          {planner && trip.startsOn && <Btn kind="ghost" onClick={() => setAdding(true)}>Add a flight, train or drive to the plan</Btn>}
-        </section>
-      </div>
+      )}
       {shown && <ItemSheet item={shown} onClose={() => setOpen(null)} />}
       {saying && <WaySheet key={`${saying.person} ${saying.way}`} {...saying} onPick={(person) => setSaying({ ...saying, person })} onClose={() => setSaying(null)} />}
+      {adding === "which" && <Sheet title="What do you want to add?" unsaved={false} onClose={() => setAdding(null)}>
+        <div className="stack tight">
+          <Btn onClick={() => setAdding({ day: trip.startsOn! })}>A flight, train or drive</Btn>
+          <Btn onClick={() => { setAdding(null); setCar("new"); }}>A car people can ride in</Btn>
+        </div>
+      </Sheet>}
+      {adding && adding !== "which" && <ItemForm day={adding.day} kind="flight" leg={adding.leg} onClose={() => setAdding(null)} />}
       {car && <CarSheet car={cars.find((c) => c.id === car)} onClose={() => setCar(null)} />}
-      {leg && <ItemForm day={leg.day} kind="flight" leg={leg} onClose={() => setLeg(null)} />}
-      {adding && <ItemForm day={trip.startsOn} kind="flight" onClose={() => setAdding(false)} />}
     </>
-  );
-
-  function PlanRow({ item: i, onClick }: { item: Item; onClick: () => void }) {
-    return (
-      <li><button type="button" className={`line wraps ${i.status}`} onClick={onClick}>
-        <span className={`dot ${i.kind}`}><Icon name={i.kind} size={20} /></span>
-        <span className="grow"><b>{i.title}</b>{i.day && <span className="soft">{weekdayText(i.day)}</span>}{isTravel(i.kind) ? <FlightLines item={i} leaves /> : i.at && <span className="soft">{timeText(i.at)}{i.until ? ` to ${timeText(i.until)}` : ""}</span>}{i.driveMinutes ? <span className="soft">{driveText(i.driveMinutes)} of driving</span> : null}{i.confirmation && <span className="soft">Confirmation {i.confirmation}</span>}</span>
-        {needsBooking(i) && <span className="tag no">To book</span>}
-      </button></li>
-    );
-  }
-}
-
-const Faces = ({ people, size = 36 }: { people: Person[]; size?: number }) => <span className="faces">{people.map((p) => <Face key={p.id} person={p} size={size} />)}</span>;
-
-function MyWay({ way, onClick }: { way: Way; onClick: () => void }) {
-  const { trip, me } = useTrip();
-  const t = going(trip, me, way);
-  return (
-    <li><button type="button" className="line wraps" onClick={onClick}>
-      <span className="dot"><Icon name="travel" size={20} /></span>
-      <span className="grow"><b>{way === "there" ? "Getting there" : "Going home"}</b>
-        {t ? <><span className="soft">{HOW_NAMES[t.how]}</span>{t.day && <span className="soft">{weekdayText(t.day)}</span>}{t.at && <span className="soft">{timeText(t.at)}</span>}{t.note && <span className="soft">{t.note}</span>}{t.from && <span className="soft">From {t.from.title} on the plan</span>}</> : <span className="soft">You haven't said</span>}
-      </span>
-      <span className="see">{t ? "Change" : "Say how"}</span>
-    </button></li>
   );
 }
 
 function WaySheet({ person, way, onPick, onClose }: { person: string; way: Way; onPick: (person: string) => void; onClose: () => void }) {
-  const { trip, me, act } = useTrip();
+  const { trip, me, planner, act } = useTrip();
   const p = trip.people.find((x) => x.id === person) ?? me;
   const t = going(trip, p, way);
   const stored = (way === "there" ? (p.arrives ?? trip.startsOn) : (p.leaves ?? trip.endsOn)) ?? "";
@@ -124,7 +72,7 @@ function WaySheet({ person, way, onPick, onClose }: { person: string; way: Way; 
   const what = way === "there" ? "Getting there" : "Going home";
   return (
     <Sheet title={p.id === me.id ? what : `${what}: ${p.name}`} unsaved={edited} onClose={onClose}>
-      {p.id !== me.id && <label className="field"><span className="label">Who</span><select value={p.id} onChange={(e) => onPick(e.target.value)}>{trip.people.filter((x) => x.id !== me.id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>}
+      {planner && trip.people.length > 1 && <label className="field"><span className="label">Who</span><select value={p.id} onChange={(e) => onPick(e.target.value)}>{trip.people.map((x) => <option key={x.id} value={x.id}>{x.id === me.id ? "You" : x.name}</option>)}</select></label>}
       <Choice label="How?" value={f.how} options={HOWS.map((h) => [h, HOW_NAMES[h]] as const)} onChange={(how) => setF({ ...f, how })} />
       {trip.startsOn && trip.endsOn && <label className="field"><span className="label">{way === "there" ? "Which day do you get there?" : "Which day do you leave?"}</span><select value={f.day} onChange={(e) => setF({ ...f, day: e.target.value })}>{daysBetween(trip.startsOn, trip.endsOn).map((d) => <option key={d} value={d}>{weekdayText(d)}</option>)}</select></label>}
       <Field label={way === "there" ? "What time do you get there?" : "What time do you leave?"} optional type="time" value={f.at} onChange={(e) => setF({ ...f, at: e.target.value })} />
@@ -141,15 +89,12 @@ function CarRow({ car, onChange }: { car: Car; onChange: () => void }) {
   const left = seatsLeft(car, trip.people, there.day);
   const riding = car.riders.includes(me.id);
   return (
-    <li className="stack tight">
-      <div className="line"><span className="dot car"><Icon name="car" size={20} /></span>
-        <span className="grow"><b>{car.title}</b><span className="soft">{drivingText(car, trip.people, there.day)}</span>{car.note && <span className="soft">{car.note}</span>}<span className="soft">{left ? `${left} ${left === 1 ? "seat" : "seats"} open` : "Full"}</span></span>
-      </div>
-      {inIt.length > 0 && <div className="row"><Faces people={inIt} size={28} /><span className="soft">{names(inIt.map((p) => p.name))}</span></div>}
-      <div className="row">
-        {car.driver !== me.id && !hasLeft(me, there.day) && (riding || left > 0) && <Btn kind="small" onClick={() => act("PUT", `/cars/${car.id}/riding`, { riding: !riding })}>{riding ? "Get out" : "Get in"}</Btn>}
-        {mayChangeCar(car, me.id, planner) && <Btn kind="ghost" onClick={onChange}>Change this car</Btn>}
-      </div>
+    <li className="line"><span className="dot car"><Icon name="car" size={20} /></span>
+      <span className="grow"><b>{car.title}</b><span className="soft">{drivingText(car, trip.people, there.day)}</span>{car.note && <span className="soft">{car.note}</span>}<span className="soft">{left ? `${left} ${left === 1 ? "seat" : "seats"} open` : "Full"}</span>
+        {inIt.length > 0 && <Riders people={inIt} />}
+        {mayChangeCar(car, me.id, planner) && <span className="block"><Btn kind="ghost small" onClick={onChange}>Change this car</Btn></span>}
+      </span>
+      {car.driver !== me.id && !hasLeft(me, there.day) && (riding || left > 0) && <Btn kind="small" onClick={() => act("PUT", `/cars/${car.id}/riding`, { riding: !riding })}>{riding ? "Get out" : "Get in"}</Btn>}
     </li>
   );
 }

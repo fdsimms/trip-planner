@@ -3,7 +3,8 @@ import { StopHeading } from "../Stops.tsx";
 import { useState, type ReactNode } from "react";
 import type { Item, PackItem, Person, Travel, TripView } from "../../../shared/types.ts";
 import { addDays, daysBetween, weekdayText, zoneCity } from "../../../shared/dates.ts";
-import { aboardDuring, needsBooking, nowhereToSleep, stayOn, thereOn, yourDay, landingsOn, continuingOn, spanText } from "../../../shared/rules.ts";
+import { stillToBook } from "../../../shared/remind.ts";
+import { aboardDuring, nowhereToSleep, stayOn, thereOn, yourDay, landingsOn, continuingOn, spanText } from "../../../shared/rules.ts";
 import { arrivesWord, duringText, endsAfter, isTravel } from "../../../shared/flights.ts";
 import { FlightLines } from "../Flight.tsx";
 import { datesText, driveText, go, names, nameOf, timeText, useTrip } from "../ctx.ts";
@@ -60,7 +61,7 @@ function theirWay(trip: TripView, who: Person, way: Travel["way"], day: string) 
 }
 
 function Plan({ who, short, codes, call }: { who: Person; short: boolean; codes: boolean; call: string }) {
-  const { trip: all, me: reader } = useTrip();
+  const { trip: all, me: reader, there } = useTrip();
   // Somebody else's says what they'd see in the app, so a place only planners see isn't on it.
   const trip = who === reader ? all : { ...all, stays: all.stays.filter((s) => s.shown) }, me = who;
   const aboard = (i: Item) => aboardDuring(trip.items, me, trip.people, i);
@@ -68,11 +69,11 @@ function Plan({ who, short, codes, call }: { who: Person; short: boolean; codes:
     <Row key={i.id} time={i.at ? timeText(i.at) : ""} name={i.title}>
       {!isFirm(i) && <span className="block">{STATUS_NAMES[i.status]}</span>}
       {aboard(i) && <span className="block">{duringText(aboard(i)!.kind)}</span>}
-      {needsBooking(i) && <span className="block">Still to book</span>}
-      {needsBooking(i) && i.booker && <span className="block">{bookerText(i, trip)}</span>}
+      {stillToBook(i, there.day) && <span className="block">Still to book</span>}
+      {stillToBook(i, there.day) && i.booker && <span className="block">{bookerText(i, trip)}</span>}
       {i.lastDay && <span className="block">{spanText(i, i.day!)}</span>}
       {!short && <>
-        {isTravel(i.kind) ? <FlightLines item={i} block /> : i.until && <span className="block">Until {timeText(i.until)}{endsAfter(i) ? " the next day" : ""}</span>}
+        {isTravel(i.kind) ? <FlightLines item={i} block /> : i.until && !i.lastDay && <span className="block">Until {timeText(i.until)}{endsAfter(i) ? " the next day" : ""}</span>}
         {i.place && <span className="block">{i.place}</span>}
         {!!i.driveMinutes && <span className="block">{driveText(i.driveMinutes)} of driving</span>}
         {i.note && <span className="block pre">{i.note}</span>}

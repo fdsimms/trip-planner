@@ -14,11 +14,11 @@ it("splits to the cent and always adds up to zero", () => {
 });
 it("settles in few payments, and paying back settles it", () => {
   const costs = [cost("a", 9000, ["a", "b", "c"]), cost("b", 3000, ["a", "b", "c"])];
-  expect(settleUp(costs)).toEqual([{ from: "c", to: "a", cents: 4000, currency: "CAD" }, { from: "b", to: "a", cents: 1000, currency: "CAD" }]);
-  expect(settleUp([...costs, cost("c", 4000, ["a"], { payback: true }), cost("b", 1000, ["a"], { payback: true })])).toEqual([]);
+  expect(settleUp(costs, {})).toEqual([{ from: "c", to: "a", cents: 4000, currency: "CAD" }, { from: "b", to: "a", cents: 1000, currency: "CAD" }]);
+  expect(settleUp([...costs, cost("c", 4000, ["a"], { payback: true }), cost("b", 1000, ["a"], { payback: true })], {})).toEqual([]);
 });
 it("never asks anyone for a few cents", () => {
-  expect(settleUp([cost("a", 100, ["a", "b", "c"]), cost("b", 33, ["a"], { payback: true }), cost("c", 33, ["a"], { payback: true })])).toEqual([]);
+  expect(settleUp([cost("a", 100, ["a", "b", "c"]), cost("b", 33, ["a"], { payback: true }), cost("c", 33, ["a"], { payback: true })], {})).toEqual([]);
 });
 it("reads an amount the way it was typed, with a comma or a point", () => {
   for (const [typed, cents] of [["45", 4500], ["72.50", 7250], ["72,50", 7250], ["72,5", 7250], ["72.5", 7250], ["1234,50", 123450], ["$1,200.50", 120050], ["1,200", 120000], ["1 200,50", 120050], ["1.200,50", 120050], ["1,234,567.89", 123456789], ["0,99", 99], ["0", 0], ["19.99", 1999]] as const) expect([typed, toCents(typed)]).toEqual([typed, cents]);
@@ -35,19 +35,19 @@ it("counts a debt as paid once, whoever marks it", async () => {
   await paid(t.pat);
   // Robin's page still says it's owed.
   await paid(t.robin);
-  expect([await back(), settleUp((await t.view(t.lee)).costs)]).toEqual([1, []]);
+  expect([await back(), settleUp((await t.view(t.lee)).costs, {})]).toEqual([1, []]);
   // The same amount owed again is a new debt, and so is paying part of a bigger one twice.
   await buy(4000);
   await paid(t.robin);
   await buy(8000);
   await paid(t.pat);
   await paid(t.pat);
-  expect([await back(), settleUp((await t.view(t.lee)).costs)]).toEqual([4, []]);
+  expect([await back(), settleUp((await t.view(t.lee)).costs, {})]).toEqual([4, []]);
   const one = cost(pat, 4000, [robin], { payback: true });
-  expect([alreadyPaid([one], { ...one, cents: 3000 }), alreadyPaid([one], { ...one, currency: "USD" }), alreadyPaid([one], { ...one, paidBy: lee }), alreadyPaid([one], one)]).toEqual([false, false, false, true]);
+  expect([alreadyPaid([one], { ...one, cents: 3000 }, {}), alreadyPaid([one], { ...one, currency: "USD" }, {}), alreadyPaid([one], { ...one, paidBy: lee }, {}), alreadyPaid([one], one, {})]).toEqual([false, false, false, true]);
 });
 it("keeps Canadian and US dollars apart", () => {
-  expect(settleUp([cost("a", 100, ["b"]), cost("b", 100, ["a"], { currency: "USD" })])).toEqual([{ from: "b", to: "a", cents: 100, currency: "CAD" }, { from: "a", to: "b", cents: 100, currency: "USD" }]);
+  expect(settleUp([cost("a", 100, ["b"]), cost("b", 100, ["a"], { currency: "USD" })], {})).toEqual([{ from: "b", to: "a", cents: 100, currency: "CAD" }, { from: "a", to: "b", cents: 100, currency: "USD" }]);
 });
 it("keeps someone's part of a cost when a page from before asks to take them off, and only lets who added it delete it", async () => {
   const t = await trip();
@@ -55,7 +55,7 @@ it("keeps someone's part of a cost when a page from before asks to take them off
   const id = (await t.view(t.pat)).costs[0].id;
   expect((await t.pat.call("DELETE", `${t.T}/costs/${id}`)).status).toBe(403);
   await t.robin.ok("DELETE", `${t.T}/people/${t.ids.pat}`);
-  expect(settleUp((await t.view(t.lee)).costs)).toEqual([{ from: t.ids.pat, to: t.ids.lee, cents: 3000, currency: "CAD" }]);
+  expect(settleUp((await t.view(t.lee)).costs, {})).toEqual([{ from: t.ids.pat, to: t.ids.lee, cents: 3000, currency: "CAD" }]);
   await t.lee.ok("DELETE", `${t.T}/costs/${id}`);
 });
 it("finds the spot in what's pasted from Google Maps", () => {

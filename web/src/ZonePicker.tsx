@@ -3,10 +3,10 @@ import { addDays, daysBetween, weekdayText, zoneCity } from "../../shared/dates.
 import type { TimeChange } from "../../shared/types.ts";
 import { Btn, Icon } from "./ui.tsx";
 
-/** "Halifax, Atlantic Time": the city tells them apart, and the name is what people call it. */
+/** "Halifax, Atlantic Time": the city tells them apart, and the name is what people call it now, since a place can have changed zones. */
 function zoneText(zone: string) {
   const city = zoneCity(zone);
-  const name = new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "longGeneric" }).formatToParts(0).find((p) => p.type === "timeZoneName")?.value;
+  const name = new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "longGeneric" }).formatToParts(new Date()).find((p) => p.type === "timeZoneName")?.value;
   return name ? `${city}, ${name}` : city;
 }
 

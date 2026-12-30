@@ -1,5 +1,5 @@
+import { settled } from "../settled.ts";
 import { useState } from "react";
-import { settleUp } from "../../../shared/costs.ts";
 import { datesLeft } from "../../../shared/when.ts";
 import { myQuestions } from "../../../shared/asked.ts";
 import { money } from "../../../shared/parts.ts";
@@ -8,24 +8,27 @@ import { Btn, Field, Head } from "../ui.tsx";
 import { useUnsaved } from "../unsaved.ts";
 import { Face } from "../art.tsx";
 import { LineLink } from "../Lines.tsx";
+import { entriesOf } from "../ChangeRow.tsx";
 
 // The faces that fit across a small phone. Past this, the last circle says how many more.
 const FACES = 7;
 
 export function More() {
-  const { trip, me, planner } = useTrip();
+  const { trip, me, planner, there } = useTrip();
   const T = `#/t/${trip.id}`;
   const open = myQuestions(trip).length;
   const needed = trip.packing.filter((p) => !p.mine && !p.buy && !p.broughtBy).length;
-  const mine = settleUp(trip.costs).filter((o) => o.from === me.id || o.to === me.id);
+  const settling = settled(trip), mine = settling.owes.filter(settling.mine);
   // Dates being asked about are a reason for the dot on the More tab, so they get a row here that says so.
   const asked = !!trip.startsOn && datesLeft(trip, me).length > 0;
+  const fresh = entriesOf(trip, trip.changes ?? [], trip.news ?? [], there.day).length;
   const rows: { page: string; name: string; note?: string; yours?: boolean }[] = [
     ...(asked ? [{ page: "dates", name: "Trip dates", note: "Say which dates work for you", yours: true }] : []),
     { page: "questions", name: "Questions", note: open ? `${open} waiting for you` : "", yours: open > 0 },
     { page: "packing", name: "Lists", note: needed ? `${needed} ${needed === 1 ? "thing" : "things"} nobody is bringing yet` : "To bring and to buy" },
     { page: "costs", name: "Costs", note: mine.length === 1 ? (mine[0].from === me.id ? `You owe ${money(mine[0].cents, mine[0].currency)}` : `You're owed ${money(mine[0].cents, mine[0].currency)}`) : mine.length ? "Not even yet" : "" },
     { page: "notes", name: "Good to know" },
+    { page: "changes", name: "What changed", note: fresh ? `${fresh} new since you last looked` : "" },
     ...(trip.sendsIn ? [{ page: "send", name: "Send things in", note: trip.sent?.length ? `${trip.sent.length} waiting` : "Forward a booking or a screenshot" }] : []),
     // Planners have the dates in Trip settings. Everyone else has no settings, so theirs stay here.
     ...(!planner && !asked ? [{ page: "dates", name: "Trip dates", note: datesText(trip) }] : []),

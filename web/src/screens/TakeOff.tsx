@@ -34,9 +34,9 @@ export function TakeOff({ id }: { id?: string }) {
             const pays = !out.includes(c.id);
             return (
               <li key={c.id} className="stack tight">
-                <div><b className="block">{c.title}</b><span className="soft">{c.paidBy === me.id ? "You" : nameOf(trip, c.paidBy)} paid {money(c.cents, c.currency)}</span></div>
+                <div><b className="block">{c.title}</b><span className="soft">{c.paidBy === me.id ? "You" : nameOf(trip, c.paidBy)} {c.cents < 0 ? "got back" : "paid"} {money(Math.abs(c.cents), c.currency)}</span></div>
                 <div className="choice" role="group" aria-label={c.title}>
-                  <button type="button" aria-pressed={pays} onClick={() => setOut(out.filter((x) => x !== c.id))}>{p.name} pays {amount(shares(c).get(p.id) ?? 0, c.currency)}</button>
+                  <button type="button" aria-pressed={pays} onClick={() => setOut(out.filter((x) => x !== c.id))}>{p.name} {c.cents < 0 ? "gets" : "pays"} {amount(Math.abs(shares(c).get(p.id) ?? 0), c.currency)}</button>
                   <button type="button" aria-pressed={!pays} onClick={() => setOut([...out.filter((x) => x !== c.id), c.id])}>{p.name} doesn't</button>
                 </div>
                 {!pays && <p className="soft">{othersPay(c, p, me.id, (x) => nameOf(trip, x))}</p>}
@@ -47,7 +47,7 @@ export function TakeOff({ id }: { id?: string }) {
         {sums.length > 0 && <div className="note" role="status">{sums.map((s) => (
           <dl key={s.currency} className="sums">
             <div><dt>{p.name}'s part</dt><dd>{money(s.part, s.currency)}</dd></div>
-            {s.paid !== 0 && <div><dt>{s.paid > 0 ? `${p.name} already paid` : `${p.name} was paid back`}</dt><dd>{money(Math.abs(s.paid), s.currency)}</dd></div>}
+            {s.paid !== 0 && <div><dt>{s.paid > 0 ? `${p.name} already paid` : `${p.name} got back`}</dt><dd>{money(Math.abs(s.paid), s.currency)}</dd></div>}
             <div className="last"><dt>{p.name} {s.left < 0 ? "gets back" : "owes"}</dt><dd>{money(Math.abs(s.left), s.currency)}</dd></div>
           </dl>
         ))}</div>}

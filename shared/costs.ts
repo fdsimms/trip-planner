@@ -1,7 +1,8 @@
 import { money } from "./parts.ts";
 import { hasLeft, share, sleepers } from "./rules.ts";
 import { payers } from "./asked.ts";
-import { CURRENCIES, CURRENCY_NAMES, type Away, type Cost, type Currency, type TripView, type UsesApp } from "./types.ts";
+import type { Purses } from "./purse.ts";
+import { CURRENCIES, CURRENCY_NAMES, WHOLE_ONLY, type Away, type Cost, type Currency, type Planned, type Stay, type TripView, type UsesApp } from "./types.ts";
 
 export interface Owes {
   from: string;
@@ -22,7 +23,9 @@ export function toCents(typed: string): number | null {
 }
 
 /** The smallest amount of a currency, in cents. There's nothing smaller than a yen. */
-export const unitOf = (currency: Currency): number => (currency === "JPY" ? 100 : 1);
+export const unitOf = (currency: Currency): number => (WHOLE_ONLY.includes(currency) ? 100 : 1);
+/** The most that can be typed: a hundred million, because a house for a week is tens of millions of dong. */
+export const MOST_CENTS = 10_000_000_000;
 
 /** Why an amount can't be in this currency, or null when it can. */
 export const amountProblem = (cents: number, currency: Currency): string | null => (cents % unitOf(currency) ? `${CURRENCY_NAMES[currency]} don't come in parts. Type a whole number.` : null);
@@ -42,9 +45,15 @@ export function offeredCurrencies(trip: Partial<Pick<TripView, "planned" | "curr
   return CURRENCIES.filter((c) => picked.has(c));
 }
 
+/** What a new amount is probably in: what the trip's last cost was in, or its last place with a price. */
+export const likelyCurrency = (trip: Parameters<typeof offeredCurrencies>[0]): Currency => trip.costs[0]?.currency ?? trip.stays.filter((s) => s.totalCents != null).at(-1)?.currency ?? offeredCurrencies(trip)[0];
+
+const turned = (amounts: Record<string, number>) => Object.fromEntries(Object.entries(amounts).map(([id, n]) => [id, -n]));
 /** What each person it was for owes of one cost: their own amount where one was typed, and an even part of the rest for
  *  everyone else. What doesn't divide go one each to the first few, so nothing is lost to rounding. */
 export function shares({ cents, split, amounts, currency }: Pick<Cost, "cents" | "split" | "amounts" | "currency">): Map<string, number> {
+  // Money that came back is shared the way it was paid.
+  if (cents < 0) return new Map([...shares({ cents: -cents, split, amounts: turned(amounts), currency })].map(([id, n]) => [id, -n]));
   const out = new Map(split.filter((id) => id in amounts).map((id) => [id, amounts[id]]));
   const rest = split.filter((id) => !(id in amounts)).sort();
   const unit = unitOf(currency);
@@ -55,6 +64,7 @@ export function shares({ cents, split, amounts, currency }: Pick<Cost, "cents" |
 
 /** Why the typed amounts don't work for this cost, or null when they do. */
 export function amountsProblem({ cents, split, amounts, currency }: Pick<Cost, "cents" | "split" | "amounts" | "currency">): string | null {
+  if (cents < 0) return amountsProblem({ cents: -cents, split, amounts: turned(amounts), currency })?.replace(/ paid\.$/, " that came back.") ?? null;
   const parts = [cents, ...Object.values(amounts)].map((n) => amountProblem(n, currency)).find(Boolean);
   if (parts) return parts;
   const typed = Object.values(amounts).reduce((a, b) => a + b, 0);
@@ -75,11 +85,18 @@ export function balances(costs: Cost[], currency: Cost["currency"]): Map<string,
   return out;
 }
 
+/** The same with whoever shares money counted as one, under the person who stands for them. */
+function pursed(costs: Cost[], currency: Cost["currency"], purses: Purses): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const [id, n] of balances(costs, currency)) out.set(purses[id] ?? id, (out.get(purses[id] ?? id) ?? 0) + n);
+  return out;
+}
+
 /** Who pays whom to be even, in few payments. Each currency is settled by itself, since nobody agreed on a rate. */
-export function settleUp(costs: Cost[]): Owes[] {
+export function settleUp(costs: Cost[], purses: Purses): Owes[] {
   const out: Owes[] = [];
   for (const currency of CURRENCIES) {
-    const all = [...balances(costs, currency)].sort(([a], [b]) => a.localeCompare(b));
+    const all = [...pursed(costs, currency, purses)].sort(([a], [b]) => a.localeCompare(b));
     const owed = all.filter(([, n]) => n > 0).map(([id, n]) => ({ id, n }));
     const owing = all.filter(([, n]) => n < 0).map(([id, n]) => ({ id, n: -n }));
     while (owed.length && owing.length) {
@@ -102,18 +119,21 @@ export function settleUp(costs: Cost[]): Owes[] {
  * them can mark it, on pages that don't know about each other. An amount settleUp names is all one of them had left, so
  * once it's paid there isn't that much between them, unless something new was bought.
  */
-export function alreadyPaid(costs: Cost[], { paidBy, split: [to], cents, currency }: Pick<Cost, "paidBy" | "split" | "cents" | "currency">): boolean {
-  if (!costs.some((c) => c.payback && c.paidBy === paidBy && c.split[0] === to && c.cents === cents && c.currency === currency)) return false;
-  const now = balances(costs, currency);
-  return Math.min(-(now.get(paidBy) ?? 0), now.get(to) ?? 0) < cents;
+export function alreadyPaid(costs: Cost[], { paidBy, split, cents, currency }: Pick<Cost, "paidBy" | "split" | "cents" | "currency">, purses: Purses): boolean {
+  const as = (id: string) => purses[id] ?? id, [from, to] = [as(paidBy), as(split[0])];
+  if (!costs.some((c) => c.payback && as(c.paidBy) === from && as(c.split[0]) === to && c.cents === cents && c.currency === currency)) return false;
+  const now = pursed(costs, currency, purses);
+  return Math.min(-(now.get(from) ?? 0), now.get(to) ?? 0) < cents;
 }
 
 export interface PlannedLine {
   /** The planned cost's id, or the house's. */
   id: string;
   title: string;
-  /** All of it. */
+  /** What's still to be paid of it. */
   cents: number;
+  /** What was paid of a house already. */
+  paid: number;
   currency: Cost["currency"];
   /** Who it's for, on the trip now. */
   people: string[];
@@ -134,20 +154,39 @@ export function newSplit(trip: { endsOn: string | null; people: (Away & { id: st
   return { split: all.filter((p) => everyone || !out.includes(p)).map((p) => p.id), left: everyone ? [] : out.map((p) => p.name) };
 }
 
-/** Everything the trip is expected to cost: what a planner put down, and the price of each booked house everyone can see. */
-export function plannedLines(trip: Partial<Pick<TripView, "planned">> & Pick<TripView, "stays" | "people">): PlannedLine[] {
+/** What's left to pay of a place. One paid in another currency, as a card often is, can't be taken off its price, so then it's all paid. */
+export function leftToPay(stay: Pick<Stay, "id" | "totalCents" | "currency">, costs: Cost[]): number {
+  const paid = costs.filter((c) => c.stayId === stay.id);
+  return paid.some((c) => c.currency !== stay.currency) ? 0 : Math.max(0, (stay.totalCents ?? 0) - paid.reduce((n, c) => n + c.cents, 0));
+}
+/** An amount split the way these parts are, down to the last cent. */
+export function inParts(parts: Record<string, number>, cents: number, currency: Currency): Record<string, number> {
+  const unit = unitOf(currency), all = Object.values(parts).reduce((a, b) => a + b, 0);
+  if (!all) return {};
+  const out = Object.entries(parts).map(([id, n]) => { const exact = (cents * n) / all / unit; return { id, n: Math.floor(exact), over: exact % 1 }; });
+  const spare = Math.round(cents / unit) - out.reduce((a, b) => a + b.n, 0);
+  for (const x of [...out].sort((a, b) => b.over - a.over || a.id.localeCompare(b.id)).slice(0, spare)) x.n++;
+  return Object.fromEntries(out.map((x) => [x.id, x.n * unit]));
+}
+
+/** Everything the trip is still expected to cost: what a planner put down, and what's left of the price of each booked house everyone can see. */
+export function plannedLines(trip: Partial<Pick<TripView, "planned">> & Pick<TripView, "stays" | "people" | "costs">): PlannedLine[] {
   const all = payers(trip.people).map((p) => p.id);
-  const houses = trip.stays.filter((s) => s.booked && s.shown && s.totalCents).map((s) => {
+  const houses = trip.stays.filter((s) => s.booked && s.shown && leftToPay(s, trip.costs)).map((s) => {
+    const cents = leftToPay(s, trip.costs);
     const people = payers(sleepers(s, trip.people)).map((p) => p.id);
-    return { id: s.id, title: s.title, cents: s.totalCents!, currency: s.currency, people, each: null, house: true, parts: Object.fromEntries(people.map((id) => [id, share(s, trip.people, id)!.cents])) };
+    return { id: s.id, title: s.title, cents, paid: s.totalCents! - cents, currency: s.currency, people, each: null, house: true, parts: inParts(Object.fromEntries(people.map((id) => [id, share(s, trip.people, id)!.cents])), cents, s.currency) };
   });
   // A copy kept on a phone from before has none.
   const own = (trip.planned ?? []).map((p) => {
     const people = p.split.length ? p.split : all;
-    return { id: p.id, title: p.title, cents: p.each ? p.cents * people.length : p.cents, currency: p.currency, people, each: p.each ? p.cents : null, house: false, parts: null };
+    return { id: p.id, title: p.title, cents: p.each ? p.cents * people.length : p.cents, paid: 0, currency: p.currency, people, each: p.each ? p.cents : null, house: false, parts: null };
   });
   return [...houses, ...own];
 }
+
+/** What's left of something planned once this much of it is paid. */
+export const leftOfPlanned = (p: Planned, people: Parameters<typeof payers>[0], paid: number): number => Math.max(0, (p.each ? p.cents * (p.split.length || payers(people).length) : p.cents) - paid);
 
 /** One person's part of what's planned, in each currency there's any of. It's an estimate, so it's rounded. */
 export function plannedShare(lines: PlannedLine[], person: string): { currency: Cost["currency"]; cents: number }[] {

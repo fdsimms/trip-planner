@@ -1,8 +1,8 @@
+import { settled } from "../settled.ts";
 import type { ReactNode } from "react";
 import { addDays, dayText, daysBetween, rangeText, runs, weekdayText } from "../../../shared/dates.ts";
 import { isIdea, leftOut, nightNow, nowhereToSleep, openNights, planProblems, stayProblems, hasPlan } from "../../../shared/rules.ts";
 import { bestFirst, datesLeft, isOver } from "../../../shared/when.ts";
-import { settleUp } from "../../../shared/costs.ts";
 import { noDriver, nobodyBrings, onlyTheirs, ridingText } from "../../../shared/off.ts";
 import { money } from "../../../shared/parts.ts";
 import { draftLine } from "../../../shared/sent.ts";
@@ -87,8 +87,8 @@ function ForYou() {
   }
   // Someone who said they aren't coming anymore, for a planner to take off the trip. Both of these are the first thing to do.
   if (planner) for (const p of trip.people.filter((x) => x.leaving != null && x.id !== me.id)) todo.unshift({ title: `${p.name} isn't coming anymore`, text: p.leaving ? `“${p.leaving}”` : "Work out the costs, and see what else changes.", label: `Take ${p.name} off the trip`, href: `${T}/off/${p.id}` });
-  const owe = isOver(trip, today) ? settleUp(trip.costs).filter((o) => o.from === me.id) : [];
-  for (const o of owe) todo.push({ title: `You owe ${nameOf(trip, o.to)} ${money(o.cents, o.currency)}`, text: "Once you've paid, mark it so everyone knows.", label: "See the costs", href: `${T}/costs` });
+  const { owes, who } = settled(trip), owe = isOver(trip, today) ? owes.filter((o) => o.from === me.id) : [];
+  for (const o of owe) todo.push({ title: `${who(me.id, true)} owe ${who(o.to)} ${money(o.cents, o.currency)}`, text: "Once you've paid, mark it so everyone knows.", label: "See the costs", href: `${T}/costs` });
   const [first, ...rest] = todo;
   if (!first) return (trip.startsOn && today >= trip.startsOn) || (planner && !trip.stays.length) ? null : <p className="note good"><b>Nothing needed from you.</b></p>;
   return (
@@ -181,7 +181,7 @@ function Planning() {
   const empty = days.filter((d) => !hasPlan(trip.items, d)).length;
   const ideas = trip.items.filter(isIdea).length;
   const lines: [string, string, ...string[]][] = [
-    ...(!days.length ? [["dates", choices.length ? `${choices.length} ${choices.length === 1 ? "set" : "sets"} of dates to choose from` : "No dates to choose from yet", top?.answers.length ? `Best so far: ${rangeText(top.from, top.to)}` : ""], ["houses", trip.stays.length ? `${trip.stays.length} ${trip.stays.length === 1 ? "place" : "places"} to stay to look at` : "No places to stay yet", ""]] as [string, string, string][] : [["houses", open.length ? `${nights - open.length} of ${nights} nights booked` : "Every night is booked", ...(open.length ? [`Nowhere yet: ${nightsText(open)}`] : missing.length ? [] : [[...new Set(trip.stays.filter((s) => s.booked).map((s) => s.town || s.title))].join(", then ")]), ...missing]] as [string, string, ...string[]][]),
+    ...(!days.length ? [["dates", choices.length ? `${choices.length} ${choices.length === 1 ? "set" : "sets"} of dates to choose from` : "No dates to choose from yet", top?.answers.length ? `Best so far: ${rangeText(top.from, top.to)}` : ""], ["houses", trip.stays.length ? `${trip.stays.length} ${trip.stays.length === 1 ? "place" : "places"} to stay to look at` : "No places to stay yet", ""]] as [string, string, string][] : !nights && !trip.stays.length ? [] : [["houses", open.length ? `${nights - open.length} of ${nights} nights booked` : "Every night is booked", ...(open.length ? [`Nowhere yet: ${nightsText(open)}`] : missing.length ? [] : [[...new Set(trip.stays.filter((s) => s.booked).map((s) => s.town || s.title))].join(", then ")]), ...missing]] as [string, string, ...string[]][]),
     ["ideas", ideas ? `${ideas} ${ideas === 1 ? "idea" : "ideas"} for things to do` : "What would you like to do?", ideas ? "Say which ones you're in for" : "Add the first idea"],
     ...(days.length ? [["days", empty ? `${empty} ${empty === 1 ? "day" : "days"} with nothing planned` : "Every day has a plan", "See day by day"]] as [string, string, string][] : []),
   ];

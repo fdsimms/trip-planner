@@ -427,6 +427,30 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE cars ADD COLUMN left_by TEXT;
   ALTER TABLE packing ADD COLUMN left_by TEXT;
   `,
+  // What changed on a trip, from the day this went online: each thing as it was and as it is, as JSON (shared/changes.ts). told: when the group was last
+  // sent a text about it.
+  `
+  CREATE TABLE changes (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    what TEXT NOT NULL,
+    thing_id TEXT NOT NULL,
+    who TEXT,
+    before TEXT,
+    after TEXT,
+    by TEXT REFERENCES people(id) ON DELETE SET NULL,
+    at TEXT NOT NULL
+  );
+  CREATE INDEX changes_trip ON changes (trip_id, at);
+  ALTER TABLE trips ADD COLUMN told TEXT;
+  `,
+  // People who share money have the same purse. A calendar link is for reading one person's calendar, and nothing else.
+  `
+  ALTER TABLE costs ADD COLUMN stay_id TEXT REFERENCES stays(id) ON DELETE SET NULL;
+  ALTER TABLE people ADD COLUMN purse TEXT;
+  ALTER TABLE people ADD COLUMN calendar TEXT;
+  CREATE UNIQUE INDEX people_calendar ON people (calendar) WHERE calendar IS NOT NULL;
+  `,
 ];
 
 export function openDb(path: string): DB {

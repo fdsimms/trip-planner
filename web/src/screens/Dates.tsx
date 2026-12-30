@@ -14,7 +14,7 @@ import { AnsweredFor, DateCards } from "../Answers.tsx";
 
 /** Agreeing on when to go. While nobody knows, this is what the Days tab shows too. */
 export function Dates({ under }: { under?: ReactNode }) {
-  useSawNews("dates");
+  useSawNews(["dates"]);
   const { trip, me, planner, act } = useTrip();
   const { asking, choices, answerBy } = trip.dates;
   const left = datesLeft(trip, me).length;
@@ -24,7 +24,7 @@ export function Dates({ under }: { under?: ReactNode }) {
   // More has a row for dates you haven't answered about. Otherwise a planner came through Trip settings.
   const back = dated ? `#/t/${trip.id}/${planner && !left ? "settings" : "more"}` : undefined;
   const add = planner && <Btn kind="small dark" onClick={() => setAdding(true)}><Icon name="plus" size={20} />Add dates</Btn>;
-  const maker = adding && <AddDates onClose={() => setAdding(false)} />;
+  const maker = adding && <AddDates onAdded={() => setView("mine")} onClose={() => setAdding(false)} />;
   if (!choices.length) return (
     <>
       <Head title={dated ? "Trip dates" : "When should we go?"} back={back} />
@@ -130,10 +130,10 @@ function OneDate({ choice: c, asking, onClose }: { choice: DateChoice; asking: b
 /** The last day of the month after this one: far enough for a few weekends, few enough to answer. */
 const monthAfter = (day: string) => dayKey(new Date(asDate(day).getFullYear(), asDate(day).getMonth() + 2, 0, 12));
 /** Two taps on a calendar, and every week like it can come too, to leave some out of, so nobody types ten sets of dates. */
-function AddDates({ onClose }: { onClose: () => void }) {
+function AddDates({ onAdded, onClose }: { /** They have some to answer about themselves now. */ onAdded: () => void; onClose: () => void }) {
   const { trip, act, today } = useTrip();
   const [{ from, to }, setSpan] = useState({ from: "", to: "" });
-  const [weekly, setWeekly] = useState(true);
+  const [weekly, setWeekly] = useState(false);
   const [until, setUntil] = useState("");
   const [by, setBy] = useState(trip.dates.answerBy ?? "");
   const [out, setOut] = useState<string[]>([]);
@@ -163,7 +163,7 @@ function AddDates({ onClose }: { onClose: () => void }) {
         <li key={s.from}><button type="button" className="line" role="checkbox" aria-checked={on} onClick={() => setOut(on ? [...out, s.from] : out.filter((x) => x !== s.from))}><span className={`check ${on ? "on" : ""}`}>{on && <Icon name="check" />}</span><span className="grow"><DateSpan span={s} /></span></button></li>); })}</ul></div>}
       <Field label="Ask everyone to answer by" type="date" optional min={today} value={by} onChange={(e) => setBy(e.target.value)} />
       {picked.length > room && <p className="note off">You can ask about up to {MOST_CHOICES} at once. Leave out {picked.length - room} more.</p>}
-      <Btn kind="main" disabled={!picked.length || picked.length > room} onClick={async () => { if (await act("POST", "/dates", { choices: picked, answerBy: by }, "Added")) onClose(); }}>{picked.length > 1 ? `Add these ${picked.length}` : "Add these dates"}</Btn>
+      <Btn kind="main" disabled={!picked.length || picked.length > room} onClick={async () => { if (await act("POST", "/dates", { choices: picked, answerBy: by }, "Added")) { onAdded(); onClose(); } }}>{picked.length > 1 ? `Add these ${picked.length}` : "Add these dates"}</Btn>
     </Sheet>
   );
 }

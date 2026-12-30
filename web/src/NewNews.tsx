@@ -1,42 +1,49 @@
-import { useEffect } from "react";
-import { problemLine } from "../../shared/news.ts";
+import { useEffect, useState } from "react";
+import type { Change, What } from "../../shared/changes.ts";
 import type { TripView } from "../../shared/types.ts";
 import { api } from "./api.ts";
-import { Face } from "./art.tsx";
-import { nameOf, useTrip } from "./ctx.ts";
-import { Icon } from "./ui.tsx";
+import { ChangeRow, entriesOf, thingOf } from "./ChangeRow.tsx";
+import { useTrip } from "./ctx.ts";
+import { Btn, Icon } from "./ui.tsx";
+import { ItemSheet } from "./screens/Days.tsx";
 
-/** For a planner: what's been answered that they haven't seen. Opening the place, or the dates, clears it. */
+/** How many are on Home. The rest are a tap away, so that what's waiting for them stays near the top. */
+const SHOWN = 3;
+
+/**
+ * What others changed since they last looked, and for a planner what's been answered, newest first, each with what it was before (the owner's choice,
+ * 30 December 2026, over one line that opens a page). Opening the thing clears it, and so does "Mark all as seen".
+ */
 export function NewNews() {
-  const { trip } = useTrip();
-  const news = trip.news ?? [];
-  if (!news.length) return null;
+  const { trip, act, there } = useTrip();
+  // It stays open when looking at it has just cleared its row.
+  const [open, setOpen] = useState<string | null>(null);
+  const all = entriesOf(trip, trip.changes ?? [], trip.news ?? [], there.day);
+  const item = trip.items.find((i) => i.id === open);
   return (
-    <section><h2>New since you last looked</h2><ul className="rows">{news.map((n) => {
-      const person = trip.people.find((p) => p.id === n.personId), name = nameOf(trip, n.personId);
-      const stay = n.kind === "stay" ? trip.stays.find((s) => s.id === n.stayId) : undefined;
-      return (
-        <li key={`${n.kind} ${n.personId} ${n.kind === "stay" ? `${n.stayId} ${n.part}` : ""}`}>
-          <a className="line" href={`#/t/${trip.id}/${n.kind === "stay" ? `house/${n.stayId}` : "dates"}`}>
-            {person && <Face person={person} />}
-            <span className="grow"><b>{n.kind === "stay" ? problemLine(name, n.part, n.answer) : `${name} answered about the dates`}</b>
-              <span className="soft">{n.kind === "stay" ? stay?.title : `${n.works} of ${n.total} work`}</span>
-              {n.by && <span className="soft">{nameOf(trip, n.by)} answered for {name}</span>}
-              {n.kind === "stay" && n.note && <span className="soft">“{n.note}”</span>}</span>
-            <Icon name="next" />
-          </a>
-        </li>
-      );
-    })}</ul></section>
+    <>
+      {all.length > 0 && <section>
+        <h2>New since you last looked</h2>
+        <ul className="rows">
+          {all.slice(0, SHOWN).map((e) => <ChangeRow key={e.key} entry={e} when onItem={setOpen} />)}
+          {all.length > SHOWN && <li><a className="line" href={`#/t/${trip.id}/changes`}><span className="grow">See all {all.length} changes</span><Icon name="next" /></a></li>}
+        </ul>
+        <Btn kind="ghost small" onClick={() => act("PUT", "/news/seen", { thing: "all", upTo: all[0].at })}>Mark all as seen</Btn>
+      </section>}
+      {item && <ItemSheet item={item} onClose={() => setOpen(null)} />}
+    </>
   );
 }
 
-/** Says a planner has been shown what's new about a place or the dates. With no signal it stays new until the next look. */
-export function useSawNews(thing: string) {
+const newOnes = (trip: TripView): { thing: string; at: string }[] => [...(trip.changes ?? []).map((c) => ({ thing: c.id, at: c.at })), ...(trip.news ?? []).map((n) => ({ thing: thingOf(n), at: n.at }))];
+/** What's new about costs, cars or people, for the page that has them all. */
+export const newAbout = (trip: TripView, ...what: What[]): string[] => (trip.changes ?? []).filter((c: Change) => what.includes(c.what)).map((c) => c.id);
+/** Says someone has been shown what's new about these. With no signal it stays new until the next look. */
+export function useSawNews(things: string[]) {
   const { trip, take } = useTrip();
-  // Newest first, so the first one is as far as they've been shown.
-  const upTo = trip.news?.find((n) => (n.kind === "stay" ? n.stayId : "dates") === thing)?.at;
+  const here = newOnes(trip).filter((n) => things.includes(n.thing));
+  const key = [...new Set(here.map((n) => n.thing))].sort().join(" "), upTo = here.map((n) => n.at).sort().at(-1);
   useEffect(() => {
-    if (upTo) api<TripView>("PUT", `/trips/${trip.id}/news/seen`, { thing, upTo }).then(take, () => {});
-  }, [thing, upTo, trip.id, take]);
+    if (upTo) api<TripView>("PUT", `/trips/${trip.id}/news/seen`, { things: key.split(" "), upTo }).then(take, () => {});
+  }, [key, upTo, trip.id, take]);
 }

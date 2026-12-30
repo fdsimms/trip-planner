@@ -64,7 +64,7 @@ it("lets only a planner say what needs booking, and forgets the day once it's bo
   const t = await trip();
   expect((await t.pat.call("POST", `${t.T}/items`, { title: "Boat", book: true })).status).toBe(403);
   for (const [title, bookBy] of [["Car", "2027-06-01"], ["Boat", "2027-05-01"]]) await t.robin.ok("POST", `${t.T}/items`, { title, book: true, bookBy });
-  const list = toBook((await t.view(t.robin)).items);
+  const list = toBook((await t.view(t.robin)).items, "2027-03-01");
   expect(list.map((i) => i.title)).toEqual(["Boat", "Car"]);
   await t.robin.ok("PATCH", `${t.T}/items/${list[0].id}`, { book: false });
   expect((await t.view(t.robin)).items.find((i) => i.title === "Boat")).toMatchObject({ book: false, bookBy: null });

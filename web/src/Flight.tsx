@@ -4,7 +4,7 @@ import { arrivesWord, endsAfter, isTravel } from "../../shared/flights.ts";
 import { timeText } from "./ctx.ts";
 
 /** The facts of a flight, train, bus or boat, each on its own line. `leaves` adds when it leaves, where no column already shows it. */
-export function FlightLines({ item: i, leaves, block }: { item: Item; leaves?: boolean; /** On paper, where the lines aren't gray. */ block?: boolean }) {
+export function FlightLines({ item: i, leaves, under, block }: { item: Item; leaves?: boolean; /** The heading it's under, which isn't said again. */ under?: string; /** On paper, where the lines aren't gray. */ block?: boolean }) {
   if (!isTravel(i.kind)) return null;
   const arrives = `${arrivesWord(i.kind)}s`;
   const after = endsAfter(i);
@@ -14,6 +14,6 @@ export function FlightLines({ item: i, leaves, block }: { item: Item; leaves?: b
     [i.airline, i.flightNumber].filter(Boolean).join(" "),
     leaves && i.at ? `Leaves at ${timeText(i.at)}` : "",
     i.until ? `${arrives}${when} at ${timeText(i.until)}` : when ? `${arrives}${when}` : "",
-  ].filter(Boolean);
+  ].filter((x) => x && x !== under);
   return <>{lines.map((x) => <span key={x} className={block ? "block" : "soft"}>{x}</span>)}</>;
 }

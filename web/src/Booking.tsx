@@ -17,7 +17,7 @@ export const bookerText = (i: Item, trip: Parameters<typeof nameOf>[0] & { me: s
 export function StillToBook() {
   const { trip, planner, today } = useTrip();
   const [open, setOpen] = useState<string | null>(null);
-  const list = toBook(trip.items);
+  const list = toBook(trip.items, today);
   if (!planner || !list.length) return null;
   const shown = trip.items.find((i) => i.id === open);
   return (

@@ -26,7 +26,7 @@ describe("what someone who isn't coming still pays for", () => {
     const yen = without(cost("nora", 100000, ["nora", "ruth", "gus", "ben"], { currency: "JPY", amounts: { nora: 30000, ruth: 30000, gus: 30000, ben: 10000 } }), "ben");
     expect([sum(yen), Object.values(yen.amounts).every((n) => n % 100 === 0)]).toEqual([100000, true]);
     // Only for them: whoever paid isn't owed for it.
-    expect(settleUp([without(cost("nora", 4000, ["ben"]), "ben")])).toEqual([]);
+    expect(settleUp([without(cost("nora", 4000, ["ben"]), "ben")], {})).toEqual([]);
     expect(without(even, "ivy")).toBe(even);
   });
   it("says what that means for the others", () => {
@@ -42,7 +42,7 @@ describe("what someone who isn't coming still pays for", () => {
     const six = ["nora", "ruth", "gus", "pete", "ivy", "ben"];
     const all = [cost("ben", 6000, six.slice(0, 5)), cost("ruth", 24000, six), cost("nora", 60000, six)];
     expect(ownSums(all, "ben")).toEqual([{ currency: "CAD", part: 14000, paid: 6000, left: 8000 }]);
-    expect(settleUp(all).filter((o) => o.from === "ben").reduce((n, o) => n + o.cents, 0)).toBe(8000);
+    expect(settleUp(all, {}).filter((o) => o.from === "ben").reduce((n, o) => n + o.cents, 0)).toBe(8000);
     expect(ownLines(all, "ben").map((l) => [l.kind, l.cents])).toEqual([["part", 10000], ["part", 4000], ["paid", -6000]]);
     const back = cost("ben", 8000, ["ruth"], { payback: true });
     expect(ownLines([back, ...all], "ben").at(-1)).toMatchObject({ kind: "back", who: "ruth", cents: -8000 });
@@ -82,7 +82,7 @@ describe("taking someone off", () => {
     const { status, json: v } = await t.off(t.robin, { out: [t.firewood, "gone"] });
     expect([status, who(v), v.off]).toEqual([200, ["Robin", "Lee"], [{ id: t.ids.pat, name: "Pat", color: 1, pay: {} }]]);
     expect(v.costs.map((c: Cost) => [c.title, c.cents, c.split.length])).toEqual([["Firewood", 6000, 2], ["Deposit", 60000, 3]]);
-    expect(settleUp(v.costs).find((o) => o.from === t.ids.pat)).toEqual({ from: t.ids.pat, to: t.ids.robin, cents: 14000, currency: "CAD" });
+    expect(settleUp(v.costs, {}).find((o) => o.from === t.ids.pat)).toEqual({ from: t.ids.pat, to: t.ids.robin, cents: 14000, currency: "CAD" });
     expect(v.stays[0].rooms.map((r: { people: string[] }) => r.people)).toEqual([[], [t.ids.robin, t.ids.lee]]);
     expect([noDriver(v.cars[0]), v.cars[0].riders, nobodyBrings(v.packing[0])]).toEqual([true, [t.ids.lee], true]);
   });
