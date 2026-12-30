@@ -24,7 +24,7 @@ import { isWaiting, reminder, toBook, waitingLines, waitingOn } from "../../shar
 import { bestFirst, isOver, MOST_CHOICES, whoSaid } from "../../shared/when.ts";
 import { addDates, answerDates, askAgain, pickDates, removeDates } from "./dates.ts";
 import { problemLine } from "../../shared/news.ts";
-import { ANSWERS, isIdea, leftOut, openNights, share, sleepers, stayProblems, hasPlan, needsBooking } from "../../shared/rules.ts";
+import { ANSWERS, isIdea, leftOut, openNights, planProblems, share, sleepers, stayProblems, hasPlan, needsBooking } from "../../shared/rules.ts";
 import { CURRENCIES, HOWS, WAYS, ITEM_KINDS, STATUSES, PARTS, PHOTO_KINDS, SCENES, type Item, type Stay, type TripView } from "../../shared/types.ts";
 import type { Comment } from "../../shared/types.ts";
 
@@ -183,7 +183,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     });
   });
 
-  tool("whats_left", "What's left to do", "What still has to happen before the trip: things to book, nights with nothing booked, who has nowhere to sleep on a night when others do, days to cancel a house by, houses that aren't ready to show, days with nothing planned, and what's waiting for you. A planner also gets who hasn't answered, with a reminder to send each of them.", read, { trip_id: TRIP, today: DAY.describe("Today's date where the person is, YYYY-MM-DD") }, ({ trip_id, today }) => {
+  tool("whats_left", "What's left to do", "What still has to happen before the trip: things to book, nights with nothing booked, who has nowhere to sleep on a night when others do, days to cancel a house by, houses that aren't ready to show, days with nothing planned, things on the plan during a flight, and what's waiting for you. A planner also gets who hasn't answered, with a reminder to send each of them.", read, { trip_id: TRIP, today: DAY.describe("Today's date where the person is, YYYY-MM-DD") }, ({ trip_id, today }) => {
     if (!isDay(today)) throw new HttpError(400, "Today isn't a date.");
     const t = see(trip_id);
     const me = t.people.find((p) => p.id === t.me)!;
@@ -196,6 +196,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
       cannotBeRefunded: t.stays.filter((s) => s.cancelPolicy === "none").map((s) => s.title),
       housesOnlyPlannersSee: t.stays.filter((s) => !s.shown).map((s) => ({ id: s.id, title: s.title, notKnownYet: unknowns(t, s) })),
       bookingsToCheck: me.planner ? stayProblems(t).map((p) => p.text) : null,
+      planToCheck: me.planner ? planProblems(t).filter((p) => !p.day || p.day >= today).map((p) => p.text) : null,
       daysWithNothingPlanned: tripDays(t).filter((d) => d >= today && !hasPlan(t.items, d)),
       waitingForYou: isWaiting(mine) || t.questions.some((q) => q.mine == null && q.settled == null) ? trim({ sayWhichDatesWork: mine.dates > 0 || null, housesToLookAt: mine.stays.map((s) => s.title), questionsToAnswer: isOver(t, today) ? [] : t.questions.filter((q) => q.mine == null && q.settled == null).map((q) => q.title), sayWhatYouWantInAHouse: mine.wants || null, how: "Looking at a house is done in the app. The rest you can save for them, once they tell you their answer." }) : null,
       waitingForOthers: me.planner ? t.people.filter((p) => p.id !== me.id).flatMap((p) => {

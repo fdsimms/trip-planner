@@ -3,8 +3,8 @@ import { StopHeading } from "../Stops.tsx";
 import { useState, type ReactNode } from "react";
 import type { Item, PackItem } from "../../../shared/types.ts";
 import { addDays, daysBetween, weekdayText, zoneCity } from "../../../shared/dates.ts";
-import { needsBooking, nowhereToSleep, stayOn, thereOn, yourDay, landingsOn, continuingOn, spanText } from "../../../shared/rules.ts";
-import { arrivesWord, endsAfter, isTravel } from "../../../shared/flights.ts";
+import { aboardDuring, needsBooking, nowhereToSleep, stayOn, thereOn, yourDay, landingsOn, continuingOn, spanText } from "../../../shared/rules.ts";
+import { arrivesWord, duringText, endsAfter, isTravel } from "../../../shared/flights.ts";
 import { FlightLines } from "../Flight.tsx";
 import { datesText, driveText, names, nameOf, timeText, useTrip } from "../ctx.ts";
 import { Btn, Choice, Head, Nothing } from "../ui.tsx";
@@ -46,9 +46,11 @@ const Row = ({ time, name, children }: { time?: string; name: string; children?:
 
 function Plan({ short, codes }: { short: boolean; codes: boolean }) {
   const { trip, me } = useTrip();
+  const aboard = (i: Item) => aboardDuring(trip.items, me, trip.people, i);
   const row = (i: Item) => (
     <Row key={i.id} time={i.at ? timeText(i.at) : ""} name={i.title}>
       {!isFirm(i) && <span className="block">{STATUS_NAMES[i.status]}</span>}
+      {aboard(i) && <span className="block">{duringText(aboard(i)!.kind)}</span>}
       {needsBooking(i) && <span className="block">Still to book</span>}
       {needsBooking(i) && i.booker && <span className="block">{bookerText(i, trip)}</span>}
       {i.lastDay && <span className="block">{spanText(i, i.day!)}</span>}
@@ -77,7 +79,7 @@ function Plan({ short, codes }: { short: boolean; codes: boolean }) {
     <>
       <Title title={trip.title} sub={<>{datesText(trip)}<span className="block">{me.name}'s {trip.startsOn ? "plan" : "draft plan"}</span></>} />
       {days.map(({ key, title, on, tonight, arriving, away, zone, moment, noBed }, n) => {
-        const items = yourDay(trip.items.filter(on), me).mine;
+        const items = yourDay(trip.items.filter(on), me, trip.people).mine;
         const going = trip.startsOn ? continuingOn(trip.items, me, key) : [];
         const note = trip.startsOn ? trip.dayNotes?.[key] : undefined;
         const landed = landingsOn(trip.items, me, trip.startsOn ? { day: key } : { draftDay: Number(key) });

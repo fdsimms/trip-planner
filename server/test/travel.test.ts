@@ -57,7 +57,7 @@ describe("a flight on the plan", () => {
     expect(await days("there")).toEqual([["2027-07-11", "06:30", ["Robin", "Pat", "Lee"]]]);
     // It's still Pat's, though it leaves before their first day.
     const v = await t.view(t.pat), pat = v.people.find((p) => p.id === t.ids.pat)!;
-    expect(yourDay(v.items, pat).mine.map((i) => i.title)).toEqual(["Red-eye"]);
+    expect(yourDay(v.items, pat, v.people).mine.map((i) => i.title)).toEqual(["Red-eye"]);
     expect(await (await t.pat.raw("GET", `${t.T}/calendar.ics`)).text()).toContain("SUMMARY:Red-eye");
     await t.pat.ok("PUT", `${t.T}/items/${v.items[0].id}/coming`, { coming: false });
     expect(await days("there")).toEqual([["2027-07-11", "06:30", ["Robin", "Lee"]]]);

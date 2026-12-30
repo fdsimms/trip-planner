@@ -20,12 +20,20 @@ export function nowIn(zone: string | undefined, at: Date): { day: string; time: 
     return own;
   }
 }
-/** The day and time on the trip: in the zone of the last change whose day has come there, and otherwise in the first. A copy kept from before has no changes. */
-export function tripNow(trip: { timeZone?: string; timeChanges?: { from: string; zone: string }[] }, at: Date): { day: string; time: string } {
-  let now = nowIn(trip.timeZone, at);
-  for (const c of trip.timeChanges ?? []) {
-    const there = nowIn(c.zone, at);
-    if (there.day >= c.from) now = there;
+/** The day and time on the trip, for one person. Their first day is mostly getting there, so it goes by their phone's own clock, and the trip's zone starts
+ *  the day after. It's the same for each change after that. A zone starts once the phone is in it, or, for one that doesn't change by itself, once that day has come in
+ *  the zone they're leaving too: noon in Toronto is already tomorrow in Tokyo, with the flight still to come. A copy kept from before has no changes. */
+export function tripNow(trip: { startsOn: string | null; timeZone?: string; timeChanges?: { from: string; zone: string }[] }, person: { arrives: string | null }, at: Date, /** The phone's zone, when it isn't this device's. */ phone?: string): { day: string; time: string } {
+  const first = person.arrives ?? trip.startsOn;
+  if (!first) return nowIn(trip.timeZone, at);
+  const own = nowIn(phone, at), second = addDays(first, 1), clock = (n: { day: string; time: string }) => `${n.day} ${n.time}`;
+  let now = own;
+  for (const c of [{ from: second, zone: trip.timeZone }, ...(trip.timeChanges ?? [])]) {
+    if (!c.zone) continue;
+    const there = nowIn(c.zone, at), from = c.from > second ? c.from : second;
+    // Going west, that day starts here first, so it has to be over here.
+    const left = clock(now) > clock(there) ? now.day > from : now.day >= from;
+    if (there.day >= from && (clock(own) === clock(there) || left)) now = there;
   }
   return now;
 }

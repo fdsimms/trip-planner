@@ -4,8 +4,8 @@ import { DayNote } from "../DayNote.tsx";
 import { StopHeading } from "../Stops.tsx";
 import { STATUSES, STATUS_NAMES, type Item, type ItemKind, type Status } from "../../../shared/types.ts";
 import { addDays, daysBetween, weekdayText, dayText, zoneCity } from "../../../shared/dates.ts";
-import { isIdea, isSkipped, needsBooking, notPicked, stayOn, yourDay, sleepsOn, thereOn, sleepers, landingsOn, continuingOn, nowhereToSleep, spanText } from "../../../shared/rules.ts";
-import { arrivesWord, endsAfter, isTravel } from "../../../shared/flights.ts";
+import { aboardDuring, isIdea, isSkipped, needsBooking, notPicked, stayOn, yourDay, sleepsOn, thereOn, sleepers, landingsOn, continuingOn, nowhereToSleep, spanText } from "../../../shared/rules.ts";
+import { arrivesWord, duringText, endsAfter, isTravel } from "../../../shared/flights.ts";
 import { FlightLines } from "../Flight.tsx";
 import { directions, driveText, mapOf, names, nameOf, site, timeText, useTrip } from "../ctx.ts";
 import { BookIt, bookText, bookerText } from "../Booking.tsx";
@@ -76,7 +76,7 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now 
     .map((s) => ({ stay: s, here: sleepers(s, trip.people).filter((p) => sleepsOn(p, day)) })).filter((e) => e.here.length);
   const shown = trip.items.find((i) => i.id === open);
   // Who's doing what is worked out from the whole day, and only then is anything left out.
-  const split = yourDay(items, me);
+  const split = yourDay(items, me, trip.people);
   const [mine, others] = [split.mine, split.others].map((list) => (firm ? list.filter(isFirm) : list));
   const away = !thereOn(me, day) ? (me.arrives && day < me.arrives ? "You're not there yet" : "You've left") : null;
   const moment = day === me.arrives ? "You arrive" : day === me.leaves ? "You leave" : null;
@@ -98,10 +98,10 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now 
         {away && <li className="line soft">{away}</li>}
         {rows.map((e) => {
           const state = e.next ? "next" : e.done ? "gone" : "";
-          if (e.kind === "item") { const i = e.item; return (
+          if (e.kind === "item") { const i = e.item, aboard = aboardDuring(items, me, trip.people, i); return (
           <li key={i.id} className={state}><button type="button" className={`line ${i.status}`} onClick={() => setOpen(i.id)}>
             <span className={`dot ${i.kind}`}><Icon name={i.kind} size={20} /></span>
-            <span className="grow"><b>{i.title}</b><FlightLines item={i} />{i.lastDay && <span className="soft">{spanText(i, day)}</span>}{i.place && <span className="soft">{i.place}</span>}<StatusTag item={i} />{e.next && <span className="tag next">Next</span>}{needsBooking(i) && <span className="tag no">{bookText(i, today)}</span>}{needsBooking(i) && i.booker && <span className="soft">{bookerText(i, trip)}</span>}</span>
+            <span className="grow"><b>{i.title}</b><FlightLines item={i} />{i.lastDay && <span className="soft">{spanText(i, day)}</span>}{i.place && <span className="soft">{i.place}</span>}<StatusTag item={i} />{aboard && <span className="tag no">{duringText(aboard.kind)}</span>}{e.next && <span className="tag next">Next</span>}{needsBooking(i) && <span className="tag no">{bookText(i, today)}</span>}{needsBooking(i) && i.booker && <span className="soft">{bookerText(i, trip)}</span>}</span>
             {i.at && <time>{timeText(i.at)}</time>}
           </button></li>
           ); }
