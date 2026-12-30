@@ -16,6 +16,16 @@ export function StopHeading({ days, at }: { days: string[]; at: number }) {
   return <header className="stophead"><h2>{h.name}</h2><p className="soft">{rangeText(h.firstDay, h.lastDay)}</p></header>;
 }
 
+/** For a planner whose places are in different towns and who hasn't named any stops, since those are in Trip settings, where nobody looks for them. */
+export function StopsHint() {
+  const { trip, planner } = useTrip();
+  const [open, setOpen] = useState(false);
+  const towns = new Set(trip.stays.filter((s) => s.booked && s.town).map((s) => s.town.trim().toLowerCase()));
+  if (open) return <StopsSheet onClose={() => setOpen(false)} />;
+  if (!planner || trip.stops?.length || towns.size < 2) return null;
+  return <Btn kind="ghost" onClick={() => setOpen(true)}>Name the stops on this trip</Btn>;
+}
+
 /** For planners: the stops there are, and adding one. */
 export function StopsSheet({ onClose }: { onClose: () => void }) {
   const { trip } = useTrip();

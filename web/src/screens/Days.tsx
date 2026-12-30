@@ -4,7 +4,7 @@ import type { PlanDraft } from "../../../shared/sent.ts";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { stillToBook } from "../../../shared/remind.ts";
 import { DayNote } from "../DayNote.tsx";
-import { StopHeading } from "../Stops.tsx";
+import { StopHeading, StopsHint } from "../Stops.tsx";
 import { STATUSES, STATUS_NAMES, WAYS, type Item, type ItemKind, type Status, type Stay } from "../../../shared/types.ts";
 import { dayRoute, isMapLink, placeFrom, pointOf } from "../../../shared/maps.ts";
 import { MoveDay } from "../MoveDay.tsx";
@@ -41,6 +41,7 @@ export function Days() {
       <Head title="Day by day"><div className="row"><a className="btn small" href={`#/t/${trip.id}/print/days`}>Print</a><Btn kind="small" onClick={() => setCalendar(true)}>Add to calendar</Btn></div></Head>
       {!planner && !trip.items.some((i) => i.day) && <p>Nothing is planned yet. <a href={`#/t/${trip.id}/ideas`}>Add an idea</a> for something you'd like to do.</p>}
       <DaysSwitch on="days" />
+      <StopsHint />
       {mixed && <FirmOnly only={only} onChange={setOnly} />}
       <div className="days">{days.map((d, n) => <Fragment key={d}><StopHeading days={days} at={n} /><DayPlan here={d === there.day && n > 0} day={d} title={weekdayText(d)} past={d < there.day} firm={mixed && only} sleep /></Fragment>)}</div>
       {calendar && <AddCalendar onClose={() => setCalendar(false)} />}

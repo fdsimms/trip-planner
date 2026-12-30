@@ -33,7 +33,7 @@ export function Front() {
     <main className="page front">
       <Banner />
       <div className="stack">
-        <div className="stack tight"><Logo />{trips.length || email ? <h2>Your trips</h2> : <p>Plan a trip together.</p>}</div>
+        <div className="stack tight"><Logo />{trips.length || email ? <h2>Your trips</h2> : <><p>Plan a trip together.</p><p>Agree on the dates and a place to stay, plan each day, and split what it costs. Everyone else joins from a link, with no account.</p></>}</div>
         {trips.length > 0 && <ul className="rows">{trips.map((t) => <li key={t.id}><a className="line" href={`#/t/${t.id}`}><span className="grow trip"><span className="grow"><b>{t.title}</b><span className="soft">{datesText(t)}</span>{t.off && <span className="soft">You're not coming</span>}</span>{t.people && <Going people={t.people} />}</span><Icon name="next" /></a></li>)}</ul>}
         {!trips.length && email && <p>None yet. If somebody sent you a link to one, open it here.</p>}
         {!trips.length && needsEmail
