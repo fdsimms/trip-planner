@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "verify": "tsc --noEmit && vitest run && TZ=Pacific/Kiritimati vitest run && vite build && node scripts/removed-decisions.cjs && git status --short",
+    "build:ios": "sh phone/scripts/build-ios.sh",
     "prepare": "git config core.hooksPath .githooks || true"
   },
   "dependencies": {

@@ -165,9 +165,58 @@ The server does the asking. Geoapify gets what's typed, the names of the trip's 
 
 Exchange rates come from [Frankfurter](https://frankfurter.dev) with nothing to set up. It's only asked for the day's rates.
 
+## The iPhone app
+
+It's the same site, full screen, with an icon of its own (`phone/`). A change to the site is in the app as soon as it's online, without a new build. The app adds what a page can't do by itself:
+
+- Links to a trip open in the app, from a message or an email. So do sign-in links.
+- Tickets, the days for a calendar and other files open over the trip, with a way back and a way to share or save them.
+- Printing works.
+- It opens on the trip you had open last.
+- With no signal, it opens the trip and your tickets, as the site does.
+
+The app and Safari each keep their own copy of who you are. So the first time, open your own link in the app, or sign in with your email.
+
+**To put it on a phone** you need a Mac with Xcode, and an Apple developer account. Plug the phone in, and then:
+
+```bash
+cd phone
+npm install
+npm run ios:phone
+```
+
+It opens the real site. For another one, put its address in `WKAppBoundDomains` in `phone/app.json`, or iOS won't load it, and `EXPO_PUBLIC_WEB_URL=https://...` in front of the last line.
+
+**To put it on TestFlight**, the app is built on the Mac too, and then uploaded. This also needs CocoaPods and fastlane (`brew install cocoapods fastlane`). Once:
+
+```bash
+cd phone
+npx eas-cli@latest login     # an Expo account, which keeps the signing certificates and the build number
+npx eas-cli@latest init      # adds the project's id to app.json: commit that
+```
+
+Each time, still in `phone/`:
+
+```bash
+npm run build:ios            # writes ~/Builds/<date>_<time>_wanderment.ipa, and prints the next command
+npx eas-cli@latest submit --platform ios --path <the .ipa>
+```
+
+`npm run build:ios` works at the top of the repository too. The first build asks you to sign in to your Apple account, then makes a certificate and a profile. The first upload makes the
+app in App Store Connect.
+
+People on your team in App Store Connect can have a build as soon as Apple has finished with it. Anybody else has to wait until Apple has reviewed the first one. A build stops opening
+90 days after it's uploaded, so upload a new one before then.
+
+**Links open the app** because the server tells Apple which ones are its own (`server/src/appLinks.ts`), and Apple passes that on to phones. After the first time this goes online, it can
+take Apple a day. A link that's typed or pasted into Safari stays in Safari.
+
+**It's checked on GitHub** after any change to `phone/`: the iPhone app workflow builds it on a Mac, presses through a made-up trip in a simulator, with and without a signal, and
+keeps the pictures. `phone/check/run.sh` is what does it.
+
 ## How it's built
 
-`shared/` is the rules and the words both sides use, `server/` is Hono over SQLite, and `web/` is React with no router or state library.
+`shared/` is the rules and the words both sides use, `server/` is Hono over SQLite, and `web/` is React with no router or state library. `phone/` is the iPhone app, which shows `web/`.
 
 **Links are the way in, and an email is the way back.** Someone who has opened a link can add their email (More, your initial, Your email). Then they can sign in anywhere with
 a code or a link sent to it, see all their trips in one place, and start one. `server/src/accounts.ts` has the rules: the page says the same thing whether or not an
@@ -184,7 +233,7 @@ yours, and never offers a planner's. A planner stays themselves whoever's link t
 once it's used. Replacing someone's link (More, Who's coming, their name) stops the old one, takes the person's email off the trip and signs out whoever used it.
 
 **Tickets are kept in the database**, and in its copies, like pictures of houses. `mayOpen` (`shared/tickets.ts`) is who can open one, which the server checks each time. A PDF is
-drawn in the app by [pdf.js](https://mozilla.github.io/pdf.js/) (`web/src/pdf.ts`), because an app on a Home Screen has no way back from one that the phone opens. That's loaded only
+drawn in the app by [pdf.js](https://mozilla.github.io/pdf.js/) (`web/src/pdf.ts`), because a site on a Home Screen has no way back from one that the phone opens. That's loaded only
 when there's one to draw. `web/src/carried.ts` saves them on the phone.
 
 **Claude connects over MCP** at `/mcp`, with OAuth (`server/src/connect.ts`, `oauth.ts`; the tools are `mcp.ts`). A connection is one more device that has
