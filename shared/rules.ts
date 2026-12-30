@@ -19,7 +19,8 @@ export function standing<P extends { id: string }>(stay: Pick<Stay, "answers">, 
 }
 
 // Someone can arrive late or leave early. The day they leave is one of their days, but not one of their nights.
-export const thereOn = (p: Away, day: string): boolean => (!p.arrives || day >= p.arrives) && (!p.leaves || day <= p.leaves);
+export const hasLeft = (p: Away, day: string): boolean => !!p.leaves && p.leaves < day;
+export const thereOn = (p: Away, day: string): boolean => (!p.arrives || day >= p.arrives) && !hasLeft(p, day);
 export const sleepsOn = (p: Away, night: string): boolean => (!p.arrives || night >= p.arrives) && (!p.leaves || night < p.leaves);
 const nightsOf = (s: Pick<StayFacts, "checkIn" | "checkOut">): string[] => (!s.checkIn || !s.checkOut || s.checkIn >= s.checkOut ? [] : daysBetween(s.checkIn, addDays(s.checkOut, -1)));
 

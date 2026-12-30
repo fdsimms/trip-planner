@@ -2,7 +2,8 @@ import { type DB, newId, tx } from "./db.ts";
 import { HttpError } from "./errors.ts";
 import { type Body, clock, oneOf, text, whole, yes } from "./check.ts";
 import { type Me, personIn, planning, setDays } from "./trips.ts";
-import { mayChangeCar, mayPickDriver, onBoard, travelNow } from "../../shared/travel.ts";
+import { mayChangeCar, mayPickDriver, seatsLeft, seatsTaken, travelNow } from "../../shared/travel.ts";
+import { nowIn } from "../../shared/dates.ts";
 import { HOWS, WAYS, type Car, type Travel } from "../../shared/types.ts";
 
 // How people get there and home, and who's in which car. Everyone on the trip sees all of it.
@@ -38,7 +39,9 @@ const carIn = (db: DB, on: Me, id: string): Car => {
 const mayChange = (car: Car, on: Me) => {
   if (!mayChangeCar(car, on.me.id, on.me.planner)) throw new HttpError(403, "Only the driver, whoever added it or a planner can change that car.");
 };
-export function saveCar(db: DB, on: Me, id: string | null, b: Body): string {
+/** The page goes by the day where the trip is, and only offers a seat that's free. So here it's enough that somebody's last day may be over: the latest day it is anywhere. */
+const latestDay = (now: Date) => nowIn("Etc/GMT-14", now).day;
+export function saveCar(db: DB, on: Me, id: string | null, b: Body, now: Date): string {
   const old = id ? carIn(db, on, id) : undefined;
   if (old) mayChange(old, on);
   else if (carsOf(db, on.trip.id).length >= 30) throw new HttpError(400, "A trip can have up to 30 cars.");
@@ -48,7 +51,7 @@ export function saveCar(db: DB, on: Me, id: string | null, b: Body): string {
   const note = text("note" in b ? b.note : old?.note, "The note", 200);
   const seats = whole("seats" in b ? b.seats : old?.seats, "The number of seats", 60);
   if (!seats) throw new HttpError(400, "Say how many seats it has, counting the driver's.");
-  const taken = onBoard({ driver, riders: (old?.riders ?? []).filter((r) => r !== driver) }).length;
+  const taken = seatsTaken({ driver, riders: (old?.riders ?? []).filter((r) => r !== driver) }, on.people, latestDay(now));
   if (seats < taken) throw new HttpError(409, `${taken} people are in it. Take someone out first, or give it more seats.`);
   const made = id ?? newId();
   tx(db, () => {
@@ -64,13 +67,13 @@ export function removeCar(db: DB, on: Me, id: string) {
   db.prepare("DELETE FROM cars WHERE id = ?").run(id);
 }
 /** Gets in or out. Yourself, unless a planner is doing it for someone. */
-export function setRiding(db: DB, on: Me, id: string, b: Body) {
+export function setRiding(db: DB, on: Me, id: string, b: Body, now: Date) {
   const car = carIn(db, on, id);
   const who = b.person === undefined ? on.me.id : personIn(on, b.person as string).id;
   if (who !== on.me.id) planning(on);
   if (who === car.driver) throw new HttpError(409, "The driver is in it already. Change the driver first.");
   if (!yes(b.riding)) return void db.prepare("DELETE FROM car_people WHERE car_id = ? AND person_id = ?").run(id, who);
   if (car.riders.includes(who)) return;
-  if (onBoard(car).length >= car.seats) throw new HttpError(409, "That car is full.");
+  if (!seatsLeft(car, on.people, latestDay(now))) throw new HttpError(409, "That car is full.");
   db.prepare("INSERT INTO car_people (car_id, person_id) VALUES (?, ?)").run(id, who);
 }

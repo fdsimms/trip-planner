@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TripView } from "../../shared/types.ts";
 import { APP_NAME } from "../../shared/app.ts";
-import { dayKey, tripNow } from "../../shared/dates.ts";
+import { dayKey, tripNow, whenText } from "../../shared/dates.ts";
 import { waitingFor } from "../../shared/rules.ts";
 import { myQuestions } from "../../shared/asked.ts";
 import { datesLeft } from "../../shared/when.ts";
-import { api, ApiError, fromKept } from "./api.ts";
+import { api, ApiError, kept as keptAnswer } from "./api.ts";
 import { canHold, withHeld } from "../../shared/held.ts";
 import { madeId, useHeld } from "./held.ts";
 import { TripContext, go, type Ctx } from "./ctx.ts";
@@ -90,6 +90,8 @@ function Trip({ id, path }: { id: string; path: string[] }) {
   const [saved, setTrip] = useState<TripView | null>(null);
   const [failed, setFailed] = useState<ApiError | null>(null);
   const [kept, setKept] = useState(false);
+  // When what's on the screen came from the server. It's null for a copy that doesn't say.
+  const [from, setFrom] = useState<Date | null>(null);
   const [now, setNow] = useState(() => new Date());
   const today = dayKey(now);
   const [toast, setToast] = useState<Toast | null>(null);
@@ -101,7 +103,7 @@ function Trip({ id, path }: { id: string; path: string[] }) {
     setNow(new Date());
     try {
       const t = await api<TripView>("GET", `/trips/${id}`);
-      if (mine === turn.current) { setTrip(t); setFailed(null); setKept(fromKept); }
+      if (mine === turn.current) { setTrip(t); setFailed(null); setKept(!!keptAnswer); setFrom(keptAnswer ? keptAnswer.at : new Date()); }
     } catch (e) {
       if (mine === turn.current) { setFailed(e as ApiError); setKept(true); }
     }
@@ -121,7 +123,7 @@ function Trip({ id, path }: { id: string; path: string[] }) {
   }, [toast]);
 
   const say = useCallback((text: string, bad = false) => setToast((t) => ({ text, bad, n: (t?.n ?? 0) + 1 })), []);
-  const take = useCallback((t: TripView) => { turn.current++; setTrip(t); setKept(false); }, []);
+  const take = useCallback((t: TripView) => { turn.current++; setTrip(t); setKept(false); setFrom(new Date()); }, []);
   const { held, hold, flush } = useHeld(id, saved?.me, take, say);
   const trip = useMemo(() => saved && withHeld(saved, held), [saved, held]);
   useEffect(() => { if (saved && !kept) void flush(); }, [saved, kept, flush]);
@@ -166,7 +168,10 @@ function Trip({ id, path }: { id: string; path: string[] }) {
   return (
     <TripContext.Provider value={ctx}>
       <TopBar href={`#/t/${id}/`} />
-      {kept && <p className="offline" role="status">No connection. {held.length ? `${held.length} ${held.length === 1 ? "change" : "changes"} will be sent when you have a signal.` : "This is the last copy on this device."}</p>}
+      {kept && <div className="offline" role="status">
+        <p>No connection. {from ? `This is the trip as it was ${whenText(from, now)}.` : "This is the last copy on this device."}</p>
+        {held.length > 0 && <p>{held.length} {held.length === 1 ? "change" : "changes"} will be sent when you have a signal.</p>}
+      </div>}
       <main className={`page ${page === "" ? "front" : COLUMN.includes(page) || (page === "days" && !trip.startsOn) ? "column" : ""}`}>{screen}</main>
       <nav className="tabs" aria-label="Trip">
         <a className="home-mark" href={`#/t/${id}/`} aria-label={`${APP_NAME}: Home`}><Mark size={36} /></a>

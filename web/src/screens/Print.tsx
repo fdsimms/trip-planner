@@ -9,7 +9,7 @@ import { FlightLines } from "../Flight.tsx";
 import { datesText, driveText, go, names, nameOf, timeText, useTrip } from "../ctx.ts";
 import { Btn, Choice, Field, Head, Nothing } from "../ui.tsx";
 import { STATUS_NAMES } from "../../../shared/types.ts";
-import { going, HOW_NAMES, legs } from "../../../shared/travel.ts";
+import { drivingText, HOW_NAMES, legs, ownWay, stillIn } from "../../../shared/travel.ts";
 import { isFirm } from "../Status.tsx";
 import { bookerText } from "../Booking.tsx";
 
@@ -54,13 +54,9 @@ const Row = ({ time, name, children }: { time?: string; name: string; children?:
   <li><span className="clock">{time}</span><div><b>{name}</b>{children}</div></li>
 );
 
-/** How someone gets there or home, as they said, when it isn't already on the plan. */
 function theirWay(trip: TripView, who: Person, way: Travel["way"], day: string) {
-  const g = going(trip, who, way);
-  if (!g || g.from || g.day !== day) return null;
-  const car = g.how === "ride" || g.how === "drive" ? trip.cars?.find((c) => c.driver === who.id || c.riders.includes(who.id)) : undefined;
-  const how = car?.driver && car.driver !== who.id ? `Riding with ${nameOf(trip, car.driver)}` : HOW_NAMES[g.how];
-  return { at: g.at, row: <Row key={way} time={g.at ? timeText(g.at) : ""} name={way === "there" ? "You get there" : "You leave for home"}><span className="block">{how}</span>{g.note && <span className="block">{g.note}</span>}</Row> };
+  const w = ownWay(trip, who, way, day);
+  return w && { at: w.at, row: <Row key={way} time={w.at ? timeText(w.at) : ""} name={w.title}><span className="block">{w.how}</span>{w.note && <span className="block">{w.note}</span>}</Row> };
 }
 
 function Plan({ who, short, codes, call }: { who: Person; short: boolean; codes: boolean; call: string }) {
@@ -149,7 +145,7 @@ function Plan({ who, short, codes, call }: { who: Person; short: boolean; codes:
 
 /** Who gets there and leaves when, and who's in which car, for when there's no phone to look at. */
 function GettingThere({ short }: { short: boolean }) {
-  const { trip } = useTrip();
+  const { trip, there } = useTrip();
   const ways = ([["there", "Getting there"], ["home", "Going home"]] as const).map(([way, title]) => ({ title, said: legs(trip, way).said }));
   const cars = trip.cars ?? [];
   return (
@@ -176,10 +172,10 @@ function GettingThere({ short }: { short: boolean }) {
         <h2>Cars</h2>
         <ul className={short ? "short" : ""}>
           {cars.map((c) => {
-            const riders = c.riders.map((id) => nameOf(trip, id));
+            const riders = stillIn({ driver: null, riders: c.riders }, trip.people, there.day).map((id) => nameOf(trip, id));
             return (
               <Row key={c.id} name={c.title}>
-                <span className="block">{c.driver ? `${nameOf(trip, c.driver)} is driving` : "No driver yet"}</span>
+                <span className="block">{drivingText(c, trip.people, there.day)}</span>
                 {riders.length > 0 && <span className="block">Riding: {names(riders)}</span>}
                 {!short && c.note && <span className="block">{c.note}</span>}
               </Row>

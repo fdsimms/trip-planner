@@ -2,9 +2,9 @@ import { isTravel } from "../../../shared/flights.ts";
 import { useState } from "react";
 import { HOWS, type Car, type How, type Item, type Person, type Way } from "../../../shared/types.ts";
 import { daysBetween, weekdayText } from "../../../shared/dates.ts";
-import { isIdea, isSkipped, needsBooking, yourDay } from "../../../shared/rules.ts";
+import { hasLeft, isIdea, isSkipped, needsBooking, yourDay } from "../../../shared/rules.ts";
 import { toBook } from "../../../shared/remind.ts";
-import { HOW_NAMES, going, legs, mayChangeCar, mayPickDriver, onBoard, seatsLeft } from "../../../shared/travel.ts";
+import { HOW_NAMES, drivingText, going, legs, mayChangeCar, mayPickDriver, seatsLeft, stillIn } from "../../../shared/travel.ts";
 import { driveText, names, nameOf, timeText, useTrip } from "../ctx.ts";
 import { bookText, bookerText } from "../Booking.tsx";
 import { Face } from "../art.tsx";
@@ -136,18 +136,18 @@ function WaySheet({ person, way, onPick, onClose }: { person: string; way: Way; 
 }
 
 function CarRow({ car, onChange }: { car: Car; onChange: () => void }) {
-  const { trip, me, planner, act } = useTrip();
-  const inIt = onBoard(car).map((id) => trip.people.find((p) => p.id === id)).filter((p) => !!p);
-  const left = seatsLeft(car);
+  const { trip, me, planner, act, there } = useTrip();
+  const inIt = stillIn(car, trip.people, there.day).map((id) => trip.people.find((p) => p.id === id)).filter((p) => !!p);
+  const left = seatsLeft(car, trip.people, there.day);
   const riding = car.riders.includes(me.id);
   return (
     <li className="stack tight">
       <div className="line"><span className="dot car"><Icon name="car" size={20} /></span>
-        <span className="grow"><b>{car.title}</b><span className="soft">{car.driver ? `${nameOf(trip, car.driver)} is driving` : "No driver yet"}</span>{car.note && <span className="soft">{car.note}</span>}<span className="soft">{left ? `${left} ${left === 1 ? "seat" : "seats"} open` : "Full"}</span></span>
+        <span className="grow"><b>{car.title}</b><span className="soft">{drivingText(car, trip.people, there.day)}</span>{car.note && <span className="soft">{car.note}</span>}<span className="soft">{left ? `${left} ${left === 1 ? "seat" : "seats"} open` : "Full"}</span></span>
       </div>
       {inIt.length > 0 && <div className="row"><Faces people={inIt} size={28} /><span className="soft">{names(inIt.map((p) => p.name))}</span></div>}
       <div className="row">
-        {car.driver !== me.id && (riding || left > 0) && <Btn kind="small" onClick={() => act("PUT", `/cars/${car.id}/riding`, { riding: !riding })}>{riding ? "Get out" : "Get in"}</Btn>}
+        {car.driver !== me.id && !hasLeft(me, there.day) && (riding || left > 0) && <Btn kind="small" onClick={() => act("PUT", `/cars/${car.id}/riding`, { riding: !riding })}>{riding ? "Get out" : "Get in"}</Btn>}
         {mayChangeCar(car, me.id, planner) && <Btn kind="ghost" onClick={onChange}>Change this car</Btn>}
       </div>
     </li>
@@ -155,10 +155,12 @@ function CarRow({ car, onChange }: { car: Car; onChange: () => void }) {
 }
 
 function CarSheet({ car, onClose }: { car?: Car; onClose: () => void }) {
-  const { trip, me, planner, act } = useTrip();
+  const { trip, me, planner, act, there } = useTrip();
   const [f, setF] = useState({ title: car?.title ?? "", driver: car?.driver ?? "", seats: car ? String(car.seats) : "", note: car?.note ?? "" });
   const was = car?.driver ?? null;
-  const drivers = trip.people.filter((p) => mayPickDriver(was, p.id, me.id, planner));
+  // Someone who has gone home isn't offered a seat. The driver it has is still shown.
+  const here = trip.people.filter((p) => !hasLeft(p, there.day));
+  const drivers = trip.people.filter((p) => mayPickDriver(was, p.id, me.id, planner) && (p.id === was || here.includes(p)));
   const body = { ...f, driver: f.driver || null, seats: f.seats ? Number(f.seats) : null };
   const [opened, edited] = useOpened(body);
   const save = async () => {
@@ -173,7 +175,7 @@ function CarSheet({ car, onClose }: { car?: Car; onClose: () => void }) {
       </select></label>
       <Field label="Seats, counting the driver's" inputMode="numeric" value={f.seats} onChange={(e) => setF({ ...f, seats: e.target.value.replace(/\D/g, "") })} placeholder="e.g. 5" />
       <Field label="Note" optional maxLength={200} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="e.g. Pick up at the airport at 1:15" />
-      {planner && car && <div className="field" role="group" aria-label="Who's in it"><span className="label">Who's in it</span><div className="choice">{trip.people.filter((p) => p.id !== car.driver).map((p) => {
+      {planner && car && <div className="field" role="group" aria-label="Who's in it"><span className="label">Who's in it</span><div className="choice">{here.filter((p) => p.id !== car.driver).map((p) => {
         const riding = car.riders.includes(p.id);
         return <button type="button" key={p.id} aria-pressed={riding} onClick={() => act("PUT", `/cars/${car.id}/riding`, { person: p.id, riding: !riding })}>{p.name}</button>;
       })}</div></div>}

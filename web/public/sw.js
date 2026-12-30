@@ -1,7 +1,7 @@
 // Keeps the app and the last copy of the trip on the phone, for the long stretches with no signal.
 // The network always comes first for the trip, so what's kept is only used when there's nothing newer to be had.
 const SHELL = "shell-v2";
-// Signing out deletes this one (web/src/SignIn.tsx).
+// Signing out deletes this one (web/src/SignIn.tsx), and the page writes to it itself until this is set up (web/src/api.ts).
 const DATA = "data-v1";
 
 self.addEventListener("install", (e) => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { timeline } from "../../shared/timeline.ts";
-import { nowIn, tripNow } from "../../shared/dates.ts";
+import { nowIn, tripNow, whenText } from "../../shared/dates.ts";
+import type { Item } from "../../shared/types.ts";
 import { trip } from "./helpers.ts";
 
 const item = (title: string, at: string | null, until: string | null = null) => ({ kind: "do" as const, title, at, until, driveMinutes: null, status: "firm" as const });
@@ -22,6 +23,42 @@ describe("a day in time order", () => {
     expect(read(timeline(items, out, into, "08:00"))).toEqual(["out next", "Drive", "Lunch", "Tour", "in", "Shop"]);
     expect(read(timeline(items, out, into, "11:45"))).toEqual(["out done", "Drive done", "Lunch next", "Tour", "in", "Shop"]);
     expect(read(timeline(items, out, into, "16:30"))).toEqual(["out done", "Drive done", "Lunch done", "Tour", "in", "Shop"]);
+  });
+
+  const of = (kind: Item["kind"], title: string, at: string | null, status: Item["status"] = "firm") => ({ ...item(title, at), kind, status });
+  const day = (items: (Omit<ReturnType<typeof item>, "kind" | "status"> & Pick<Item, "kind" | "status">)[], a?: typeof out, b?: typeof out, ways: { way: "there" | "home"; at: string | null }[] = [], now: string | null = null, landing: typeof items = []) =>
+    timeline(items, a, b, now, landing, [], ways).map((e) => `${e.kind === "item" ? e.item.title : e.kind === "way" ? e.own.way : e.kind}${e.next ? " next" : ""}`);
+  const [anyOut, late] = [{ checkInFrom: "", checkOutBy: "" }, { checkInFrom: "15:00", checkOutBy: "" }];
+
+  it("arrives at the next place after checking out and driving there", () => {
+    // The first place has no time to be out by.
+    expect(day([of("drive", "Drive", "14:00")], anyOut, late, [], "08:00")).toEqual(["out", "Drive next", "in"]);
+    expect(day([of("drive", "Drive", null)], anyOut, late)).toEqual(["out", "Drive", "in"]);
+    expect(day([], anyOut, late)).toEqual(["out", "in"]);
+    // The room is ready before they are.
+    expect(day([of("eat", "Lunch", "12:00"), of("drive", "Drive", "16:00"), of("eat", "Dinner", "19:00")], out, late)).toEqual(["out", "Lunch", "Drive", "in", "Dinner"]);
+    // A drive in the evening isn't what got them there.
+    expect(day([of("drive", "Drive", "11:00"), of("drive", "Drive to dinner", "18:00")], out, late)).toEqual(["out", "Drive", "in", "Drive to dinner"]);
+    expect(day([of("drive", "Drive", "16:00", "skipped")], out, late)).toEqual(["out", "in", "Drive"]);
+  });
+  it("arrives after the flight or bus that gets them there", () => {
+    expect(day([of("flight", "Fly", "17:00")], undefined, late)).toEqual(["Fly", "in"]);
+    expect(day([of("do", "Walk", "10:00")], undefined, late, [], null, [{ ...of("flight", "Red-eye", "22:00"), until: "16:30" }])).toEqual(["Walk", "land", "in"]);
+    // Without moving, a drive may be anywhere.
+    expect(day([of("drive", "Drive to the beach", "17:00")], undefined, late)).toEqual(["in", "Drive to the beach"]);
+  });
+  it("checks out before leaving, though there's time to spare", () => {
+    expect(day([of("drive", "Drive", "10:00")], out, late)).toEqual(["out", "Drive", "in"]);
+    expect(day([of("drive", "Drive", "09:00")], out, late)).toEqual(["out", "Drive", "in"]);
+    expect(day([of("flight", "Fly home", "09:00")], out)).toEqual(["out", "Fly home"]);
+    expect(day([of("drive", "Drive to the boat", "08:00"), of("drive", "Drive", "11:00")], out, late)).toEqual(["Drive to the boat", "out", "Drive", "in"]);
+    expect(day([of("eat", "Breakfast", "08:00")], out)).toEqual(["Breakfast", "out"]);
+  });
+  it("has their own way there and home in it", () => {
+    expect(day([of("eat", "Dinner", "19:00")], undefined, late, [{ way: "there", at: "16:30" }], "12:00")).toEqual(["there next", "in", "Dinner"]);
+    expect(day([of("eat", "Dinner", "19:00")], undefined, late, [{ way: "there", at: null }])).toEqual(["there", "in", "Dinner"]);
+    expect(day([of("eat", "Breakfast", "08:00")], out, undefined, [{ way: "home", at: "09:15" }])).toEqual(["Breakfast", "out", "home"]);
+    expect(day([of("eat", "Lunch", "12:00"), of("do", "Shop", null)], out, undefined, [{ way: "home", at: null }])).toEqual(["out", "Lunch", "Shop", "home"]);
   });
 });
 
@@ -46,6 +83,16 @@ describe("the time where the trip is", () => {
     const id = await t.house({ checkInFrom: "16:00", checkOutBy: "10:00", leaveNote: "Keys on the table" });
     expect(await t.stay(t.pat, id)).toMatchObject({ checkInFrom: "16:00", checkOutBy: "10:00", leaveNote: "Keys on the table" });
     expect((await t.robin.call("PATCH", `${t.T}/stays/${id}`, { checkOutBy: "10am" })).status).toBe(400);
+  });
+});
+
+describe("when something was", () => {
+  it("is said in the words for today, yesterday or a day before", () => {
+    const now = new Date(2027, 6, 14, 8, 30), was = (...d: [number, number, number, number]) => whenText(new Date(2027, ...d), now);
+    expect(was(6, 14, 0, 5)).toBe("today at 12:05 AM");
+    expect(was(6, 13, 21, 40)).toBe("yesterday at 9:40 PM");
+    expect(was(6, 12, 12, 0)).toBe("on July 12 at 12:00 PM");
+    expect(whenText(new Date(2027, 5, 30, 9, 0), new Date(2027, 6, 1, 9, 0))).toBe("yesterday at 9:00 AM");
   });
 });
 

@@ -7,8 +7,16 @@ export class ApiError extends Error {
 }
 // These open a trip and save nothing, so without a signal there's nothing to say was lost.
 const OPENS = /^\/(enter|group|join|sign-in)\b/;
-/** Whether the last answer was one kept on this device, because the server couldn't be reached. */
-export let fromKept = false;
+/** When the last answer is from, if it's one kept on this device because the server couldn't be reached: null when that isn't known. */
+export let kept: { at: Date | null } | false = false;
+
+/** The first time someone opens the app, what keeps a copy of the trip (web/public/sw.js) is still being set up and doesn't see the page's requests, so the page
+ *  keeps its own answers. Without this, somebody who only looked for a moment had nothing once they'd lost their signal. */
+function keep(path: string, res: Response) {
+  if (!import.meta.env.PROD || !("serviceWorker" in navigator) || !("caches" in window) || navigator.serviceWorker.controller) return;
+  const copy = res.clone();
+  void caches.open("data-v1").then(async (c) => { if (res.ok) await c.put(path, copy); else if (res.status === 401) await c.delete(path); }).catch(() => {});
+}
 
 export async function api<T>(method: string, path: string, body?: unknown, wait?: number): Promise<T> {
   const picture = body instanceof Blob;
@@ -18,10 +26,12 @@ export async function api<T>(method: string, path: string, body?: unknown, wait?
   } catch {
     throw new ApiError(0, method === "GET" || OPENS.test(path) ? "Couldn't connect. Check your internet and try again." : "You're offline, so that wasn't saved. Try again when you have a signal.");
   }
+  if (method === "GET") keep(`/api${path}`, res);
   const json = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
   // An answer that isn't the trip's own comes from in front of it (a restart, a hotel's sign-in page), so nothing got through.
   if (!res.ok || !json) throw new ApiError(json?.error ? res.status : 0, json?.error ?? "Couldn't reach the trip. Try again in a minute.");
-  if (method === "GET") fromKept = res.headers.get("X-Kept") === "1";
+  // The server says when it answered, and that's kept along with the rest.
+  if (method === "GET") kept = res.headers.get("X-Kept") === "1" && { at: res.headers.has("Date") ? new Date(res.headers.get("Date")!) : null };
   return json;
 }
 

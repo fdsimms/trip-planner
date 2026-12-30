@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { trip } from "./helpers.ts";
 import { yourDay } from "../../shared/rules.ts";
-import { legs } from "../../shared/travel.ts";
+import { drivingText, legs, ownWay, seatsLeft, stillIn } from "../../shared/travel.ts";
+import { newSplit } from "../../shared/costs.ts";
 
 describe("getting there and home", () => {
   it("is each person's own, or a planner's to say, and everyone sees it", async () => {
@@ -146,5 +147,71 @@ describe("cars", () => {
     const t = await trip();
     const c = await add(t);
     for (const [m, p] of [["POST", "/cars"], ["DELETE", `/cars/${c}`], ["PUT", `/travel/${t.ids.pat}`]]) expect((await t.browser().call(m, t.T + p, {})).status).toBe(401);
+  });
+});
+
+describe("someone's own way there and home, on the day", () => {
+  it("is on their first or last day, and only what isn't on the plan", async () => {
+    const t = await trip();
+    const own = async (b: typeof t.pat, id: string, way: "there" | "home", day: string) => { const v = await t.view(b); return ownWay(v, v.people.find((p) => p.id === id)!, way, day); };
+    await t.pat.ok("PUT", `${t.T}/travel/${t.ids.pat}`, { way: "home", how: "bus", at: "13:15", note: "From the main stop", day: "2027-07-14" });
+    expect(await own(t.pat, t.ids.pat, "home", "2027-07-14")).toEqual({ way: "home", at: "13:15", title: "You leave for home", how: "By bus", note: "From the main stop" });
+    expect(await own(t.pat, t.ids.pat, "home", "2027-07-17")).toBeNull();
+    // Who they're riding with is said, and it's on the trip's first day when they haven't said another.
+    await t.lee.ok("PUT", `${t.T}/travel/${t.ids.lee}`, { way: "there", how: "ride" });
+    const car = (await t.pat.ok("POST", `${t.T}/cars`, { title: "The van", driver: t.ids.pat, seats: 4 })).cars[0].id;
+    expect((await own(t.lee, t.ids.lee, "there", "2027-07-10"))!.how).toBe("Getting a ride");
+    await t.lee.ok("PUT", `${t.T}/cars/${car}/riding`, { riding: true });
+    expect(await own(t.lee, t.ids.lee, "there", "2027-07-10")).toMatchObject({ title: "You get there", how: "Riding with Pat", at: null });
+    // A flight on the plan is on that day already.
+    await t.robin.ok("POST", `${t.T}/items`, { kind: "flight", title: "Fly", day: "2027-07-10", at: "09:00", until: "12:00" });
+    expect(await own(t.robin, t.ids.robin, "there", "2027-07-10")).toBeNull();
+  });
+});
+
+describe("someone who goes home early", () => {
+  /** Pat leaves on the 14th, and it's the 15th. */
+  const early = async () => {
+    const t = await trip();
+    const car = (await t.robin.ok("POST", `${t.T}/cars`, { title: "The van", driver: t.ids.robin, seats: 2 })).cars[0].id as string;
+    await t.pat.ok("PUT", `${t.T}/cars/${car}/riding`, { riding: true });
+    await t.pat.ok("PATCH", `${t.T}/people/${t.ids.pat}`, { leaves: "2027-07-14" });
+    return { ...t, car };
+  };
+  it("gives up their seat once their last day is over", async () => {
+    const t = await early(), v = await t.view(t.robin), [van] = v.cars;
+    expect([seatsLeft(van, v.people, "2027-07-14"), stillIn(van, v.people, "2027-07-14")]).toEqual([0, [t.ids.robin, t.ids.pat]]);
+    expect([seatsLeft(van, v.people, "2027-07-15"), stillIn(van, v.people, "2027-07-15")]).toEqual([1, [t.ids.robin]]);
+    const ride = () => t.lee.call("PUT", `${t.T}/cars/${t.car}/riding`, { riding: true });
+    t.clock.now = new Date("2027-07-13T09:00:00Z");
+    expect((await ride()).json.error).toBe("That car is full.");
+    t.clock.now = new Date("2027-07-15T09:00:00Z");
+    expect((await ride()).status).toBe(200);
+    expect((await t.robin.call("PATCH", `${t.T}/cars/${t.car}`, { seats: 2, title: "The gray van" })).status).toBe(200);
+    // If Pat stays after all, it has more people than seats, and is only full.
+    await t.pat.ok("PATCH", `${t.T}/people/${t.ids.pat}`, { leaves: "2027-07-17" });
+    const w = await t.view(t.robin);
+    expect([seatsLeft(w.cars[0], w.people, "2027-07-15"), w.cars[0].riders.length]).toEqual([0, 2]);
+  });
+  it("still has the driver's seat, since the car may have gone with them", async () => {
+    const t = await early();
+    await t.robin.ok("PATCH", `${t.T}/cars/${t.car}`, { driver: t.ids.pat });
+    const v = await t.view(t.robin), [van] = v.cars;
+    expect(drivingText(van, v.people, "2027-07-14")).toBe("Pat is driving");
+    expect(drivingText(van, v.people, "2027-07-15")).toBe("Pat was driving, and has left");
+    expect([seatsLeft(van, v.people, "2027-07-15"), stillIn(van, v.people, "2027-07-15")]).toEqual([1, []]);
+    expect(drivingText({ driver: null }, v.people, "2027-07-15")).toBe("No driver yet");
+  });
+  it("isn't in a new cost, until the trip is over", async () => {
+    const t = await early(), v = await t.view(t.robin), { robin, pat, lee } = t.ids;
+    const picked = (me: string, day: string) => newSplit(v, me, day);
+    expect(picked(robin, "2027-07-14")).toEqual({ split: [robin, pat, lee], left: [] });
+    expect(picked(robin, "2027-07-15")).toEqual({ split: [robin, lee], left: ["Pat"] });
+    expect(picked(robin, "2027-07-18")).toEqual({ split: [robin, pat, lee], left: [] });
+    // What Pat adds from home is from before leaving.
+    expect(picked(pat, "2027-07-15").split).toEqual([robin, pat, lee]);
+    // Nobody else pays, so it can't be for nobody.
+    const alone = { ...v, people: v.people.map((p) => (p.id === pat ? p : { ...p, app: "child" as const })) };
+    expect(newSplit(alone, robin, "2027-07-15").split).toEqual([pat]);
   });
 });

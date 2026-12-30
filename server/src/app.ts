@@ -183,10 +183,10 @@ export function createApp(db: DB, cfg: Config) {
   api.put("/trips/:trip/comments/seen", change((o, b) => T.seeComments(db, o, b)));
   api.delete("/trips/:trip/comments/:id", change((o, _, c) => T.uncomment(db, o, id(c))));
   api.put("/trips/:trip/travel/:id", change((o, b, c) => V.setTravel(db, o, id(c), b)));
-  api.post("/trips/:trip/cars", change((o, b) => V.saveCar(db, o, null, b)));
-  api.patch("/trips/:trip/cars/:id", change((o, b, c) => V.saveCar(db, o, id(c), b)));
+  api.post("/trips/:trip/cars", change((o, b) => V.saveCar(db, o, null, b, cfg.now())));
+  api.patch("/trips/:trip/cars/:id", change((o, b, c) => V.saveCar(db, o, id(c), b, cfg.now())));
   api.delete("/trips/:trip/cars/:id", change((o, _, c) => V.removeCar(db, o, id(c))));
-  api.put("/trips/:trip/cars/:id/riding", change((o, b, c) => V.setRiding(db, o, id(c), b)));
+  api.put("/trips/:trip/cars/:id/riding", change((o, b, c) => V.setRiding(db, o, id(c), b, cfg.now())));
   api.post("/trips/:trip/packing", change((o, b) => T.addPacking(db, o, b)));
   api.patch("/trips/:trip/packing/:id", change((o, b, c) => T.changePacking(db, o, id(c), b)));
   api.delete("/trips/:trip/packing/:id", change((o, _, c) => T.removePacking(db, o, id(c))));

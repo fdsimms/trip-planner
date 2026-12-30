@@ -55,7 +55,7 @@ Everyone else opens a link: no password, nothing to install, and an email addres
   house from its listing, say what's left to do and draft reminders, as whoever connected it. It can do what that person can in the app, saying
   which dates work, a planner's calls, and answers from someone a planner has asked included. It can't answer about a house or see anyone's link.
 
-With no signal, the last copy of the trip and the pictures you've seen still open. You can check off the lists, add to them, add a cost, say
+With no signal, the last copy of the trip and the pictures you've seen still open. A line at the top says when that copy is from. You can check off the lists, add to them, add a cost, say
 you're in for something or how you're getting there, and get in or out of a car. It's sent once there's a connection. If a car has filled up
 by then, you're told. Other changes need one.
 
