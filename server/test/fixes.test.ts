@@ -40,7 +40,7 @@ describe("days that have passed", () => {
 
 describe("bookings that don't add up", () => {
   const people = [{ ...guest("r"), name: "Robin" }, { ...guest("p"), name: "Pat" }];
-  const stay = (id: string, checkIn: string, checkOut: string, rooms: string[][] = []) => ({ id, title: id, booked: true, checkIn, checkOut, who: [] as string[], rooms: rooms.map((x) => ({ people: x })) });
+  const stay = (id: string, checkIn: string, checkOut: string, rooms: string[][] = []) => ({ id, title: id, booked: true, shown: true, checkIn, checkOut, who: [] as string[], rooms: rooms.map((x) => ({ people: x })) });
   const check = (...stays: ReturnType<typeof stay>[]) => stayProblems({ startsOn: "2027-07-10", endsOn: "2027-07-17", people, stays, items: [] }).map((p) => p.text);
   it("says what", () => {
     expect(check(stay("A", "2027-07-10", "2027-07-13"), stay("B", "2027-07-13", "2027-07-17"))).toEqual([]);
@@ -48,5 +48,6 @@ describe("bookings that don't add up", () => {
     expect(check(stay("A", "2027-07-09", "2027-07-12"))).toEqual(["A is booked for nights that aren't part of the trip."]);
     expect(check(stay("A", "2027-07-10", "2027-07-12", [["r"]]))).toEqual(["No room yet at A: Pat."]);
     expect(check(stay("A", "2027-07-10", "2027-07-12", [[]]))).toEqual([]);
+    expect(check({ ...stay("A", "2027-07-10", "2027-07-12"), shown: false })).toEqual(["A is booked, but only planners can see it."]);
   });
 });

@@ -180,6 +180,10 @@ describe("what Claude changes", () => {
   it("fills in a place to stay, seen only by planners", async () => {
     const s = await trip();
     const c = await connect(s, s.robin);
+    const kept = await c.tool("save_house", { trip_id: s.id, title: "The hotel", booked: true });
+    expect(kept.data.next).toContain("booked, but only planners can see it");
+    expect((await c.tool("whats_left", { trip_id: s.id, today: "2027-03-01" })).data.bookingsToCheck).toEqual(["The hotel is booked, but only planners can see it."]);
+    await c.tool("remove_house", { trip_id: s.id, house_id: kept.data.id });
     const made = await c.tool("save_house", { trip_id: s.id, title: "Red cottage", url: "https://stays.example/1", total: 812.5, currency: "CAD", rooms: [{ name: "Loft", bed: "Queen" }] });
     const id = made.data.id;
     expect(made.data.next).toContain("send shown: true");

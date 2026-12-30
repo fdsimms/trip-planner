@@ -107,13 +107,14 @@ export function leftOut<P extends Guest & { name: string }>(trip: Omit<Booked, "
   return out;
 }
 
-/** Booked places that don't add up: someone in two on the same night or in none while others have one, nights that aren't part of the trip, and people with no room. */
-export function stayProblems(trip: Omit<Booked, "stays"> & { stays: (Booking & Pick<Stay, "id" | "title"> & { rooms: { people: string[] }[] })[] }): { stayId: string; text: string }[] {
+/** Booked places that don't add up: one that's hidden from everyone who'd sleep there, someone in two on the same night or in none while others have one, nights that aren't part of the trip, and people with no room. */
+export function stayProblems(trip: Omit<Booked, "stays"> & { stays: (Booking & Pick<Stay, "id" | "title" | "shown"> & { rooms: { people: string[] }[] })[] }): { stayId: string; text: string }[] {
   const booked = trip.stays.filter((s) => s.booked);
   const out = booked.flatMap((s, n) => {
     const out: string[] = [];
     const { checkIn, checkOut } = s;
     const here = sleepers(s, trip.people);
+    if (!s.shown) out.push(`${s.title} is booked, but only planners can see it.`);
     if (checkIn && checkOut) {
       for (const o of booked.slice(n + 1)) {
         if (!o.checkIn || !o.checkOut || o.checkIn >= checkOut || checkIn >= o.checkOut) continue;

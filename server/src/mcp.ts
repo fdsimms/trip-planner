@@ -316,7 +316,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     const again = s.answers.filter((x) => x.stale && !before?.answers.find((y) => y.personId === x.personId && y.part === x.part)?.stale).length;
     return done(before ? "Saved." : s.shown ? "Added. Everyone can see it." : "Added. Only planners can see it.", trim({
       id, notKnownYet: unknowns(t, s), answersThatNoLongerCount: again || null,
-      next: s.shown ? null : "To show it to everyone, send shown: true, once they've said to.",
+      next: s.shown ? null : s.booked ? "It's booked, but only planners can see it, so everyone else still sees nowhere to sleep on those nights. Ask whether to show it to everyone, and send shown: true once they've said to." : "To show it to everyone, send shown: true, once they've said to.",
       map: a.address !== undefined && before && a.address.trim() !== before.address && s.lat != null ? "The address changed, but the spot on the map is still the old one. Send map_spot to move it." : null,
     }));
   });

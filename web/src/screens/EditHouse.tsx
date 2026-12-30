@@ -16,12 +16,13 @@ const KIND = [["house", "House"], ["apartment", "Apartment"], ["cabin", "Cabin"]
 const AROUND = [["town", "In a town"], ["edge", "Edge of a town"], ["alone", "On its own"], ["unknown", "Don't know"]] as const;
 const CLOSE = [["next", "Next door"], ["near", "In sight"], ["far", "Out of sight"], ["unknown", "Don't know"]] as const;
 
-export function EditHouse({ id }: { id: string }) {
+/** `added` is for coming here from adding it, which is where the rest is filled in. */
+export function EditHouse({ id, added }: { id: string; added: boolean }) {
   const { trip, planner } = useTrip();
   if (!planner) return <Nothing title="Only someone planning the trip can change places to stay"><a className="btn" href={`#/t/${trip.id}/houses`}>See the places</a></Nothing>;
   if (id === "new") return <NewHouse />;
   const s = trip.stays.find((x) => x.id === id);
-  return s ? <Edit stay={s} /> : <Nothing title="That place isn't here anymore"><a className="btn" href={`#/t/${trip.id}/houses`}>See the places</a></Nothing>;
+  return s ? <Edit stay={s} added={added} /> : <Nothing title="That place isn't here anymore"><a className="btn" href={`#/t/${trip.id}/houses`}>See the places</a></Nothing>;
 }
 
 const AskHost = () => {
@@ -37,7 +38,7 @@ function NewHouse() {
     try {
       const r = await api<{ made: string; trip: TripView }>("POST", `/trips/${trip.id}/stays`, { ...f, address: f.spot === "exact" ? f.address : "" });
       take(r.trip);
-      go(`/t/${trip.id}/edit/${r.made}`);
+      go(`/t/${trip.id}/edit/${r.made}/new`);
     } catch (e) { say((e as Error).message, true); }
   };
   return (
@@ -80,7 +81,7 @@ function asSaved(f: Draft) {
 /** What's only right along with the others in its row. */
 const TOGETHER = [["lat", "lng"], ["totalCents", "currency"], ["cancelPolicy", "cancelBy", "partBy", "partPercent"]] as const;
 
-function Edit({ stay }: { stay: Stay }) {
+function Edit({ stay, added }: { stay: Stay; added: boolean }) {
   const { trip, act, say } = useTrip();
   // Someone taken off the trip since isn't picked anymore.
   const [f, setF] = useState(() => ({ ...start(stay), currency: stay.totalCents == null && !offeredCurrencies(trip).includes(stay.currency) ? offeredCurrencies(trip)[0] : stay.currency, who: stay.who.filter((id) => trip.people.some((p) => p.id === id)) }));
@@ -177,7 +178,7 @@ function Edit({ stay }: { stay: Stay }) {
           <Choice label="Who can see it?" value={f.shown ? "yes" : "no"} options={[["no", "Only planners"], ["yes", "Everyone"]]} onChange={(v) => setF({ ...f, shown: v === "yes" })} />
           <Remove label="Delete this place" sure={`Delete ${stay.title}, its pictures and everyone's answers?`} onRemove={async () => { if (await act("DELETE", `/stays/${stay.id}`, undefined, "Deleted")) go(`/t/${trip.id}/houses`); }} />
         </Part>
-        <div className="savebar"><Btn kind="main" onClick={async () => { if (await save("Saved")) go(back); }}>Save</Btn></div>
+        <div className="savebar"><Btn kind="main" onClick={async () => { if (await save("Saved")) go(f.booked && !f.shown && (added || !was.booked) ? `${back}/show` : back); }}>Save</Btn></div>
       </div>
     </>
   );
