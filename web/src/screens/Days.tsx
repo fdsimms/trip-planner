@@ -4,7 +4,7 @@ import { DayNote } from "../DayNote.tsx";
 import { StopHeading } from "../Stops.tsx";
 import { STATUSES, STATUS_NAMES, type Item, type ItemKind, type Status } from "../../../shared/types.ts";
 import { addDays, daysBetween, weekdayText, dayText, zoneCity } from "../../../shared/dates.ts";
-import { isIdea, isSkipped, needsBooking, notPicked, stayOn, yourDay, sleepsOn, thereOn, sleepers, landingsOn, continuingOn, spanText } from "../../../shared/rules.ts";
+import { isIdea, isSkipped, needsBooking, notPicked, stayOn, yourDay, sleepsOn, thereOn, sleepers, landingsOn, continuingOn, nowhereToSleep, spanText } from "../../../shared/rules.ts";
 import { arrivesWord, endsAfter, isTravel } from "../../../shared/flights.ts";
 import { FlightLines } from "../Flight.tsx";
 import { directions, driveText, mapOf, names, nameOf, site, timeText, useTrip } from "../ctx.ts";
@@ -135,7 +135,7 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now 
             <span className="see">See it</span>
           </button></li>;
         })}
-        {sleep && trip.endsOn && day < trip.endsOn && sleepsOn(me, day) && <li>{to ? <a className="line" href={`#/t/${trip.id}/house/${to.id}`}><span className="dot sleep"><Icon name="bed" size={20} /></span><span className="grow">{from && from !== to ? "Move to " : from ? "Another night at " : "Sleep at "}<b>{to.title}</b></span></a> : <a className="line soft" href={`#/t/${trip.id}/houses`}><span className="dot"><Icon name="bed" size={20} /></span><span className="grow">Nowhere to sleep yet</span></a>}</li>}
+        {sleep && trip.endsOn && day < trip.endsOn && (to || nowhereToSleep(trip, me, day)) && <li>{to ? <a className="line" href={`#/t/${trip.id}/house/${to.id}`}><span className="dot sleep"><Icon name="bed" size={20} /></span><span className="grow">{from && from !== to ? "Move to " : from ? "Another night at " : "Sleep at "}<b>{to.title}</b></span></a> : <a className="line soft" href={`#/t/${trip.id}/houses`}><span className="dot"><Icon name="bed" size={20} /></span><span className="grow">Nowhere to sleep yet</span></a>}</li>}
         {sleep && elsewhere.map(({ stay: s, here }) => <li key={s.id} className="others"><a className="line" href={`#/t/${trip.id}/house/${s.id}`}><span className="grow"><b>{names(here.map((p) => p.name))}</b><span className="soft">At {s.title}</span></span><span className="see">See it</span></a></li>)}
         {!sleep && !away && !items.length && !rows.length && <li className="line soft">Nothing planned. Take it slow.</li>}
         {!sleep && !away && items.length > 0 && !rows.length && !others.length && <li className="line soft">Nothing firm yet.</li>}

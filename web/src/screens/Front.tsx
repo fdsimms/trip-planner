@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { Front as FrontView, Scene } from "../../../shared/types.ts";
-import { api } from "../api.ts";
+import { api, type ApiError } from "../api.ts";
 import { datesText, go } from "../ctx.ts";
 import { Btn, Choice, Field, Icon, Nothing } from "../ui.tsx";
 import { Banner, Face } from "../art.tsx";
@@ -8,16 +8,16 @@ import { Logo, TopBar } from "../Logo.tsx";
 import { ScenePicker } from "../ScenePicker.tsx";
 import { SignInSteps, signOut } from "../SignIn.tsx";
 import { Loading } from "../App.tsx";
+import { keepLink, type Opening, tripOf, useOpening } from "../links.ts";
 
 /** Without a link: signing in, then your trips, or a new one. */
 export function Front() {
   const [got, setGot] = useState<FrontView | null>(null);
   const [starting, setStarting] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
-  const [error, setError] = useState("");
-  const load = () => api<FrontView>("GET", "/trips").then(setGot, (e: Error) => setError(e.message));
-  useEffect(() => { void load(); }, []);
-  if (error) return <main className="page"><Nothing title="Couldn't open your trips"><p>{error}</p></Nothing></main>;
+  const opening = useOpening(() => api<FrontView>("GET", "/trips").then(setGot), "");
+  const [stuck, setStuck] = useState("");
+  if (opening.error) return <CouldNot title="Couldn't open your trips" opening={opening} />;
   if (!got) return <Loading />;
   const { trips, email } = got;
   const needsEmail = got.asks && !email;
@@ -25,7 +25,7 @@ export function Front() {
   if (starting || signingIn) return (
     <><TopBar /><main className="page narrow"><div className="stack">
       <div className="stack tight"><h1>{starting ? "First, your email" : "Sign in"}</h1>{trips.length > 0 && <p>The {trips.length === 1 ? "trip" : "trips"} you've opened here will be kept under it, so you can open them on any phone or computer.</p>}</div>
-      <SignInSteps done={async () => { await load(); setSigningIn(false); }} />
+      <SignInSteps done={async () => { await opening.again(); setSigningIn(false); }} />
       <Btn kind="ghost" onClick={() => { setStarting(false); setSigningIn(false); }}>Cancel</Btn>
     </div></main></>
   );
@@ -37,9 +37,10 @@ export function Front() {
         {trips.length > 0 && <ul className="rows">{trips.map((t) => <li key={t.id}><a className="line" href={`#/t/${t.id}`}><span className="grow"><b>{t.title}</b><span className="soft">{datesText(t)}</span></span><Icon name="next" /></a></li>)}</ul>}
         {!trips.length && email && <p>None yet. If somebody sent you a link to one, open it here.</p>}
         {!trips.length && needsEmail
-          ? <><SignInSteps done={async (id) => { if (id) go(`/t/${id}`); else await load(); }} /><p className="soft">Do you have a link to a trip? Open it instead. You don't need to sign in.</p></>
+          ? <><SignInSteps done={async (id) => { if (id) go(`/t/${id}`); else await opening.again(); }} /><p className="soft">Do you have a link to a trip? Open it instead. You don't need to sign in.</p></>
           : <Btn kind={trips.length ? "" : "main"} onClick={() => setStarting(true)}>Start a new trip</Btn>}
-        {email ? <div className="line"><span className="grow">Signed in as <b>{email}</b></span><Btn kind="small" onClick={() => signOut().catch((e: Error) => setError(e.message))}>Sign out</Btn></div>
+        {stuck && <p className="note off" role="alert">{stuck}</p>}
+        {email ? <div className="line"><span className="grow">Signed in as <b>{email}</b></span><Btn kind="small" onClick={() => signOut().catch((e: Error) => setStuck(e.message))}>Sign out</Btn></div>
           : (trips.length > 0 || !needsEmail) && <Btn kind="ghost" onClick={() => setSigningIn(true)}>{trips.length ? "Sign in to see your other trips" : "Sign in"}</Btn>}
       </div>
     </main>
@@ -48,9 +49,8 @@ export function Front() {
 
 /** The link in an email. */
 export function SignInLink({ token }: { token: string }) {
-  const [error, setError] = useState("");
-  useEffect(() => { api<{ id: string | null }>("POST", "/sign-in/link", { token }).then(({ id }) => location.replace(id ? `#/t/${id}` : "#/"), (e: Error) => setError(e.message)); }, [token]);
-  return error ? <main className="page"><Nothing title="Couldn't sign you in"><p>{error}</p><a className="btn" href="#/">Sign in</a></Nothing></main> : <Loading />;
+  const opening = useOpening(async () => { const { id } = await api<{ id: string | null }>("POST", "/sign-in/link", { token }); location.replace(id ? `#/t/${id}` : "#/"); }, token);
+  return opening.error ? <CouldNot title="Couldn't sign you in" opening={opening} start="Sign in" /> : <Loading />;
 }
 
 function Start({ name }: { name: string }) {
@@ -86,19 +86,33 @@ function Start({ name }: { name: string }) {
   );
 }
 
+const CouldNot = ({ title, opening: { error, lost, again }, start }: { title: string; opening: Opening; /** What the way to the start is called, from anywhere else. */ start?: string }) => (
+  <main className="page"><Nothing title={title}><p>{error}</p>{lost && <Btn onClick={again}>Try again</Btn>}{start && <a className={`btn ${lost ? "ghost" : ""}`} href="#/">{start}</a>}</Nothing></main>
+);
+
 /** Someone's own link. It signs them in, then leaves the address, so it isn't sitting there to be copied. */
 export function Personal({ token }: { token: string }) {
-  const [error, setError] = useState("");
-  useEffect(() => { api<{ id: string }>("POST", "/enter", { token }).then(({ id }) => location.replace(`#/t/${id}`), (e: Error) => setError(e.message)); }, [token]);
-  return error ? <main className="page"><Nothing title="Couldn't open your trip"><p>{error}</p><a className="btn" href="#/">Go to the start</a></Nothing></main> : <Loading />;
+  const opening = useOpening(async () => {
+    const before = await tripOf(token);
+    try {
+      // Opened here before, so on a weak signal the copy kept on this device is better than a long wait.
+      const { id } = await api<{ id: string }>("POST", "/enter", { token }, before ? 6000 : undefined);
+      await keepLink(token, id);
+      location.replace(`#/t/${id}`);
+    } catch (e) {
+      if ((e as ApiError).status !== 0 || !before) throw e;
+      location.replace(`#/t/${before}`);
+    }
+  }, token);
+  return opening.error ? <CouldNot title="Couldn't open your trip" opening={opening} start="Go to the start" /> : <Loading />;
 }
 
 /** The link for a group text: which of these are you? */
 export function Group({ token }: { token: string }) {
   const [got, setGot] = useState<{ title: string; scene: Scene; startsOn: string | null; endsOn: string | null; people: { id: string; name: string; color: number }[] } | null>(null);
   const [error, setError] = useState("");
-  useEffect(() => { api<NonNullable<typeof got>>("POST", "/group", { token }).then(setGot, (e: Error) => setError(e.message)); }, [token]);
-  if (error && !got) return <main className="page"><Nothing title="Couldn't open the trip"><p>{error}</p></Nothing></main>;
+  const opening = useOpening(() => api<NonNullable<typeof got>>("POST", "/group", { token }).then(setGot), token);
+  if (opening.error && !got) return <CouldNot title="Couldn't open the trip" opening={opening} />;
   if (!got) return <Loading />;
   const join = async (personId: string) => {
     try { const { id } = await api<{ id: string }>("POST", "/join", { token, personId }); location.replace(`#/t/${id}`); } catch (e) { setError((e as Error).message); }

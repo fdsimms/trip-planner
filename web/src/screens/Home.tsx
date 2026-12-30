@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { addDays, dayText, daysBetween, rangeText, weekdayText } from "../../../shared/dates.ts";
-import { isIdea, openNights, stayProblems, hasPlan } from "../../../shared/rules.ts";
+import { addDays, dayText, daysBetween, rangeText, runs, weekdayText } from "../../../shared/dates.ts";
+import { isIdea, leftOut, openNights, stayProblems, hasPlan } from "../../../shared/rules.ts";
 import { bestFirst, datesLeft, isOver } from "../../../shared/when.ts";
 import { settleUp } from "../../../shared/costs.ts";
 import { money } from "../../../shared/parts.ts";
@@ -149,16 +149,19 @@ function Planning() {
   const { trip, today } = useTrip();
   const T = `#/t/${trip.id}`;
   const open = openNights(trip);
+  const nightsText = (list: string[]) => { const parts = runs(list); return parts.length > 3 ? `${list.length} nights` : parts.map((r) => rangeText(r.from, r.to)).join(", "); };
+  // One person with nowhere to sleep doesn't make it a night that isn't booked, so they're named instead.
+  const missing = leftOut(trip).map((l) => `Nowhere yet for ${l.people.length > 3 ? `${l.people.length} people` : names(l.people.map((p) => p.name))}: ${nightsText(l.nights)}`);
   const days = trip.startsOn && trip.endsOn ? daysBetween(trip.startsOn, trip.endsOn) : [];
   const nights = days.length - 1;
   const { choices } = trip.dates;
   const top = bestFirst(choices, trip.people)[0];
   const empty = days.filter((d) => !hasPlan(trip.items, d)).length;
   const ideas = trip.items.filter(isIdea).length;
-  const lines: [string, string, string][] = [
-    ...(!days.length ? [["dates", choices.length ? `${choices.length} ${choices.length === 1 ? "set" : "sets"} of dates to choose from` : "No dates to choose from yet", top?.answers.length ? `Best so far: ${rangeText(top.from, top.to)}` : ""], ["houses", trip.stays.length ? `${trip.stays.length} ${trip.stays.length === 1 ? "place" : "places"} to stay to look at` : "No places to stay yet", ""]] as [string, string, string][] : [["houses", open.length ? `${nights - open.length} of ${nights} nights booked` : "Every night is booked", open.length ? `Nowhere yet: ${open.length > 3 ? `${open.length} nights` : open.map(dayText).join(", ")}` : [...new Set(trip.stays.filter((s) => s.booked).map((s) => s.town || s.title))].join(", then ")]] as [string, string, string][]),
+  const lines: [string, string, ...string[]][] = [
+    ...(!days.length ? [["dates", choices.length ? `${choices.length} ${choices.length === 1 ? "set" : "sets"} of dates to choose from` : "No dates to choose from yet", top?.answers.length ? `Best so far: ${rangeText(top.from, top.to)}` : ""], ["houses", trip.stays.length ? `${trip.stays.length} ${trip.stays.length === 1 ? "place" : "places"} to stay to look at` : "No places to stay yet", ""]] as [string, string, string][] : [["houses", open.length ? `${nights - open.length} of ${nights} nights booked` : "Every night is booked", ...(open.length ? [`Nowhere yet: ${nightsText(open)}`] : missing.length ? [] : [[...new Set(trip.stays.filter((s) => s.booked).map((s) => s.town || s.title))].join(", then ")]), ...missing]] as [string, string, ...string[]][]),
     ["ideas", ideas ? `${ideas} ${ideas === 1 ? "idea" : "ideas"} for things to do` : "What would you like to do?", ideas ? "Say which ones you're in for" : "Add the first idea"],
     ...(days.length ? [["days", empty ? `${empty} ${empty === 1 ? "day" : "days"} with nothing planned` : "Every day has a plan", "See day by day"]] as [string, string, string][] : []),
   ];
-  return <section><h2>The trip so far</h2><ul className="rows">{lines.map(([p, a, b]) => <li key={p}><a className="line" href={`${T}/${p}`}><span className="grow"><b>{a}</b>{b && <span className="soft">{b}</span>}</span><Icon name="next" /></a></li>)}</ul></section>;
+  return <section><h2>The trip so far</h2><ul className="rows">{lines.map(([p, a, ...more]) => <li key={p}><a className="line" href={`${T}/${p}`}><span className="grow"><b>{a}</b>{more.filter(Boolean).map((b) => <span key={b} className="soft">{b}</span>)}</span><Icon name="next" /></a></li>)}</ul></section>;
 }

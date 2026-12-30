@@ -3,7 +3,7 @@ import { StopHeading } from "../Stops.tsx";
 import { useState, type ReactNode } from "react";
 import type { Item, PackItem } from "../../../shared/types.ts";
 import { addDays, daysBetween, weekdayText, zoneCity } from "../../../shared/dates.ts";
-import { needsBooking, sleepsOn, stayOn, thereOn, yourDay, landingsOn, continuingOn, spanText } from "../../../shared/rules.ts";
+import { needsBooking, nowhereToSleep, stayOn, thereOn, yourDay, landingsOn, continuingOn, spanText } from "../../../shared/rules.ts";
 import { arrivesWord, endsAfter, isTravel } from "../../../shared/flights.ts";
 import { FlightLines } from "../Flight.tsx";
 import { datesText, driveText, names, nameOf, timeText, useTrip } from "../ctx.ts";
@@ -70,7 +70,7 @@ function Plan({ short, codes }: { short: boolean; codes: boolean }) {
         // What the Days tab says to someone who isn't there the whole trip.
         away: thereOn(me, day) ? "" : me.arrives && day < me.arrives ? "You're not there yet" : "You've left",
         zone: trip.timeChanges?.find((c) => c.from === day)?.zone, moment: day === me.arrives ? "You arrive" : day === me.leaves ? "You leave" : "",
-        noBed: !tonight && day < last && sleepsOn(me, day) };
+        noBed: day < last && nowhereToSleep(trip, me, day) };
     })
     : Array.from({ length: trip.draftDays }, (_, n) => ({ key: String(n + 1), title: `Day ${n + 1}`, on: (i: Item) => i.draftDay === n + 1, tonight: undefined, arriving: false, away: "", zone: undefined, moment: "", noBed: false }));
   return (

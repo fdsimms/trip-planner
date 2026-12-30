@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { openNights, stayOn, stayProblems, waitingFor } from "../../shared/rules.ts";
+import { leftOut, openNights, stayOn, stayProblems, waitingFor } from "../../shared/rules.ts";
 import type { TripView } from "../../shared/types.ts";
 import { trip, guest } from "./helpers.ts";
 
@@ -20,13 +20,16 @@ describe("splitting between places", () => {
     expect(waitingFor(now.stays, guest(pat))).toEqual([]);
     expect((await t.pat.call("PUT", `${t.T}/stays/${house}/answers`, { part: "cost", answer: "works", key: before.keys.cost })).status).toBe(409);
     expect(stayOn(now.stays, "2027-07-10", guest(pat))).toBeUndefined();
-    expect(openNights(now)).toContain("2027-07-10");
-    expect(stayProblems(now).map((p) => p.text).join(" ")).toContain("Nowhere to sleep");
+    // The night is booked, and it says who it isn't booked for.
+    expect(openNights(now)).not.toContain("2027-07-10");
+    expect(leftOut(now).map((l) => [l.people.map((p) => p.name), l.nights])).toEqual([[["Pat", "Lee"], ["2027-07-10", "2027-07-11"]]]);
+    expect(stayProblems(now).map((p) => p.text).join(" ")).toContain("Nowhere to sleep July 10 to 11: Pat, Lee.");
 
     // A second place for the others on the same nights isn't a double booking.
     await t.house({ ...nights, title: "The hotel", who: everyone.filter((p) => p !== robin) });
     now = await view();
     expect(stayProblems(now)).toEqual([]);
+    expect(leftOut(now)).toEqual([]);
     expect(stayOn(now.stays, "2027-07-10", guest(pat))?.title).toBe("The hotel");
     expect(openNights(now)).not.toContain("2027-07-10");
 

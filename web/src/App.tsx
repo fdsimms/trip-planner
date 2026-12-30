@@ -32,6 +32,7 @@ import { Email } from "./screens/Email.tsx";
 import { SendIn } from "./screens/SendIn.tsx";
 import { Print } from "./screens/Print.tsx";
 import { Questions } from "./screens/Questions.tsx";
+import { type Toast, Toasts } from "./Toasts.tsx";
 import { TripSwitch } from "./TripSwitch.tsx";
 
 const read = () => location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
@@ -89,7 +90,7 @@ function Trip({ id, path }: { id: string; path: string[] }) {
   const [kept, setKept] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const today = dayKey(now);
-  const [toast, setToast] = useState<{ text: string; bad: boolean; n: number } | null>(null);
+  const [toast, setToast] = useState<Toast | null>(null);
   // A change that lands while the trip is being read again wins over that older copy.
   const turn = useRef(0);
 
@@ -169,7 +170,7 @@ function Trip({ id, path }: { id: string; path: string[] }) {
         <strong><TripSwitch /></strong>
         {TABS.map(([p, icon, label]) => <a key={p} href={`#/t/${id}/${p}`} aria-current={at === p ? "page" : undefined}><span className="tabicon"><Icon name={icon} />{waiting[p] && <i title="Something is waiting for you" />}</span>{label}</a>)}
       </nav>
-      <div className="toasts" aria-live="polite">{toast && <button key={toast.n} type="button" className={`toast ${toast.bad ? "bad" : ""}`} onClick={() => setToast(null)}>{toast.text}</button>}</div>
+      <Toasts toast={toast} onClose={() => setToast(null)} />
     </TripContext.Provider>
   );
 }

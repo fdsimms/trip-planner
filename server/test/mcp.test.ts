@@ -166,10 +166,13 @@ describe("what Claude sees", () => {
     const { data } = await c.tool("whats_left", { trip_id: s.id, today: "2027-03-01" });
     expect(data.stillToBook).toMatchObject([{ title: "Boat tour", bookBy: "2027-02-20", bookingIt: "Robin", late: true }]);
     expect(data.nightsWithNothingBooked).toEqual(["2027-07-13", "2027-07-14", "2027-07-15", "2027-07-16"]);
+    expect(data.nowhereToSleepWhenOthersDo).toBeUndefined();
     expect(data.cancelBy).toEqual([{ house: "Blue house", booked: true, lastDayToCancelForFree: "2027-05-01" }]);
     expect(data.daysWithNothingPlanned).toHaveLength(7);
     expect(data.waitingForOthers.map((w: { person: string }) => w.person)).toEqual(["Pat", "Lee"]);
     expect(data.waitingForOthers[0].reminder).toBe("Hi Pat! When you get a chance, could you open our trip and say what you'd like in a place to stay and look at Blue house?");
+    await s.robin.ok("PATCH", `${s.T}/stays/${(await s.view(s.robin)).stays[0].id}`, { who: [s.ids.robin, s.ids.pat] });
+    expect((await c.tool("whats_left", { trip_id: s.id, today: "2027-07-11" })).data.nowhereToSleepWhenOthersDo).toEqual([{ people: ["Lee"], nights: ["2027-07-11", "2027-07-12"] }]);
   });
 });
 

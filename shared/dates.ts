@@ -51,4 +51,10 @@ export const dayText = (day: string) => `${MONTHS[asDate(day).getMonth()]} ${asD
 export const weekdayText = (day: string) => `${weekdayName(day)}, ${dayText(day)}`;
 export const rangeText = (from: string, to: string) =>
   from === to ? dayText(from) : from.slice(0, 7) === to.slice(0, 7) ? `${dayText(from)} to ${asDate(to).getDate()}` : `${dayText(from)} to ${dayText(to)}`;
+/** Days that follow each other, together: July 10 to 12, then July 15. `days` are in order. */
+export const runs = (days: string[]): { from: string; to: string }[] => {
+  const out: { from: string; to: string }[] = [];
+  for (const d of days) { const last = out.at(-1); if (last && addDays(last.to, 1) === d) last.to = d; else out.push({ from: d, to: d }); }
+  return out;
+};
 export const nightsBetween = (from: string, to: string) => Math.max(0, daysBetween(from, to).length - 1);

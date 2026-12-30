@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
+import { inFront } from "./Toasts.tsx";
 import { Within, anyUnsaved, useUnsaved } from "./unsaved.ts";
 
 const ICONS = {
@@ -56,7 +57,7 @@ export function Sheet({ title, unsaved, onClose, children }: { title: string; un
   const id = useId();
   const [asking, setAsking] = useState(false);
   useUnsaved(unsaved, id);
-  useEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); return () => d.close(); }, []);
+  useEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); const gone = inFront(d); return () => { gone(); d.close(); }; }, []);
   const close = () => (anyUnsaved(id) ? setAsking(true) : onClose());
   // Pressing Escape again with nothing in between closes it whatever it's told, so it's opened again.
   const shut = () => { if (anyUnsaved(id)) { ref.current!.showModal(); setAsking(!asking); } else onClose(); };
