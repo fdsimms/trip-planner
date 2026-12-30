@@ -2,6 +2,7 @@ import { Hono, type Context } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
+import { appLinks } from "./appLinks.ts";
 import { type DB, newToken, sha256 } from "./db.ts";
 import { HttpError } from "./errors.ts";
 import type { Body } from "./check.ts";
@@ -313,5 +314,6 @@ export function createApp(db: DB, cfg: Config) {
   });
   mountConnect(app, db, { https: cfg.secureCookies, now: cfg.now, url: cfg.url, mail: mailLater, rates, places: findPlaces });
   app.get("/health", (c) => c.text("ok"));
+  app.get("/.well-known/apple-app-site-association", (c) => c.json(appLinks));
   return app;
 }

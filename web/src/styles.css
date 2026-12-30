@@ -45,6 +45,9 @@ section > h2 { margin-bottom: var(--s2); } section > h2 + p { margin-bottom: var
 .brand { max-width: 1040px; margin: 0 auto; padding: calc(var(--s2) + env(safe-area-inset-top)) var(--s4) var(--s2); }
 .brand a { display: inline-flex; align-items: center; gap: var(--s2); min-height: 44px; color: var(--ink); text-decoration: none; font: 800 var(--big) var(--head); }
 .tabs .home-mark { display: none; }
+/* In the iPhone app the page goes to the top of the screen, so the clock gets a strip of its own instead of having what's scrolled past run through it. */
+.in-app body::before { content: ""; position: fixed; z-index: 6; inset: 0 0 auto; height: env(safe-area-inset-top); background: var(--ground); }
+.in-app body:is(:not(:has(.brand)), :has(.looktop)) .page { margin-top: env(safe-area-inset-top); }
 .logo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
 .title { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--s3); } .title > div { flex: 1 1 11rem; min-width: 0; } .title h1 { font-size: 1.85rem; }
 .count { flex: none; text-align: center; border: 1px solid var(--line); border-radius: var(--box); padding: var(--s2) var(--s3); font-size: var(--small); color: var(--soft); } .count b { display: block; font-size: 1.75rem; line-height: 1.1; color: var(--ink); }

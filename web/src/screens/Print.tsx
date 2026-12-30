@@ -13,6 +13,7 @@ import { STATUS_NAMES } from "../../../shared/types.ts";
 import { drivingText, HOW_NAMES, legs, ownWay, stillIn } from "../../../shared/travel.ts";
 import { isFirm } from "../Status.tsx";
 import { bookerText } from "../Booking.tsx";
+import { print } from "../phone.ts";
 
 /** Who somebody without the app can call. It's a planner's own number most of the time, so it isn't sent anywhere. */
 const keptCall = (trip: string) => { try { return localStorage.getItem(`call:${trip}`) ?? ""; } catch { return ""; } };
@@ -42,7 +43,7 @@ export function Print({ what }: { what?: string }) {
         {!lists && !short && <label className="tick"><input type="checkbox" checked={codes} onChange={(e) => setCodes(e.target.checked)} /><span>{draft ? "Include confirmation numbers" : <>Include door codes, arrival notes and confirmation numbers<span className="soft block">Arrival notes can have Wi-Fi passwords.</span></>}</span></label>}
         <Choice label="Text size" value={large ? "large" : "regular"} options={[["regular", "Regular"], ["large", "Large"]]} onChange={(v) => setLarge(v === "large")} />
         {!lists && who !== me && <Field label="Who can they call?" optional maxLength={80} value={call} onChange={(e) => { setCall(e.target.value); keepCall(trip.id, e.target.value); }} placeholder="e.g. Sam, 555-0100" hint="Printed at the top. It's only kept on this device." />}
-        <Btn kind="main" onClick={() => window.print()}>Print</Btn>
+        <Btn kind="main" onClick={print}>Print</Btn>
       </div>
       <article className={`paper narrow ${large ? "large" : ""}`}>{lists ? <Lists /> : <Plan who={who} short={short} codes={codes && !short} call={who !== me ? call.trim() : ""} />}</article>
     </>

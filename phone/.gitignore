@@ -1,7 +1,8 @@
 node_modules/
 .expo/
-ios/
-android/
+/ios/
+/android/
 dist/
 *.ipa
 expo-env.d.ts
+out/
