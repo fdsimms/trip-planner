@@ -4,6 +4,7 @@ import { dayText, weekdayText } from "../../shared/dates.ts";
 import { nameOf, timeText, useTrip } from "./ctx.ts";
 import { api } from "./api.ts";
 import { Btn, Field, Remove } from "./ui.tsx";
+import { useUnsaved } from "./unsaved.ts";
 import { Face } from "./art.tsx";
 
 /**
@@ -14,6 +15,7 @@ export function Comments({ talk, about, placeholder }: { talk: Talk | undefined;
   const { act } = useTrip();
   const [text, setText] = useState("");
   const seen = useSeen(talk, about);
+  useUnsaved(!!text.trim());
   if (!talk) return null;
   if (!talk.comments) return talk.count ? <section><h2>Comments</h2><p className="note">{talk.count === 1 ? "1 comment. You'll see it" : `${talk.count} comments. You'll see them`} once you've answered all five parts.</p></section> : null;
   const send = async () => { const t = text; if (t.trim() && (await act("POST", "/comments", { ...about, text: t }))) setText((now) => (now === t ? "" : now)); };

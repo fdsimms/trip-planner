@@ -7,9 +7,10 @@ import { datesLeft } from "../../shared/when.ts";
 import { api, ApiError, fromKept } from "./api.ts";
 import { canHold, withHeld } from "../../shared/held.ts";
 import { madeId, useHeld } from "./held.ts";
-import { TripContext, type Ctx } from "./ctx.ts";
+import { TripContext, go, type Ctx } from "./ctx.ts";
 import { Mark, TopBar } from "./Logo.tsx";
-import { Btn, Icon, type IconName, Nothing } from "./ui.tsx";
+import { AskFirst, Btn, Icon, type IconName, Nothing } from "./ui.tsx";
+import { anyUnsaved, letGo } from "./unsaved.ts";
 import { Front, Personal, Group, SignInLink } from "./screens/Front.tsx";
 import { Home } from "./screens/Home.tsx";
 import { Days, Draft, ItemSheet } from "./screens/Days.tsx";
@@ -35,13 +36,38 @@ import { TripSwitch } from "./TripSwitch.tsx";
 
 const read = () => location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
 
-export function App() {
+/** Which page it's on, and how to leave it once they've said that what isn't saved can go. */
+function usePath() {
   const [path, setPath] = useState(read);
+  const [leave, setLeave] = useState<(() => void) | null>(null);
   useEffect(() => {
-    const on = () => { setPath(read()); scrollTo(0, 0); };
+    let here = location.hash;
+    const on = () => {
+      // The back gesture has already left, so this page's address is put back while they're asked.
+      if (anyUnsaved() && location.hash !== here) { history.pushState(null, "", here); setLeave(() => () => { letGo(); history.back(); }); return; }
+      here = location.hash;
+      setPath(read());
+      scrollTo(0, 0);
+    };
+    const press = (e: MouseEvent) => {
+      const to = (e.target as Element).closest?.('a[href^="#"]')?.getAttribute("href");
+      if (!to || to === location.hash || !anyUnsaved() || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setLeave(() => () => go(to.slice(1)));
+    };
     addEventListener("hashchange", on);
-    return () => removeEventListener("hashchange", on);
+    addEventListener("click", press, true);
+    return () => { removeEventListener("hashchange", on); removeEventListener("click", press, true); };
   }, []);
+  return { path, ask: leave && <AskFirst title="Leave without saving?" leave="Leave without saving" onStay={() => setLeave(null)} onLeave={() => { setLeave(null); leave(); }} /> };
+}
+
+export function App() {
+  const { path, ask } = usePath();
+  return <><Page path={path} />{ask}</>;
+}
+function Page({ path }: { path: string[] }) {
   if (location.hash.startsWith("#/connect?")) return <Connect search={location.hash.slice("#/connect?".length)} />;
   const [a, b, ...rest] = path;
   if (a === "in" && b) return <SignInLink token={b} />;
@@ -131,7 +157,7 @@ function Trip({ id, path }: { id: string; path: string[] }) {
   const screen = {
     "": <Home />, days: <Days />, draft: <Draft />, dates: <Dates />, houses: <Houses />, house: <HousePage id={arg} />, look: <Look key={arg} id={arg} />, edit: <EditHouse key={arg} id={arg} />, ideas: <Ideas />, travel: <Travel />,
     more: <More />, settings: me.planner ? <Settings /> : <More />, you: <You />, notes: <Notes />, packing: <Packing />, costs: <Costs />, people: <People />, wants: <WantsPage />, questions: <Questions />, claude: <Claude />, email: <Email />, send: <SendIn />, print: <Print key={arg} what={arg} />,
-    item: <><Home />{trip.items.filter((i) => i.id === arg).map((i) => <ItemSheet key={i.id} item={i} onClose={() => { location.hash = `#/t/${id}/`; }} />)}</>,
+    item: <><Home />{trip.items.filter((i) => i.id === arg).map((i) => <ItemSheet key={i.id} item={i} onClose={() => go(`/t/${id}/`)} />)}</>,
   }[page] ?? <Home />;
   return (
     <TripContext.Provider value={ctx}>

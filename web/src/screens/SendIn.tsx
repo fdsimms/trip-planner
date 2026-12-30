@@ -4,9 +4,11 @@ import { dayText } from "../../../shared/dates.ts";
 import { money } from "../../../shared/parts.ts";
 import { draftLine, subjectLine, type SentIn, type StayDraft } from "../../../shared/sent.ts";
 import { api } from "../api.ts";
-import { centsText, nameOf, send, timeText, toCents, useTrip } from "../ctx.ts";
+import { toCents } from "../../../shared/costs.ts";
+import { centsText, go, nameOf, send, timeText, useTrip } from "../ctx.ts";
 import type { TripView } from "../../../shared/types.ts";
 import { Btn, Field, Head, Icon, Remove, Sheet } from "../ui.tsx";
+import { useOpened } from "../unsaved.ts";
 import { type FromEmail, ItemForm } from "./Days.tsx";
 
 /** Under More: your own address to forward things to, and what's waiting to be added. */
@@ -83,6 +85,7 @@ function AddStay({ sent, start, onClose }: { sent: string; start: StayDraft; onC
   const { trip, take, say, act } = useTrip();
   const [which, setWhich] = useState("");
   const [f, setF] = useState({ title: start.title, checkIn: start.checkIn ?? "", checkOut: start.checkOut ?? "", total: centsText(start.totalCents), confirmation: start.confirmation, address: start.address });
+  const [, edited] = useOpened({ f, which });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const save = async () => {
     const total = f.total.trim() ? toCents(f.total) : null;
@@ -98,11 +101,11 @@ function AddStay({ sent, start, onClose }: { sent: string; start: StayDraft; onC
       const r = await api<{ made: string; trip: TripView }>("POST", `/trips/${trip.id}/stays`, body);
       take(r.trip);
       say("Added. Only planners see it until you show it.");
-      location.hash = `#/t/${trip.id}/house/${r.made}`;
+      go(`/t/${trip.id}/house/${r.made}`);
     } catch (e) { say((e as Error).message, true); }
   };
   return (
-    <Sheet title="Check the place" onClose={onClose}>
+    <Sheet title="Check the place" unsaved={edited} onClose={onClose}>
       {trip.stays.length > 0 && <label className="field"><span className="label">Which place is it?</span><select value={which} onChange={(e) => setWhich(e.target.value)}><option value="">A new one</option>{trip.stays.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}</select></label>}
       {!which && <Field label="Name" value={f.title} onChange={set("title")} placeholder="e.g. The red cottage" />}
       <div className="two"><Field label="First night" optional type="date" value={f.checkIn} onChange={set("checkIn")} /><Field label="Day you leave" optional type="date" value={f.checkOut} onChange={set("checkOut")} /></div>

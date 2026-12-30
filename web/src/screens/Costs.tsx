@@ -1,11 +1,13 @@
 import { type ReactNode, useState } from "react";
 import type { Cost, Planned } from "../../../shared/types.ts";
-import { amountProblem, amountsProblem, offeredCurrencies, plannedLines, plannedShare, settleUp, shares, type Owes, type PlannedLine } from "../../../shared/costs.ts";
+import { amountProblem, amountsProblem, offeredCurrencies, plannedLines, plannedShare, settleUp, shares, toCents, type Owes, type PlannedLine } from "../../../shared/costs.ts";
 import { payWays } from "../../../shared/pay.ts";
 import { MyPaySheet, PaySheet } from "../Pay.tsx";
 import { money } from "../../../shared/parts.ts";
-import { centsText, nameOf, names, toCents, useTrip } from "../ctx.ts";
+import { centsText, nameOf, names, useTrip } from "../ctx.ts";
 import { Btn, Choice, Field, Head, Icon, Nothing, Remove, Sheet } from "../ui.tsx";
+import { changed } from "../../../shared/edits.ts";
+import { useOpened } from "../unsaved.ts";
 
 export function Costs() {
   const { trip, me, planner, act } = useTrip();
@@ -58,13 +60,16 @@ function CostSheet({ cost, paying, onClose }: { cost?: Cost; paying?: PlannedLin
   const [split, setSplit] = useState(cost?.split ?? paying?.people ?? trip.people.map((p) => p.id));
   const [uneven, setUneven] = useState(Object.keys(cost?.amounts ?? {}).length > 0);
   const [typed, setTyped] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(cost?.amounts ?? {}).map(([id, n]) => [id, centsText(n)])));
-  const remove = <Remove label="Delete it" sure="Delete this for everyone? What people owe will change." onRemove={async () => { if (await act("DELETE", `/costs/${cost?.id}`, undefined, "Deleted")) onClose(); }} />;
-  if (cost?.payback) return <Sheet title="Paid back" onClose={onClose}><p>{nameOf(trip, cost.paidBy)} paid {nameOf(trip, cost.split[0])} {money(cost.cents, cost.currency)}.</p>{remove}</Sheet>;
-  const people = trip.people.map((p) => [p.id, p.id === me.id ? "Me" : p.name] as const);
   const cents = toCents(amount);
   // The typed boxes that count: someone in the split, with something in their box.
   const filled = uneven ? split.filter((id) => typed[id]?.trim()) : [];
   const amounts = Object.fromEntries(filled.map((id) => [id, toCents(typed[id]) ?? 0]));
+  const body = { title, cents, currency, paidBy, split, amounts };
+  const [was] = useOpened(body);
+  const [, edited] = useOpened({ title, amount, currency, paidBy, split, uneven, typed });
+  const remove = <Remove label="Delete it" sure="Delete this for everyone? What people owe will change." onRemove={async () => { if (await act("DELETE", `/costs/${cost?.id}`, undefined, "Deleted")) onClose(); }} />;
+  if (cost?.payback) return <Sheet title="Paid back" unsaved={false} onClose={onClose}><p>{nameOf(trip, cost.paidBy)} paid {nameOf(trip, cost.split[0])} {money(cost.cents, cost.currency)}.</p>{remove}</Sheet>;
+  const people = trip.people.map((p) => [p.id, p.id === me.id ? "Me" : p.name] as const);
   const parts = cents == null ? null : shares({ cents, split, amounts, currency });
   const plans = trip.items.filter((i) => i.in.length > 0 && i.in.length < trip.people.length);
   const save = async () => {
@@ -72,12 +77,12 @@ function CostSheet({ cost, paying, onClose }: { cost?: Cost; paying?: PlannedLin
     if (filled.some((id) => toCents(typed[id]) == null)) return say("Type each amount as a number, like 45.50.", true);
     const wrong = amountsProblem({ cents, split, amounts, currency });
     if (wrong) return say(wrong, true);
-    if (await act(cost ? "PATCH" : "POST", cost ? `/costs/${cost.id}` : "/costs", { title, cents, currency, paidBy, split, amounts, planned: paying?.id }, cost ? "Saved" : "Added")) onClose();
+    if (await act(cost ? "PATCH" : "POST", cost ? `/costs/${cost.id}` : "/costs", cost ? changed(was, body, [["cents", "currency"], ["split", "amounts"]]) : { ...body, planned: paying?.id }, cost ? "Saved" : "Added")) onClose();
   };
   const which = !cost && !paying && planner && <Choice value={later ? "planned" : "paid"} options={[["paid", "Already paid"], ["planned", "Planned"]]} onChange={(v) => setLater(v === "planned")} />;
   if (later) return <PlannedSheet which={which} onClose={onClose} />;
   return (
-    <Sheet title={cost ? "Change this" : "Add a cost"} onClose={onClose}>
+    <Sheet title={cost ? "Change this" : "Add a cost"} unsaved={edited} onClose={onClose}>
       {which}
       {paying && <p>This takes {paying.title} off Planned.</p>}
       <Field label="What was it?" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Groceries" />
@@ -104,15 +109,18 @@ function PlannedSheet({ planned, which, onPaid, onClose }: { planned?: Planned; 
   const everyone = trip.people.map((p) => p.id);
   const [split, setSplit] = useState(planned?.split.length ? planned.split : everyone);
   const cents = toCents(amount);
+  const body = { title, cents, each, currency, split };
+  const [was] = useOpened(body);
+  const [, edited] = useOpened({ ...body, amount });
   const save = async () => {
     if (cents == null) return say("Type the amount as a number, like 45.50.", true);
     if (!split.length) return say("Pick who it's for.", true);
     const parts = amountProblem(cents, currency);
     if (parts) return say(parts, true);
-    if (await act(planned ? "PATCH" : "POST", planned ? `/planned/${planned.id}` : "/planned", { title, cents, each, currency, split }, planned ? "Saved" : "Added")) onClose();
+    if (await act(planned ? "PATCH" : "POST", planned ? `/planned/${planned.id}` : "/planned", planned ? changed(was, body, [["cents", "currency", "each"]]) : body, planned ? "Saved" : "Added")) onClose();
   };
   return (
-    <Sheet title={planned ? "Change this" : "Add a cost"} onClose={onClose}>
+    <Sheet title={planned ? "Change this" : "Add a cost"} unsaved={edited} onClose={onClose}>
       {which}
       <Field label="What is it?" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Rental car" />
       <Field label="About how much?" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="e.g. 640" />

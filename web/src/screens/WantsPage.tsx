@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Wants } from "../../../shared/types.ts";
 import { go, useTrip } from "../ctx.ts";
 import { Btn, Choice, Field, Head } from "../ui.tsx";
+import { useOpened, useUnsaved } from "../unsaved.ts";
 
 export const WANTS_TEXT = {
   around: { nature: "Nature, not a town", town: "In a town", either: "Either is fine" },
@@ -15,6 +16,7 @@ export function WantsPage() {
   const { trip, me, act } = useTrip();
   const [w, setW] = useState<Partial<Wants>>(me.wants ?? {});
   const [more, setMore] = useState(me.wants?.more ?? "");
+  useUnsaved(useOpened({ w, more })[1]);
   const left = (["around", "neighbors", "stairs", "shower"] as const).filter((k) => !w[k]).length;
   const planners = trip.people.filter((p) => p.planner && p.id !== me.id).map((p) => p.name).join(" and ");
   return (

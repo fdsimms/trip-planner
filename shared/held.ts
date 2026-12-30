@@ -1,3 +1,5 @@
+import { alreadyPaid } from "./costs.ts";
+import { travelNow } from "./travel.ts";
 import type { Cost, How, PackItem, Travel, TripView, Way } from "./types.ts";
 
 /** A change made with no signal. It shows at once on this device, and is sent when there's a connection. */
@@ -22,13 +24,15 @@ export function withHeld(trip: TripView, held: Held[]): TripView {
     if (what === "costs") {
       if (t.costs.some((c) => c.id === body.id)) return t;
       const { planned, ...cost } = body;
+      if (body.payback && alreadyPaid(t.costs, cost as unknown as Cost)) return t;
       // What was planned and is now paid comes off that list.
       return { ...t, costs: [...t.costs, { payback: false, amounts: {}, addedBy: t.me, ...cost } as unknown as Cost], ...(planned ? { planned: (t.planned ?? []).filter((p) => p.id !== planned) } : {}) };
     }
     if (what === "travel") {
       const way = body.way as Way, rest = (t.travel ?? []).filter((x) => x.personId !== id || x.way !== way);
       if (body.how == null) return { ...t, travel: rest };
-      const one: Travel = { personId: id, way, how: body.how as How, at: (body.at as string) || null, note: ((body.note as string | undefined) ?? "").trim() };
+      const said = travelNow(body, t.travel?.find((x) => x.personId === id && x.way === way));
+      const one: Travel = { personId: id, way, how: said.how as How, at: (said.at as string) || null, note: ((said.note as string | undefined) ?? "").trim() };
       // In the server's order: by person, the way there first.
       const place = (x: Travel) => t.people.findIndex((p) => p.id === x.personId) * 2 + (x.way === "there" ? 0 : 1);
       const day = body.day as string | undefined, key = way === "there" ? "arrives" : "leaves";

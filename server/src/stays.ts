@@ -6,6 +6,7 @@ import { partText } from "../../shared/parts.ts";
 import { CANCEL_POLICIES, LONG_STAY, policyDays, policySite } from "../../shared/refunds.ts";
 import { nightsBetween } from "../../shared/dates.ts";
 import { amountProblem } from "../../shared/costs.ts";
+import { mergeList, mergeRooms } from "../../shared/edits.ts";
 import { CURRENCIES, KINDS, PARTS, PHOTO_KINDS, type Answer, type Away, type Part, type Photo, type PhotoKind, type Room, type StayFacts } from "../../shared/types.ts";
 
 export const BLANK: StayFacts = {
@@ -143,9 +144,19 @@ export function partKey(part: Part, facts: StayFacts, rooms: Room[], photos: Pho
   return sha256(JSON.stringify([lines, t.flags, pics, more])).slice(0, 16);
 }
 
-export function saveStay(db: DB, tripId: string, id: string | null, b: Body, people: ReadonlySet<string>, at: string): string {
+const things = (v: unknown) => (Array.isArray(v) ? v.filter((x) => x && typeof x === "object") : null) as Body[] | null;
+/** The rooms and what's nearby, with what somebody else changed since the page was opened. `was` is what it opened with, and only the page sends it. */
+function withOthers(db: DB, id: string, old: StayFacts, b: Body): Body {
+  const was = (b.was && typeof b.was === "object" ? b.was : {}) as Body;
+  const rooms = (v: unknown) => things(v)?.map((r) => ({ ...r, id: typeof r.id === "string" ? r.id : "", people: Array.isArray(r.people) ? (r.people as string[]) : [] })) ?? null;
+  const [near, nearWas, sent, roomsWas] = [things(b.nearby), things(was.nearby), rooms(b.rooms), rooms(was.rooms)];
+  return { ...b, ...(near && nearWas ? { nearby: mergeList(nearWas, near, old.nearby as unknown as Body[]) } : {}), ...(sent && roomsWas ? { rooms: mergeRooms(roomsWas, sent, rooms(roomsOf(db, id))!) } : {}) };
+}
+
+export function saveStay(db: DB, tripId: string, id: string | null, sent: Body, people: ReadonlySet<string>, at: string): string {
   return tx(db, () => {
     const old = id ? stayIn(db, tripId, id).facts : BLANK;
+    const b = id ? withOthers(db, id, old, sent) : sent;
     const facts = cleanFacts(old, b);
     if ("who" in b) {
       if (facts.who.some((p) => !people.has(p))) throw new HttpError(400, "Pick people who are on the trip.");

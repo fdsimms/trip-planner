@@ -47,6 +47,16 @@ it("adds something once, however many times a bad signal sends it", async () => 
   const v = await t.view(t.pat);
   expect([v.costs.length, v.packing.length]).toEqual([1, 1]);
 });
+it("shows a payback once when the other person had already marked it", async () => {
+  const t = await trip();
+  await t.robin.ok("POST", `${t.T}/costs`, { title: "Boat", cents: 4000, currency: "CAD", paidBy: t.ids.robin, split: [t.ids.pat] });
+  const paid = { title: "Paid back", cents: 4000, currency: "CAD", paidBy: t.ids.pat, split: [t.ids.robin], payback: true };
+  await t.robin.ok("POST", `${t.T}/costs`, paid);
+  const before = await t.view(t.pat);
+  const guess = withHeld(before, [{ method: "POST", path: "/costs", body: { ...paid, id: ID } }]);
+  await t.pat.ok("POST", `${t.T}/costs`, { ...paid, id: ID });
+  expect([guess, guess.costs.length]).toEqual([await t.view(t.pat), 2]);
+});
 it("doesn't hold an answer about a house, or a change to the plan", () => {
   for (const [m, p] of [["PUT", "/stays/x/answers"], ["POST", "/items"], ["PATCH", "/items/x"], ["DELETE", "/packing/x"], ["PATCH", ""], ["POST", "/cars"], ["DELETE", "/cars/x"]]) expect(canHold(m, p)).toBe(false);
 });

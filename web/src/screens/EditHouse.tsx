@@ -1,10 +1,12 @@
-import { offeredCurrencies } from "../../../shared/costs.ts";
+import { offeredCurrencies, toCents } from "../../../shared/costs.ts";
+import { changed } from "../../../shared/edits.ts";
 import { useRef, useState, type ReactNode } from "react";
 import type { PhotoKind, Room, Stay, StayFacts, TripView } from "../../../shared/types.ts";
 import { spotIn, streetViewLink, fromAboveLink } from "../../../shared/maps.ts";
 import { api, shrink } from "../api.ts";
-import { centsText, go, send, toCents, useTrip } from "../ctx.ts";
+import { centsText, go, send, useTrip } from "../ctx.ts";
 import { Btn, Choice, Field, Head, Icon, Nothing, Remove } from "../ui.tsx";
+import { useOpened, useUnsaved } from "../unsaved.ts";
 import { photoUrl } from "./Houses.tsx";
 import { RefundPicker } from "../RefundPicker.tsx";
 import { policySite } from "../../../shared/refunds.ts";
@@ -30,6 +32,7 @@ const AskHost = () => {
 function NewHouse() {
   const { trip, take, say } = useTrip();
   const [f, setF] = useState<Pick<StayFacts, "title" | "kind" | "via" | "town" | "url" | "booked" | "spot" | "address" | "around">>({ title: "", kind: "unknown", via: "", town: "", url: "", booked: false, spot: "rough", address: "", around: "unknown" });
+  useUnsaved(useOpened(f)[1]);
   const save = async () => {
     try {
       const r = await api<{ made: string; trip: TripView }>("POST", `/trips/${trip.id}/stays`, { ...f, address: f.spot === "exact" ? f.address : "" });
@@ -61,29 +64,42 @@ type Draft = { some: boolean } & Omit<StayFacts, "totalCents" | "doorSteps" | "n
 const num = (s: string) => (s.trim() === "" ? null : Number(s));
 const digits = (s: string) => s.replace(/\D/g, "");
 const start = (s: Stay): Draft => ({ ...s, percent: s.partPercent?.toString() ?? "", price: centsText(s.totalCents), door: s.doorSteps?.toString() ?? "", spotText: s.lat == null ? "" : `${s.lat}, ${s.lng}`, nearby: s.nearby.map((n) => ({ ...n, minutes: String(n.minutes) })), rooms: s.rooms.map((r) => ({ ...r, steps: r.steps?.toString() ?? "" })), some: s.who.length > 0 });
+const spotOf = (f: Draft) => (f.spotText.trim() ? spotIn(f.spotText) : null);
+const staysIn = (f: Draft) => (id: string) => !f.some || f.who.includes(id);
+/** What's on the page, as it's saved. */
+function asSaved(f: Draft) {
+  const { price, door, spotText: _s, percent, nearby, rooms, some, who, ...rest } = f;
+  // A named policy's dates are worked out by the server, from the first night.
+  const refund = policySite(f.cancelPolicy) ? { cancelBy: undefined, partBy: undefined } : { partPercent: f.partBy ? num(percent) : null };
+  return {
+    ...rest, ...refund, lat: spotOf(f)?.lat ?? null, lng: spotOf(f)?.lng ?? null, totalCents: price.trim() ? toCents(price) : null, doorSteps: num(door),
+    nearby: nearby.filter((n) => n.what.trim()).map((n) => ({ ...n, minutes: num(n.minutes) ?? 0 })), who: some ? who : [],
+    rooms: rooms.map((r) => ({ ...r, steps: num(r.steps), people: r.people.filter(staysIn(f)) })),
+  };
+}
+/** What's only right along with the others in its row. */
+const TOGETHER = [["lat", "lng"], ["totalCents", "currency"], ["cancelPolicy", "cancelBy", "partBy", "partPercent"]] as const;
 
 function Edit({ stay }: { stay: Stay }) {
   const { trip, act, say } = useTrip();
   // Someone taken off the trip since isn't picked anymore.
   const [f, setF] = useState(() => ({ ...start(stay), currency: stay.totalCents == null && !offeredCurrencies(trip).includes(stay.currency) ? offeredCurrencies(trip)[0] : stay.currency, who: stay.who.filter((id) => trip.people.some((p) => p.id === id)) }));
-  const staying = (id: string) => !f.some || f.who.includes(id);
+  useUnsaved(useOpened(f)[1]);
+  const [was] = useOpened(asSaved(f));
+  const staying = staysIn(f);
   const back = `/t/${trip.id}/house/${stay.id}`;
   const set = (k: keyof Draft) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const text = (k: keyof Draft, label: string, placeholder: string, area = false) => <Field label={label} optional area={area} value={f[k] as string} onChange={set(k)} placeholder={placeholder} />;
   const room = (i: number, r: Partial<Draft["rooms"][number]>) => setF({ ...f, rooms: f.rooms.map((x, j) => (j === i ? { ...x, ...r } : x)) });
   const near = (i: number, n: Partial<Draft["nearby"][number]>) => setF({ ...f, nearby: f.nearby.map((x, j) => (j === i ? { ...x, ...n } : x)) });
-  const spot = f.spotText.trim() ? spotIn(f.spotText) : null;
+  const spot = spotOf(f);
 
-  /** Saves everything on the page. Pictures are added to what's saved, so they call this first. */
+  /** Saves what was changed on the page. The rooms and what's nearby go with what they were, so the server can keep what somebody else added. */
   const save = async (done?: string) => {
-    const cents = f.price.trim() ? toCents(f.price) : null;
-    if (f.price.trim() && cents == null) { say("The price should be a number, like 1200.", true); return false; }
+    if (f.price.trim() && toCents(f.price) == null) { say("The price should be a number, like 1200.", true); return false; }
     if (f.spotText.trim() && !spot) { say("Couldn't read that location. Paste the numbers from Google Maps, or the long Google Maps link.", true); return false; }
-    const { price: _p, door: _d, spotText: _s, percent, nearby, rooms, some, who, ...rest } = f;
-    if (some && !who.length) { say("Pick who's staying here, or choose Everyone.", true); return false; }
-    // A named policy's dates are worked out by the server, from the first night.
-    const refund = policySite(f.cancelPolicy) ? { cancelBy: undefined, partBy: undefined } : { partPercent: f.partBy ? num(percent) : null };
-    return act("PATCH", `/stays/${stay.id}`, { ...rest, ...refund, lat: spot?.lat ?? null, lng: spot?.lng ?? null, totalCents: cents, doorSteps: num(f.door), nearby: nearby.filter((n) => n.what.trim()).map((n) => ({ ...n, minutes: num(n.minutes) ?? 0 })), who: some ? who : [], rooms: rooms.map((r) => ({ ...r, steps: num(r.steps), people: r.people.filter(staying) })) }, done);
+    if (f.some && !f.who.length) { say("Pick who's staying here, or choose Everyone.", true); return false; }
+    return act("PATCH", `/stays/${stay.id}`, { ...changed(was, asSaved(f), TOGETHER), was: { rooms: was.rooms, nearby: was.nearby } }, done);
   };
   const pics = (kind: PhotoKind, label: string, roomId?: string) => <Photos stay={stay} kind={kind} roomId={roomId} label={label} />;
   return (

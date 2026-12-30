@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
+import { Within, anyUnsaved, useUnsaved } from "./unsaved.ts";
 
 const ICONS = {
   home: "M4 11 12 4l8 7v9h-5v-6H9v6H4z", days: "M5 6h14v14H5zM5 10h14M9 3v4M15 3v4", houses: "M3 20V11l5-4 5 4v9zM13 20V8l4-3 4 3v12M7 20v-4h2v4", ideas: "M12 20s-8-4.6-8-10.4A4.4 4.4 0 0 1 12 7a4.4 4.4 0 0 1 8 2.600C20 15.400 12 20 12 20z", more: "M5 7h14M5 12h14M5 17h14",
@@ -46,18 +47,33 @@ export function Choice<T extends string | number | null>({ label, value, options
   );
 }
 
-/** A panel over the page. Escape, the back gesture's close request and the X all close it. */
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+/**
+ * A panel over the page. Escape, the back gesture's close request and the X all close it, and ask first when something in it
+ * isn't saved: `unsaved` from the form that draws it, and `useUnsaved` in anything it holds.
+ */
+export function Sheet({ title, unsaved, onClose, children }: { title: string; unsaved: boolean; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
+  const [asking, setAsking] = useState(false);
+  useUnsaved(unsaved, id);
   useEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); return () => d.close(); }, []);
+  const close = () => (anyUnsaved(id) ? setAsking(true) : onClose());
+  // Pressing Escape again with nothing in between closes it whatever it's told, so it's opened again.
+  const shut = () => { if (anyUnsaved(id)) { ref.current!.showModal(); setAsking(!asking); } else onClose(); };
   return (
-    <dialog ref={ref} className="sheet" aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose(); }}>
-      <header><h2 id={id}>{title}</h2><button type="button" className="round" aria-label="Close" onClick={onClose}><Icon name="close" /></button></header>
-      <div className="stack">{children}</div>
-    </dialog>
+    <>
+      <dialog ref={ref} className="sheet" aria-labelledby={id} onCancel={(e) => { e.preventDefault(); close(); }} onClose={shut}>
+        <header><h2 id={id}>{title}</h2><button type="button" className="round" aria-label="Close" onClick={close}><Icon name="close" /></button></header>
+        <Within.Provider value={id}><div className="stack">{children}</div></Within.Provider>
+      </dialog>
+      {asking && <AskFirst title="Close without saving?" leave="Close without saving" onStay={() => setAsking(false)} onLeave={onClose} />}
+    </>
   );
 }
+/** Before throwing away what somebody typed. Closing this one keeps it. */
+export const AskFirst = ({ title, leave, onStay, onLeave }: { title: string; leave: string; onStay: () => void; onLeave: () => void }) => (
+  <Sheet title={title} unsaved={false} onClose={onStay}><p>Your changes will be lost.</p><Btn kind="main" onClick={onStay}>Keep editing</Btn><Btn kind="danger" onClick={onLeave}>{leave}</Btn></Sheet>
+);
 
 /** A delete that asks once more, in the same place, rather than in a box of its own. */
 export function Remove({ label, sure, onRemove }: { label: string; sure: string; onRemove: () => unknown }) {

@@ -7,6 +7,7 @@ import { go, nameOf, names, useTrip } from "../ctx.ts";
 import { Btn, Choice, Field, Head, Icon, Nothing, Remove, Sheet } from "../ui.tsx";
 import { Face } from "../art.tsx";
 import { Calendar } from "../Calendar.tsx";
+import { useLeaving, useOpened } from "../unsaved.ts";
 import { DateSpan } from "../DateSpan.tsx";
 
 const SAID: [DateAnswer, string][] = [["works", "Works"], ["maybe", "Could make it work"], ["no", "Can't"]];
@@ -61,6 +62,9 @@ function Mine({ done }: { done: () => void }) {
   const [note, setNote] = useState(saved);
   const mine = (c: DateChoice) => tapped[c.id] ?? c.answers.find((a) => a.personId === me.id)?.answer;
   const left = choices.filter((c) => !mine(c));
+  const saveNote = () => act("PUT", "/dates/answers", { note }, "Note saved");
+  // The answers above it save by themselves, so the note does too when they leave.
+  useLeaving(() => { if (note.trim() !== saved) void saveNote(); });
   const say = async (answers: Record<string, DateAnswer>) => {
     setTapped((t) => ({ ...t, ...answers }));
     if (!(await act("PUT", "/dates/answers", { answers }))) setTapped((t) => Object.fromEntries(Object.entries(t).filter(([id]) => !(id in answers))));
@@ -79,7 +83,7 @@ function Mine({ done }: { done: () => void }) {
       ))}
       {left.length > 1 && <Btn onClick={() => say(Object.fromEntries(left.map((c) => [c.id, "works" as const])))}>{left.length === choices.length ? "They all work for me" : `The other ${left.length} all work for me`}</Btn>}
       <Field label="Anything to add?" area optional maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. I can't leave before 6 on Fridays" hint="Everyone on the trip can see this." />
-      {note.trim() !== saved && <Btn kind="dark" onClick={() => act("PUT", "/dates/answers", { note }, "Saved")}>Save the note</Btn>}
+      {note.trim() !== saved && <Btn kind="dark" onClick={saveNote}>Save the note</Btn>}
       {!left.length && <div className="call calm"><h2>That's all of them</h2><p>You can still change your answers.</p><Btn kind="dark" onClick={done}>See everyone's answers</Btn></div>}
     </div>
   );
@@ -125,7 +129,7 @@ function OneDate({ choice: c, asking, onClose }: { choice: DateChoice; asking: b
   const { stays, plans } = upsets(trip, c);
   const rows = ([["Works", w.works], ["Could make it work", w.maybe], ["Can't", w.no], ["Hasn't answered", w.quiet]] as const).filter(([, l]) => l.length);
   return (
-    <Sheet title={rangeText(c.from, c.to)} onClose={onClose}>
+    <Sheet title={rangeText(c.from, c.to)} unsaved={false} onClose={onClose}>
       <p><DateSpan span={c} title={false} /></p>
       <dl className="saids">{rows.map(([t, l]) => <div key={t}><dt>{t}</dt><dd>{l.length === trip.people.length ? "Everyone" : names(l.map((p) => p.name))}</dd></div>)}</dl>
       {planner && asking && <>
@@ -149,6 +153,7 @@ function AddDates({ onClose }: { onClose: () => void }) {
   const [until, setUntil] = useState("");
   const [by, setBy] = useState(trip.dates.answerBy ?? "");
   const [out, setOut] = useState<string[]>([]);
+  const [, edited] = useOpened(by);
   const span = from && to ? { from, to } : null;
   const long = !!span && tooLong(span);
   const last = until || (to && monthAfter(from) >= to ? monthAfter(from) : to);
@@ -158,7 +163,7 @@ function AddDates({ onClose }: { onClose: () => void }) {
   const picked = fresh.filter((s) => !out.includes(s.from));
   const room = MOST_CHOICES - trip.dates.choices.length;
   return (
-    <Sheet title="Add dates to choose from" onClose={onClose}>
+    <Sheet title="Add dates to choose from" unsaved={!!from || edited} onClose={onClose}>
       <div className="stack tight">
         <p role="status">{!from ? "Tap the first day, then the last day." : !to ? `First day: ${weekdayText(from)}. Now tap the last day.` : <b>{rangeText(from, to)}</b>}</p>
         <Calendar from={from} to={to} min={today} onChange={(from, to) => { setSpan({ from, to }); setUntil(""); setOut([]); }} />

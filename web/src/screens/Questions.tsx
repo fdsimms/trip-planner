@@ -3,6 +3,7 @@ import type { Question } from "../../../shared/types.ts";
 import { dayText } from "../../../shared/dates.ts";
 import { nameOf, names, useTrip } from "../ctx.ts";
 import { Btn, Field, Head, Icon, Nothing, Remove, Sheet } from "../ui.tsx";
+import { useOpened } from "../unsaved.ts";
 
 export function Questions() {
   const { trip, planner } = useTrip();
@@ -30,7 +31,7 @@ function Ask({ q }: { q: Question }) {
         return <button type="button" key={i} disabled={q.settled != null} aria-pressed={q.mine === i} onClick={() => act("PUT", `/questions/${q.id}/vote`, { option: i })}>{q.votes && <i style={{ width: `${(who.length / total) * 100}%` }} />}<span><b>{o}</b>{who.length > 0 && <small>{names(who)}</small>}</span>{q.mine === i && <Icon name="check" />}</button>;
       })}</div>
       {planner && (q.settled != null ? <Btn kind="ghost" onClick={() => act("PUT", `/questions/${q.id}/settled`, { option: null })}>Open it again</Btn> : <Btn kind="ghost" onClick={() => setClosing(true)}>Decide, or delete it</Btn>)}
-      {closing && <Sheet title="What did you decide?" onClose={() => setClosing(false)}>
+      {closing && <Sheet title="What did you decide?" unsaved={false} onClose={() => setClosing(false)}>
         <div className="stack tight">{q.options.map((o, i) => <Btn key={i} onClick={async () => { if (await act("PUT", `/questions/${q.id}/settled`, { option: i }, "Decided")) setClosing(false); }}>{o}</Btn>)}</div>
         <Remove label="Delete the question" sure="Delete it and everyone's answers?" onRemove={() => act("DELETE", `/questions/${q.id}`, undefined, "Deleted")} />
       </Sheet>}
@@ -43,8 +44,9 @@ function AskSheet({ onClose }: { onClose: () => void }) {
   const [title, setTitle] = useState("");
   const [options, setOptions] = useState(["", ""]);
   const [by, setBy] = useState("");
+  const [, edited] = useOpened({ title, options, by });
   return (
-    <Sheet title="Ask everyone" onClose={onClose}>
+    <Sheet title="Ask everyone" unsaved={edited} onClose={onClose}>
       <Field label="The question" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Where should we spend the last night?" />
       {options.map((o, i) => <Field key={i} label={`Choice ${i + 1}`} optional={i > 1} value={o} onChange={(e) => setOptions(options.map((x, j) => (j === i ? e.target.value : x)))} placeholder={["e.g. By the airport", "e.g. In the city"][i] ?? "e.g. I don't mind"} />)}
       {options.length < 6 && <Btn kind="ghost" onClick={() => setOptions([...options, ""])}>Add another choice</Btn>}

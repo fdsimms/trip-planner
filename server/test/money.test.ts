@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { balances, settleUp } from "../../shared/costs.ts";
+import { alreadyPaid, balances, settleUp, toCents } from "../../shared/costs.ts";
 import { spotIn } from "../../shared/maps.ts";
 import { addDays, dayText, isDay, rangeText, weekdayText } from "../../shared/dates.ts";
 import type { Cost } from "../../shared/types.ts";
@@ -19,6 +19,32 @@ it("settles in few payments, and paying back settles it", () => {
 });
 it("never asks anyone for a few cents", () => {
   expect(settleUp([cost("a", 100, ["a", "b", "c"]), cost("b", 33, ["a"], { payback: true }), cost("c", 33, ["a"], { payback: true })])).toEqual([]);
+});
+it("reads an amount the way it was typed, with a comma or a point", () => {
+  for (const [typed, cents] of [["45", 4500], ["72.50", 7250], ["72,50", 7250], ["72,5", 7250], ["72.5", 7250], ["1234,50", 123450], ["$1,200.50", 120050], ["1,200", 120000], ["1 200,50", 120050], ["1.200,50", 120050], ["1,234,567.89", 123456789], ["0,99", 99], ["0", 0], ["19.99", 1999]] as const) expect([typed, toCents(typed)]).toEqual([typed, cents]);
+  // Nothing that could mean two things, or isn't an amount.
+  for (const typed of ["", "1.200", "72,50,10", ",50", "12,", "1200,500", "0,500", "1,2000", "1.20.50", "-5", "abc", "72.505"]) expect([typed, toCents(typed)]).toEqual([typed, null]);
+});
+it("counts a debt as paid once, whoever marks it", async () => {
+  const t = await trip();
+  const { robin, pat, lee } = t.ids;
+  const buy = (cents: number) => t.robin.ok("POST", `${t.T}/costs`, { title: "Boat", cents, currency: "CAD", paidBy: robin, split: [pat] });
+  const paid = (b: typeof t.pat, cents = 4000) => b.ok("POST", `${t.T}/costs`, { title: "Paid back", cents, currency: "CAD", paidBy: pat, split: [robin], payback: true });
+  const back = async () => (await t.view(t.lee)).costs.filter((c) => c.payback).length;
+  await buy(4000);
+  await paid(t.pat);
+  // Robin's page still says it's owed.
+  await paid(t.robin);
+  expect([await back(), settleUp((await t.view(t.lee)).costs)]).toEqual([1, []]);
+  // The same amount owed again is a new debt, and so is paying part of a bigger one twice.
+  await buy(4000);
+  await paid(t.robin);
+  await buy(8000);
+  await paid(t.pat);
+  await paid(t.pat);
+  expect([await back(), settleUp((await t.view(t.lee)).costs)]).toEqual([4, []]);
+  const one = cost(pat, 4000, [robin], { payback: true });
+  expect([alreadyPaid([one], { ...one, cents: 3000 }), alreadyPaid([one], { ...one, currency: "USD" }), alreadyPaid([one], { ...one, paidBy: lee }), alreadyPaid([one], one)]).toEqual([false, false, false, true]);
 });
 it("keeps Canadian and US dollars apart", () => {
   expect(settleUp([cost("a", 100, ["b"]), cost("b", 100, ["a"], { currency: "USD" })])).toEqual([{ from: "b", to: "a", cents: 100, currency: "CAD" }, { from: "a", to: "b", cents: 100, currency: "USD" }]);

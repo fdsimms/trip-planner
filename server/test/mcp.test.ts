@@ -349,6 +349,7 @@ describe("what Claude changes", () => {
     const ok = async (name: string, args: object) => { const r = await c.tool(name, { trip_id: s.id, ...args }); expect(r.error, r.text).toBe(false); return r; };
     await ok("add_cost", { title: "Gas", amount: 60, currency: "CAD", paid_by: "me", for: ["Robin", "Pat"] });
     await ok("add_cost", { title: "Paid back", amount: 30, currency: "CAD", paid_by: "Pat", for: ["Robin"], payback: true });
+    expect(JSON.stringify(await ok("add_cost", { title: "Paid back", amount: 30, currency: "CAD", paid_by: "Pat", for: ["Robin"], payback: true }))).toContain("already marked as paid");
     const costs = async () => (await s.view(s.robin)).costs.sort((x, y) => Number(x.payback) - Number(y.payback));
     const [gas, back] = await costs();
     await ok("change_cost", { cost_id: gas.id, amount: 43.1 });

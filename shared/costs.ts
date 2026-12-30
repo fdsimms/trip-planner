@@ -9,6 +9,17 @@ export interface Owes {
   currency: Cost["currency"];
 }
 
+/**
+ * What someone typed ("45", "$1,200.50", "72,50", "1.200,50") in cents, or null when it can't be read. A comma with one or
+ * two numbers after it is a decimal, as in much of Europe, and one with three is a thousand. "1.200" could be either, so it isn't guessed.
+ */
+export function toCents(typed: string): number | null {
+  const t = typed.replace(/[$\s]/g, "");
+  const whole = "[1-9]\\d{0,2}";
+  const [, n, part = ""] = (new RegExp(`^(\\d+|${whole}(?:,\\d{3})+)(?:\\.(\\d{1,2}))?$`).exec(t) ?? new RegExp(`^(\\d+|${whole}(?:\\.\\d{3})+),(\\d{1,2})$`).exec(t) ?? []) as (string | undefined)[];
+  return n === undefined ? null : Number(n.replace(/\D/g, "")) * 100 + Number(part.padEnd(2, "0"));
+}
+
 /** The smallest amount of a currency, in cents. There's nothing smaller than a yen. */
 export const unitOf = (currency: Currency): number => (currency === "JPY" ? 100 : 1);
 
@@ -83,6 +94,17 @@ export function settleUp(costs: Cost[]): Owes[] {
     }
   }
   return out;
+}
+
+/**
+ * Whether paying someone back is down already: the same amount between the same two, with that much no longer owing. Both of
+ * them can mark it, on pages that don't know about each other. An amount settleUp names is all one of them had left, so
+ * once it's paid there isn't that much between them, unless something new was bought.
+ */
+export function alreadyPaid(costs: Cost[], { paidBy, split: [to], cents, currency }: Pick<Cost, "paidBy" | "split" | "cents" | "currency">): boolean {
+  if (!costs.some((c) => c.payback && c.paidBy === paidBy && c.split[0] === to && c.cents === cents && c.currency === currency)) return false;
+  const now = balances(costs, currency);
+  return Math.min(-(now.get(paidBy) ?? 0), now.get(to) ?? 0) < cents;
 }
 
 export interface PlannedLine {

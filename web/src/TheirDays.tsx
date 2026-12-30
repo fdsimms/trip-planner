@@ -19,7 +19,7 @@ export function TheirDays({ person: p, from, to }: { person: Person; from: strin
   const mine = p.id === me.id;
   const [some, setSome] = useState(!!(p.arrives || p.leaves));
   const first = p.arrives ?? from, last = p.leaves ?? to;
-  const save = (arrives: string | null, leaves: string | null) => act("PATCH", `/people/${p.id}`, { arrives, leaves }, "Saved");
+  const save = (days: Partial<Away>) => act("PATCH", `/people/${p.id}`, days, "Saved");
   const away = daysBetween(from, to).filter((d) => d < first || d > last);
   const pick = (label: string, value: string, days: string[], onChange: (day: string) => void) => (
     <label className="field"><span className="label">{label}</span><select value={value} onChange={(e) => onChange(e.target.value)}>{days.map((d) => <option key={d} value={d}>{weekdayText(d)}</option>)}</select></label>
@@ -28,10 +28,10 @@ export function TheirDays({ person: p, from, to }: { person: Person; from: strin
     <section className="stack tight">
       <div className="note"><span className="soft block">Trip dates</span><b>{rangeText(from, to)}</b></div>
       <Choice label={mine ? "Which days are you there?" : "Which days are they there?"} value={some ? "some" : "all"} options={[["all", "The whole trip"], ["some", "Only some of it"]]}
-        onChange={(v) => { setSome(v === "some"); if (v === "all" && (p.arrives || p.leaves)) void save(null, null); }} />
+        onChange={(v) => { setSome(v === "some"); if (v === "all" && (p.arrives || p.leaves)) void save({ arrives: null, leaves: null }); }} />
       {some && <>
-        {pick("First day", first, daysBetween(from, last), (d) => void save(d, p.leaves))}
-        {pick("Last day", last, daysBetween(first, to), (d) => void save(p.arrives, d))}
+        {pick("First day", first, daysBetween(from, last), (d) => void save({ arrives: d }))}
+        {pick("Last day", last, daysBetween(first, to), (d) => void save({ leaves: d }))}
         {away.length > 0 && <p className="note"><b>Not there</b><br />{names(away.map(weekdayText))}</p>}
       </>}
     </section>
