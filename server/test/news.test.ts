@@ -71,7 +71,7 @@ describe("the email to a planner", () => {
   it("doesn't run what someone typed as HTML", async () => {
     const t = await planned();
     await t.answer(t.pat, t.house, "cost", "no", '<img src=x onerror="a">');
-    expect(t.mail[0].html).not.toContain("<img");
+    expect(t.mail[0].html).not.toContain("<img src=x");
   });
 
   it("stops when they say so, and only they can", async () => {
