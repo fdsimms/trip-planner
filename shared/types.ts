@@ -181,6 +181,8 @@ export interface Person extends Away {
   unanswered?: number;
   /** Their own link, which signs them in. Only the planner is sent it. */
   token?: string;
+  /** When their link was sent, or marked as sent. Only the planner is sent it. */
+  linkSent?: string | null;
   /** What they said when they told the planners they're not coming anymore: "" when they said nothing more, null when they haven't. Only they and the planners are sent it. */
   leaving?: string | null;
   /** For a planner: taking them off keeps them under Not coming, because they're part of something. Without anything, they're just deleted. */

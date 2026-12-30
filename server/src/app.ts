@@ -143,6 +143,7 @@ export function createApp(db: DB, cfg: Config) {
   api.post("/trips/:trip/people/:id/off", change((o, b, c) => takeOff(db, o, id(c), b, at())));
   api.post("/trips/:trip/people/:id/back", change((o, _, c) => putBack(db, o, id(c))));
   api.put("/trips/:trip/leaving", change((o, b) => sayLeaving(db, o, b)));
+  api.put("/trips/:trip/people/:id/link-sent", change((o, b, c) => T.markLinkSent(db, o, id(c), b, at())));
   api.post("/trips/:trip/people/:id/link", change((o, _, c) => T.freshLink(db, key(c)!, o, id(c))));
 
   const ids = (o: T.Me) => new Set(o.people.map((p) => p.id));

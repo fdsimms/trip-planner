@@ -415,6 +415,10 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE date_answers ADD COLUMN by TEXT;
   ALTER TABLE votes ADD COLUMN by TEXT;
   `,
+  // When a planner sent someone their link, or said they had. It only matters until they've opened the trip.
+  `
+  ALTER TABLE people ADD COLUMN link_sent_at TEXT;
+  `,
   // Someone who isn't coming anymore (off.ts). off_at is when a planner took them off: they're kept for the costs, and for if they come after all.
   // leaving is what they said themselves before that, '' when they said nothing more. left_by is who was driving a car, or bringing something, until then.
   `
