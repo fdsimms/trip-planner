@@ -47,8 +47,11 @@ export function planning(on: Me): Me {
 }
 
 export const tripsFor = (db: DB, key: string | undefined): TripCard[] => (key ? tripsAs(db, sha256(key)) : []);
-export const tripsAs = (db: DB, keyHash: string): TripCard[] =>
-  db.prepare("SELECT t.id, t.title, NULLIF(t.starts_on, '') AS startsOn, NULLIF(t.ends_on, '') AS endsOn, p.name FROM places x JOIN trips t ON t.id = x.trip_id JOIN people p ON p.id = x.person_id WHERE x.key_hash = ? ORDER BY t.starts_on = '' DESC, t.starts_on DESC").all(keyHash) as unknown as TripCard[];
+export const tripsAs = (db: DB, keyHash: string): TripCard[] => {
+  const trips = db.prepare("SELECT t.id, t.title, NULLIF(t.starts_on, '') AS startsOn, NULLIF(t.ends_on, '') AS endsOn, p.name FROM places x JOIN trips t ON t.id = x.trip_id JOIN people p ON p.id = x.person_id WHERE x.key_hash = ? ORDER BY t.starts_on = '' DESC, t.starts_on DESC").all(keyHash) as unknown as TripCard[];
+  const on = db.prepare("SELECT id, name, color FROM people WHERE trip_id = ? ORDER BY rowid");
+  return trips.map((t) => ({ ...t, people: on.all(t.id) as unknown as TripCard["people"] }));
+};
 
 const nameOf = (v: unknown, people: PersonRow[], except?: string) => {
   const name = text(v, "The name", 30, true);
