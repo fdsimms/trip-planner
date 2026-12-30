@@ -7,6 +7,9 @@ export const isTravel = (kind: ItemKind) => TRAVELS.includes(kind);
 /** What arriving is called: a flight lands, and the rest arrive. */
 export const arrivesWord = (kind: ItemKind) => (kind === "flight" ? "Land" : "Arrive");
 
+/** Said of something else on the plan at the same time. */
+export const duringText = (kind: ItemKind) => `During your ${{ flight: "flight", train: "train ride", bus: "bus ride", boat: "boat ride" }[kind as string] ?? "trip"}`;
+
 /** The furthest after it leaves that one can be said to arrive, in days. */
 export const MOST_DAYS_LATER = 2;
 

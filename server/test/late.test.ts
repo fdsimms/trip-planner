@@ -1,11 +1,32 @@
 import { describe, expect, it } from "vitest";
 import { plannedLines, plannedShare } from "../../shared/costs.ts";
-import { openNights, share, stayOn, yourDay } from "../../shared/rules.ts";
+import { nightNow, noBedFrom, openNights, share, stayOn, yourDay } from "../../shared/rules.ts";
 import type { TripView } from "../../shared/types.ts";
 import { guest, trip } from "./helpers.ts";
 
 const nights = { checkIn: "2027-07-10", checkOut: "2027-07-13", booked: true, shown: true, totalCents: 63000 };
 const six = ["a", "b", "c", "d", "e", "f"].map(guest);
+
+describe("tonight", () => {
+  const [me] = six;
+  const [house, cabin] = [{ ...nights, who: [] }, { ...nights, who: [], checkIn: "2027-07-13", checkOut: "2027-07-15" }];
+
+  it("is still the night before until 4 AM", () => {
+    const on = { startsOn: "2027-07-10", endsOn: "2027-07-17", stays: [house, cabin], items: [] };
+    const at = (time: string, who: Parameters<typeof nightNow>[1] = me, day = "2027-07-13", trip = on) => nightNow(trip, who, { day, time });
+    expect([at("00:30"), at("03:59"), at("04:00"), at("22:00")]).toEqual(["2027-07-12", "2027-07-12", "2027-07-13", "2027-07-13"]);
+    // The same with nothing booked for it, but not on the trip's first day, or somebody's.
+    expect(at("00:30", me, "2027-07-13", { ...on, stays: [cabin] })).toBe("2027-07-12");
+    expect(at("00:30", me, "2027-07-10")).toBe("2027-07-10");
+    expect(at("00:30", { ...me, arrives: "2027-07-13" })).toBe("2027-07-13");
+  });
+  it("says which nights somebody has nowhere to sleep", () => {
+    const on = { startsOn: "2027-07-10", endsOn: "2027-07-17", stays: [house, cabin], items: [] };
+    expect(noBedFrom(on, me, "2027-07-11")).toEqual(["2027-07-15", "2027-07-16"]);
+    expect(noBedFrom({ ...on, stays: [{ ...house, booked: false }, cabin] }, me, "2027-07-12")).toEqual(["2027-07-12", "2027-07-15", "2027-07-16"]);
+    expect(noBedFrom(on, { ...me, leaves: "2027-07-16" }, "2027-07-11")).toEqual(["2027-07-15"]);
+  });
+});
 
 describe("arriving late and leaving early", () => {
   it("splits a price night by night among whoever is there", () => {
@@ -45,7 +66,7 @@ describe("arriving late and leaving early", () => {
     // The last day is the trip's last day, so it isn't stored.
     expect([me.arrives, me.leaves]).toEqual(["2027-07-11", null]);
     expect(stayOn(now.stays, "2027-07-10", me)).toBeUndefined();
-    expect(yourDay(now.items, me).mine).toEqual([]);
+    expect(yourDay(now.items, me, now.people).mine).toEqual([]);
     // Their price changed, so their yes to the old one doesn't count.
     expect(now.stays[0].answers[0].stale).toBe(true);
     const ics = await (await t.pat.raw("GET", `${t.T}/calendar.ics`)).text();

@@ -171,6 +171,11 @@ describe("what Claude sees", () => {
     expect(data.daysWithNothingPlanned).toHaveLength(7);
     expect(data.waitingForOthers.map((w: { person: string }) => w.person)).toEqual(["Pat", "Lee"]);
     expect(data.waitingForOthers[0].reminder).toBe("Hi Pat! When you get a chance, could you open our trip and say what you'd like in a place to stay and look at Blue house?");
+    // A flight that's late now, over something that hasn't been moved.
+    expect(data.planToCheck).toBeUndefined();
+    await c.tool("save_plan_item", { trip_id: s.id, items: [{ kind: "flight", title: "WS 88", day: "2027-07-10", at: "12:20", until: "16:50" }, { kind: "car", title: "Pick up the van", day: "2027-07-10", at: "14:30" }] });
+    const late = async (day: string) => (await c.tool("whats_left", { trip_id: s.id, today: day })).data.planToCheck;
+    expect([await late("2027-07-10"), await late("2027-07-11")]).toEqual([["Pick up the van is at the same time as WS 88."], undefined]);
     await s.robin.ok("PATCH", `${s.T}/stays/${(await s.view(s.robin)).stays[0].id}`, { who: [s.ids.robin, s.ids.pat] });
     expect((await c.tool("whats_left", { trip_id: s.id, today: "2027-07-11" })).data.nowhereToSleepWhenOthersDo).toEqual([{ people: ["Lee"], nights: ["2027-07-11", "2027-07-12"] }]);
   });

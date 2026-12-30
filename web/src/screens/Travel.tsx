@@ -27,7 +27,7 @@ export function Travel() {
   const [way, setWay] = useState<Way>("there");
   // What's this person's own: what they're in for, or haven't turned down where nothing else is at the same time.
   const planned = trip.items.filter((i) => !isIdea(i) && !isSkipped(i));
-  const mine = yourDay(planned, me).mine;
+  const mine = yourDay(planned, me, trip.people).mine;
   const legsOfMine = mine.filter((i) => isTravel(i.kind));
   const around = planned.filter((i) => i.kind === "drive" || i.kind === "car");
   const unbooked = toBook(mine).filter((i) => isTravel(i.kind) || i.kind === "car")[0];

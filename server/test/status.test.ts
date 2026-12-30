@@ -36,7 +36,7 @@ describe("how firm something on the plan is", () => {
     const view = await t.view(t.robin);
     expect(toBook(view.items)).toEqual([]);
     expect(notPicked(view.items, ["robin", "pat"].map(guest))).toEqual([]);
-    expect(yourDay(view.items, guest("pat")).mine).toHaveLength(2);
+    expect(yourDay(view.items, guest("pat"), view.people).mine).toHaveLength(2);
     expect((await t.robin.call("PUT", `${t.path}/booker`, { person: t.ids.robin })).status).toBe(409);
     const ics = async () => (await t.robin.raw("GET", `${t.T}/calendar.ics`)).text();
     expect(await ics()).not.toContain("Warm-up");

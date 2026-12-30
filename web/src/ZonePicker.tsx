@@ -44,7 +44,7 @@ export function ZonePicker({ value, changes, from, to, onChange }: { value: stri
         </div>
       ))}
       {free.length > 0 && changes.length < 10 && <Btn kind="ghost" onClick={() => onChange(value, [...changes, { from: free[0], zone: "" }])}><Icon name="plus" size={20} />{changes.length ? "The time changes again" : "The time changes partway"}</Btn>}
-      <p className="hint">{changes.length ? "Pick the day you land or cross over. " : ""}Sets which day is today and what's next on the plan.</p>
+      <p className="hint">{changes.length ? "Pick the day you land or cross over. " : ""}Sets which day is today and what's next on the plan. On the first day, each phone uses its own clock.</p>
     </div>
   );
 }

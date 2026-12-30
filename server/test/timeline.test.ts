@@ -50,11 +50,41 @@ describe("the time where the trip is", () => {
 });
 
 describe("a clock that changes partway", () => {
-  const trip2 = { timeZone: "America/Mexico_City", timeChanges: [{ from: "2027-03-02", zone: "Asia/Bangkok" }] };
+  const [TORONTO, TOKYO] = ["America/Toronto", "Asia/Tokyo"], onTime = { arrives: null };
+  const dates = { startsOn: "2027-11-05", endsOn: "2027-11-12" };
+  // There and back: leaving on the 5th at 1:20 PM, landing on the 6th at 4:30 PM, and home from the 12th.
+  const both = { ...dates, timeZone: TORONTO, timeChanges: [{ from: "2027-11-06", zone: TOKYO }, { from: "2027-11-12", zone: TORONTO }] };
+  const now = (t: Parameters<typeof tripNow>[0], at: string, phone: string, person: { arrives: string | null } = onTime) => { const n = tripNow(t, person, new Date(at), phone); return `${n.day} ${n.time}`; };
 
-  it("changes once that day has come in the new zone", () => {
-    expect(tripNow(trip2, new Date("2027-03-01T16:00:00Z"))).toEqual({ day: "2027-03-01", time: "10:00" });
-    expect(tripNow(trip2, new Date("2027-03-01T18:00:00Z"))).toEqual({ day: "2027-03-02", time: "01:00" });
+  it("waits for the flight, though it's already the next day there", () => {
+    expect(now(both, "2027-11-05T15:30:00Z", TORONTO)).toBe("2027-11-05 11:30");
+    // Landed, so the phone has changed.
+    expect(now(both, "2027-11-06T07:30:00Z", TOKYO)).toBe("2027-11-06 16:30");
+    // One that doesn't change by itself: once it's the 6th in Toronto too.
+    expect(now(both, "2027-11-06T03:59:00Z", TORONTO)).toBe("2027-11-05 23:59");
+    expect(now(both, "2027-11-06T04:00:00Z", TORONTO)).toBe("2027-11-06 13:00");
+  });
+  it("is the same with only the time where they're going", () => {
+    const one = { ...dates, timeZone: TOKYO, timeChanges: [] };
+    expect(now(one, "2027-11-04T20:00:00Z", TORONTO)).toBe("2027-11-04 16:00");
+    expect(now(one, "2027-11-05T15:30:00Z", TORONTO)).toBe("2027-11-05 11:30");
+    expect(now(one, "2027-11-06T07:30:00Z", TOKYO)).toBe("2027-11-06 16:30");
+    expect(now(one, "2027-11-08T03:00:00Z", TORONTO)).toBe("2027-11-08 12:00");
+  });
+  it("doesn't go back a day before the flight home", () => {
+    // 3 PM in Tokyo with the flight at 5, and just after midnight in Toronto.
+    expect(now(both, "2027-11-12T06:00:00Z", TOKYO)).toBe("2027-11-12 15:00");
+    expect(now(both, "2027-11-12T20:00:00Z", TORONTO)).toBe("2027-11-12 15:00");
+  });
+  it("starts the day after someone who comes later gets there", () => {
+    const one = { ...dates, timeZone: TOKYO, timeChanges: [] };
+    expect(now(one, "2027-11-07T16:00:00Z", TORONTO, { arrives: "2027-11-08" })).toBe("2027-11-07 11:00");
+    expect(now(one, "2027-11-07T16:00:00Z", TORONTO)).toBe("2027-11-08 01:00");
+    expect(now(one, "2027-11-08T08:00:00Z", TOKYO, { arrives: "2027-11-08" })).toBe("2027-11-08 17:00");
+  });
+  it("goes by the phone when no zone is set, and by the zone before there are dates", () => {
+    expect(now({ ...dates, timeZone: "", timeChanges: [] }, "2027-11-08T03:00:00Z", TORONTO)).toBe("2027-11-07 22:00");
+    expect(now({ startsOn: null, timeZone: TOKYO }, "2027-11-08T03:00:00Z", TORONTO)).toBe("2027-11-08 12:00");
   });
 
   it("is kept in order, and only when it says a day and a real zone", async () => {

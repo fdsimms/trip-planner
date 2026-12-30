@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { addDays, dayText, daysBetween, rangeText, runs, weekdayText } from "../../../shared/dates.ts";
-import { isIdea, leftOut, openNights, stayProblems, hasPlan } from "../../../shared/rules.ts";
+import { isIdea, leftOut, nightNow, nowhereToSleep, openNights, planProblems, stayProblems, hasPlan } from "../../../shared/rules.ts";
 import { bestFirst, datesLeft, isOver } from "../../../shared/when.ts";
 import { settleUp } from "../../../shared/costs.ts";
 import { money } from "../../../shared/parts.ts";
@@ -38,7 +38,7 @@ export function Home() {
             </div>
             {before > 0 && <p className="count"><b>{before}</b> {before === 1 ? "day" : "days"} to go</p>}
           </div>
-          {during && <><DayPlan day={today} title="Today" moves now={there.time} /><Tonight night={today} /></>}
+          {during && <><DayPlan day={today} title="Today" moves now={there.time} /><Tonight /></>}
           <ForYou />
           <YourTodos />
           <NewNews />
@@ -118,12 +118,20 @@ function NewComments() {
   );
 }
 
-/** For a planner: bookings and rooms that don't add up. */
+/** For a planner: bookings and rooms that don't add up, and things on the plan that nobody can be at. */
 function Problems() {
-  const { trip, planner, today } = useTrip();
-  const list = planner && !isOver(trip, today) ? stayProblems(trip) : [];
+  const { trip, me, planner, today, there } = useTrip();
+  if (!planner || isOver(trip, today)) return null;
+  // Before the trip these nights are under "The trip so far", and a planner with no bed tonight has a card about it (`Tonight`).
+  const night = nightNow(trip, me, there);
+  const open = trip.startsOn && there.day >= trip.startsOn && trip.stays.length ? runs(openNights(trip).filter((n) => n >= night)).filter((r) => r.from !== night || !nowhereToSleep(trip, me, night)) : [];
+  const list = [
+    ...stayProblems(trip).map((p) => ({ text: p.text, href: `house/${p.stayId}` })),
+    ...open.map(({ from, to }) => ({ text: `Nowhere to sleep ${from === to ? "on " : ""}${rangeText(from, to)}.`, href: "houses" })),
+    ...planProblems(trip).filter((p) => !p.day || p.day >= there.day).map((p) => ({ text: p.text, href: `item/${p.itemId}` })),
+  ];
   if (!list.length) return null;
-  return <section><h2>Check these</h2><ul className="rows">{list.map((p) => <li key={p.text}><a className="line" href={`#/t/${trip.id}/houses/${p.stayId}`}><span className="grow">{p.text}</span><Icon name="next" /></a></li>)}</ul></section>;
+  return <section><h2>Check these</h2><ul className="rows">{list.map((p) => <li key={p.text}><a className="line" href={`#/t/${trip.id}/${p.href}`}><span className="grow">{p.text}</span><Icon name="next" /></a></li>)}</ul></section>;
 }
 
 /** Who's on the trip, and for a planner, who hasn't done their part, in words. */

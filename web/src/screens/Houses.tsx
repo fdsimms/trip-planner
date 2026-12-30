@@ -3,9 +3,9 @@ import { useSawNews } from "../NewNews.tsx";
 import { AskToShow, OnlyPlanners } from "../ShowIt.tsx";
 import type { Person, Stay } from "../../../shared/types.ts";
 import { refundShort } from "../../../shared/refunds.ts";
-import { dayText, rangeText } from "../../../shared/dates.ts";
+import { dayText, rangeText, runs } from "../../../shared/dates.ts";
 import { compareCells, PART_TITLES, bookedOn, KIND_TEXT } from "../../../shared/parts.ts";
-import { ANSWERS, everyoneHappy, share, sleepers, standing, stayOn, staysHere } from "../../../shared/rules.ts";
+import { ANSWERS, everyoneHappy, nightNow, noBedFrom, share, sleepers, standing, stayOn, staysHere } from "../../../shared/rules.ts";
 import { timeText, directions, go, names, send, site, useTrip } from "../ctx.ts";
 import { Btn, Head, Icon, Nothing } from "../ui.tsx";
 import { AroundArt, Face } from "../art.tsx";
@@ -88,11 +88,21 @@ function Compare({ stays }: { stays: Stay[] }) {
   );
 }
 
-/** Everything needed to get in the door, for the night it's needed. */
-export function Tonight({ night }: { night: string }) {
-  const { trip, me } = useTrip();
+/** Everything needed to get in the door, for the night it's needed, or that there's no door to get in at. */
+export function Tonight() {
+  const { trip, me, planner, there } = useTrip();
+  const night = nightNow(trip, me, there);
   const s = stayOn(trip.stays, night, me);
-  if (!s) return null;
+  if (!s) {
+    const [run] = runs(noBedFrom(trip, me, night));
+    // A trip with no places at all isn't using this for where to sleep.
+    if (!trip.stays.length || run?.from !== night) return null;
+    const planners = trip.people.filter((p) => p.planner).map((p) => p.name);
+    return <section className="call"><h2>Nowhere to sleep tonight</h2>
+      <p>Nothing is booked for {run.from === run.to ? "tonight" : `the nights of ${rangeText(run.from, run.to)}`}.{!planner && ` ${names(planners)} can add a place.`}</p>
+      <a className="btn dark" href={`#/t/${trip.id}/${planner ? "edit/new" : "houses"}`}>{planner ? "Add a place to stay" : "See the places to stay"}</a>
+    </section>;
+  }
   return <section className="call calm"><h2>Tonight: {s.title}</h2><Arriving stay={s} /></section>;
 }
 /** When to be there and when to be out, on the place's page. */
