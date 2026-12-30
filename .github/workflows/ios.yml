@@ -6,6 +6,8 @@ on:
     paths:
       - "phone/**"
       - ".github/workflows/ios.yml"
+  # By hand as well: GitHub gives up on a run when it has had no Mac free for a quarter of an hour.
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
