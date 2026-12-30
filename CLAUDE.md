@@ -12,6 +12,7 @@ npm install
 npm run sample       # a made-up trip in data/, and everyone's links
 npm run dev:api      # the server on :8787
 npm run dev:web      # the app at http://localhost:5173
+npm run build:ios    # the iPhone app for TestFlight, on the owner's Mac (README.md, "The iPhone app")
 npm run verify       # tsc, vitest (also in UTC+14), vite build, removed decision marks, git status: before every commit
 ```
 
@@ -103,10 +104,21 @@ without asking the owner:
 - The decoration is the trip's scene (`Banner`, picked by a planner). Its buildings are scenery: never one per person, and every window is lit
   (the owner's choice, 29 December 2026, over a house each whose lights showed who was waiting). Something new about a person goes beside their initial.
 - The logo is `Mark` (`web/src/Logo.tsx`), a W drawn as a route (the owner's pick, 29 December 2026). `web/public/icon.svg`, both PNG icons and
-  `client/assets/icon.png` are the same drawing, so change them together.
+  `phone/assets/icon.png` are the same drawing, so change them together.
 - There are no tests for screens. Check a change at 320px, 390px and 1280px, dark, and with large text (`html { font-size: 24px }`).
 - Mock up a new screen or a layout change and let the owner pick before building it. The PR says `Mock: <shown and picked>` or `Mock: skipped, <why>`.
 - "The owner's choice" in a comment marks a decision: ask before changing what it describes.
+
+## The iPhone app
+
+- **It's the site, with only what a page can't do by itself in an app** (`phone/App.tsx`; the owner's choice, 30 December 2026, over building every screen again). A new screen goes in `web/`,
+  and nothing in it should depend on the app: `inApp` (`web/src/phone.ts`) is for what's different there.
+- **An app from months ago shows today's site.** So the site asks the app only for what that version can do, and what an old one doesn't know about needs another way.
+- **What works with no signal in Safari needs two things in the app**: the address in `WKAppBoundDomains` (`phone/app.json`), and `limitsNavigationsToAppBoundDomains`. Nothing from another
+  address can load inside it.
+- **A link to a file starts with `/api/`**, which is how the app knows to open it over the page. Anything else that leaves the site opens in its own app.
+- **Nothing in Test compiles the Swift.** The iPhone app workflow does, and presses through the app in a simulator. Wait for it before opening a PR that changes `phone/`, look at its pictures
+  (`phone/check/pictures.sh`), and say what only a real iPhone can show.
 
 ## Copy
 

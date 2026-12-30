@@ -1,0 +1,25 @@
+# The panel for sending something to somebody, and a contact.
+appId: com.fdsimms.wanderment
+---
+# Maestro allows everything unless it's told not to, which would hide a question that people get.
+- launchApp:
+    permissions:
+      contacts: unset
+- openLink: wanderment://t/${TRIP}/send
+- tapOn: "Copy the address"
+- waitForAnimationToEnd
+- takeScreenshot: 11-sharing
+- tapOn: "Copy"
+- tapOn: "Save it to your contacts"
+- waitForAnimationToEnd
+- takeScreenshot: 12-a-new-contact
+- tapOn: "(Done|Save|done|checkmark)"
+- waitForAnimationToEnd
+- takeScreenshot: 13-saved
+- launchApp:
+    appId: com.apple.MobileAddressBook
+    stopApp: true
+- extendedWaitUntil:
+    visible: "Wanderment: The North Shore.*"
+    timeout: 30000
+- takeScreenshot: 14-in-contacts

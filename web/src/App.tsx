@@ -40,6 +40,7 @@ import { Print } from "./screens/Print.tsx";
 import { Questions } from "./screens/Questions.tsx";
 import { type Toast, Toasts, takeNext } from "./Toasts.tsx";
 import { TripSwitch } from "./TripSwitch.tsx";
+import { lastTrip, onOpened } from "./phone.ts";
 
 const read = () => location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
 
@@ -65,7 +66,8 @@ function usePath() {
     };
     addEventListener("hashchange", on);
     addEventListener("click", press, true);
-    return () => { removeEventListener("hashchange", on); removeEventListener("click", press, true); };
+    const deaf = onOpened((to) => (anyUnsaved() ? setLeave(() => () => go(to)) : go(to)));
+    return () => { removeEventListener("hashchange", on); removeEventListener("click", press, true); deaf(); };
   }, []);
   return { path, ask: leave && <AskFirst title="Leave without saving?" leave="Leave without saving" onStay={() => setLeave(null)} onLeave={() => { setLeave(null); leave(); }} /> };
 }
@@ -107,8 +109,10 @@ function Trip({ id, path }: { id: string; path: string[] }) {
     setNow(new Date());
     try {
       const t = await api<TripView>("GET", `/trips/${id}`);
+      lastTrip(id);
       if (mine === turn.current) { setTrip(t); setFailed(null); setKept(!!keptAnswer); setFrom(keptAnswer ? keptAnswer.at : new Date()); }
     } catch (e) {
+      if ([401, 403, 404].includes((e as ApiError).status)) lastTrip(null);
       if (mine === turn.current) { setFailed(e as ApiError); setKept(true); }
     }
   }, [id]);

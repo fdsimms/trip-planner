@@ -1,0 +1,16 @@
+# The plan on paper.
+appId: com.fdsimms.wanderment
+---
+- launchApp
+- openLink: wanderment://t/${TRIP}/print
+- extendedWaitUntil:
+    visible: "Whose plan\\?"
+    timeout: 60000
+# The first one is the page's heading.
+- tapOn:
+    text: "Print"
+    index: 1
+- waitForAnimationToEnd
+- takeScreenshot: 09-printing
+- tapOn: "(Cancel|Close|close)"
+- takeScreenshot: 10-back-from-printing

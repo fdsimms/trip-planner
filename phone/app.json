@@ -1,0 +1,42 @@
+{
+  "expo": {
+    "name": "Wanderment",
+    "slug": "wanderment",
+    "version": "1.0.0",
+    "scheme": "wanderment",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "platforms": [
+      "ios"
+    ],
+    "ios": {
+      "bundleIdentifier": "com.fdsimms.wanderment",
+      "supportsTablet": false,
+      "config": {
+        "usesNonExemptEncryption": false
+      },
+      "associatedDomains": [
+        "applinks:wanderment.frankiesimms.com"
+      ],
+      "infoPlist": {
+        "WKAppBoundDomains": [
+          "wanderment.frankiesimms.com"
+        ],
+        "NSContactsUsageDescription": "Wanderment saves a trip's own address when you tap Save it to your contacts. It doesn't read your contacts.",
+        "NSCameraUsageDescription": "Wanderment uses the camera when you take a photo of a ticket or a place to stay.",
+        "NSPhotoLibraryAddUsageDescription": "Wanderment adds a picture to your photos when you tap Save Image."
+      }
+    },
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/icon.png",
+          "imageWidth": 140,
+          "backgroundColor": "#14677a"
+        }
+      ]
+    ]
+  }
+}

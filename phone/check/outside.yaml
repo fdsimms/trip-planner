@@ -1,0 +1,26 @@
+# Links that leave the site, each in its own app. One opens in a new tab on the site, and the other in the same one.
+appId: com.fdsimms.wanderment
+---
+- launchApp
+- openLink: wanderment://t/${TRIP}/days
+- extendedWaitUntil:
+    visible: "See the day on a map"
+    timeout: 60000
+- tapOn: "See the day on a map"
+- extendedWaitUntil:
+    notVisible: "Add to this day"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: 23-a-map
+- launchApp:
+    stopApp: false
+- scrollUntilVisible:
+    element: "Add to calendar"
+    direction: UP
+- tapOn: "Add to calendar"
+- tapOn: "Google Calendar.*"
+- extendedWaitUntil:
+    notVisible: "Another calendar"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: 24-google-calendar

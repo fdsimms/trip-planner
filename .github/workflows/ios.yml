@@ -1,0 +1,91 @@
+# Builds the iPhone app (phone/) and presses through it in a simulator, which Test doesn't: the Swift is compiled nowhere else before it's on somebody's
+# phone. It takes a while on a Mac, so it runs only after a change to the app.
+name: iPhone app
+on:
+  push:
+    paths:
+      - "phone/**"
+      - ".github/workflows/ios.yml"
+  # By hand as well: GitHub gives up on a run when it has had no Mac free for a quarter of an hour.
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  # What isn't Swift.
+  app:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: phone
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: phone/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npx expo export --platform ios
+  simulator:
+    runs-on: macos-26
+    # Counts time spent waiting for a Mac, which can be longer than a build.
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            phone/package-lock.json
+      # The same app isn't built again when only the check changed.
+      - id: built
+        uses: actions/cache/restore@v4
+        with:
+          path: phone/out/Wanderment.app
+          key: app-${{ runner.os }}-${{ hashFiles('phone/*.json', 'phone/*.ts', 'phone/*.tsx', 'phone/assets/**', 'phone/modules/**') }}
+      - name: Build the app
+        if: steps.built.outputs.cache-hit != 'true'
+        working-directory: phone
+        run: |
+          set -o pipefail
+          npm ci
+          npx expo prebuild --platform ios
+          xcodebuild -workspace ios/Wanderment.xcworkspace -scheme Wanderment -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/build ARCHS=arm64 ONLY_ACTIVE_ARCH=NO | tail -n 200
+          mkdir -p out && cp -R ios/build/Build/Products/Release-iphonesimulator/Wanderment.app out/
+      # Kept even when the check fails after it, or fixing the check would build it again each time.
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: phone/out/Wanderment.app
+          key: ${{ steps.built.outputs.cache-primary-key }}
+      - name: Build the site
+        run: npm ci && npx vite build
+      - name: Get what presses the buttons
+        run: |
+          curl -fsSL https://github.com/mobile-dev-inc/maestro/releases/download/cli-2.14.0/maestro.zip -o "$RUNNER_TEMP/maestro.zip"
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
+      - name: Press through it
+        env:
+          MAESTRO_CLI_NO_ANALYTICS: 1
+          MAESTRO_DISABLE_UPDATE_CHECK: 1
+        run: phone/check/run.sh phone/out/Wanderment.app
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures
+          path: phone/check/out
+      # Smaller ones in the log as well, for a Claude session, whose network has GitHub but not where it keeps files. phone/check/pictures.sh gets them out.
+      - if: always()
+        run: |
+          cd phone/check/out && for f in *.png; do
+            sips -Z 1300 -s format jpeg -s formatOptions 60 "$f" --out small.jpg > /dev/null
+            echo "PICTURE ${f%.png} $(base64 -i small.jpg | tr -d '\n')"
+          done
