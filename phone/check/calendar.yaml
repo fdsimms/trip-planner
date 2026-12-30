@@ -18,5 +18,8 @@ appId: com.fdsimms.wanderment
     timeout: 30000
 - takeScreenshot: 07-calendars
 - tapOn: "Apple Calendar.*"
+- extendedWaitUntil:
+    notVisible: "Another calendar"
+    timeout: 60000
 - waitForAnimationToEnd
 - takeScreenshot: 08-in-the-calendar

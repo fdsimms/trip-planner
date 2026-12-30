@@ -12,8 +12,9 @@ appId: com.fdsimms.wanderment
 - tapOn:
     text: "Open"
     optional: true
+# The trip's name after it is a piece of its own.
 - extendedWaitUntil:
-    visible: "Day 3 in The North Shore"
+    visible: "Day 3 in.*"
     timeout: 90000
 - waitForAnimationToEnd
 - takeScreenshot: 02-the-trip

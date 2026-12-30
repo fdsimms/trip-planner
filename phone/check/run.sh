@@ -37,7 +37,12 @@ cd "$OUT"
 # A Mac at GitHub can be busy for minutes after a simulator starts, and Maestro only waits two of them.
 export MAESTRO_DRIVER_STARTUP_TIMEOUT=420000
 press() {
-  maestro --device "$PHONE" test --test-output-dir "$WORK/$1" -e LINK="$LINK" -e TRIP="$TRIP" "../$1.yaml" || { xcrun simctl io "$PHONE" screenshot "failed-$1.png"; FAILED=1; }
+  maestro --device "$PHONE" test --test-output-dir "$WORK/$1" -e LINK="$LINK" -e TRIP="$TRIP" "../$1.yaml" || {
+    FAILED=1
+    xcrun simctl io "$PHONE" screenshot "failed-$1.png"
+    # What could be pressed there, by the names that Maestro knows them by.
+    maestro --device "$PHONE" hierarchy 2>/dev/null | grep -oE '"(text|accessibilityText|resource-id)" : "[^"]+"' | sort -u | head -80 || true
+  }
   find "$WORK/$1" "$PWD" "$HOME/.maestro/tests" -name "[0-9][0-9]-*.png" -exec cp -n {} "$OUT/" \; 2>/dev/null || true
 }
 FAILED=
