@@ -34,12 +34,15 @@ xcrun simctl keychain "$PHONE" add-root-cert "$WORK/ca.pem"
 xcrun simctl install "$PHONE" "$APP"
 
 cd "$OUT"
+# A Mac at GitHub can be busy for minutes after a simulator starts, and Maestro only waits two of them.
+export MAESTRO_DRIVER_STARTUP_TIMEOUT=420000
 press() {
   maestro --device "$PHONE" test --test-output-dir "$WORK/$1" -e LINK="$LINK" -e TRIP="$TRIP" "../$1.yaml" || { xcrun simctl io "$PHONE" screenshot "failed-$1.png"; FAILED=1; }
   find "$WORK/$1" "$PWD" "$HOME/.maestro/tests" -name "[0-9][0-9]-*.png" -exec cp -n {} "$OUT/" \; 2>/dev/null || true
 }
 FAILED=
-press signal
+# Each starts the app again, so one that gets stuck doesn't stop the rest.
+for flow in links files print sharing; do press "$flow"; done
 # No signal from here on.
 kill $FRONT && wait $FRONT 2>/dev/null || true
 press no-signal

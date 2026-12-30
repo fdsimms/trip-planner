@@ -1,0 +1,16 @@
+# The plan on paper.
+appId: com.fdsimms.wanderment
+---
+- launchApp
+- openLink: wanderment://t/${TRIP}/print
+- tapOn:
+    text: "Open"
+    optional: true
+# The first one is the page's heading.
+- tapOn:
+    text: "Print"
+    index: 1
+- waitForAnimationToEnd
+- takeScreenshot: 08-printing
+- tapOn: "(Cancel|Close|close)"
+- takeScreenshot: 09-back-from-printing

@@ -1,0 +1,15 @@
+# A contact, and the panel for sending something to somebody.
+appId: com.fdsimms.wanderment
+---
+- launchApp
+- openLink: wanderment://t/${TRIP}/send
+- tapOn:
+    text: "Open"
+    optional: true
+- tapOn: "Save it to your contacts"
+- waitForAnimationToEnd
+- takeScreenshot: 10-a-contact
+- tapOn: "(Done|Close|close)"
+- tapOn: "Copy the address"
+- waitForAnimationToEnd
+- takeScreenshot: 11-sharing

@@ -1,0 +1,25 @@
+# The first time it's opened, and a link that brings the trip.
+appId: com.fdsimms.wanderment
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Plan a trip together.*"
+    timeout: 60000
+- takeScreenshot: 01-first-time
+# Somebody's own link, tapped somewhere else.
+- openLink: wanderment://${LINK}
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: ".*The North Shore.*"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: 02-the-trip
+- openLink: wanderment://t/${TRIP}/days
+- extendedWaitUntil:
+    visible: "Add to calendar"
+    timeout: 15000
+- scroll
+- takeScreenshot: 03-scrolled-past-the-clock

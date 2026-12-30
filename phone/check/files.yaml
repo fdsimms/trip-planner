@@ -1,0 +1,28 @@
+# Files over the page: the days for a calendar, and a ticket.
+appId: com.fdsimms.wanderment
+---
+- launchApp
+- openLink: wanderment://t/${TRIP}/days
+- tapOn:
+    text: "Open"
+    optional: true
+- tapOn: "Add to calendar"
+- tapOn: "Download the days"
+- waitForAnimationToEnd
+- takeScreenshot: 04-the-days-as-a-file
+- tapOn: "(Done|Close|close)"
+- takeScreenshot: 05-back-from-it
+- tapOn: "Close"
+# A ticket, drawn by the site and then as a file.
+- scrollUntilVisible:
+    element: "Whale boat.*"
+- tapOn: "Whale boat.*"
+- scrollUntilVisible:
+    element: "Boat tickets.*"
+- tapOn: "Boat tickets.*"
+- waitForAnimationToEnd
+- takeScreenshot: 06-a-ticket
+- tapOn: "Open the file"
+- waitForAnimationToEnd
+- takeScreenshot: 07-the-ticket-as-a-file
+- tapOn: "(Done|Close|close)"
