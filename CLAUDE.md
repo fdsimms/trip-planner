@@ -53,6 +53,9 @@ without asking the owner:
 - **Days are "2027-07-10"** and go through `shared/dates.ts`. Never cut one out of `toISOString()` (UTC). Times on the plan have no zone: 9:00 is
   9:00 wherever they are. Only the calendar file turns one into a moment, where the trip's time zone is known (`zonesOf`, `server/src/calendar.ts`).
 - **Money is whole cents**, and different currencies are never added together. There are no coins smaller than a yen (`unitOf`, `shared/costs.ts`).
+  Money that came back is a cost below zero, typed amounts included, so shares and balances need nothing extra, but words do ("got back $50", never "paid −$50"). A cost with a `stayId` pays for
+  that place, and what's left of its price is `leftToPay`. Whoever shares money (`Person.purse`) settles as one, so `settleUp` and `alreadyPaid` always take `pursesOf`, and a screen gets
+  who owes whom from `settled` (`web/src/settled.ts`).
 - **What can be changed with no signal is `canHold`** (`shared/held.ts`), and `withHeld` shows it until it's sent. Add only what can't be wrong by the
   time it arrives, never an answer about a house, and make sending it twice harmless. Getting into a car is held though the seat can go first: the refusal says so (the owner's choice, 29 December 2026). `server/test/held.test.ts` checks both against the server.
 - **A form sends only what was changed on it** (`useOpened`, `web/src/unsaved.ts`, and `changed`, `shared/edits.ts`), because somebody else may have changed the rest since
@@ -73,7 +76,9 @@ without asking the owner:
   `sessions` alone. `server/src/accounts.ts` has the rest: an email is seen by its person and the planners and never by Claude, asking for a code says the same thing to
   everyone, and only someone signed in with a trip's email can move it to another. A link has to keep working without an email. A planner stays themselves
   whoever's link is opened there (`plannerHere`, the owner's choice, 30 December 2026). `server/test/accounts.test.ts`.
-- **Links to a person's own place go in a request's body, never its address**, so they don't end up in a log.
+- **Links to a person's own place go in a request's body, never its address**, so they don't end up in a log. The one exception is somebody's calendar link
+  (`people.calendar`), because an address is all a calendar can read. It shows their days and nothing else, leaves out what gets anyone in (door codes, arrival notes, confirmation numbers), and
+  only its person is sent it. `server/test/calendar.test.ts`.
 - **Migrations** (`server/src/db.ts`) are append-only once the app is online: add yours at the end and its hash at the end of `SHIPPED` in
   `server/test/migrations.test.ts`.
 - **Node runs the server's TypeScript directly**: `.ts` in imports, `import type` for types, no enums or parameter properties.

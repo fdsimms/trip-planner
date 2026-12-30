@@ -13,7 +13,7 @@ describe("uneven costs", () => {
     const { pat, robin } = t.ids;
     const cost = { title: "Dinner", cents: 9000, currency: "CAD", paidBy: robin, split: [robin, pat] };
     const view = await t.robin.ok("POST", `${t.T}/costs`, { ...cost, amounts: { [pat]: 2000 } });
-    expect(settleUp(view.costs)).toEqual([{ from: pat, to: robin, cents: 2000, currency: "CAD" }]);
+    expect(settleUp(view.costs, {})).toEqual([{ from: pat, to: robin, cents: 2000, currency: "CAD" }]);
 
     expect((await t.robin.call("POST", `${t.T}/costs`, { ...cost, amounts: { [pat]: 9100 } })).status).toBe(400);
     expect((await t.robin.call("POST", `${t.T}/costs`, { ...cost, amounts: { [pat]: 100, [robin]: 100 } })).status).toBe(400);

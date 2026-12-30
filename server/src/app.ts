@@ -130,8 +130,12 @@ export function createApp(db: DB, cfg: Config) {
   api.post("/trips/:trip/switch", change((o, b, c) => T.switchTo(db, key(c)!, o, b, at())));
   api.get("/trips/:trip/calendar.ics", (c) => {
     const trip = view(on(c));
-    return c.body(calendarFile(trip, cfg.now()), 200, { "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": 'attachment; filename="trip.ics"' });
+    return c.body(calendarFile(trip, cfg.now(), "file"), 200, { "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": 'attachment; filename="trip.ics"' });
   });
+
+  api.put("/trips/:trip/calendar", change((o, b) => T.setCalendar(db, o, b.on === true)));
+  // The one link of somebody's own that's in an address, because that's all a calendar can read. It only shows their days, without what gets anyone in.
+  api.get("/calendar/:file{[\\w-]+\\.ics}", (c) => c.body(calendarFile(view(T.onTripByCalendar(db, c.req.param("file").slice(0, -4))), cfg.now(), "link"), 200, { "Content-Type": "text/calendar; charset=utf-8" }));
 
   api.post("/trips/:trip/dates", change((o, b) => addDates(db, T.planning(o), b, at())));
   api.put("/trips/:trip/dates/answers", change((o, b) => answerDates(db, o, b, at())));
@@ -208,6 +212,7 @@ export function createApp(db: DB, cfg: Config) {
   api.patch("/trips/:trip/costs/:id", change((o, b, c) => T.saveCost(db, o, id(c), b)));
   api.delete("/trips/:trip/costs/:id", change((o, _, c) => T.removeCost(db, o, id(c))));
 
+  api.put("/trips/:trip/purse", change((o, b) => T.shareMoney(db, o, b)));
   api.post("/trips/:trip/planned", change((o, b) => savePlanned(db, T.planning(o), null, b)));
   api.patch("/trips/:trip/planned/:id", change((o, b, c) => savePlanned(db, T.planning(o), id(c), b)));
   api.delete("/trips/:trip/planned/:id", change((o, _, c) => removePlanned(db, T.planning(o), id(c))));

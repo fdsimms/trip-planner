@@ -11,7 +11,7 @@ describe("currencies", () => {
     await s.robin.ok("POST", `${s.T}/costs`, { title: "Boat", cents: 180000, currency: "EUR", paidBy: s.ids.robin, split: [s.ids.robin, s.ids.pat] });
     const v = await s.view(s.pat);
     expect(offeredCurrencies(v)).toEqual(["MXN", "THB", "EUR"]);
-    expect(settleUp(v.costs)).toEqual([{ from: s.ids.pat, to: s.ids.robin, cents: 90000, currency: "EUR" }]);
+    expect(settleUp(v.costs, {})).toEqual([{ from: s.ids.pat, to: s.ids.robin, cents: 90000, currency: "EUR" }]);
   });
 
   it("is a planner's to pick, and never nothing", async () => {

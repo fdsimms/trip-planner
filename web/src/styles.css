@@ -27,6 +27,7 @@ button { cursor: pointer; background: none; border: 0; padding: 0; text-align: i
 .icon, .face, .mark { flex: none; display: block; }
 .soft { color: var(--soft); font-weight: 400; } .grow { flex: 1; min-width: 0; } .pre { white-space: pre-line; } .block { display: block; }
 .grow > .soft { display: block; font-size: var(--small); }
+.link { overflow-wrap: anywhere; user-select: all; }
 .code { font-size: var(--big); letter-spacing: .04em; user-select: all; }
 
 /* The page. The tabs are along the bottom on a phone and along the top on anything wider. */
@@ -35,7 +36,7 @@ button { cursor: pointer; background: none; border: 0; padding: 0; text-align: i
 .narrow { max-width: 600px; width: 100%; }
 main.narrow { max-width: 632px; }
 section > h2 { margin-bottom: var(--s2); } section > h2 + p { margin-bottom: var(--s2); } section > .rows + :is(.note, .soft, .btn) { margin-top: var(--s2); }
-.row { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+.row { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; } .row.links { column-gap: var(--s6); }
 .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: var(--s4); }
 .head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s3); }
 .front { padding-top: 0; } .front > .stack { max-width: 600px; width: 100%; margin: 0 auto; }

@@ -31,14 +31,15 @@ Everyone else opens a link: no password, nothing to install, and an email addres
 - **The time where you're going** can be set by a planner, so today is the right day on a phone set somewhere else. It can change partway, from
   the day you land or cross over.
 - **Days** is the plan, with a note on any day, things that run over several days, and named stops for a trip that moves around: flights, trains, buses, boats, the car, drives, meals and things to do, with times, directions and confirmation numbers. It goes into any
-  calendar app as a file.
+  calendar app as a file, or by a link of your own that the calendar checks for changes. The link leaves out door codes and confirmation numbers, and can be turned off.
+  A planner can move something to another day with one tap, and a day with a few places on it opens in Google Maps as one route.
 - **Comments** go on a place to stay, and on anything on the plan or in Ideas. Whoever is staying somewhere sees what was said about it once they've
   answered all five parts. Home lists the ones you haven't seen.
 - **Printing** (on Days, its draft included, and on Lists, in a browser) puts your own plan on paper, in full or as a short list of times and names, and a packing and shopping
   list with boxes to check. Arrival notes and confirmation numbers are left off unless you tick them.
   It can be anyone's plan, in larger text, with who to call at the top.
 - **Travel** is its own tab: how each person gets there and home, your flights, trains, buses and boats (with company, number, from, to and the day they arrive), the drives, and cars with their drivers and open seats. You say your own, and a planner can say anyone's. Until someone says, a flight, train, bus or boat on the plan that arrives on their first day, or leaves on their last, fills it in. Cars and arrivals are on the printed plan, and your own are in your calendar file.
-- **Ideas**, under Days, come from anyone, and people say which ones they're in for. A planner puts them on a day.
+- **Ideas**, under Days, come from anyone, and people say which ones they're in for. A link pasted from Google or Apple Maps fills in the name and the place when it has them. A planner puts them on a day.
 - **Splitting up** is two things on the plan at the same time with different people in them. Each person's day shows their own in full and the others' as one
   line, and so does their calendar file. A planner can pick for someone else, and sees who hasn't picked.
 - **Deleting a trip** is at the bottom of the sheet where a planner changes its name and dates. It takes everything on it, for everyone, and there is no
@@ -55,8 +56,11 @@ Everyone else opens a link: no password, nothing to install, and an email addres
   Someone added by mistake, who isn't part of anything, is just deleted.
 - **Splitting between places.** A planner says who's staying at a place when it isn't everyone. Its price is shared by them, only they answer about it, and each person's days show their own.
 - **Arriving late or leaving early.** You, or a planner, say which days you're there. Your days and places follow, and a price is split night by night among whoever is there.
-- **Money** can be in CAD, USD, MXN, THB, EUR, GBP or JPY. A planner picks the trip's under More, Trip settings, and each is totaled by itself.
-- **A cost** is split the same each, or some people's amounts are typed and everyone else shares the rest.
+- **Money** can be in any of 34 currencies (`CURRENCY_NAMES`, `shared/types.ts`). A planner picks the trip's under More, Trip settings, and each is totaled by itself.
+- **A cost** is split the same each, or some people's amounts are typed and everyone else shares the rest. Money that came back, such as a cancelled ferry, is added the same way
+  and shared by the people it's for.
+- **Part of a price**, such as a deposit, can be added to a booked place or to something planned. What's left stays under Planned until it's paid.
+- **People who share money**, such as a couple, can say so under Costs, or a planner can. They owe and are paid back together.
 - **More** has questions with a few choices, good-to-know notes, lists (to bring, to buy, and your own), who paid for what and who owes whom,
   and who's coming.
 - **Use it from Claude** (More) gives an address to add to Claude as a connector. Then Claude can add a flight from its confirmation email, fill in a

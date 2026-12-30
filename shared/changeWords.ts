@@ -7,7 +7,7 @@ import { money } from "./parts.ts";
 import { thereOn, yourDay } from "./rules.ts";
 import type { TripView } from "./types.ts";
 import { seatsLeft } from "./travel.ts";
-import { asGuests, asItem, type CarWas, type Change, type ChangeTrip as Trip, type CostWas, dayMoved, fold, type ItemWas, movedPlace, type RideWas, type StayWas, statesOf, stillSo, type Told, type What } from "./changes.ts";
+import { asGuests, asItem, type CarWas, type Change, type ChangeTrip as Trip, type CostWas, dayMoved, fold, type ItemWas, movedPlace, type PurseWas, type RideWas, type StayWas, statesOf, stillSo, type Told, type What } from "./changes.ts";
 
 type One<W extends What> = Extract<Change, { what: W }>;
 
@@ -82,8 +82,8 @@ function costWords(c: One<"cost">, trip: Trip): Words {
   const many = new Set([...usedCurrencies(trip), a?.currency, b?.currency].filter(Boolean)).size > 1;
   const sum = (cents: number, x: CostWas) => (many ? money : amount)(cents, x.currency);
   const you = (id: string, start: boolean) => (id === trip.me ? (start ? "You" : "you") : (nameOf(trip, id) ?? (start ? "Someone" : "someone")));
-  const part = (x: CostWas) => (x.split.includes(trip.me) ? shares(x).get(trip.me)! : null);
-  const paid = (x: CostWas) => `${you(x.paidBy, true)} paid ${sum(x.cents, x)}`;
+  const part = (x: CostWas) => (x.split.includes(trip.me) ? Math.abs(shares(x).get(trip.me)!) : null);
+  const paid = (x: CostWas) => (x.cents < 0 ? `${you(x.paidBy, true)} got ${sum(-x.cents, x)} back` : `${you(x.paidBy, true)} paid ${sum(x.cents, x)}`);
   if (s.payback) {
     const line = `${you(s.paidBy, true)} paid ${you(s.split[0], false)} back`;
     if (!b) return { title: line, lines: [sum(s.cents, s)], did: "added it" };
@@ -91,11 +91,11 @@ function costWords(c: One<"cost">, trip: Trip): Words {
     return { title: line, lines: [`Now: ${sum(a.cents, a)}`, `Before: ${sum(b.cents, b)}`], did: "changed it" };
   }
   const title = trip.costs.find((x) => x.id === c.id)?.title ?? s.title;
-  if (!b) return { title: `New cost: ${title}`, lines: [...(a!.paidBy === trip.me || part(a!) == null ? [paid(a!)] : []), ...(part(a!) != null ? [`Your part is ${sum(part(a!)!, a!)}`] : [])], did: "added it" };
-  if (!a) return { title: `Cost removed: ${title}`, lines: [part(b) != null ? `Your part was ${sum(part(b)!, b)}` : `It was ${sum(b.cents, b)}`], did: "took it off" };
+  if (!b) return { title: a!.cents < 0 ? `Money back: ${title}` : `New cost: ${title}`, lines: [...(a!.paidBy === trip.me || part(a!) == null ? [paid(a!)] : []), ...(part(a!) != null ? [`Your part is ${sum(part(a!)!, a!)}`] : [])], did: "added it" };
+  if (!a) return { title: `Cost removed: ${title}`, lines: [part(b) != null ? `Your part was ${sum(part(b)!, b)}` : `It was ${sum(Math.abs(b.cents), b)}`], did: "took it off" };
   const [now, was] = [part(a), part(b)];
   const lines = now !== was || (now != null && a.currency !== b.currency) ? [now == null ? "You don't have a part in it now" : `Your part is ${sum(now, a)}`, was == null ? "You had no part in it before" : `It was ${sum(was, b)}`]
-    : a.cents !== b.cents || a.currency !== b.currency ? [`Now: ${sum(a.cents, a)}`, `Before: ${sum(b.cents, b)}`]
+    : a.cents !== b.cents || a.currency !== b.currency ? [`Now: ${sum(Math.abs(a.cents), a)}`, `Before: ${sum(Math.abs(b.cents), b)}`]
     : a.paidBy !== b.paidBy ? [paid(a), `Before, it said ${you(b.paidBy, false)}`] : ["It's split another way"];
   return { title: `${title} changed`, lines, did: "changed it" };
 }
@@ -112,6 +112,16 @@ function personWords(c: One<"person">, trip: Trip): Words {
   return { title: mine ? "You're coming after all" : `${name} is coming after all`, lines: [], did: `put ${mine ? "you" : name} back` };
 }
 
+function purseWords(c: One<"purse">, trip: Trip): Words {
+  const said = (s: PurseWas) => {
+    const all = [...s.people].sort((a, b) => Number(b === trip.me) - Number(a === trip.me)).map((id) => (id === trip.me ? "You" : (nameOf(trip, id) ?? "Someone")));
+    return `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`;
+  };
+  const { before: b, after: a } = c;
+  if (!a) return { title: `${said(b!)} don't share money anymore`, lines: [], did: "said so" };
+  return { title: `${said(a)} share money now`, lines: b ? [`Before: ${said(b)}`] : [`What ${a.people.includes(trip.me) ? "you" : "they"} owe is added together`], did: "said so" };
+}
+
 /** What to call a change, or null for one about somebody who's been deleted. `today` is for who's still in a car. */
 export function wordsOf(c: Change, trip: Trip, today: string): Words | null {
   switch (c.what) {
@@ -121,6 +131,7 @@ export function wordsOf(c: Change, trip: Trip, today: string): Words | null {
     case "car": return carWords(c, trip, today);
     case "ride": return rideWords(c, trip);
     case "cost": return costWords(c, trip);
+    case "purse": return purseWords(c, trip);
     case "dates": return datesWords(c);
     case "person": return personWords(c, trip);
   }

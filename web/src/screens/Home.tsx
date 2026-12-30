@@ -1,8 +1,8 @@
+import { settled } from "../settled.ts";
 import type { ReactNode } from "react";
 import { addDays, dayText, daysBetween, rangeText, runs, weekdayText } from "../../../shared/dates.ts";
 import { isIdea, leftOut, nightNow, nowhereToSleep, openNights, planProblems, stayProblems, hasPlan } from "../../../shared/rules.ts";
 import { bestFirst, datesLeft, isOver } from "../../../shared/when.ts";
-import { settleUp } from "../../../shared/costs.ts";
 import { noDriver, nobodyBrings, onlyTheirs, ridingText } from "../../../shared/off.ts";
 import { money } from "../../../shared/parts.ts";
 import { draftLine } from "../../../shared/sent.ts";
@@ -87,8 +87,8 @@ function ForYou() {
   }
   // Someone who said they aren't coming anymore, for a planner to take off the trip. Both of these are the first thing to do.
   if (planner) for (const p of trip.people.filter((x) => x.leaving != null && x.id !== me.id)) todo.unshift({ title: `${p.name} isn't coming anymore`, text: p.leaving ? `“${p.leaving}”` : "Work out the costs, and see what else changes.", label: `Take ${p.name} off the trip`, href: `${T}/off/${p.id}` });
-  const owe = isOver(trip, today) ? settleUp(trip.costs).filter((o) => o.from === me.id) : [];
-  for (const o of owe) todo.push({ title: `You owe ${nameOf(trip, o.to)} ${money(o.cents, o.currency)}`, text: "Once you've paid, mark it so everyone knows.", label: "See the costs", href: `${T}/costs` });
+  const { owes, who } = settled(trip), owe = isOver(trip, today) ? owes.filter((o) => o.from === me.id) : [];
+  for (const o of owe) todo.push({ title: `${who(me.id, true)} owe ${who(o.to)} ${money(o.cents, o.currency)}`, text: "Once you've paid, mark it so everyone knows.", label: "See the costs", href: `${T}/costs` });
   const [first, ...rest] = todo;
   if (!first) return (trip.startsOn && today >= trip.startsOn) || (planner && !trip.stays.length) ? null : <p className="note good"><b>Nothing needed from you.</b></p>;
   return (

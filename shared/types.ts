@@ -182,6 +182,8 @@ export interface Person extends Away {
   email: string | null;
   /** Nothing is waiting for them. The web app no longer draws it, but a page that was already open still reads it. */
   ready: boolean;
+  /** The same for everyone who shares their money (`pursesOf`, shared/purse.ts). */
+  purse?: string | null;
   /** How to pay them back, for everyone on the trip. A copy kept on a phone from before doesn't have it. */
   pay?: PayWays;
   /** Only the planner is sent anyone else's. */
@@ -309,6 +311,7 @@ export interface PackItem {
 export interface Cost {
   id: string;
   title: string;
+  /** Below zero is money that came back, to `paidBy`, for everyone in `split`. The amounts typed for it are below zero too. */
   cents: number;
   currency: Currency;
   paidBy: string;
@@ -319,6 +322,8 @@ export interface Cost {
   /** One person paying another back, rather than something bought. */
   payback: boolean;
   addedBy: string | null;
+  /** The place to stay it pays for, all of it or a part. A copy kept from before doesn't say. */
+  stayId?: string | null;
 }
 
 /** Something the trip is expected to cost. Nobody has paid it here, so nobody owes anything for it. */
@@ -383,6 +388,8 @@ export interface TripView {
   off?: NotComing[];
   /** Only for someone who isn't coming anymore, who's sent this and nearly nothing else: how what they owe adds up, and who pays whom. */
   notComing?: { lines: OwnLine[]; owes: Owes[] };
+  /** The end of your own calendar link, once you've made one. Nobody else is sent it. */
+  calendar?: string | null;
   stays: Stay[];
   /** The time zone where the trip is, such as "America/Halifax". "" uses each phone's own. */
   timeZone: string;

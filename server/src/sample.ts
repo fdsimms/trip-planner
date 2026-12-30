@@ -114,7 +114,7 @@ await robin("PATCH", T, { notes: "Rental car help: 555-0100\nWhale boats, if it'
 await robin("POST", `${T}/packing`, { title: "Rain jacket", mine: true });
 await robin("POST", `${T}/planned`, { title: "Rental van", cents: 64000, currency: "CAD", split: [] });
 await robin("POST", `${T}/planned`, { title: "Food", cents: 25000, each: true, currency: "CAD", split: [] });
-await robin("POST", `${T}/costs`, { title: "Deposit on the harbor house", cents: 64000, currency: "CAD", paidBy: r, split: [r, p, l, s, a, j] });
+await robin("POST", `${T}/costs`, { title: "Deposit on the harbor house", cents: 64000, currency: "CAD", paidBy: r, split: [r, p, l, s, a, j], stayId: h1 });
 await lee("POST", `${T}/costs`, { title: "Whale boat tickets", cents: 39000, currency: "CAD", paidBy: l, split: [r, p, l, s, a, j] });
 
 // Everyone has seen all of that, and then a few things changed.
@@ -125,6 +125,9 @@ await pause();
 await robin("PATCH", `${T}/items/${await planned("Fish and chips on the wharf")}`, { at: "19:30" });
 await robin("PATCH", `${T}/items/${await planned("Hockey game")}`, { status: "skipped" });
 await pat("POST", `${T}/costs`, { title: "Groceries for the harbor house", cents: 18000, currency: "CAD", paidBy: p, split: [r, p, l, s] });
+// The boat gave some of it back, and Pat and Lee pay for things together.
+await lee("POST", `${T}/costs`, { title: "Whale boat, one trip cancelled", cents: -12000, currency: "CAD", paidBy: l, split: [r, p, l, s, a, j] });
+await robin("PUT", `${T}/purse`, { person: p, with: [l] });
 await robin("PATCH", `${T}/cars/${((await robin("GET", T)) as TripView).cars.find((c) => c.title === "Sam's car")!.id}`, { driver: l });
 
 console.log(`A sample trip from ${from}. Open one of these with npm run dev:web:`);

@@ -1,3 +1,4 @@
+import { settled } from "../settled.ts";
 import { useState } from "react";
 import { dayKey, dayText } from "../../../shared/dates.ts";
 import type { Person, Wants } from "../../../shared/types.ts";
@@ -9,7 +10,6 @@ import { RemindSheet } from "../Remind.tsx";
 import { toAnswer, waitingOn } from "../../../shared/remind.ts";
 import { usesApp } from "../../../shared/asked.ts";
 import { USES_APP } from "../../../shared/types.ts";
-import { settleUp } from "../../../shared/costs.ts";
 import { money } from "../../../shared/parts.ts";
 import { Ballot } from "../Answers.tsx";
 import { newAbout, useSawNews } from "../NewNews.tsx";
@@ -64,7 +64,7 @@ function Off() {
   const { trip, me, planner, act } = useTrip();
   const off = trip.off ?? [];
   if (!off.length) return null;
-  const owes = settleUp(trip.costs), who = (id: string) => (id === me.id ? "you" : nameOf(trip, id));
+  const { owes, who } = settled(trip);
   return (
     <section><h2>Not coming</h2><ul className="rows">{off.map((p) => (
       <li key={p.id} className="someone">

@@ -5,6 +5,7 @@ import { costsOf, type Me, personIn, planning, writeSplit } from "./trips.ts";
 import { leavingMail, type Mail } from "./mail.ts";
 import { leavePlanned } from "./planned.ts";
 import { settleUp } from "../../shared/costs.ts";
+import { pursesOf } from "../../shared/purse.ts";
 import { ownLines, without } from "../../shared/off.ts";
 import type { Person, TripView } from "../../shared/types.ts";
 
@@ -82,7 +83,7 @@ const leavingMails = (on: Me, note: string, url: string): Mail[] =>
 export function offView(db: DB, on: Me): TripView {
   const { trip, person } = on;
   const costs = costsOf(db, trip.id);
-  const owes = settleUp(costs).filter((o) => o.from === person.id || o.to === person.id);
+  const owes = settleUp(costs, pursesOf(on.people, person.id)).filter((o) => o.from === person.id || o.to === person.id);
   const lines = ownLines(costs, person.id);
   const named = new Set([...owes.flatMap((o) => [o.from, o.to]), ...lines.map((l) => l.who)]);
   const owed = new Set(owes.map((o) => o.to));

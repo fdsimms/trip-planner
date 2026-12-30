@@ -58,3 +58,47 @@ describe("the calendar file, once the trip's time zone is known", () => {
     expect(await t.of("Red-eye home")).toContain("Lands Sunday\\, July 18 at 1:30 AM");
   });
 });
+
+describe("a calendar's own link", () => {
+  const feed = (t: Awaited<ReturnType<typeof trip>>, token: string) => t.browser().raw("GET", `/calendar/${token}.ics`);
+  it("shows one person's days to a calendar that isn't signed in, and what changes in them", async () => {
+    const t = await trip();
+    expect((await t.view(t.pat)).calendar).toBeNull();
+    const token = (await t.pat.ok("PUT", `${t.T}/calendar`, { on: true })).calendar as string;
+    await t.robin.ok("POST", `${t.T}/items`, { title: "Kayaks", day: "2027-07-11", at: "10:00" });
+    const res = await feed(t, token), text = await res.text();
+    expect(res.headers.get("Content-Type")).toContain("text/calendar");
+    expect(text).toContain("SUMMARY:Kayaks");
+    expect(text).toContain("REFRESH-INTERVAL");
+    // Pressing it again doesn't make another, which would stop the first.
+    expect((await t.pat.ok("PUT", `${t.T}/calendar`, { on: true })).calendar).toBe(token);
+    expect((await t.view(t.robin)).calendar).toBeNull();
+    expect(JSON.stringify(await t.view(t.robin))).not.toContain(token);
+  });
+  it("leaves out what gets anyone in, and says where that is", async () => {
+    const t = await trip();
+    await t.house({ booked: true, checkIn: "2027-07-10", checkOut: "2027-07-17", doorCode: "4471", arriveNote: "The Wi-Fi is bluehouse", confirmation: "HMX99" });
+    await t.robin.ok("POST", `${t.T}/items`, { title: "Ferry", day: "2027-07-11", at: "10:00", confirmation: "FER22" });
+    const token = (await t.pat.ok("PUT", `${t.T}/calendar`, { on: true })).calendar as string, text = await (await feed(t, token)).text();
+    for (const secret of ["4471", "bluehouse", "HMX99", "FER22"]) expect(text).not.toContain(secret);
+    expect(text).toContain("How to get in is in");
+    expect(await (await t.pat.raw("GET", `${t.T}/calendar.ics`)).text()).toContain("Door code: 4471");
+  });
+  it("stops when it's turned off, when they aren't coming, and when their link is replaced", async () => {
+    const t = await trip(), make = async () => (await t.pat.ok("PUT", `${t.T}/calendar`, { on: true })).calendar as string;
+    const first = await make();
+    await t.pat.ok("PUT", `${t.T}/calendar`, { on: false });
+    expect((await feed(t, first)).status).toBe(404);
+    const second = await make();
+    expect(second).not.toBe(first);
+    await t.robin.ok("POST", `${t.T}/people/${t.ids.pat}/off`, { out: [] });
+    expect((await feed(t, second)).status).toBeGreaterThanOrEqual(400);
+    expect((await feed(t, "")).status).toBe(404);
+  });
+  it("stops when a planner makes them a new link", async () => {
+    const t = await trip(), token = (await t.pat.ok("PUT", `${t.T}/calendar`, { on: true })).calendar as string;
+    const app = await t.robin.call("POST", `${t.T}/people/${t.ids.pat}/link`, {});
+    expect(app.status).toBe(200);
+    expect((await feed(t, token)).status).toBe(404);
+  });
+});

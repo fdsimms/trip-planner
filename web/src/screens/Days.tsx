@@ -5,7 +5,9 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { stillToBook } from "../../../shared/remind.ts";
 import { DayNote } from "../DayNote.tsx";
 import { StopHeading } from "../Stops.tsx";
-import { STATUSES, STATUS_NAMES, WAYS, type Item, type ItemKind, type Status } from "../../../shared/types.ts";
+import { STATUSES, STATUS_NAMES, WAYS, type Item, type ItemKind, type Status, type Stay } from "../../../shared/types.ts";
+import { dayRoute, isMapLink, placeFrom, pointOf } from "../../../shared/maps.ts";
+import { MoveDay } from "../MoveDay.tsx";
 import { addDays, daysBetween, weekdayText, dayText, zoneCity } from "../../../shared/dates.ts";
 import { aboardDuring, isIdea, isSkipped, needsBooking, notPicked, stayOn, yourDay, sleepsOn, thereOn, sleepers, landingsOn, continuingOn, nowhereToSleep, spanText } from "../../../shared/rules.ts";
 import { arrivesWord, duringText, endsAfter, isTravel } from "../../../shared/flights.ts";
@@ -21,6 +23,7 @@ import { timeline } from "../../../shared/timeline.ts";
 import { ownWay } from "../../../shared/travel.ts";
 import { FirmOnly, StatusTag, isFirm } from "../Status.tsx";
 import { Comments } from "../Comments.tsx";
+import { AddCalendar } from "../AddCalendar.tsx";
 import { Btn, Choice, Field, Head, Icon, Remove, Sheet } from "../ui.tsx";
 import { changed } from "../../../shared/edits.ts";
 import { useOpened } from "../unsaved.ts";
@@ -28,17 +31,19 @@ import { useOpened } from "../unsaved.ts";
 export function Days() {
   const { trip, planner, there } = useTrip();
   const [only, setOnly] = useState(false);
+  const [calendar, setCalendar] = useState(false);
   const mixed = trip.items.some((i) => i.day && !isFirm(i));
   // With no dates there are no days yet, so this is where they're agreed on, beside a draft by day number.
   if (!trip.startsOn || !trip.endsOn) return <Dates under={<DaysSwitch on="days" />} />;
   const days = daysBetween(trip.startsOn, trip.endsOn);
   return (
     <>
-      <Head title="Day by day"><div className="row"><a className="btn small" href={`#/t/${trip.id}/print/days`}>Print</a><a className="btn small" href={`/api/trips/${trip.id}/calendar.ics`} download>Add to calendar</a></div></Head>
+      <Head title="Day by day"><div className="row"><a className="btn small" href={`#/t/${trip.id}/print/days`}>Print</a><Btn kind="small" onClick={() => setCalendar(true)}>Add to calendar</Btn></div></Head>
       {!planner && !trip.items.some((i) => i.day) && <p>Nothing is planned yet. <a href={`#/t/${trip.id}/ideas`}>Add an idea</a> for something you'd like to do.</p>}
       <DaysSwitch on="days" />
       {mixed && <FirmOnly only={only} onChange={setOnly} />}
       <div className="days">{days.map((d, n) => <Fragment key={d}><StopHeading days={days} at={n} /><DayPlan here={d === there.day && n > 0} day={d} title={weekdayText(d)} past={d < there.day} firm={mixed && only} sleep /></Fragment>)}</div>
+      {calendar && <AddCalendar onClose={() => setCalendar(false)} />}
     </>
   );
 }
@@ -95,6 +100,9 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now,
   const rows = timeline(mine, moving ? from : undefined, moving ? to : undefined, now ?? null, firm ? landed.filter(isFirm) : landed, firm ? going.filter(isFirm) : going, ways);
   const change = day ? trip.timeChanges?.find((c) => c.from === day) : undefined;
   const drive = mine.reduce((n, i) => n + (isSkipped(i) ? 0 : (i.driveMinutes ?? 0)), 0);
+  const bed = (s: Stay | null | undefined) => (s ? s.address || (s.lat != null ? `${s.lat},${s.lng}` : "") : "");
+  // What's on the way to somewhere else isn't a place to be, and nobody drives back to the airport they left from.
+  const route = past || !day ? null : dayRoute(bed(from), mine.filter((i) => !isSkipped(i) && !isTravel(i.kind)).map(pointOf), bed(to));
   const waiting = planner ? notPicked(items, trip.people) : [];
   // While the trip is on, something that moved says what it was on the day itself, for whoever goes by that and not by Home.
   const onNow = !!trip.startsOn && !!trip.endsOn && there.day >= trip.startsOn && there.day <= trip.endsOn;
@@ -158,7 +166,10 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now,
         {!sleep && !away && items.length > 0 && !rows.length && !others.length && <li className="line soft">Nothing firm yet.</li>}
       </ul>
       {waiting.length > 0 && <p className="soft">{names(waiting.map((p) => p.name))} {waiting.length === 1 ? "hasn't" : "haven't"} picked yet.</p>}
-      {planner && <Btn kind="ghost" onClick={() => setAdding(true)}><Icon name="plus" size={20} />Add to this day</Btn>}
+      {(planner || route) && <div className="row links">
+        {planner && <Btn kind="ghost" onClick={() => setAdding(true)}><Icon name="plus" size={20} />Add to this day</Btn>}
+        {route && <a className="btn ghost" href={route} target="_blank" rel="noreferrer">See the day on a map</a>}
+      </div>}
       {shown && <ItemSheet item={shown} onClose={() => setOpen(null)} />}
       {adding && <ItemForm day={day || null} draft={draft} onClose={() => setAdding(false)} />}
     </section>
@@ -169,11 +180,13 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now,
 export function ItemSheet({ item, onClose }: { item: Item; onClose: () => void }) {
   const { trip, planner, me, there } = useTrip();
   const [editing, setEditing] = useState(false);
+  const [moving, setMoving] = useState(false);
   // Looking at it is what clears it, so it's kept from when this was opened.
   const [was] = useState(() => wasText(trip.changes, item.id));
   useSawNews([item.id]);
   if (editing) return <ItemForm item={item} day={item.day} draft={item.draftDay} onClose={() => setEditing(false)} />;
-  const mine = planner || (isIdea(item) && item.addedBy === me.id);
+  if (moving) return <MoveDay item={item} onClose={() => setMoving(false)} />;
+  const mine = planner || (isIdea(item) && item.addedBy === me.id), at = pointOf(item);
   return (
     <Sheet title={item.title} unsaved={false} onClose={onClose}>
       <div>{item.day && <p><b>{weekdayText(item.day)}</b></p>}{item.lastDay && <p>{spanText(item, item.day!)}</p>}{item.draftDay && <p><b>Day {item.draftDay}</b></p>}{isTravel(item.kind) ? <FlightLines item={item} leaves block /> : item.at && <p>{timeText(item.at)}{item.until && !item.lastDay ? ` to ${timeText(item.until)}` : ""}</p>}{item.driveMinutes ? <p>{driveText(item.driveMinutes)} of driving</p> : null}<StatusTag item={item} /></div>
@@ -181,13 +194,13 @@ export function ItemSheet({ item, onClose }: { item: Item; onClose: () => void }
       {stillToBook(item, there.day) && <BookIt item={item} />}
       {item.note && <p className="pre">{item.note}</p>}
       {item.confirmation && <p>Confirmation number<br /><b className="code">{item.confirmation}</b></p>}
-      {item.place && <div className="stack tight"><p>{item.place}</p><div className="row"><a className="btn" href={mapOf(item.place)} target="_blank" rel="noreferrer">See it on a map</a><a className="btn" href={directions(item.place)} target="_blank" rel="noreferrer">Directions</a></div></div>}
-      {item.url && <a href={item.url} target="_blank" rel="noreferrer">Open {site(item.url)}</a>}
+      {at && <div className="stack tight">{item.place && <p>{item.place}</p>}<div className="row"><a className="btn" href={isMapLink(item.url) ? item.url : mapOf(item.place)} target="_blank" rel="noreferrer">See it on a map</a><a className="btn" href={directions(at)} target="_blank" rel="noreferrer">Directions</a></div></div>}
+      {item.url && !(at && isMapLink(item.url)) && <a href={item.url} target="_blank" rel="noreferrer">Open {site(item.url)}</a>}
       <Coming item={item} />
       {planner && trip.people.length > 1 && <ForOthers item={item} />}
       {isIdea(item) && item.addedBy && <p className="soft">{nameOf(trip, item.addedBy)}'s idea</p>}
       <Comments talk={item.talk} about={{ itemId: item.id }} placeholder="e.g. mornings are better" />
-      {mine && <Btn onClick={() => setEditing(true)}>{!isIdea(item) ? "Change this" : planner ? "Put it on a day, or change it" : "Change this"}</Btn>}
+      {mine && <div className="row"><Btn onClick={() => setEditing(true)}>{!isIdea(item) ? "Change this" : planner ? "Put it on a day, or change it" : "Change this"}</Btn>{planner && !isIdea(item) && <Btn onClick={() => setMoving(true)}>Move to another day</Btn>}</div>}
     </Sheet>
   );
 }
@@ -253,6 +266,14 @@ export function ItemForm({ item, day, draft, kind: first = "do", leg: asked, fro
   const said = from?.start?.day;
   const outside = said && trip.startsOn && trip.endsOn && (said < trip.startsOn || said > trip.endsOn) ? said : null;
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  // A link from a maps app fills in the rest, whichever of the three it's pasted into. What someone typed stays.
+  const paste = (k: "title" | "place" | "url") => (e: { target: { value: string } }) => {
+    const found = placeFrom(e.target.value);
+    if (!found) return set(k)(e);
+    setMore(true);
+    if (!f.title || k === "title") setNamed(true);
+    setF({ ...f, url: found.url, title: (k === "title" ? "" : f.title) || found.name, place: (k === "place" ? "" : f.place) || found.address });
+  };
   const idea = !f.day && !f.draft;
   // Without dates a planner places things by the draft's day instead.
   const drafting = planner && !trip.startsOn && (trip.draftDays ?? 0) > 0;
@@ -282,7 +303,7 @@ export function ItemForm({ item, day, draft, kind: first = "do", leg: asked, fro
         </KindPick>
       )}
       {idea && <Choice value={f.kind} options={[["do", "Something to do"], ["eat", "Somewhere to eat"]]} onChange={(kind) => setF({ ...f, kind })} />}
-      {(!leg || named) && <Field label="Name" value={f.title} onChange={(e) => { setNamed(true); set("title")(e); }} placeholder={{ do: "e.g. Boat tour of the fjord", eat: "e.g. Fish and chips by the harbor", drive: "e.g. Drive up the coast", flight: "e.g. Fly to Gull Cove, AC 123", train: "e.g. Night train to the coast", bus: "e.g. Bus to the old town", boat: "e.g. Ferry to the island", car: "e.g. Pick up the car", other: "e.g. Laundry" }[f.kind]} />}
+      {(!leg || named) && <Field label="Name" value={f.title} onChange={(e) => { setNamed(true); paste("title")(e); }} placeholder={{ do: "e.g. Boat tour of the fjord", eat: "e.g. Fish and chips by the harbor", drive: "e.g. Drive up the coast", flight: "e.g. Fly to Gull Cove, AC 123", train: "e.g. Night train to the coast", bus: "e.g. Bus to the old town", boat: "e.g. Ferry to the island", car: "e.g. Pick up the car", other: "e.g. Laundry" }[f.kind]} />}
       {planner && trip.startsOn && trip.endsOn && <Field label="Day" type="date" optional min={trip.startsOn} max={trip.endsOn} value={f.day} onChange={set("day")} hint={idea ? "Without a day it stays an idea." : undefined} />}
       {planner && f.day && !isTravel(f.kind) && trip.endsOn && f.day < trip.endsOn && <Field label="Last day" type="date" optional min={addDays(f.day, 1)} max={trip.endsOn} value={f.lastDay} onChange={set("lastDay")} hint="For something that runs more than one day." />}
       {drafting && <label className="field"><span className="label">Day (optional)</span><select value={f.draft} onChange={set("draft")}><option value="">No day, keep it as an idea</option>{Array.from({ length: trip.draftDays }, (_, i) => <option key={i} value={i + 1}>Day {i + 1}</option>)}</select></label>}
@@ -298,11 +319,11 @@ export function ItemForm({ item, day, draft, kind: first = "do", leg: asked, fro
       {planner && !idea && <div className="firmness"><Choice label="How firm is it?" value={f.status} options={STATUSES.map((s) => [s, STATUS_NAMES[s]] as const)} onChange={(status) => setF({ ...f, status })} /></div>}
       {planner && f.kind !== "drive" && <Choice label="Does it need booking?" value={f.book ? "yes" : "no"} options={[["no", "No, or it's booked"], ["yes", "Still to book"]]} onChange={(v) => setF({ ...f, book: v === "yes" })} />}
       {planner && f.book && f.kind !== "drive" && <Field label="Book it by" type="date" optional value={f.bookBy} onChange={set("bookBy")} />}
-      <Field label="Where" optional value={f.place} onChange={set("place")} placeholder="e.g. Blue Door Bakery, Gull Cove" hint="A name and a town, or an address, so the map can find it." />
+      <Field label="Where" optional value={f.place} onChange={paste("place")} placeholder="e.g. Blue Door Bakery, Gull Cove" hint={isMapLink(f.url) && !f.place ? "The map link is saved. It doesn't say the name, so type it here too." : "A name and a town, or an address. You can paste a link from a maps app too."} />
       <Field label="Note" area optional value={f.note} onChange={set("note")} placeholder="e.g. Bring a warm coat" />
       {more || booked ? <>
         {!idea && <Field label="Confirmation number" optional value={f.confirmation} onChange={set("confirmation")} placeholder="e.g. AB12CD" />}
-        <Field label="Link" optional inputMode="url" value={f.url} onChange={set("url")} placeholder="e.g. boattours.ca" />
+        <Field label="Link" optional inputMode="url" value={f.url} onChange={paste("url")} placeholder="e.g. boattours.ca" />
         {!idea && <Field label="Minutes of driving" optional inputMode="numeric" value={f.drive} onChange={(e) => setF({ ...f, drive: e.target.value.replace(/\D/g, "") })} placeholder="e.g. 45" />}
       </> : <Btn kind="ghost" onClick={() => setMore(true)}>{idea ? "Add a link" : "Add a link, a confirmation number or driving time"}</Btn>}
       {outside && <p className="note">The email says {dayText(outside)}, which isn't one of the trip's days.</p>}

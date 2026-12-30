@@ -32,7 +32,9 @@ export const amount = (cents: number, currency: Currency): string => money(cents
 /** What it means for everyone else when someone doesn't pay their part of a cost. `you` is whoever is reading. */
 export function othersPay(cost: Cost, person: { id: string; name: string }, you: string, nameOf: (id: string) => string): string {
   const now = without(cost, person.id);
+  if (cost.split.length === 1 && cost.cents < 0) return `${cost.paidBy === you ? "You keep" : `${nameOf(cost.paidBy)} keeps`} this`;
   if (cost.split.length === 1) return `Nobody pays ${cost.paidBy === you ? "you" : nameOf(cost.paidBy)} back for this`;
+  if (cost.cents < 0 && cost.split.length > 1) return `${person.name}'s ${amount(-shares(cost).get(person.id)!, cost.currency)} goes to the others`;
   const each = [...shares(now).values()], most = Math.max(...each);
   if (each.length === 1) return `${now.split[0] === you ? "You pay" : `${nameOf(now.split[0])} pays`} ${amount(most, cost.currency)}`;
   // Cents that don't divide go to some of them and not others.

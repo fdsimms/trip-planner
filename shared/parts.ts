@@ -49,7 +49,8 @@ export const MANY_STEPS = 4;
 const AROUND = { town: "It's in a town.", edge: "It's at the edge of a town.", alone: "It's out on its own.", unknown: "" };
 const NEIGHBORS = { next: "The nearest house is right next door.", near: "You can see other houses from it.", far: "You can't see any other houses from it.", unknown: "" };
 const steps = (n: number) => (n === 0 ? "no steps" : n === 1 ? "1 step" : `${n} steps`);
-export const money = (cents: number, currency: string) => {
+export const money = (cents: number, currency: string): string => {
+  if (cents < 0) return `−${money(-cents, currency)}`;
   const n = WHOLE_ONLY.includes(currency) ? Math.round(cents / 100) : cents / 100;
   const text = n.toLocaleString("en-US", Number.isInteger(n) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   // Only dollars get the sign. Everything else goes by its letters.

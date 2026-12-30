@@ -444,6 +444,13 @@ export const MIGRATIONS: string[] = [
   CREATE INDEX changes_trip ON changes (trip_id, at);
   ALTER TABLE trips ADD COLUMN told TEXT;
   `,
+  // People who share money have the same purse. A calendar link is for reading one person's calendar, and nothing else.
+  `
+  ALTER TABLE costs ADD COLUMN stay_id TEXT REFERENCES stays(id) ON DELETE SET NULL;
+  ALTER TABLE people ADD COLUMN purse TEXT;
+  ALTER TABLE people ADD COLUMN calendar TEXT;
+  CREATE UNIQUE INDEX people_calendar ON people (calendar) WHERE calendar IS NOT NULL;
+  `,
 ];
 
 export function openDb(path: string): DB {

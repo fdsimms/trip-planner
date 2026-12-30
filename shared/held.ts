@@ -1,6 +1,7 @@
-import { alreadyPaid } from "./costs.ts";
+import { alreadyPaid, leftOfPlanned } from "./costs.ts";
+import { pursesOf } from "./purse.ts";
 import { travelNow } from "./travel.ts";
-import type { Cost, How, PackItem, Travel, TripView, Way } from "./types.ts";
+import type { Cost, How, PackItem, Planned, Travel, TripView, Way } from "./types.ts";
 
 /** A change made with no signal. It shows at once on this device, and is sent when there's a connection. */
 export interface Held { method: string; path: string; body: Record<string, unknown> }
@@ -23,10 +24,11 @@ export function withHeld(trip: TripView, held: Held[]): TripView {
     if (what === "packing") return { ...t, packing: t.packing.map((p) => (p.id !== id ? p : "bring" in body ? { ...p, broughtBy: body.bring ? ((body.person as string | undefined) ?? t.me) : null, leftBy: body.bring ? null : p.leftBy, packed: false } : { ...p, packed: !!body.packed })) };
     if (what === "costs") {
       if (t.costs.some((c) => c.id === body.id)) return t;
-      const { planned, ...cost } = body;
-      if (body.payback && alreadyPaid(t.costs, cost as unknown as Cost)) return t;
-      // What was planned and is now paid comes off that list.
-      return { ...t, costs: [...t.costs, { payback: false, amounts: {}, addedBy: t.me, ...cost } as unknown as Cost], ...(planned ? { planned: (t.planned ?? []).filter((p) => p.id !== planned) } : {}) };
+      const { planned, moreToPay, ...cost } = body;
+      if (body.payback && alreadyPaid(t.costs, cost as unknown as Cost, pursesOf(t.people, t.me))) return t;
+      // What was planned and is now paid comes off that list, or what's left of it stays there.
+      const left = (p: Planned) => { const cents = moreToPay ? leftOfPlanned(p, t.people, cost.cents as number) : 0; return cents ? [{ ...p, cents, each: false }] : []; };
+      return { ...t, costs: [...t.costs, { payback: false, amounts: {}, addedBy: t.me, stayId: null, ...cost } as unknown as Cost], ...(planned ? { planned: (t.planned ?? []).flatMap((p) => (p.id === planned ? left(p) : [p])) } : {}) };
     }
     if (what === "travel") {
       const way = body.way as Way, rest = (t.travel ?? []).filter((x) => x.personId !== id || x.way !== way);

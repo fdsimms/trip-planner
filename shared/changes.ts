@@ -15,7 +15,10 @@ export type CostWas = Pick<Cost, "title" | "cents" | "currency" | "paidBy" | "sp
 export interface DatesWas { from: string; to: string; /** How many things on the plan went back to the ideas, because their day isn't part of the trip anymore. */ ideas?: number }
 export interface PersonWas { name: string; /** False once they've been taken off. Somebody the trip has never had is null. */ coming: boolean }
 
-interface States { item: ItemWas; stay: StayWas; room: RoomWas; car: CarWas; ride: RideWas; cost: CostWas; dates: DatesWas; person: PersonWas }
+/** People who share their money, in the trip's order. */
+export interface PurseWas { people: string[] }
+
+interface States { purse: PurseWas; item: ItemWas; stay: StayWas; room: RoomWas; car: CarWas; ride: RideWas; cost: CostWas; dates: DatesWas; person: PersonWas }
 export type What = keyof States;
 /** `id` is what it's about, and what's said to have been looked at: a room goes by its place, and the dates by "dates". `who` is whose room or ride it is. */
 type One<W extends What> = { what: W; id: string; who: string | null; before: States[W] | null; after: States[W] | null; by: string | null; at: string };
@@ -38,7 +41,7 @@ export function movedPlace(a: string, b: string): boolean {
 export const dayMoved = (a: ItemWas, b: ItemWas) => a.day !== b.day || a.lastDay !== b.lastDay;
 const partsOf = (c: CostWas) => JSON.stringify([...shares(c)].sort());
 
-type Named = { id: string; name: string };
+type Named = { id: string; name: string; purse?: string | null };
 type Whole = Pick<TripView, "startsOn" | "endsOn" | "cars" | "costs"> & { people: Named[]; off?: Named[]; items: Omit<Item, "talk">[]; stays: Pick<Stay, "id" | "title" | "booked" | "shown" | "checkIn" | "checkOut" | "rooms">[] };
 type Now = { what: What; id: string; who: string | null; state: State };
 /** Everything on a trip that people are told about when it changes, as it is now. */
@@ -60,6 +63,10 @@ export function statesOf(trip: Whole): Map<string, Now> {
     for (const p of c.riders) if (coming.has(p)) put("ride", rideOf(p), p, { car: c.id, title: c.title, driver: c.driver });
   }
   for (const { id, title, cents, currency, paidBy, split, amounts, payback } of trip.costs) put("cost", id, null, { title, cents, currency, paidBy, split, amounts, payback });
+  for (const purse of new Set(trip.people.map((p) => p.purse))) {
+    const people = trip.people.filter((p) => p.purse === purse).map((p) => p.id);
+    if (purse && people.length > 1) put("purse", purse, null, { people });
+  }
   return out;
 }
 /** What one press changed. What only follows from something else in it isn't listed again: the plan moving with the dates, a bed or a seat that's free
@@ -77,6 +84,7 @@ export function changesBetween(was: Map<string, Now>, now: Map<string, Now>): (N
     const shown = one.what === "stay" && !!(before as StayWas | null)?.booked && !!(after as StayWas | null)?.booked && (before as StayWas).shown !== (after as StayWas).shown;
     if (same(one.what, before, after) && !shown) continue;
     if (one.what === "item" && newDates) continue;
+    if (one.what === "purse" && ![before, after].every((s) => !s || (s as PurseWas).people.every(comingStill))) continue;
     if (one.what === "room" && (!comingStill(one.who!) || !booked(one.id))) continue;
     if (one.what === "ride") {
       const car = keyOf({ what: "car", id: (before as RideWas | null)?.car ?? (after as RideWas).car, who: null });
@@ -116,12 +124,13 @@ export function same(what: What, a: State | null, b: State | null): boolean {
       const [x, y] = [a, b] as [CostWas, CostWas];
       return x.cents === y.cents && x.currency === y.currency && x.paidBy === y.paidBy && partsOf(x) === partsOf(y);
     }
+    case "purse": return JSON.stringify((a as PurseWas).people) === JSON.stringify((b as PurseWas).people);
     case "dates": return (a as DatesWas).from === (b as DatesWas).from && (a as DatesWas).to === (b as DatesWas).to;
   }
 }
 
 // When one press changed several things, the reason comes before what followed from it: the new dates, then who left, then their car and the costs.
-const ORDER: What[] = ["dates", "person", "stay", "item", "room", "car", "ride", "cost"];
+const ORDER: What[] = ["dates", "person", "stay", "item", "room", "car", "ride", "purse", "cost"];
 /** Newest first. */
 export const newestFirst = (a: Change, b: Change): number => b.at.localeCompare(a.at) || ORDER.indexOf(a.what) - ORDER.indexOf(b.what);
 /** Somebody new. It isn't a change to anyone's plans, and is only written down so that adding someone by mistake and taking them off again comes to nothing. */
@@ -167,6 +176,7 @@ export function affects(c: Change, me: string, trip: ChangeTrip): boolean {
     case "ride": return c.who === me || c.before?.driver === me || c.after?.driver === me;
     case "car": return [c.before, c.after].some((s) => s && (s.driver === me || s.riders.includes(me)));
     case "cost": return [c.before, c.after].some((s) => s && (s.paidBy === me || s.split.includes(me)));
+    case "purse": return [c.before, c.after].some((s) => s?.people.includes(me));
     default: return true;
   }
 }

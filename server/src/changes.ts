@@ -14,7 +14,7 @@ import type { TripView } from "../../shared/types.ts";
 function asItIs(db: DB, tripId: string) {
   const trip = db.prepare("SELECT starts_on, ends_on FROM trips WHERE id = ?").get(tripId) as { starts_on: string; ends_on: string } | undefined;
   if (!trip) return null;
-  const all = db.prepare("SELECT id, name, off_at FROM people WHERE trip_id = ? ORDER BY rowid").all(tripId) as { id: string; name: string; off_at: string | null }[];
+  const all = db.prepare("SELECT id, name, off_at, purse FROM people WHERE trip_id = ? ORDER BY rowid").all(tripId) as { id: string; name: string; off_at: string | null; purse: string | null }[];
   return statesOf({
     startsOn: trip.starts_on || null, endsOn: trip.ends_on || null, people: all.filter((p) => !p.off_at), off: all.filter((p) => p.off_at),
     items: itemsOf(db, tripId), stays: staysOf(db, tripId).map((s) => ({ ...s.facts, id: s.id, rooms: roomsOf(db, s.id) })), cars: carsOf(db, tripId), costs: costsOf(db, tripId),

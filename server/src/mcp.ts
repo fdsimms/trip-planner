@@ -26,6 +26,7 @@ import type { Mail } from "./mail.ts";
 import { byLine, groupLines, groupText, wordsOf } from "../../shared/changeWords.ts";
 import type { Change } from "../../shared/changes.ts";
 import { costsFor, whatElse } from "../../shared/off.ts";
+import { pursesOf, sharing } from "../../shared/purse.ts";
 import { daysBetween, isDay, tripNow } from "../../shared/dates.ts";
 import { partText } from "../../shared/parts.ts";
 import { isWaiting, reminder, toBook, waitingLines, waitingOn } from "../../shared/remind.ts";
@@ -258,13 +259,15 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
   tool("get_lists_and_costs", "Lists and costs", "What to bring, what to buy, your own list and to-dos, what was spent and who owes whom, and what the trip is expected to cost. The expected costs include each booked house everyone can see, and nobody owes anything for them.", read, { trip_id: TRIP }, ({ trip_id }) => {
     const t = see(trip_id);
     const n = names(t);
+    // Whoever shares money settles as one, so both are named.
+    const purses = pursesOf(t.people, t.me), together = (id: string) => sharing(purses, id).map(n).join(" and ");
     const list = (f: (p: TripView["packing"][number]) => boolean) => t.packing.filter(f).map((p) => trim({ id: p.id, title: p.title, done: p.packed, broughtBy: p.broughtBy && n(p.broughtBy) }));
     return json({
       toBring: list((p) => !p.mine && !p.buy), toBuy: list((p) => p.buy), justYours: list((p) => p.mine),
       yourToDos: (t.mine?.todos ?? []).map((x) => trim({ id: x.id, title: x.title, due: x.due, done: x.done })),
-      costs: t.costs.map((c) => trim({ id: c.id, title: c.title, amount: c.cents / 100, currency: c.currency, paidBy: n(c.paidBy), for: c.split.map(n), amounts: Object.keys(c.amounts).length ? Object.fromEntries([...shares(c)].map(([p, cents]) => [n(p), cents / 100])) : null, paidBack: c.payback || null })),
-      toBeEven: settleUp(t.costs).map((o) => ({ from: n(o.from), to: n(o.to), amount: o.cents / 100, currency: o.currency })),
-      planned: plannedLines(t).map((p) => trim({ id: p.house ? null : p.id, title: p.title, amount: p.cents / 100, each: dollars(p.each), currency: p.currency, for: p.people.map(n), fromAHousesPrice: p.house || null })),
+      costs: t.costs.map((c) => trim({ id: c.id, title: c.title, amount: Math.abs(c.cents) / 100, moneyBack: c.cents < 0 || null, currency: c.currency, [c.cents < 0 ? "wentTo" : "paidBy"]: n(c.paidBy), paysForHouse: c.stayId && t.stays.find((s) => s.id === c.stayId)?.title, for: c.split.map(n), amounts: Object.keys(c.amounts).length ? Object.fromEntries([...shares(c)].map(([p, cents]) => [n(p), Math.abs(cents) / 100])) : null, paidBack: c.payback || null })),
+      toBeEven: settleUp(t.costs, purses).map((o) => ({ from: together(o.from), to: together(o.to), amount: o.cents / 100, currency: o.currency })),
+      planned: plannedLines(t).map((p) => trim({ id: p.house ? null : p.id, title: p.title, amount: p.cents / 100, each: dollars(p.each), currency: p.currency, for: p.people.map(n), fromAHousesPrice: p.house || null, houseId: p.house ? p.id : null, paidAlready: p.paid ? p.paid / 100 : null })),
       yourShareOfPlanned: plannedShare(plannedLines(t), t.me).map((p) => ({ amount: p.cents / 100, currency: p.currency })),
     });
   });
@@ -634,7 +637,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     const now = T.costsOf(db, o.trip.id), n = names(t);
     return done(`Taken off. ${p.name} is under Not coming, and can be put back.`, trim({
       stillPaysFor: costsFor(now, id).map((c) => c.title),
-      owes: settleUp(now).filter((x) => x.from === id || x.to === id).map((x) => ({ from: n(x.from), to: n(x.to), amount: x.cents / 100, currency: x.currency })),
+      owes: settleUp(now, pursesOf(T.tripView(db, on(trip_id)).people, id)).filter((x) => x.from === id || x.to === id).map((x) => ({ from: n(x.from), to: n(x.to), amount: x.cents / 100, currency: x.currency })),
       whatElseChanged: changes.map((c) => [c.title, ...c.lines].join(". ")),
     }));
   });
@@ -734,11 +737,23 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     return [id, toCents(a.amount)!];
   }));
 
-  tool("add_cost", "Add a cost", "Adds something that was paid for, split between the people it was for (evenly, unless amounts says otherwise), or one person paying another back (payback). Everyone sees it.", write, { trip_id: TRIP, title: z.string().describe('What it was. "Paid back" for a payback'), amount: AMOUNT, currency: CURRENCY, paid_by: PAID_BY, for: z.array(z.string()).optional().describe("Who it was for, by name, the payer too if it was also for them. Left out, everyone but children and anyone who has gone home already: the answer says who it was split between"), amounts: AMOUNTS.optional(), payback: z.boolean().optional().describe("true: paid_by paid someone back. for is then that one person"), planned_id: z.string().optional().describe("When this pays something on the planned list, its id from get_lists_and_costs: it comes off that list. Only planners can") }, (a) => {
+  const signed = (amounts: Record<string, number>, sign: number) => Object.fromEntries(Object.entries(amounts).map(([id, n]) => [id, sign * n]));
+
+  tool("share_money", "Say who shares their money", "For a couple or a family with one wallet: they pay and get paid back as one, so who owes whom names them together. Anyone can say it for themselves, and a planner for anyone.", write, { trip_id: TRIP, person: z.string().optional().describe("A name on the trip. Left out, the person you act for"), with: z.array(z.string()).describe("Who they share with, by name. [] when they pay for themselves") }, (a) => {
+    const o = on(a.trip_id);
+    T.shareMoney(db, o, { person: a.person === undefined ? o.me.id : who(o, a.person), with: a.with.map((n) => who(o, n)) });
+    return done("Saved.");
+  });
+
+  tool("add_cost", "Add a cost", "Adds something that was paid for, split between the people it was for (evenly, unless amounts says otherwise), money that came back (refund), or one person paying another back (payback). Everyone sees it.", write, { trip_id: TRIP, title: z.string().describe('What it was. "Paid back" for a payback'), amount: AMOUNT, currency: CURRENCY, paid_by: PAID_BY, for: z.array(z.string()).optional().describe("Who it was for, by name, the payer too if it was also for them. Left out, everyone but children and anyone who has gone home already: the answer says who it was split between"), amounts: AMOUNTS.optional(), payback: z.boolean().optional().describe("true: paid_by paid someone back. for is then that one person"), planned_id: z.string().optional().describe("When this pays something on the planned list, its id from get_lists_and_costs: it comes off that list. Only planners can"), more_to_pay: z.boolean().optional().describe("With planned_id. true: this was only part of it, such as a deposit, so what's left stays planned"), house_id: z.string().optional().describe("When this pays for a booked house, all or part of it. What's left of its price stays planned"), refund: z.boolean().optional().describe("true: this money came back, such as a cancelled ferry. paid_by is then who got it, and for is who it's shared between") }, (a) => {
     const o = on(a.trip_id);
     const t = T.tripView(db, o);
     const split = a.for ? a.for.map((n) => whoPaid(o, n)) : newSplit(t, o.me.id, dayOn(t)).split;
-    const id = T.saveCost(db, o, null, { title: a.title, cents: toCents(a.amount), currency: a.currency, paidBy: whoPaid(o, a.paid_by), split, amounts: typed(o, a.amounts ?? [], split), payback: !!a.payback, planned: a.planned_id });
+    const sign = a.refund ? -1 : 1;
+    const id = T.saveCost(db, o, null, {
+      title: a.title, cents: sign * toCents(a.amount)!, currency: a.currency, paidBy: whoPaid(o, a.paid_by), split, amounts: signed(typed(o, a.amounts ?? [], split), sign),
+      payback: !!a.payback, planned: a.planned_id, moreToPay: !!a.more_to_pay, stayId: a.house_id,
+    });
     if (!id) return done("That's already marked as paid, so nothing was added.");
     return done("Added.", { cost_id: id, ...(a.payback ? {} : { split_between: split.map(names(t)) }) });
   });
@@ -747,10 +762,10 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     const o = on(a.trip_id);
     const old = T.tripView(db, o).costs.find((c) => c.id === a.cost_id);
     if (!old) throw new HttpError(404, "That cost isn't here anymore.");
-    const split = a.for ? a.for.map((n) => whoPaid(o, n)) : old.split;
+    const split = a.for ? a.for.map((n) => whoPaid(o, n)) : old.split, sign = old.cents < 0 ? -1 : 1;
     T.saveCost(db, o, old.id, {
-      title: a.title ?? old.title, cents: toCents(a.amount) ?? old.cents, currency: a.currency ?? old.currency,
-      paidBy: a.paid_by === undefined ? old.paidBy : whoPaid(o, a.paid_by), split, amounts: a.amounts ? typed(o, a.amounts, split) : old.amounts, payback: old.payback,
+      title: a.title ?? old.title, cents: a.amount === undefined ? old.cents : sign * toCents(a.amount)!, currency: a.currency ?? old.currency,
+      paidBy: a.paid_by === undefined ? old.paidBy : whoPaid(o, a.paid_by), split, amounts: a.amounts ? signed(typed(o, a.amounts, split), sign) : old.amounts, payback: old.payback,
     });
     return done("Saved.");
   });

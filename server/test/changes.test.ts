@@ -18,6 +18,28 @@ async function going() {
   return { ...t, later, did, item, seen, says, all, text };
 }
 
+it("says when money came back", async () => {
+  const t = await going(), { robin, pat, lee } = t.ids;
+  await t.did(t.robin, "POST", "/costs", { title: "The ferry", cents: -9000, currency: "CAD", paidBy: robin, split: [robin, pat, lee] });
+  expect(await t.says(t.pat)).toEqual([["Money back: The ferry", "Your part is $30", "Robin added it"]]);
+});
+
+it("says who shares money now, once, to the people it's about and planners", async () => {
+  const t = await going(), { pat, lee } = t.ids;
+  await t.did(t.pat, "PUT", "/purse", { with: [lee] });
+  expect(await t.says(t.lee)).toEqual([["You and Pat share money now", "What you owe is added together", "Pat said so"]]);
+  expect(await t.says(t.robin)).toEqual([["Pat and Lee share money now", "What they owe is added together", "Pat said so"]]);
+  expect(await t.text()).toEqual([]);
+  await t.seen();
+  await t.did(t.robin, "PUT", "/purse", { person: pat, with: [lee, t.ids.robin] });
+  expect(await t.says(t.lee)).toEqual([["You, Robin and Pat share money now", "Before: You and Pat", "Robin said so"]]);
+  await t.seen();
+  await t.did(t.pat, "PUT", "/purse", { with: [] });
+  expect(await t.says(t.lee)).toEqual([["You and Robin share money now", "Before: You, Robin and Pat", "Pat said so"]]);
+  await t.did(t.lee, "PUT", "/purse", { with: [] });
+  expect(await t.says(t.robin)).toEqual([["You, Pat and Lee don't share money anymore", "Lee said so"]]);
+});
+
 describe("what's new to someone", () => {
   it("is where a thing is now, and where it was when they last looked", async () => {
     const t = await going(), boat = await t.item({});

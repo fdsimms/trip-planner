@@ -1,5 +1,5 @@
+import { settled } from "../settled.ts";
 import { useState } from "react";
-import { settleUp } from "../../../shared/costs.ts";
 import { datesLeft } from "../../../shared/when.ts";
 import { myQuestions } from "../../../shared/asked.ts";
 import { money } from "../../../shared/parts.ts";
@@ -18,7 +18,7 @@ export function More() {
   const T = `#/t/${trip.id}`;
   const open = myQuestions(trip).length;
   const needed = trip.packing.filter((p) => !p.mine && !p.buy && !p.broughtBy).length;
-  const mine = settleUp(trip.costs).filter((o) => o.from === me.id || o.to === me.id);
+  const settling = settled(trip), mine = settling.owes.filter(settling.mine);
   // Dates being asked about are a reason for the dot on the More tab, so they get a row here that says so.
   const asked = !!trip.startsOn && datesLeft(trip, me).length > 0;
   const fresh = entriesOf(trip, trip.changes ?? [], trip.news ?? [], there.day).length;

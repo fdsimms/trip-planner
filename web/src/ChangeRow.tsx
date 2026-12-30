@@ -45,7 +45,7 @@ function Changed({ change: c, words: w, ago, trip, onItem }: { change: Change; w
   const { take } = useTrip();
   const by = personOf(trip, c.by);
   const here = c.what === "item" ? trip.items.some((i) => i.id === c.id) : c.what === "stay" || c.what === "room" ? trip.stays.some((s) => s.id === c.id) : true;
-  const page = { item: "days", stay: here ? `house/${c.id}` : "houses", room: here ? `house/${c.id}` : "houses", car: "travel", ride: "travel", cost: "costs", dates: "dates", person: "people" }[c.what];
+  const page = { item: "days", stay: here ? `house/${c.id}` : "houses", room: here ? `house/${c.id}` : "houses", car: "travel", ride: "travel", cost: "costs", purse: "costs", dates: "dates", person: "people" }[c.what];
   const line = <>{by && <Face person={by} />}<span className="grow"><b>{w.title}</b>{w.lines.map((l) => <span key={l} className="soft">{l}</span>)}<span className="soft">{byLine(c, w.did, trip)}{ago}</span></span><Icon name="next" /></>;
   if (c.what === "item" && here) return <button type="button" className="line" onClick={() => onItem(c.id)}>{line}</button>;
   // Whatever still has a page or a sheet of its own says by itself that it's been looked at.

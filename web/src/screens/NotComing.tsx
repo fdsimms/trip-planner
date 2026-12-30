@@ -17,7 +17,7 @@ export function NotComing() {
   const owes = trip.notComing!.owes.filter((o) => !trip.costs.some((c) => c.paidBy === o.from && c.split[0] === o.to && c.currency === o.currency));
   const [mine, theirs] = [owes.filter((o) => o.from === me.id), owes.filter((o) => o.to === me.id)];
   const planners = trip.people.filter((p) => p.planner).map((p) => p.name);
-  const words = (l: OwnLine) => ({ part: l.title, paid: `${l.title} you paid for`, back: `You paid ${nameOf(trip, l.who)} back`, got: `${nameOf(trip, l.who)} paid you back` })[l.kind];
+  const words = (l: OwnLine) => ({ part: l.title, paid: l.cents > 0 ? `${l.title}, money you got back` : `${l.title} you paid for`, back: `You paid ${nameOf(trip, l.who)} back`, got: `${nameOf(trip, l.who)} paid you back` })[l.kind];
   return (
     <>
       <Banner scene={trip.scene} />
