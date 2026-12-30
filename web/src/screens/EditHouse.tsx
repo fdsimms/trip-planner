@@ -1,7 +1,7 @@
 import { offeredCurrencies, toCents } from "../../../shared/costs.ts";
 import { changed } from "../../../shared/edits.ts";
 import { useRef, useState, type ReactNode } from "react";
-import type { PhotoKind, Room, Stay, StayFacts, TripView } from "../../../shared/types.ts";
+import type { Person, PhotoKind, Room, Stay, StayFacts, TripView } from "../../../shared/types.ts";
 import { spotIn, streetViewLink, fromAboveLink } from "../../../shared/maps.ts";
 import { api, shrink } from "../api.ts";
 import { centsText, go, send, useTrip } from "../ctx.ts";
@@ -10,6 +10,7 @@ import { useOpened, useUnsaved } from "../unsaved.ts";
 import { photoUrl } from "./Houses.tsx";
 import { RefundPicker } from "../RefundPicker.tsx";
 import { policySite } from "../../../shared/refunds.ts";
+import { sleepers } from "../../../shared/rules.ts";
 
 const ASK_HOST = "Hi! Could you tell me roughly where the place is before we book?";
 const KIND = [["house", "House"], ["apartment", "Apartment"], ["cabin", "Cabin"], ["hotel", "Hotel"], ["campsite", "Campsite"], ["unknown", "Don't know"]] as const;
@@ -66,16 +67,17 @@ const num = (s: string) => (s.trim() === "" ? null : Number(s));
 const digits = (s: string) => s.replace(/\D/g, "");
 const start = (s: Stay): Draft => ({ ...s, percent: s.partPercent?.toString() ?? "", price: centsText(s.totalCents), door: s.doorSteps?.toString() ?? "", spotText: s.lat == null ? "" : `${s.lat}, ${s.lng}`, nearby: s.nearby.map((n) => ({ ...n, minutes: String(n.minutes) })), rooms: s.rooms.map((r) => ({ ...r, steps: r.steps?.toString() ?? "" })), some: s.who.length > 0 });
 const spotOf = (f: Draft) => (f.spotText.trim() ? spotIn(f.spotText) : null);
-const staysIn = (f: Draft) => (id: string) => !f.some || f.who.includes(id);
+/** Who can be in a room: picked as staying there, and on the trip for one of its nights. */
+const staysIn = (f: Draft, people: Person[]) => { const here = sleepers({ ...f, who: f.some ? f.who : [] }, people); return (id: string) => here.some((p) => p.id === id); };
 /** What's on the page, as it's saved. */
-function asSaved(f: Draft) {
+function asSaved(f: Draft, people: Person[]) {
   const { price, door, spotText: _s, percent, nearby, rooms, some, who, ...rest } = f;
   // A named policy's dates are worked out by the server, from the first night.
   const refund = policySite(f.cancelPolicy) ? { cancelBy: undefined, partBy: undefined } : { partPercent: f.partBy ? num(percent) : null };
   return {
     ...rest, ...refund, lat: spotOf(f)?.lat ?? null, lng: spotOf(f)?.lng ?? null, totalCents: price.trim() ? toCents(price) : null, doorSteps: num(door),
     nearby: nearby.filter((n) => n.what.trim()).map((n) => ({ ...n, minutes: num(n.minutes) ?? 0 })), who: some ? who : [],
-    rooms: rooms.map((r) => ({ ...r, steps: num(r.steps), people: r.people.filter(staysIn(f)) })),
+    rooms: rooms.map((r) => ({ ...r, steps: num(r.steps), people: r.people.filter(staysIn(f, people)) })),
   };
 }
 /** What's only right along with the others in its row. */
@@ -86,8 +88,8 @@ function Edit({ stay, added }: { stay: Stay; added: boolean }) {
   // Someone taken off the trip since isn't picked anymore.
   const [f, setF] = useState(() => ({ ...start(stay), currency: stay.totalCents == null && !offeredCurrencies(trip).includes(stay.currency) ? offeredCurrencies(trip)[0] : stay.currency, who: stay.who.filter((id) => trip.people.some((p) => p.id === id)) }));
   useUnsaved(useOpened(f)[1]);
-  const [was] = useOpened(asSaved(f));
-  const staying = staysIn(f);
+  const [was] = useOpened(asSaved(f, trip.people));
+  const staying = staysIn(f, trip.people);
   const back = `/t/${trip.id}/house/${stay.id}`;
   const set = (k: keyof Draft) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const text = (k: keyof Draft, label: string, placeholder: string, area = false) => <Field label={label} optional area={area} value={f[k] as string} onChange={set(k)} placeholder={placeholder} />;
@@ -100,7 +102,7 @@ function Edit({ stay, added }: { stay: Stay; added: boolean }) {
     if (f.price.trim() && toCents(f.price) == null) { say("The price should be a number, like 1200.", true); return false; }
     if (f.spotText.trim() && !spot) { say("Couldn't read that location. Paste the numbers from Google Maps, or the long Google Maps link.", true); return false; }
     if (f.some && !f.who.length) { say("Pick who's staying here, or choose Everyone.", true); return false; }
-    return act("PATCH", `/stays/${stay.id}`, { ...changed(was, asSaved(f), TOGETHER), was: { rooms: was.rooms, nearby: was.nearby } }, done);
+    return act("PATCH", `/stays/${stay.id}`, { ...changed(was, asSaved(f, trip.people), TOGETHER), was: { rooms: was.rooms, nearby: was.nearby } }, done);
   };
   const pics = (kind: PhotoKind, label: string, roomId?: string) => <Photos stay={stay} kind={kind} roomId={roomId} label={label} />;
   return (

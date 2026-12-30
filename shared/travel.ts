@@ -1,13 +1,24 @@
 import { changed } from "./edits.ts";
 import { addDays } from "./dates.ts";
 import { endsAfter } from "./flights.ts";
-import { sameTime, theirTravel } from "./rules.ts";
+import { hasLeft, sameTime, theirTravel } from "./rules.ts";
 import type { Away, Car, How, Item, Travel, Way } from "./types.ts";
 
 export const HOW_NAMES: Record<How, string> = { fly: "Flying", drive: "Driving", ride: "Getting a ride", train: "By train", bus: "By bus", ferry: "By ferry", other: "Another way" };
 
 export const onBoard = (car: Pick<Car, "driver" | "riders">): string[] => [...(car.driver ? [car.driver] : []), ...car.riders];
-export const seatsLeft = (car: Pick<Car, "driver" | "riders" | "seats">): number => car.seats - onBoard(car).length;
+type Someone = Away & { id: string };
+const gone = (people: Someone[], day: string) => (id: string) => people.some((p) => p.id === id && hasLeft(p, day));
+/** Who's in a car on a day. Someone who has gone home isn't anymore. They're kept in it, for if their days change back. */
+export const stillIn = (car: Pick<Car, "driver" | "riders">, people: Someone[], day: string): string[] => { const left = gone(people, day); return onBoard(car).filter((id) => !left(id)); };
+/** The driver's seat is theirs until somebody else is put down to drive, because the car may have gone with them. */
+export const seatsTaken = (car: Pick<Car, "driver" | "riders">, people: Someone[], day: string): number => (car.driver ? 1 : 0) + stillIn({ driver: null, riders: car.riders }, people, day).length;
+export const seatsLeft = (car: Pick<Car, "driver" | "riders" | "seats">, people: Someone[], day: string): number => Math.max(0, car.seats - seatsTaken(car, people, day));
+/** Who's driving, for a day. */
+export function drivingText(car: Pick<Car, "driver">, people: (Someone & { name: string })[], day: string): string {
+  const p = people.find((x) => x.id === car.driver);
+  return !car.driver ? "No driver yet" : !p ? "Someone is driving" : hasLeft(p, day) ? `${p.name} was driving, and has left` : `${p.name} is driving`;
+}
 /** Changing or taking off a car is for whoever added it, whoever drives it, and planners. */
 export const mayChangeCar = (car: Pick<Car, "addedBy" | "driver">, me: string, planner: boolean): boolean => planner || car.addedBy === me || car.driver === me;
 /** Who can be put down to drive. Only a planner puts someone else in the driver's seat, or takes them out of it. */
@@ -45,6 +56,16 @@ export function going(trip: Trip, person: Away & { id: string }, way: Way): Goin
     if (night && (!one || one.kind === night.kind)) one = pick(taken.filter((i) => i.kind === night.kind && dayOf(i) === dayOf(night)));
   }
   return one && { how: HOW_OF[one.kind]!, day: dayOf(one), at: there ? one.until : one.at, note: "", from: one };
+}
+
+export interface OwnWay { way: Way; at: string | null; title: string; how: string; note: string }
+/** How someone gets there or home on this day, as they said it under Travel. What's read off the plan is on that day already. */
+export function ownWay(trip: Trip & { people: { id: string; name: string }[]; /** A copy kept on a phone from before has none. */ cars?: Car[] }, person: Someone, way: Way, day: string): OwnWay | null {
+  const g = going(trip, person, way);
+  if (!g || g.from || g.day !== day) return null;
+  const car = g.how === "ride" || g.how === "drive" ? trip.cars?.find((c) => onBoard(c).includes(person.id)) : undefined;
+  const driver = car?.driver && car.driver !== person.id ? trip.people.find((p) => p.id === car.driver) : undefined;
+  return { way, at: g.at, title: way === "there" ? "You get there" : "You leave for home", how: driver ? `Riding with ${driver.name}` : HOW_NAMES[g.how], note: g.note };
 }
 
 export interface Leg<P> { day: string | null; at: string | null; how: How; /** Read off the plan: they haven't said it themselves. */ planned: boolean; people: P[] }

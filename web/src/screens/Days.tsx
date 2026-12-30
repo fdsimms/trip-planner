@@ -2,7 +2,7 @@ import type { PlanDraft } from "../../../shared/sent.ts";
 import { Fragment, useState } from "react";
 import { DayNote } from "../DayNote.tsx";
 import { StopHeading } from "../Stops.tsx";
-import { STATUSES, STATUS_NAMES, type Item, type ItemKind, type Status } from "../../../shared/types.ts";
+import { STATUSES, STATUS_NAMES, WAYS, type Item, type ItemKind, type Status } from "../../../shared/types.ts";
 import { addDays, daysBetween, weekdayText, dayText, zoneCity } from "../../../shared/dates.ts";
 import { aboardDuring, isIdea, isSkipped, needsBooking, notPicked, stayOn, yourDay, sleepsOn, thereOn, sleepers, landingsOn, continuingOn, nowhereToSleep, spanText } from "../../../shared/rules.ts";
 import { arrivesWord, duringText, endsAfter, isTravel } from "../../../shared/flights.ts";
@@ -15,6 +15,7 @@ import { KindPick } from "../KindPick.tsx";
 import { LegPick } from "../LegPick.tsx";
 import { isFor, legName, moves, stopLegs, type Leg } from "../../../shared/legs.ts";
 import { timeline } from "../../../shared/timeline.ts";
+import { ownWay } from "../../../shared/travel.ts";
 import { FirmOnly, StatusTag, isFirm } from "../Status.tsx";
 import { Comments } from "../Comments.tsx";
 import { Btn, Choice, Field, Head, Icon, Remove, Sheet } from "../ui.tsx";
@@ -84,7 +85,8 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now 
   const moving = moves && from !== to;
   const landed = landingsOn(trip.items, me, draft ? { draftDay: draft } : { day });
   const going = draft ? [] : continuingOn(trip.items, me, day);
-  const rows = timeline(mine, moving ? from : undefined, moving ? to : undefined, now ?? null, firm ? landed.filter(isFirm) : landed, firm ? going.filter(isFirm) : going);
+  const ways = draft ? [] : WAYS.map((way) => ownWay(trip, me, way, day)).filter((w) => !!w);
+  const rows = timeline(mine, moving ? from : undefined, moving ? to : undefined, now ?? null, firm ? landed.filter(isFirm) : landed, firm ? going.filter(isFirm) : going, ways);
   const change = day ? trip.timeChanges?.find((c) => c.from === day) : undefined;
   const drive = mine.reduce((n, i) => n + (isSkipped(i) ? 0 : (i.driveMinutes ?? 0)), 0);
   const waiting = planner ? notPicked(items, trip.people) : [];
@@ -92,7 +94,7 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now 
     <section className={`day ${past ? "past" : ""}`}>
       <header><h2>{title}</h2>{drive > 0 && <span className="soft">{driveText(drive)} of driving</span>}</header>
       {day && <DayNote day={day} />}
-      {moment && <p><b>{moment}</b></p>}
+      {moment && !ways.some((w) => (w.way === "there") === (day === me.arrives)) && <p><b>{moment}</b></p>}
       {change && <p className="note">Times from here are {zoneCity(change.zone)} time.</p>}
       <ul className="rows">
         {away && <li className="line soft">{away}</li>}
@@ -117,6 +119,13 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now 
             <span className="grow"><b>{i.to ? `${arrivesWord(i.kind)} in ${i.to}` : arrivesWord(i.kind)}</b><span className="soft">{i.title}</span><StatusTag item={i} />{e.next && <span className="tag next">Next</span>}</span>
             {i.until && <time>{timeText(i.until)}</time>}
           </button></li>
+          ); }
+          if (e.kind === "way") { const w = e.own; return (
+          <li key={w.way} className={state}><a className="line" href={`#/t/${trip.id}/travel`}>
+            <span className="dot"><Icon name="travel" size={20} /></span>
+            <span className="grow"><b>{w.title}</b><span className="soft">{w.how}</span>{w.note && <span className="soft">{w.note}</span>}{e.next && <span className="tag next">Next</span>}</span>
+            {w.at && <time>{timeText(w.at)}</time>}
+          </a></li>
           ); }
           const [s, out] = [e.stay, e.kind === "out"];
           const note = out ? s.leaveNote : s.address;

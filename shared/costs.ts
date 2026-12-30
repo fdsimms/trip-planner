@@ -1,7 +1,7 @@
 import { money } from "./parts.ts";
-import { share, sleepers } from "./rules.ts";
+import { hasLeft, share, sleepers } from "./rules.ts";
 import { payers } from "./asked.ts";
-import { CURRENCIES, CURRENCY_NAMES, type Cost, type Currency, type TripView } from "./types.ts";
+import { CURRENCIES, CURRENCY_NAMES, type Away, type Cost, type Currency, type TripView, type UsesApp } from "./types.ts";
 
 export interface Owes {
   from: string;
@@ -122,6 +122,16 @@ export interface PlannedLine {
   house: boolean;
   /** A house's price as each person staying there pays it, which isn't even when someone misses a night. */
   parts: Record<string, number> | null;
+}
+
+/**
+ * Who something new is for when nobody has said: everyone who pays, without whoever has gone home already (`left`). Once the trip is over it can be from any
+ * day of it, and what's added by someone who has left themselves is from before they did, so then it's everyone.
+ */
+export function newSplit(trip: { endsOn: string | null; people: (Away & { id: string; name: string; app?: UsesApp })[] }, me: string, today: string): { split: string[]; left: string[] } {
+  const all = payers(trip.people), out = all.filter((p) => hasLeft(p, today));
+  const everyone = !trip.endsOn || today > trip.endsOn || out.length === all.length || out.some((p) => p.id === me);
+  return { split: all.filter((p) => everyone || !out.includes(p)).map((p) => p.id), left: everyone ? [] : out.map((p) => p.name) };
 }
 
 /** Everything the trip is expected to cost: what a planner put down, and the price of each booked house everyone can see. */

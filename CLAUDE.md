@@ -37,6 +37,8 @@ without asking the owner:
   (`server/src/answering.ts`), and what's still asked of whoever is looking is their own answers only (`theirOwn`, `shared/asked.ts`). It's done on one page for each
   person (`web/src/screens/Answer.tsx`, the owner's pick, the same day, over a switch on every screen), and a house still one part at a time.
 - **A child isn't asked anything, isn't waited for and isn't in a new cost** (`asked`, `payers`, `shared/asked.ts`). Anything that counts people or splits money starts from those.
+- **Someone who has gone home early** (`hasLeft`, `shared/rules.ts`) isn't in a new cost unless they're picked (`newSplit`, `shared/costs.ts`), and their seat in a car is free (`seatsLeft`, `shared/travel.ts`).
+  Which day it is comes from `there` in the app. The server doesn't know the phone's day, so it's lenient, and never refuses a seat the page offered.
 - **Every change checks permission on the server**, starting from `onTrip` and `planning`. The app only hides buttons.
 - **A screen that shows what a rule decides calls it** (`shared/rules.ts`, `shared/costs.ts`), never a second copy.
 - **Days are "2027-07-10"** and go through `shared/dates.ts`. Never cut one out of `toISOString()` (UTC). Times on the plan have no zone: 9:00 is

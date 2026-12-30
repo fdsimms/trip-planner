@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { isAsked, payers } from "../../../shared/asked.ts";
 import type { Cost, Planned } from "../../../shared/types.ts";
-import { amountProblem, amountsProblem, offeredCurrencies, plannedLines, plannedShare, settleUp, shares, toCents, type Owes, type PlannedLine } from "../../../shared/costs.ts";
+import { amountProblem, amountsProblem, newSplit, offeredCurrencies, plannedLines, plannedShare, settleUp, shares, toCents, type Owes, type PlannedLine } from "../../../shared/costs.ts";
 import { payWays } from "../../../shared/pay.ts";
 import { MyPaySheet, PaySheet } from "../Pay.tsx";
 import { money } from "../../../shared/parts.ts";
@@ -55,13 +55,14 @@ export function Costs() {
 }
 
 function CostSheet({ cost, paying, onClose }: { cost?: Cost; paying?: PlannedLine; onClose: () => void }) {
-  const { trip, me, planner, act, say } = useTrip();
+  const { trip, me, planner, act, say, there } = useTrip();
+  const fresh = newSplit(trip, me.id, there.day);
   const [later, setLater] = useState(false);
   const [title, setTitle] = useState(cost?.title ?? paying?.title ?? "");
   const [amount, setAmount] = useState(centsText(cost?.cents ?? paying?.cents ?? null));
   const [currency, setCurrency] = useState(cost?.currency ?? paying?.currency ?? trip.costs[0]?.currency ?? offeredCurrencies(trip)[0]);
   const [paidBy, setPaidBy] = useState(cost?.paidBy ?? me.id);
-  const [split, setSplit] = useState(cost?.split ?? paying?.people ?? payers(trip.people).map((p) => p.id));
+  const [split, setSplit] = useState(cost?.split ?? paying?.people ?? fresh.split);
   const [uneven, setUneven] = useState(Object.keys(cost?.amounts ?? {}).length > 0);
   const [typed, setTyped] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(cost?.amounts ?? {}).map(([id, n]) => [id, centsText(n)])));
   const cents = toCents(amount);
@@ -93,7 +94,7 @@ function CostSheet({ cost, paying, onClose }: { cost?: Cost; paying?: PlannedLin
       <Field label="How much?" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="e.g. 84.20" />
       <Choice value={currency} options={offeredCurrencies(trip).map((c) => [c, c] as const)} onChange={setCurrency} />
       <Choice label="Who paid?" value={paidBy} options={people} onChange={setPaidBy} />
-      <div className="field" role="group" aria-label="Who was it for?"><span className="label">Who was it for?</span><div className="choice wrap">{people.map(([id, name]) => <button type="button" key={id} aria-pressed={split.includes(id)} onClick={() => setSplit(split.includes(id) ? split.filter((x) => x !== id) : [...split, id])}>{name}</button>)}</div>{!uneven && cents != null && split.length > 0 && <p className="hint">About {money(Math.round(cents / split.length), currency)} each</p>}</div>
+      <div className="field" role="group" aria-label="Who was it for?"><span className="label">Who was it for?</span><div className="choice wrap">{people.map(([id, name]) => <button type="button" key={id} aria-pressed={split.includes(id)} onClick={() => setSplit(split.includes(id) ? split.filter((x) => x !== id) : [...split, id])}>{name}</button>)}</div>{!uneven && cents != null && split.length > 0 && <p className="hint">About {money(Math.round(cents / split.length), currency)} each</p>}{!cost && !paying && <Gone left={fresh.left} />}</div>
       {plans.length > 0 && <label className="field"><span className="label">Only who's in for (optional)</span><select value="" onChange={(e) => { const item = plans.find((i) => i.id === e.target.value); if (item) setSplit(item.in); }}><option value="">Pick something on the plan</option>{plans.map((i) => <option key={i.id} value={i.id}>{i.title}</option>)}</select></label>}
       <Choice value={uneven ? "typed" : "even"} options={[["even", "The same each"], ["typed", "Different amounts"]]} onChange={(v) => setUneven(v === "typed")} />
       {uneven && split.length > 0 && <div className="field"><ul className="rows">{people.filter(([id]) => split.includes(id)).map(([id, name]) => <li key={id}><label className="line"><span className="grow"><b>{name}</b></span><input className="amount" inputMode="decimal" value={typed[id] ?? ""} onChange={(e) => setTyped({ ...typed, [id]: e.target.value })} placeholder={parts ? centsText(parts.get(id) ?? 0) : ""} /></label></li>)}</ul><p className="hint">Leave a box empty to split what's left.</p></div>}
@@ -103,15 +104,19 @@ function CostSheet({ cost, paying, onClose }: { cost?: Cost; paying?: PlannedLin
   );
 }
 
+/** Why somebody isn't picked for something new. */
+const Gone = ({ left }: { left: string[] }) => left.length > 0 && <p className="hint">{names(left)} {left.length === 1 ? "isn't" : "aren't"} picked, because they've left. Tap a name to add them.</p>;
+
 /** Something the trip is expected to cost. Only planners get here. */
 function PlannedSheet({ planned, which, onPaid, onClose }: { planned?: Planned; which?: ReactNode; onPaid?: () => void; onClose: () => void }) {
-  const { trip, me, act, say } = useTrip();
+  const { trip, me, act, say, there } = useTrip();
+  const fresh = newSplit(trip, me.id, there.day);
   const [title, setTitle] = useState(planned?.title ?? "");
   const [amount, setAmount] = useState(centsText(planned?.cents ?? null));
   const [each, setEach] = useState(planned?.each ?? false);
   const [currency, setCurrency] = useState(planned?.currency ?? trip.planned?.[0]?.currency ?? trip.costs[0]?.currency ?? offeredCurrencies(trip)[0]);
   const everyone = payers(trip.people).map((p) => p.id);
-  const [split, setSplit] = useState(planned?.split.length ? planned.split : everyone);
+  const [split, setSplit] = useState(planned?.split.length ? planned.split : planned ? everyone : fresh.split);
   const cents = toCents(amount);
   const body = { title, cents, each, currency, split };
   const [was] = useOpened(body);
@@ -130,7 +135,7 @@ function PlannedSheet({ planned, which, onPaid, onClose }: { planned?: Planned; 
       <Field label="About how much?" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="e.g. 640" />
       <Choice value={each ? "each" : "all"} options={[["all", "For all of it"], ["each", "For each person"]]} onChange={(v) => setEach(v === "each")} />
       <Choice value={currency} options={offeredCurrencies(trip).map((c) => [c, c] as const)} onChange={setCurrency} />
-      <div className="field" role="group" aria-label="Who is it for?"><span className="label">Who is it for?</span><div className="choice wrap">{trip.people.map((p) => <button type="button" key={p.id} aria-pressed={split.includes(p.id)} onClick={() => setSplit(split.includes(p.id) ? split.filter((x) => x !== p.id) : [...split, p.id])}>{p.id === me.id ? "Me" : p.name}</button>)}</div>{!each && cents != null && split.length > 0 && <p className="hint">About {money(Math.round(cents / split.length), currency)} each</p>}</div>
+      <div className="field" role="group" aria-label="Who is it for?"><span className="label">Who is it for?</span><div className="choice wrap">{trip.people.map((p) => <button type="button" key={p.id} aria-pressed={split.includes(p.id)} onClick={() => setSplit(split.includes(p.id) ? split.filter((x) => x !== p.id) : [...split, p.id])}>{p.id === me.id ? "Me" : p.name}</button>)}</div>{!each && cents != null && split.length > 0 && <p className="hint">About {money(Math.round(cents / split.length), currency)} each</p>}{!planned && <Gone left={fresh.left} />}</div>
       <Btn kind="main" onClick={save}>{planned ? "Save" : "Add"}</Btn>
       {onPaid && <Btn onClick={onPaid}>Paid it</Btn>}
       {planned && <Remove label="Delete it" sure="Delete this for everyone?" onRemove={async () => { if (await act("DELETE", `/planned/${planned.id}`, undefined, "Deleted")) onClose(); }} />}

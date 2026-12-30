@@ -338,6 +338,30 @@ describe("what Claude changes", () => {
     expect(data.ideas.map((i: { title: string }) => i.title)).toEqual(["Whales"]);
   });
 
+  it("leaves someone who has gone home out of a new cost, a car and a later room, and says who it was split between", async () => {
+    const s = await trip();
+    let c = await connect(s, s.robin);
+    // Being connected runs out, so it's done again on another day.
+    const on = async (at: string) => { s.clock.now = new Date(at); c = await connect(s, s.robin); };
+    const ok = async (name: string, args: object) => { const r = await c.tool(name, { trip_id: s.id, ...args }); expect(r.error, r.text).toBe(false); return r.data; };
+    const house = await s.house({ checkIn: "2027-07-14", checkOut: "2027-07-17", rooms: [{ name: "Loft", shower: "shared", people: [s.ids.pat, s.ids.lee] }] });
+    const { car_id } = await ok("save_car", { title: "The van", driver: "me", seats: 3 });
+    await ok("ride_in_car", { car_id, person: "Pat", riding: true });
+    await s.pat.ok("PATCH", `${s.T}/people/${s.ids.pat}`, { leaves: "2027-07-14" });
+    expect((await ok("get_house", { house_id: house })).rooms[0].people).toEqual(["Lee"]);
+    const cost = async (more: object = {}) => (await ok("add_cost", { title: "Dinner", amount: 60, currency: "CAD", paid_by: "me", ...more })).split_between;
+    // It's already the 15th in UTC, and still Pat's last day at home.
+    await on("2027-07-15T01:00:00Z");
+    expect(await cost()).toEqual(["Robin", "Pat", "Lee"]);
+    expect((await ok("get_trip", {})).cars[0]).toMatchObject({ seatsOpen: 1, inIt: ["Robin", "Pat"] });
+    await on("2027-07-16T01:00:00Z");
+    expect(await cost()).toEqual(["Robin", "Lee"]);
+    expect(await cost({ for: ["me", "Pat"] })).toEqual(["Robin", "Pat"]);
+    expect((await ok("get_trip", {})).cars[0]).toMatchObject({ seatsOpen: 2, inIt: ["Robin"] });
+    await ok("add_planned_cost", { costs: [{ title: "Gas", amount: 40, currency: "CAD" }] });
+    expect((await s.view(s.robin)).planned[0].split).toEqual([s.ids.robin, s.ids.lee]);
+  });
+
   it("isn't given how people are paid", async () => {
     const s = await trip();
     await s.robin.ok("PUT", `${s.T}/pay`, { venmo: "robin-secret" });

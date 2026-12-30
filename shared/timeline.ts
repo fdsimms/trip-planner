@@ -1,27 +1,45 @@
-import { endsAfter } from "./flights.ts";
+import { endsAfter, isTravel } from "./flights.ts";
 import { isSkipped } from "./rules.ts";
-import type { Item, StayFacts } from "./types.ts";
+import type { Item, StayFacts, Way } from "./types.ts";
 
-// A day in time order, with checking out, arriving and landing among the things on the plan.
+// A day in time order, with checking out, arriving, landing and someone's own way there or home among the things on the plan.
 type Times = Pick<StayFacts, "checkInFrom" | "checkOutBy">;
-export type Entry<I, S> = ({ kind: "item"; item: I } | { kind: "more"; item: I } | { kind: "land"; item: I } | { kind: "out"; stay: S } | { kind: "in"; stay: S }) & { done: boolean; next: boolean };
+type Own = { way: Way; at: string | null };
+export type Entry<I, S, W = Own> = ({ kind: "item"; item: I } | { kind: "more"; item: I } | { kind: "land"; item: I } | { kind: "way"; own: W } | { kind: "out"; stay: S } | { kind: "in"; stay: S }) & { done: boolean; next: boolean };
 
 const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 
-/** `items` come timed first, in order (server/src/trips.ts). `now` is "14:05" on today, and null on any other day. */
-export function timeline<I extends Pick<Item, "kind" | "at" | "until" | "driveMinutes" | "status"> & Partial<Pick<Item, "daysLater" | "lastDay">>, S extends Times>(items: I[], out: S | undefined, into: S | undefined, now: string | null, landing: I[] = [], continuing: I[] = []): Entry<I, S>[] {
-  const rows: Entry<I, S>[] = items.map((item) => ({ kind: "item", item, done: false, next: false }));
-  const startOf = (e: Entry<I, S>) => (e.kind === "item" ? e.item.at : e.kind === "more" ? null : e.kind === "land" ? e.item.until : e.kind === "out" ? e.stay.checkOutBy : e.stay.checkInFrom) || null;
-  const place = (e: Entry<I, S>, untimed: number) => {
+/** `items` come timed first, in order (server/src/trips.ts). `now` is "14:05" on today, and null on any other day. `ways` are what they've said under Travel. */
+export function timeline<I extends Pick<Item, "kind" | "at" | "until" | "driveMinutes" | "status"> & Partial<Pick<Item, "daysLater" | "lastDay">>, S extends Times, W extends Own = Own>(items: I[], out: S | undefined, into: S | undefined, now: string | null, landing: I[] = [], continuing: I[] = [], ways: W[] = []): Entry<I, S, W>[] {
+  type E = Entry<I, S, W>;
+  const rows: E[] = items.map((item) => ({ kind: "item", item, done: false, next: false }));
+  const startOf = (e: E) => (e.kind === "item" ? e.item.at : e.kind === "more" ? null : e.kind === "land" ? e.item.until : e.kind === "way" ? e.own.at : e.kind === "out" ? e.stay.checkOutBy : e.stay.checkInFrom) || null;
+  /** Where a time goes: before the first thing that's later, or the first on the plan with no time, which are all last. Checking out goes before what's at the same time. */
+  const placeOf = (e: E, untimed: number) => {
     const at = startOf(e);
-    const after = at ? rows.findIndex((r) => { const t = startOf(r); return !t || t > at; }) : untimed;
-    rows.splice(after < 0 ? rows.length : after, 0, e);
+    if (!at) return untimed;
+    const n = rows.findIndex((r) => { const t = startOf(r); return t ? t > at || (t === at && e.kind === "out") : r.kind === "item"; });
+    return n < 0 ? rows.length : n;
   };
-  for (const item of landing) place({ kind: "land", item, done: false, next: false }, 0);
-  if (out) place({ kind: "out", stay: out, done: false, next: false }, 0);
-  if (into) place({ kind: "in", stay: into, done: false, next: false }, rows.length);
+  const add = (e: E, n: number) => void rows.splice(n, 0, e);
+  const on = (r: E, is: (kind: Item["kind"]) => boolean) => r.kind === "item" && !isSkipped(r.item) && is(r.item.kind);
+  const rides = (r: E) => on(r, isTravel), drives = (r: E) => on(r, (k) => k === "drive");
+  for (const item of landing) { const e: E = { kind: "land", item, done: false, next: false }; add(e, placeOf(e, 0)); }
+  for (const own of ways) { const e: E = { kind: "way", own, done: false, next: false }; add(e, placeOf(e, own.way === "there" ? 0 : rows.length)); }
+  // The times on a place are the latest to be out by and the earliest to come in. So checking out is still before what takes them away, and arriving is after
+  // what gets them there. Where they're moving, that's a drive too: the last one is taken to leave the old place, and the first to be on the way to the new one.
+  if (out) {
+    const e: E = { kind: "out", stay: out, done: false, next: false };
+    const away = [rows.findIndex(rides), rows.findIndex((r) => r.kind === "way" && r.own.way === "home"), into ? rows.findLastIndex(drives) : -1].filter((n) => n >= 0);
+    add(e, Math.min(placeOf(e, 0), ...away));
+  }
+  if (into) {
+    const e: E = { kind: "in", stay: into, done: false, next: false };
+    const there = [rows.findLastIndex((r) => r.kind === "out" || r.kind === "land" || (r.kind === "way" && r.own.way === "there")), rows.findIndex(rides), out ? rows.findIndex(drives) : -1];
+    add(e, Math.max(placeOf(e, rows.length), ...there.map((n) => n + 1)));
+  }
   // What's still going from an earlier day comes first. It has no time of its own today.
-  rows.unshift(...continuing.map((item): Entry<I, S> => ({ kind: "more", item, done: false, next: false })));
+  rows.unshift(...continuing.map((item): E => ({ kind: "more", item, done: false, next: false })));
   if (now === null) return rows;
   const time = minutes(now);
   for (const e of rows) {

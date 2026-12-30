@@ -24,10 +24,7 @@ export const names = (list: string[]) => (list.length < 3 ? list.join(" and ") :
 export const datesText = (t: { startsOn: string | null; endsOn: string | null }) => (t.startsOn && t.endsOn ? rangeText(t.startsOn, t.endsOn) : "Dates not picked yet");
 /** The app's own way to another page, after saving or deleting, so it never asks about what isn't saved. */
 export const go = (path: string) => { letGo(); location.hash = path; };
-export const timeText = (t: string) => {
-  const [h, m] = t.split(":").map(Number);
-  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
-};
+export { timeText } from "../../shared/dates.ts";
 export const driveText = (n: number) => (n < 60 ? `${n} min` : `${Math.floor(n / 60)} hr${n % 60 ? ` ${n % 60} min` : ""}`);
 export const centsText = (n: number | null) => (n == null ? "" : (n / 100).toFixed(n % 100 ? 2 : 0));
 export const directions = (place: string) => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(place)}`;

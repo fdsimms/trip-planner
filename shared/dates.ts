@@ -37,6 +37,16 @@ export function tripNow(trip: { startsOn: string | null; timeZone?: string; time
   }
   return now;
 }
+/** When something was, on this device's own clock: "today at 9:40 AM", "yesterday at 9:40 AM" or "on July 12 at 9:40 AM". */
+export function whenText(at: Date, now: Date): string {
+  const { day, time } = nowIn(undefined, at), today = dayKey(now);
+  return `${day === today ? "today" : day === addDays(today, -1) ? "yesterday" : `on ${dayText(day)}`} at ${timeText(time)}`;
+}
+/** "14:05" as "2:05 PM". */
+export const timeText = (t: string) => {
+  const [h, m] = t.split(":").map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+};
 /** What a zone is called in a sentence: "America/Mexico_City" is "Mexico City". */
 export const zoneCity = (zone: string) => zone.split("/").at(-1)!.replaceAll("_", " ");
 export const addDays = (day: string, n: number) => {
