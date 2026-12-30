@@ -19,7 +19,9 @@ export interface Ctx {
 }
 export const TripContext = createContext<Ctx | null>(null);
 export const useTrip = () => useContext(TripContext)!;
-export const nameOf = (trip: TripView, id: string | null) => trip.people.find((p) => p.id === id)?.name ?? "Someone";
+/** Someone by their id, coming or not: who isn't anymore can still have said something, paid or be owed. */
+export const personOf = (trip: TripView, id: string | null) => trip.people.find((p) => p.id === id) ?? trip.off?.find((p) => p.id === id);
+export const nameOf = (trip: TripView, id: string | null) => personOf(trip, id)?.name ?? "Someone";
 export const names = (list: string[]) => (list.length < 3 ? list.join(" and ") : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`);
 export const datesText = (t: { startsOn: string | null; endsOn: string | null }) => (t.startsOn && t.endsOn ? rangeText(t.startsOn, t.endsOn) : "Dates not picked yet");
 /** The app's own way to another page, after saving or deleting, so it never asks about what isn't saved. */

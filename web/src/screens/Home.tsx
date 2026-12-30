@@ -3,9 +3,10 @@ import { addDays, dayText, daysBetween, rangeText, runs, weekdayText } from "../
 import { isIdea, leftOut, nightNow, nowhereToSleep, openNights, planProblems, stayProblems, hasPlan } from "../../../shared/rules.ts";
 import { bestFirst, datesLeft, isOver } from "../../../shared/when.ts";
 import { settleUp } from "../../../shared/costs.ts";
+import { noDriver, nobodyBrings, onlyTheirs, ridingText } from "../../../shared/off.ts";
 import { money } from "../../../shared/parts.ts";
 import { draftLine } from "../../../shared/sent.ts";
-import { datesText, nameOf, names, useTrip } from "../ctx.ts";
+import { datesText, nameOf, names, personOf, useTrip } from "../ctx.ts";
 import { Icon } from "../ui.tsx";
 import { Banner, Face } from "../art.tsx";
 import { DayPlan, ItemSheet } from "./Days.tsx";
@@ -84,6 +85,8 @@ function ForYou() {
     const one = sent.length === 1 && sent[0].drafts.length === 1 ? sent[0].drafts[0] : null;
     todo.unshift({ title: `${from} sent something in`, text: one ? draftLine(one) : `${sent.length} to check`, label: "Check it", href: `${T}/send` });
   }
+  // Someone who said they aren't coming anymore, for a planner to take off the trip. Both of these are the first thing to do.
+  if (planner) for (const p of trip.people.filter((x) => x.leaving != null && x.id !== me.id)) todo.unshift({ title: `${p.name} isn't coming anymore`, text: p.leaving ? `“${p.leaving}”` : "Work out the costs, and see what else changes.", label: `Take ${p.name} off the trip`, href: `${T}/off/${p.id}` });
   const owe = isOver(trip, today) ? settleUp(trip.costs).filter((o) => o.from === me.id) : [];
   for (const o of owe) todo.push({ title: `You owe ${nameOf(trip, o.to)} ${money(o.cents, o.currency)}`, text: "Once you've paid, mark it so everyone knows.", label: "See the costs", href: `${T}/costs` });
   const [first, ...rest] = todo;
@@ -105,7 +108,7 @@ function NewComments() {
   const shown = trip.items.find((i) => i.id === open);
   if (!items.length && !stays.length && !shown) return null;
   const words = (title: string, from: string[]) => {
-    const first = trip.people.find((p) => p.id === from[0]);
+    const first = personOf(trip, from[0]);
     return <>{first && <Face person={first} />}<span className="grow"><b>{title}</b><span className="soft">{from.length} from {names([...new Set(from)].map((p) => nameOf(trip, p)))}</span></span><Icon name="next" /></>;
   };
   return (
@@ -126,9 +129,14 @@ function Problems() {
   // Before the trip these nights are under "The trip so far", and a planner with no bed tonight has a card about it (`Tonight`).
   const night = nightNow(trip, me, there);
   const open = trip.startsOn && there.day >= trip.startsOn && trip.stays.length ? runs(openNights(trip).filter((n) => n >= night)).filter((r) => r.from !== night || !nowhereToSleep(trip, me, night)) : [];
+  const coming = new Set(trip.people.map((p) => p.id));
   const list = [
     ...stayProblems(trip).map((p) => ({ text: p.text, href: `house/${p.stayId}` })),
     ...open.map(({ from, to }) => ({ text: `Nowhere to sleep ${from === to ? "on " : ""}${rangeText(from, to)}.`, href: "houses" })),
+    // What someone who isn't coming anymore was doing for the others.
+    ...(trip.cars ?? []).filter(noDriver).map((c) => ({ text: [`${c.title} has no driver.`, c.riders.length ? `${ridingText(c.riders.map((id) => nameOf(trip, id)))}.` : ""].filter(Boolean).join(" "), href: "travel" })),
+    ...trip.packing.filter(nobodyBrings).map((p) => ({ text: `Nobody is bringing ${p.title}.`, href: "packing" })),
+    ...trip.items.filter((i) => onlyTheirs(i, coming) && (!i.day || i.day >= there.day)).map((i) => ({ text: `${names(i.in.map((id) => nameOf(trip, id)))} ${i.in.length === 1 ? "isn't" : "aren't"} coming, and nobody else is on ${i.title}.`, href: `item/${i.id}` })),
     ...planProblems(trip).filter((p) => !p.day || p.day >= there.day).map((p) => ({ text: p.text, href: `item/${p.itemId}` })),
   ];
   if (!list.length) return null;
@@ -140,7 +148,7 @@ function Coming() {
   const { trip, me, planner, today } = useTrip();
   const href = `#/t/${trip.id}/people`;
   const unsent = planner ? trip.people.filter((p) => !p.joined && usesApp(p)).length : 0;
-  const late = planner ? trip.people.filter((p) => p.id !== me.id && isWaiting(waitingOn(trip, p, today))) : [];
+  const late = planner ? trip.people.filter((p) => p.id !== me.id && p.leaving == null && isWaiting(waitingOn(trip, p, today))) : [];
   const slow = late.filter((p) => p.joined && usesApp(p)).map((p) => p.name);
   // They're asked in person, so there's nobody to remind.
   const toAsk = late.filter((p) => !usesApp(p));

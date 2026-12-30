@@ -215,3 +215,52 @@ it("shows what a planner answered for somebody to whoever would see that person'
   // Answering for Pat doesn't show the planner how Lee voted before voting themselves.
   expect((await t.view(t.robin)).questions[0]).toMatchObject({ votes: null, said: [{ personId: pat, option: 1 }, { personId: t.ids.lee, option: null }] });
 });
+
+describe("someone who isn't coming anymore", () => {
+  const taken = async () => {
+    const t = await trip(), { robin, pat, lee } = t.ids;
+    await t.house({ address: "12 Harbor Lane" });
+    await t.robin.ok("PATCH", t.T, { notes: "The key is under the mat" });
+    await t.robin.ok("POST", `${t.T}/items`, { kind: "do", title: "Boat ride", day: "2027-07-11" });
+    for (const [b, pay] of [[t.robin, { venmo: "@robin" }], [t.lee, { venmo: "@lee" }]] as const) await b.ok("PUT", `${t.T}/pay`, pay);
+    await t.robin.ok("POST", `${t.T}/costs`, { title: "Deposit", cents: 60000, currency: "CAD", paidBy: robin, split: [robin, pat, lee] });
+    await t.lee.ok("POST", `${t.T}/costs`, { title: "Surprise cake", cents: 4000, currency: "CAD", paidBy: lee, split: [robin, lee] });
+    await t.robin.ok("POST", `${t.T}/people/${pat}/off`, {});
+    return t;
+  };
+  it("sees what they owe and who to ask, and nothing else about the trip", async () => {
+    const t = await taken(), v = await t.view(t.pat), all = JSON.stringify(v);
+    expect(v.notComing).toEqual({ lines: [{ kind: "part", title: "Deposit", who: null, cents: 20000, currency: "CAD" }], owes: [{ from: t.ids.pat, to: t.ids.robin, cents: 20000, currency: "CAD" }] });
+    expect([v.title, v.me, v.people.map((p) => p.name), v.people[1].pay]).toEqual(["The coast", t.ids.pat, ["Pat", "Robin"], { venmo: "robin" }]);
+    for (const hidden of ["Blue house", "Harbor Lane", "under the mat", "Boat ride", "cake", "Lee", "lee", t.people[0].token!, t.people[1].token!, t.token]) expect(all).not.toContain(hidden);
+    // Everything else a page reads is there and empty, for one that was open when they were taken off.
+    const before = await t.view(t.lee);
+    for (const [k, was] of Object.entries(before)) if (Array.isArray(was) && !["people", "off", "timeChanges", "currencies"].includes(k)) expect((v as any)[k] ?? [], k).toEqual([]);
+  });
+  it("is refused everything but seeing it, paying it back and how they can be paid", async () => {
+    const t = await taken();
+    const routes = [...new Set(t.app.routes.filter((r) => r.path.startsWith("/api/trips/:trip") && r.method !== "ALL").map((r) => `${r.method} ${r.path.replace(/^\/api/, "")}`))];
+    expect(routes.length).toBeGreaterThan(50);
+    const open: string[] = [];
+    for (const r of routes) {
+      const [method, path] = r.split(" ");
+      const res = await t.pat.raw(method, path.replace(":trip", t.id).replace(/:\w+(\{[^}]+\})?/g, "x"), method === "GET" || method === "DELETE" ? undefined : { title: "Mine", cents: 100, currency: "CAD", paidBy: t.ids.pat, split: [t.ids.pat] });
+      if (res.status !== 403) open.push(r);
+    }
+    expect(open.sort()).toEqual(["GET /trips/:trip", "PUT /trips/:trip/pay"]);
+    const pay = (from: string, to: string) => t.pat.call("POST", `${t.T}/costs`, { title: "Paid back", cents: 20000, currency: "CAD", paidBy: from, split: [to], payback: true });
+    expect((await pay(t.ids.lee, t.ids.robin)).status).toBe(403);
+    expect((await pay(t.ids.pat, t.ids.robin)).json.notComing.owes).toEqual([]);
+    expect((await t.view(t.robin)).costs[0]).toMatchObject({ payback: true, paidBy: t.ids.pat });
+  });
+  it("isn't on the group link, and keeps their own, with the trip marked in their list", async () => {
+    const t = await taken();
+    expect((await t.browser().ok("POST", "/group", { token: t.token })).people.map((p: any) => p.name)).toEqual(["Lee"]);
+    expect((await t.browser().call("POST", "/join", { token: t.token, personId: t.ids.pat })).status).not.toBe(200);
+    const phone = t.browser();
+    await phone.ok("POST", "/enter", { token: t.people[1].token });
+    expect((await t.view(phone)).notComing!.owes).toHaveLength(1);
+    expect((await phone.ok("GET", "/trips")).trips).toMatchObject([{ id: t.id, off: true }]);
+    expect("off" in (await t.lee.ok("GET", "/trips")).trips[0]).toBe(false);
+  });
+});

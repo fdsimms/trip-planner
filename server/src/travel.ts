@@ -9,12 +9,12 @@ import { HOWS, WAYS, type Car, type Travel } from "../../shared/types.ts";
 // How people get there and home, and who's in which car. Everyone on the trip sees all of it.
 
 export const travelOf = (db: DB, tripId: string): Travel[] =>
-  (db.prepare("SELECT t.person_id AS personId, t.way, t.how, t.at, t.note FROM travel t JOIN people p ON p.id = t.person_id WHERE p.trip_id = ? ORDER BY p.rowid, t.way DESC").all(tripId) as unknown as Travel[]).map((t) => ({ ...t }));
+  (db.prepare("SELECT t.person_id AS personId, t.way, t.how, t.at, t.note FROM travel t JOIN people p ON p.id = t.person_id WHERE p.trip_id = ? AND p.off_at IS NULL ORDER BY p.rowid, t.way DESC").all(tripId) as unknown as Travel[]).map((t) => ({ ...t }));
 
 export function carsOf(db: DB, tripId: string): Car[] {
   const riding = db.prepare("SELECT cp.car_id, cp.person_id FROM car_people cp JOIN cars c ON c.id = cp.car_id WHERE c.trip_id = ? ORDER BY cp.rowid").all(tripId) as { car_id: string; person_id: string }[];
-  return (db.prepare("SELECT * FROM cars WHERE trip_id = ? ORDER BY rowid").all(tripId) as unknown as { id: string; title: string; driver_id: string | null; seats: number; note: string; added_by: string | null }[])
-    .map((c) => ({ id: c.id, title: c.title, driver: c.driver_id, seats: c.seats, note: c.note, addedBy: c.added_by, riders: riding.filter((r) => r.car_id === c.id).map((r) => r.person_id) }));
+  return (db.prepare("SELECT * FROM cars WHERE trip_id = ? ORDER BY rowid").all(tripId) as unknown as { id: string; title: string; driver_id: string | null; left_by: string | null; seats: number; note: string; added_by: string | null }[])
+    .map((c) => ({ id: c.id, title: c.title, driver: c.driver_id, leftBy: c.left_by, seats: c.seats, note: c.note, addedBy: c.added_by, riders: riding.filter((r) => r.car_id === c.id).map((r) => r.person_id) }));
 }
 
 /** Your own, unless you're a planner. `how: null` takes it back. `day` is their first day or last, as under Who's coming. */
@@ -55,7 +55,7 @@ export function saveCar(db: DB, on: Me, id: string | null, b: Body, now: Date): 
   if (seats < taken) throw new HttpError(409, `${taken} people are in it. Take someone out first, or give it more seats.`);
   const made = id ?? newId();
   tx(db, () => {
-    if (id) db.prepare("UPDATE cars SET title = ?, driver_id = ?, seats = ?, note = ? WHERE id = ?").run(title, driver, seats, note, id);
+    if (id) db.prepare("UPDATE cars SET title = ?1, driver_id = ?2, seats = ?3, note = ?4, left_by = CASE WHEN ?2 IS NULL THEN left_by END WHERE id = ?5").run(title, driver, seats, note, id);
     else db.prepare("INSERT INTO cars (id, trip_id, title, driver_id, seats, note, added_by) VALUES (?, ?, ?, ?, ?, ?, ?)").run(made, on.trip.id, title, driver, seats, note, on.me.id);
     // The driver has a seat already.
     if (driver) db.prepare("DELETE FROM car_people WHERE car_id = ? AND person_id = ?").run(made, driver);

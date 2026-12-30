@@ -51,8 +51,8 @@ export function TripSwitch({ before = "" }: { before?: string }) {
   if (!others.length) return <>{before}{trip.title}</>;
   // The arrow stays on the last word's line.
   const cut = trip.title.lastIndexOf(" ") + 1;
-  const row = (t: { title: string; startsOn: string | null; endsOn: string | null }, here?: boolean): ReactNode => (
-    <><span className="grow"><b>{t.title}</b><span className="soft">{datesText(t)}</span></span>{here && <Icon name="check" />}</>
+  const row = (t: { title: string; startsOn: string | null; endsOn: string | null; off?: unknown }, here?: boolean): ReactNode => (
+    <><span className="grow"><b>{t.title}</b><span className="soft">{datesText(t)}</span>{!here && !!t.off && <span className="soft">You're not coming</span>}</span>{here && <Icon name="check" />}</>
   );
   return (
     <>

@@ -49,15 +49,14 @@ it("counts a debt as paid once, whoever marks it", async () => {
 it("keeps Canadian and US dollars apart", () => {
   expect(settleUp([cost("a", 100, ["b"]), cost("b", 100, ["a"], { currency: "USD" })])).toEqual([{ from: "b", to: "a", cents: 100, currency: "CAD" }, { from: "a", to: "b", cents: 100, currency: "USD" }]);
 });
-it("won't take someone off a trip while they're part of a cost", async () => {
+it("keeps someone's part of a cost when a page from before asks to take them off, and only lets who added it delete it", async () => {
   const t = await trip();
   await t.lee.ok("POST", `${t.T}/costs`, { title: "Gas", cents: 6000, currency: "CAD", paidBy: t.ids.lee, split: [t.ids.lee, t.ids.pat] });
-  const r = await t.robin.call("DELETE", `${t.T}/people/${t.ids.pat}`);
-  expect([r.status, r.json.error]).toEqual([409, "Pat is part of a cost. Change or delete that first, so nobody's share is lost."]);
   const id = (await t.view(t.pat)).costs[0].id;
   expect((await t.pat.call("DELETE", `${t.T}/costs/${id}`)).status).toBe(403);
+  await t.robin.ok("DELETE", `${t.T}/people/${t.ids.pat}`);
+  expect(settleUp((await t.view(t.lee)).costs)).toEqual([{ from: t.ids.pat, to: t.ids.lee, cents: 3000, currency: "CAD" }]);
   await t.lee.ok("DELETE", `${t.T}/costs/${id}`);
-  expect((await t.robin.call("DELETE", `${t.T}/people/${t.ids.pat}`)).status).toBe(200);
 });
 it("finds the spot in what's pasted from Google Maps", () => {
   expect(spotIn("51.3609, -55.5759")).toEqual({ lat: 51.3609, lng: -55.5759 });

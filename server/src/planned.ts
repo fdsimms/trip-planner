@@ -8,12 +8,16 @@ import { payers } from "../../shared/asked.ts";
 
 // What the trip is expected to cost. Everyone sees it, only planners change it, and it never counts toward who owes whom.
 
-export const plannedOf = (db: DB, tripId: string): Planned[] =>
+const all = (db: DB, tripId: string): Planned[] =>
   (db.prepare("SELECT * FROM planned WHERE trip_id = ? ORDER BY rowid").all(tripId) as unknown as (Omit<Planned, "each" | "split"> & { each: number; split: string })[])
     .map((p) => ({ id: p.id, title: p.title, cents: p.cents, each: !!p.each, currency: p.currency, split: JSON.parse(p.split) }));
 
+/** Between who's coming. One that was only for people who aren't anymore is left out, rather than turning into everyone's, and is back if they are. */
+export const plannedOf = (db: DB, on: Me): Planned[] =>
+  all(db, on.trip.id).flatMap((p) => { const split = p.split.filter((id) => on.people.some((x) => x.id === id)); return p.split.length && !split.length ? [] : [{ ...p, split }]; });
+
 const plannedIn = (db: DB, on: Me, id: string) => {
-  const p = plannedOf(db, on.trip.id).find((x) => x.id === id);
+  const p = plannedOf(db, on).find((x) => x.id === id);
   if (!p) throw new HttpError(404, "That cost isn't here anymore.");
   return p;
 };
@@ -44,9 +48,9 @@ export function removePlanned(db: DB, on: Me, id: string) {
   plannedIn(db, on, id);
   db.prepare("DELETE FROM planned WHERE id = ?").run(id);
 }
-/** Someone taken off is taken out of what was for some people. What was only for them goes, rather than turning into everyone's. */
+/** Someone deleted is taken out of what was for some people. What was only for them goes, rather than turning into everyone's. */
 export function leavePlanned(db: DB, tripId: string, person: string) {
-  for (const p of plannedOf(db, tripId).filter((x) => x.split.includes(person))) {
+  for (const p of all(db, tripId).filter((x) => x.split.includes(person))) {
     const rest = p.split.filter((x) => x !== person);
     if (rest.length) db.prepare("UPDATE planned SET split = ? WHERE id = ?").run(JSON.stringify(rest), p.id);
     else db.prepare("DELETE FROM planned WHERE id = ?").run(p.id);

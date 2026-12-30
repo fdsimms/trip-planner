@@ -45,6 +45,11 @@ Everyone else opens a link: no password, nothing to install, and an email addres
   getting it back.
 - **Still to book**, on a planner's Home, is whatever on the plan or in Ideas isn't booked yet, soonest first. Each one has a name button: a planner picks who among the planners is booking it, or "Nobody yet".
 - **Remind** (More, Who's coming) writes one text with everything someone still has to do. The planner sends it from their own phone.
+- **Someone who isn't coming anymore.** They can say so themselves (More, your initial, Not coming anymore?), with a note only the planners see. Nothing changes until
+  a planner takes them off the trip (More, Who's coming, their name). That page goes through each cost they have a part in and asks if they still pay for it, adds up
+  what they owe, and lists what else changes: the room that's free, the car with no driver, what nobody is bringing, what each person's part of the house comes to. They're kept under Not
+  coming, still owe and are owed what was worked out, and can be put back with everything they'd said. Their own link only shows them what they owe and how it adds up.
+  Someone added by mistake, who isn't part of anything, is just deleted.
 - **Splitting between places.** A planner says who's staying at a place when it isn't everyone. Its price is shared by them, only they answer about it, and each person's days show their own.
 - **Arriving late or leaving early.** You, or a planner, say which days you're there. Your days and places follow, and a price is split night by night among whoever is there.
 - **Money** can be in CAD, USD, MXN, THB, EUR, GBP or JPY. A planner picks the trip's under More, Trip settings, and each is totaled by itself.

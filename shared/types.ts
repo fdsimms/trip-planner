@@ -2,6 +2,8 @@ import type { News } from "./news.ts";
 import type { PayWays } from "./pay.ts";
 import type { SentIn } from "./sent.ts";
 import type { CancelPolicy } from "./refunds.ts";
+import type { Owes } from "./costs.ts";
+import type { OwnLine } from "./off.ts";
 // What the server sends and the web app shows.
 
 /** What money can be in. Each is totaled by itself: nobody agreed on a rate. */
@@ -179,7 +181,13 @@ export interface Person extends Away {
   unanswered?: number;
   /** Their own link, which signs them in. Only the planner is sent it. */
   token?: string;
+  /** What they said when they told the planners they're not coming anymore: "" when they said nothing more, null when they haven't. Only they and the planners are sent it. */
+  leaving?: string | null;
+  /** For a planner: taking them off keeps them under Not coming, because they're part of something. Without anything, they're just deleted. */
+  kept?: boolean;
 }
+/** Someone who was coming and isn't anymore, for their name beside what they paid, said and owe. */
+export type NotComing = Pick<Person, "id" | "name" | "color" | "pay">;
 
 /** How someone is getting to the trip, or home from it. */
 export const HOWS = ["fly", "drive", "ride", "train", "bus", "ferry", "other"] as const;
@@ -201,6 +209,8 @@ export interface Car {
   /** The driver's included. */
   seats: number;
   note: string;
+  /** Who was driving it, when they aren't coming anymore and nobody has taken over. */
+  leftBy?: string | null;
   /** Everyone in it but the driver. */
   riders: string[];
   addedBy: string | null;
@@ -278,6 +288,8 @@ export interface PackItem {
   /** On the shopping list, which anyone can check off. */
   buy: boolean;
   broughtBy: string | null;
+  /** Who was bringing it, when they aren't coming anymore and nobody else is. */
+  leftBy?: string | null;
   packed: boolean;
 }
 
@@ -350,7 +362,12 @@ export interface TripView {
   me: string;
   /** This browser is signed in with your email, rather than only having opened a link. */
   signedIn: boolean;
+  /** Everyone who's coming. */
   people: Person[];
+  /** Who isn't anymore. A copy kept on a phone from before doesn't have it. */
+  off?: NotComing[];
+  /** Only for someone who isn't coming anymore, who's sent this and nearly nothing else: how what they owe adds up, and who pays whom. */
+  notComing?: { lines: OwnLine[]; owes: Owes[] };
   stays: Stay[];
   /** The time zone where the trip is, such as "America/Halifax". "" uses each phone's own. */
   timeZone: string;
@@ -415,4 +432,6 @@ export interface TripCard {
   startsOn: string | null;
   endsOn: string | null;
   name: string;
+  /** They aren't coming on it anymore. */
+  off?: boolean;
 }
