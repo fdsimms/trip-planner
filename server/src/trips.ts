@@ -22,10 +22,11 @@ import { isPartOfIt, offView } from "./off.ts";
 import { whoIsIn } from "../../shared/off.ts";
 import { carsOf, travelOf } from "./travel.ts";
 import { newsFor } from "./news.ts";
+import { newFor } from "./changes.ts";
 import { mineOf } from "./todos.ts";
 import { addComment, mayTalk, removeComment, sawComments, talkOf, type Thing } from "./comments.ts";
 
-export interface TripRow { id: string; title: string; /** '' for both until the dates are picked. */ starts_on: string; ends_on: string; asking: number; dates_by: string | null; token: string; notes: string; scene: Scene; draft_days: number; time_zone: string; time_changes: string; currencies: string }
+export interface TripRow { id: string; title: string; /** '' for both until the dates are picked. */ starts_on: string; ends_on: string; asking: number; dates_by: string | null; token: string; notes: string; scene: Scene; draft_days: number; time_zone: string; time_changes: string; currencies: string; /** When the group was last sent what changed (changes.ts). */ told: string | null }
 export interface PersonRow { id: string; trip_id: string; name: string; color: number; planner: number; token: string; app: UsesApp; wants: string | null; wants_by: string | null; joined_at: string | null; dates_note: string; account_id: string | null; link_sent_at: string | null; email: string | null; arrives: string | null; leaves: string | null; pay: string | null; no_alerts: number; /** When they were taken off the trip (off.ts). */ off_at: string | null; leaving: string | null }
 export interface Me { trip: TripRow; me: { id: string; name: string; planner: boolean }; person: PersonRow; /** Everyone who's coming. */ people: PersonRow[]; /** Who isn't anymore (off.ts). */ off: PersonRow[]; /** Who this browser is signed in as, if anyone. */ account?: Account }
 
@@ -312,7 +313,7 @@ export const costsOf = (db: DB, tripId: string): Cost[] =>
   (db.prepare("SELECT * FROM costs WHERE trip_id = ? ORDER BY rowid DESC").all(tripId) as unknown as { id: string; title: string; cents: number; currency: Currency; paid_by: string; split: string; amounts: string; payback: number; added_by: string | null }[]).map((c) => ({
     id: c.id, title: c.title, cents: c.cents, currency: c.currency, paidBy: c.paid_by, split: JSON.parse(c.split), amounts: JSON.parse(c.amounts), payback: !!c.payback, addedBy: c.added_by }));
 
-function itemsOf(db: DB, tripId: string): Omit<Item, "talk">[] {
+export function itemsOf(db: DB, tripId: string): Omit<Item, "talk">[] {
   const who = db.prepare("SELECT ip.* FROM item_people ip JOIN items i ON i.id = ip.item_id WHERE i.trip_id = ? ORDER BY ip.rowid").all(tripId) as { item_id: string; person_id: string; coming: number }[];
   const rows = db.prepare("SELECT * FROM items WHERE trip_id = ? ORDER BY day IS NULL, day, draft_day, at IS NULL, at, rowid").all(tripId) as unknown as (Omit<Item, "talk" | "draftDay" | "driveMinutes" | "addedBy" | "in" | "out" | "book" | "bookBy" | "from" | "to" | "flightNumber" | "daysLater" | "lastDay"> & { last_day: string | null; from_place: string; to_place: string; flight_number: string; days_later: number; draft_day: number | null; drive_minutes: number | null; added_by: string | null; book: number; book_by: string | null })[];
   return rows.map((r) => ({
@@ -373,7 +374,7 @@ export function tripView(db: DB, on: Me): TripView {
   const items = itemsOf(db, trip.id).map((i) => ({ ...i, ...whoIsIn(i, coming), talk: talk(i.id, true) }));
   const packing = (db.prepare("SELECT * FROM packing WHERE trip_id = ? AND (owner_id IS NULL OR owner_id = ?) ORDER BY rowid").all(trip.id, me.id) as { id: string; title: string; owner_id: string | null; brought_by: string | null; left_by: string | null; buy: number; packed: number }[]).map((p) => ({
     id: p.id, title: p.title, mine: !!p.owner_id, buy: !!p.buy, broughtBy: p.brought_by, leftBy: p.left_by, packed: !!p.packed }));
-  return {
+  const view: TripView = {
     id: trip.id, title: trip.title, scene: trip.scene, startsOn: trip.starts_on || null, endsOn: trip.ends_on || null, dates, timeZone: trip.time_zone, currencies: JSON.parse(trip.currencies), timeChanges: JSON.parse(trip.time_changes) as TimeChange[], notes: trip.notes, stops: stopsOf(db, trip.id), dayNotes: dayNotesOf(db, trip.id), me: me.id, signedIn: !!on.person.account_id && on.account?.id === on.person.account_id,
     people: people.map((p): Person => ({ id: p.id, name: p.name, color: p.color, planner: !!p.planner, joined: !!p.joined_at, app: p.app, pay: p.pay ? JSON.parse(p.pay) : {}, arrives: p.arrives, leaves: p.leaves, email: sees(p.id) ? p.email : null, ready: isReady(p, all, unanswered(p.id), datesLeft({ dates, me: "" }, p).length), wants: sees(p.id) && p.wants ? JSON.parse(p.wants) : null, wantsBy: sees(p.id) ? p.wants_by : null, ...(sees(p.id) ? { leaving: p.leaving } : {}), ...(me.planner ? { unanswered: unanswered(p.id), token: p.token, linkSent: p.link_sent_at, kept: isPartOfIt(db, p.id) } : {}) })),
     off: on.off.map((p) => ({ id: p.id, name: p.name, color: p.color, pay: p.pay ? JSON.parse(p.pay) : {} })),
@@ -382,6 +383,7 @@ export function tripView(db: DB, on: Me): TripView {
     ...(me.planner ? { token: trip.token, news: newsFor(db, on, all, dates), alerts: !on.person.no_alerts } : {}),
     mine: mineOf(db, me.id),
   };
+  return { ...view, changes: newFor(db, on, view) };
 }
 
 /** Anyone can add an idea and change their own. Only a planner puts something on a day, or changes what's on one. */

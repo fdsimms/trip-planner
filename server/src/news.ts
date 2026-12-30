@@ -12,11 +12,11 @@ import { partTitle } from "../../shared/parts.ts";
 import { isAsked } from "../../shared/asked.ts";
 import type { DateChoice, Part, Stay } from "../../shared/types.ts";
 
-/** What a planner hasn't seen yet, and didn't say for someone themselves. Nothing is new to anyone else. */
-export function newsFor(db: DB, on: Me, stays: Pick<Stay, "id" | "answers" | "who" | "checkIn" | "checkOut">[], dates: { asking: boolean; choices: DateChoice[] }): News[] {
+/** What a planner hasn't seen yet, or all that still stands, without what they said for someone themselves. Nobody else is told any of it. */
+export function newsFor(db: DB, on: Me, stays: Pick<Stay, "id" | "answers" | "who" | "checkIn" | "checkOut">[], dates: { asking: boolean; choices: DateChoice[] }, which: "new" | "all" = "new"): News[] {
   if (!on.me.planner) return [];
   const seen = new Map((db.prepare("SELECT thing_id, at FROM news_seen WHERE person_id = ?").all(on.me.id) as { thing_id: string; at: string }[]).map((s) => [s.thing_id, s.at]));
-  const isNew = (thing: string, at: string | null): at is string => !!at && at > (seen.get(thing) ?? "");
+  const isNew = (thing: string, at: string | null): at is string => !!at && (which === "all" || at > [seen.get(thing) ?? "", seen.get("all") ?? ""].sort()[1]);
   const others = on.people.filter((p) => p.id !== on.me.id && isAsked(p));
   const out: News[] = [];
   const when = db.prepare("SELECT person_id, part, at FROM answers WHERE stay_id = ?");
@@ -41,12 +41,14 @@ export function newsFor(db: DB, on: Me, stays: Pick<Stay, "id" | "answers" | "wh
   return out.sort((a, b) => b.at.localeCompare(a.at));
 }
 
-/** A planner has been shown what's new about one place, or about the dates ("dates"), up to this moment. */
+/** Someone has been shown what's new about one thing, about several (`things`) or about "all" of them, up to this moment. The dates are "dates". */
 export function sawNews(db: DB, on: Me, b: Body) {
-  const thing = String(b.thing ?? ""), upTo = String(b.upTo ?? "");
-  const theirs = thing === "dates" || !!db.prepare("SELECT 1 FROM stays WHERE id = ? AND trip_id = ?").get(thing, on.trip.id);
-  if (!theirs || !upTo || upTo.length > 30) return;
-  db.prepare("INSERT INTO news_seen (person_id, thing_id, at) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET at = MAX(at, excluded.at)").run(on.me.id, thing, upTo);
+  const upTo = String(b.upTo ?? "");
+  if (!upTo || upTo.length > 30) return;
+  const isHere = db.prepare("SELECT EXISTS (SELECT 1 FROM stays WHERE id = ?1 AND trip_id = ?2) OR EXISTS (SELECT 1 FROM changes WHERE thing_id = ?1 AND trip_id = ?2) AS here");
+  const see = db.prepare("INSERT INTO news_seen (person_id, thing_id, at) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET at = MAX(at, excluded.at)");
+  for (const thing of (Array.isArray(b.things) ? b.things.slice(0, 200) : [b.thing]).map(String))
+    if (thing === "all" || thing === "dates" || (isHere.get(thing, on.trip.id) as { here: number }).here) see.run(on.me.id, thing, upTo);
 }
 
 /**
@@ -61,8 +63,8 @@ export function problemMails(db: DB, on: Me, { person: who, by }: For, stayId: s
     if (!p.planner || p.id === on.me.id || p.id === who.id || !p.email || p.no_alerts) continue;
     const key = [p.id, who.id, stayId] as const;
     const last = db.prepare("SELECT at FROM alerts_sent WHERE planner_id = ? AND person_id = ? AND stay_id = ?").get(...key) as { at: string } | undefined;
-    const looked = db.prepare("SELECT at FROM news_seen WHERE person_id = ? AND thing_id = ?").get(p.id, stayId) as { at: string } | undefined;
-    if (last && !(looked && looked.at >= last.at)) continue;
+    const looked = db.prepare("SELECT MAX(at) AS at FROM news_seen WHERE person_id = ? AND thing_id IN (?, 'all')").get(p.id, stayId) as { at: string | null };
+    if (last && !(looked.at && looked.at >= last.at)) continue;
     db.prepare("INSERT INTO alerts_sent (planner_id, person_id, stay_id, at) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET at = excluded.at").run(...key, at);
     out.push({
       mail: problemMail(p.email, {

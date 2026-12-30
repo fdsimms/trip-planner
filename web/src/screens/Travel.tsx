@@ -17,8 +17,10 @@ import type { Leg } from "../../../shared/legs.ts";
 
 /** Getting there, getting around and getting home. */
 import { FlightLines } from "../Flight.tsx";
+import { newAbout, useSawNews } from "../NewNews.tsx";
 export function Travel() {
   const { trip, me, planner, today } = useTrip();
+  useSawNews(newAbout(trip, "car", "ride"));
   const [open, setOpen] = useState<string | null>(null);
   const [saying, setSaying] = useState<{ person: string; way: Way } | null>(null);
   const [car, setCar] = useState<string | "new" | null>(null);

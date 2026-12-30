@@ -143,7 +143,7 @@ export function HousePage({ id, ask = false }: { id: string; ask?: boolean }) {
   const { trip, me, planner, act, say } = useTrip();
   const s = trip.stays.find((x) => x.id === id);
   const [asking, setAsking] = useState(ask);
-  useSawNews(id);
+  useSawNews([id]);
   if (!s) return <Nothing title="That place isn't here anymore"><a className="btn" href={`#/t/${trip.id}/houses`}>See the places</a></Nothing>;
   const T = `#/t/${trip.id}`;
   const mine = ownStanding(s, me);

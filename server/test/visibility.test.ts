@@ -290,3 +290,38 @@ describe("a link marked as sent", () => {
     expect((await lee(t.robin)).linkSent).toBeNull();
   });
 });
+
+describe("what changed", () => {
+  it("never has a place that only planners can see, and has it as new once it's shown", async () => {
+    const t = await trip(), later = () => { t.clock.now = new Date(t.clock.now.getTime() + 60_000); };
+    const changed = async (b: typeof t.robin) => [await t.view(b).then((v) => v.changes), await b.ok("GET", `${t.T}/changes`)];
+    later();
+    const id = await t.house({ title: "Secret cabin", shown: false, booked: true, checkIn: "2027-07-10", checkOut: "2027-07-14" });
+    await t.robin.ok("PATCH", `${t.T}/stays/${id}`, { rooms: [{ name: "The hidden loft", bed: "Queen", steps: 0, shower: "shared", people: [t.ids.pat] }] });
+    later();
+    await t.robin.ok("PATCH", `${t.T}/stays/${id}`, { checkOut: "2027-07-15" });
+    expect(JSON.stringify(await changed(t.pat))).not.toMatch(/Secret|hidden/);
+    expect(JSON.stringify(await changed(t.robin))).toContain("Secret cabin");
+    later();
+    await t.robin.ok("PATCH", `${t.T}/stays/${id}`, { shown: true });
+    expect((await t.view(t.pat)).changes).toMatchObject([{ what: "stay", id, before: null, after: { booked: true, checkOut: "2027-07-15" } }]);
+    // Taken back, or deleted without ever being shown, it's gone from there again.
+    await t.robin.ok("PATCH", `${t.T}/stays/${id}`, { shown: false });
+    expect(JSON.stringify(await changed(t.pat))).not.toContain("Secret");
+    const other = await t.house({ title: "Secret barn", shown: false, booked: true });
+    later();
+    await t.robin.ok("DELETE", `${t.T}/stays/${other}`);
+    expect(JSON.stringify(await changed(t.pat))).not.toContain("Secret barn");
+  });
+
+  it("has people's answers and when the group was told for planners alone, and nothing for someone who's off", async () => {
+    const t = await trip(), id = await t.house();
+    t.clock.now = new Date(t.clock.now.getTime() + 60_000);
+    await t.robin.ok("POST", `${t.T}/items`, { kind: "do", title: "Boat ride", day: "2027-07-11" });
+    await t.answer(t.pat, id, "cost", "no", "Too much for me");
+    await t.robin.ok("PUT", `${t.T}/changes/told`, { upTo: t.clock.now.toISOString() });
+    expect(await t.robin.ok("GET", `${t.T}/changes`)).toMatchObject({ news: [{ note: "Too much for me" }], told: { by: t.ids.robin } });
+    expect(await t.lee.ok("GET", `${t.T}/changes`)).toMatchObject({ news: [], told: null });
+    expect((await t.browser().call("GET", `${t.T}/changes`)).status).toBe(401);
+  });
+});

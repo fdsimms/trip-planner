@@ -117,6 +117,16 @@ await robin("POST", `${T}/planned`, { title: "Food", cents: 25000, each: true, c
 await robin("POST", `${T}/costs`, { title: "Deposit on the harbor house", cents: 64000, currency: "CAD", paidBy: r, split: [r, p, l, s, a, j] });
 await lee("POST", `${T}/costs`, { title: "Whale boat tickets", cents: 39000, currency: "CAD", paidBy: l, split: [r, p, l, s, a, j] });
 
+// Everyone has seen all of that, and then a few things changed.
+const pause = () => new Promise((done) => setTimeout(done, 20));
+await pause();
+for (const b of [robin, pat, lee, sam]) await b("PUT", `${T}/news/seen`, { thing: "all", upTo: new Date().toISOString() });
+await pause();
+await robin("PATCH", `${T}/items/${await planned("Fish and chips on the wharf")}`, { at: "19:30" });
+await robin("PATCH", `${T}/items/${await planned("Hockey game")}`, { status: "skipped" });
+await pat("POST", `${T}/costs`, { title: "Groceries for the harbor house", cents: 18000, currency: "CAD", paidBy: p, split: [r, p, l, s] });
+await robin("PATCH", `${T}/cars/${((await robin("GET", T)) as TripView).cars.find((c) => c.title === "Sam's car")!.id}`, { driver: l });
+
 console.log(`A sample trip from ${from}. Open one of these with npm run dev:web:`);
 for (const x of v.people) console.log(`${x.name}: http://localhost:5173/#/p/${x.token}`);
 

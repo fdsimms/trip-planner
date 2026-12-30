@@ -1,3 +1,5 @@
+import { useSawNews } from "../NewNews.tsx";
+import { wasText } from "../../../shared/changeWords.ts";
 import type { PlanDraft } from "../../../shared/sent.ts";
 import { Fragment, useState } from "react";
 import { DayNote } from "../DayNote.tsx";
@@ -67,7 +69,7 @@ export function Draft() {
 
 /** One day: a date on the trip, or a day of the draft. */
 export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now }: { day?: string; draft?: number; title: string; past?: boolean; sleep?: boolean; /** Leaves out what isn't firm. */ firm?: boolean; /** Has checking out and arriving among the things that day. */ moves?: boolean; /** The time, when this day is today. */ now?: string }) {
-  const { trip, me, planner, today } = useTrip();
+  const { trip, me, planner, today, there } = useTrip();
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const items = trip.items.filter((i) => (draft ? i.draftDay === draft : i.day === day));
@@ -90,6 +92,8 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now 
   const change = day ? trip.timeChanges?.find((c) => c.from === day) : undefined;
   const drive = mine.reduce((n, i) => n + (isSkipped(i) ? 0 : (i.driveMinutes ?? 0)), 0);
   const waiting = planner ? notPicked(items, trip.people) : [];
+  // While the trip is on, something that moved says what it was on the day itself, for whoever goes by that and not by Home.
+  const onNow = !!trip.startsOn && !!trip.endsOn && there.day >= trip.startsOn && there.day <= trip.endsOn;
   return (
     <section className={`day ${past ? "past" : ""}`}>
       <header><h2>{title}</h2>{drive > 0 && <span className="soft">{driveText(drive)} of driving</span>}</header>
@@ -103,7 +107,7 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now 
           if (e.kind === "item") { const i = e.item, aboard = aboardDuring(items, me, trip.people, i); return (
           <li key={i.id} className={state}><button type="button" className={`line ${i.status}`} onClick={() => setOpen(i.id)}>
             <span className={`dot ${i.kind}`}><Icon name={i.kind} size={20} /></span>
-            <span className="grow"><b>{i.title}</b><FlightLines item={i} />{i.lastDay && <span className="soft">{spanText(i, day)}</span>}{i.place && <span className="soft">{i.place}</span>}<StatusTag item={i} />{aboard && <span className="tag no">{duringText(aboard.kind)}</span>}{e.next && <span className="tag next">Next</span>}{needsBooking(i) && <span className="tag no">{bookText(i, today)}</span>}{needsBooking(i) && i.booker && <span className="soft">{bookerText(i, trip)}</span>}</span>
+            <span className="grow"><b>{i.title}</b><FlightLines item={i} />{i.lastDay && <span className="soft">{spanText(i, day)}</span>}{i.place && <span className="soft">{i.place}</span>}{onNow && wasText(trip.changes, i.id) && <span className="tag no">{wasText(trip.changes, i.id)}</span>}<StatusTag item={i} />{aboard && <span className="tag no">{duringText(aboard.kind)}</span>}{e.next && <span className="tag next">Next</span>}{needsBooking(i) && <span className="tag no">{bookText(i, today)}</span>}{needsBooking(i) && i.booker && <span className="soft">{bookerText(i, trip)}</span>}</span>
             {i.at && <time>{timeText(i.at)}</time>}
           </button></li>
           ); }
@@ -161,11 +165,15 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now 
 export function ItemSheet({ item, onClose }: { item: Item; onClose: () => void }) {
   const { trip, planner, me } = useTrip();
   const [editing, setEditing] = useState(false);
+  // Looking at it is what clears it, so it's kept from when this was opened.
+  const [was] = useState(() => wasText(trip.changes, item.id));
+  useSawNews([item.id]);
   if (editing) return <ItemForm item={item} day={item.day} draft={item.draftDay} onClose={() => setEditing(false)} />;
   const mine = planner || (isIdea(item) && item.addedBy === me.id);
   return (
     <Sheet title={item.title} unsaved={false} onClose={onClose}>
       <div>{item.day && <p><b>{weekdayText(item.day)}</b></p>}{item.lastDay && <p>{spanText(item, item.day!)}</p>}{item.draftDay && <p><b>Day {item.draftDay}</b></p>}{isTravel(item.kind) ? <FlightLines item={item} leaves /> : item.at && <p>{timeText(item.at)}{item.until ? ` to ${timeText(item.until)}` : ""}</p>}{item.driveMinutes ? <p>{driveText(item.driveMinutes)} of driving</p> : null}<StatusTag item={item} /></div>
+      {was && <p><span className="tag no">{was}</span></p>}
       {needsBooking(item) && <BookIt item={item} />}
       {item.note && <p className="pre">{item.note}</p>}
       {item.confirmation && <p>Confirmation number<br /><b className="code">{item.confirmation}</b></p>}

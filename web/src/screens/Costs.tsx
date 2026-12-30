@@ -9,9 +9,11 @@ import { centsText, nameOf, names, personOf, useTrip } from "../ctx.ts";
 import { Btn, Choice, Field, Head, Icon, Nothing, Remove, Sheet } from "../ui.tsx";
 import { changed } from "../../../shared/edits.ts";
 import { useOpened } from "../unsaved.ts";
+import { newAbout, useSawNews } from "../NewNews.tsx";
 
 export function Costs() {
   const { trip, me, planner, act } = useTrip();
+  useSawNews(newAbout(trip, "cost"));
   const [open, setOpen] = useState<Cost | "new" | null>(null);
   const [paying, setPaying] = useState("");
   const [estimate, setEstimate] = useState<Planned | null>(null);

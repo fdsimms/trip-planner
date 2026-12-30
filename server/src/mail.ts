@@ -47,6 +47,17 @@ export function problemMail(to: string, m: { subject: string; trip: string; plac
   };
 }
 
+/** To a planner: someone says they aren't coming anymore. The note is theirs, so it isn't HTML. */
+export function leavingMail(to: string, m: { name: string; trip: string; note: string; link: string; stop: string }): Mail {
+  const title = `${m.name} isn't coming anymore`, next = `${m.name} is on the trip until one of you takes them off. That page shows what else it changes first.`;
+  const said = m.note ? `“${m.note}”` : "";
+  return {
+    to, link: m.link, subject: `${title} (${m.trip})`,
+    text: `${title}\n${said && `${said}\n`}\n${next}\n\nSee who's coming:\n${m.link}\n\nStop these emails for this trip:\n${m.stop}\n`,
+    html: page(m.link, title, `${said && `<div style="border-left:5px solid ${SUN};padding:4px 0 4px 14px;margin:0 0 16px">${p(said, "margin:0")}</div>`}${p(next)}${button(m.link, "See who's coming")}<p style="margin:0;font-size:14px"><a href="${escape(m.stop)}" style="color:${SEA}">Stop these emails for this trip</a></p>`),
+  };
+}
+
 /** Says an email they sent in arrived, and what was read from it. `planner` is who'll check it, or null when that's them. */
 export function sentInMail(to: string, name: string, drafts: Draft[], planner: string | null, link: string): Mail {
   const found = drafts.map((d) => ({ title: draftLine(d), day: d.what === "plan" ? d.day : d.checkIn }));

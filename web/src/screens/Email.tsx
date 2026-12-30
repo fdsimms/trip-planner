@@ -29,11 +29,11 @@ export function Email() {
   );
 }
 
-/** A planner's emails about places, for this trip. */
+/** A planner's emails about this trip: about places, and about who isn't coming anymore. One switch for both (the owner's choice, 30 December 2026). */
 function Alerts() {
   const { trip, me, act } = useTrip();
-  if (!me.email) return <p className="soft">With an email added, you'll also hear when part of a place doesn't work for someone.</p>;
-  return <Choice label="Email me when a place doesn't work for someone" value={trip.alerts ? "yes" : "no"} options={[["yes", "Yes"], ["no", "No"]]} onChange={(v) => act("PATCH", `/people/${me.id}`, { alerts: v === "yes" }, "Saved")} />;
+  if (!me.email) return <p className="soft">With an email added, you'll also hear when part of a place doesn't work for someone, or someone isn't coming anymore.</p>;
+  return <Choice label="Email me when a place doesn't work for someone, or someone isn't coming anymore" value={trip.alerts ? "yes" : "no"} options={[["yes", "Yes"], ["no", "No"]]} onChange={(v) => act("PATCH", `/people/${me.id}`, { alerts: v === "yes" }, "Saved")} />;
 }
 
 const PUT_OFF = "no-email-yet";

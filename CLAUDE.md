@@ -44,6 +44,9 @@ without asking the owner:
   that a person can be down for goes in `isPartOfIt`, in `takeOff` if somebody else could need it, and in `whatElse` (`shared/off.ts`), which tells the planner first.
   Their costs are settled one at a time, over one answer for all of them, and they can say it themselves while a planner finishes it, over only planners starting it
   (the owner's choices, 30 December 2026).
+- **What changed comes from comparing the trip before and after** (`tracked`, `server/src/changes.ts`), which every route made with `change()` and every MCP tool
+  goes through, so a new one needs nothing. A new kind of thing, or a new field people should hear about, goes in `statesOf` and `same` (`shared/changes.ts`), with words in `changeWords.ts`.
+  Everyone hears what affects them (`affects`), a planner everything, and nobody what they did. Opening the thing clears it (`useSawNews`). `server/test/changes.test.ts`.
 - **Every change checks permission on the server**, starting from `onTrip` and `planning`. The app only hides buttons.
 - **A screen that shows what a rule decides calls it** (`shared/rules.ts`, `shared/costs.ts`), never a second copy.
 - **Days are "2027-07-10"** and go through `shared/dates.ts`. Never cut one out of `toISOString()` (UTC). Times on the plan have no zone: 9:00 is

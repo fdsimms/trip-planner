@@ -1,4 +1,5 @@
 import type { News } from "./news.ts";
+import type { Change } from "./changes.ts";
 import type { PayWays } from "./pay.ts";
 import type { SentIn } from "./sent.ts";
 import type { CancelPolicy } from "./refunds.ts";
@@ -346,7 +347,9 @@ export interface TripView {
   sent?: SentIn[];
   /** For a planner: what they haven't seen (news.ts), newest first. */
   news?: News[];
-  /** For a planner: whether they're emailed when something doesn't work for someone. */
+  /** What others changed since they last looked, newest first, and only what they're told about (shared/changes.ts). */
+  changes?: Change[];
+  /** For a planner: whether they're emailed when someone isn't coming anymore, or something doesn't work for someone. */
   alerts?: boolean;
   id: string;
   title: string;

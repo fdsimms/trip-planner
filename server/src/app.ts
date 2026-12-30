@@ -20,6 +20,7 @@ import { mountConnect } from "./connect.ts";
 import { checkAuthorize, connectionsOf, denyRedirect, disconnect, issueCode, OAuthError } from "./oauth.ts";
 import { calendarFile } from "./calendar.ts";
 import { problemMails, sawNews } from "./news.ts";
+import { allChanges, toldGroup, tracked } from "./changes.ts";
 import { adding, addressOf, fileOf, type Inbox, receive, removeSent } from "./inbox.ts";
 import { signed } from "./resendInbox.ts";
 import { addTodo, checkTodo, connectedTrip, forgetConnected, removeTodo, saveConnected } from "./todos.ts";
@@ -82,12 +83,14 @@ export function createApp(db: DB, cfg: Config) {
   const on = (c: Context) => T.onTrip(db, key(c), c.req.param("trip")!);
   /** Someone who isn't coming anymore too. Only for seeing and settling what they owe. */
   const onOrOff = (c: Context) => T.onTrip(db, key(c), c.req.param("trip")!, "allow");
+  /** Sends an email without making anyone wait for it. */
+  const mailLater = (m: Mail) => void cfg.send(m).catch((e) => console.error(e));
   const view = (o: T.Me) => ({ ...T.tripView(db, o), sendsIn: !!cfg.inbox });
   /** A change to a trip, answered with the trip as it is now, so the screen always shows what was saved. */
   const change = (fn: (on: T.Me, b: Body, c: Context) => unknown, who = on) => async (c: Context) => {
     who(c);
-    const b = c.req.method === "DELETE" ? {} : await body(c);
-    fn(who(c), b, c);
+    const b = c.req.method === "DELETE" ? {} : await body(c), o = who(c);
+    tracked(db, o, at(), () => fn(o, b, c));
     return c.json(view(who(c)));
   };
   const id = (c: Context) => c.req.param("id")!;
@@ -142,12 +145,12 @@ export function createApp(db: DB, cfg: Config) {
   api.delete("/trips/:trip/people/:id", change((o, _, c) => takeOff(db, o, id(c), {}, at())));
   api.post("/trips/:trip/people/:id/off", change((o, b, c) => takeOff(db, o, id(c), b, at())));
   api.post("/trips/:trip/people/:id/back", change((o, _, c) => putBack(db, o, id(c))));
-  api.put("/trips/:trip/leaving", change((o, b) => sayLeaving(db, o, b)));
+  api.put("/trips/:trip/leaving", change((o, b) => sayLeaving(db, o, b, cfg.url).forEach(mailLater)));
   api.put("/trips/:trip/people/:id/link-sent", change((o, b, c) => T.markLinkSent(db, o, id(c), b, at())));
   api.post("/trips/:trip/people/:id/link", change((o, _, c) => T.freshLink(db, key(c)!, o, id(c))));
 
   const ids = (o: T.Me) => new Set(o.people.map((p) => p.id));
-  api.post("/trips/:trip/stays", async (c) => { const o = T.planning(on(c)); const b = await body(c); const made = adding(db, o, b.sent, () => saveStay(db, o.trip.id, null, b, ids(o), at())); return c.json({ made, trip: view(on(c)) }); });
+  api.post("/trips/:trip/stays", async (c) => { const o = T.planning(on(c)); const b = await body(c); const made = tracked(db, o, at(), () => adding(db, o, b.sent, () => saveStay(db, o.trip.id, null, b, ids(o), at()))); return c.json({ made, trip: view(on(c)) }); });
   api.patch("/trips/:trip/stays/:id", change((o, b, c) => adding(db, T.planning(o), b.sent, () => saveStay(db, o.trip.id, id(c), b, ids(o), at()))));
   api.delete("/trips/:trip/stays/:id", change((o, _, c) => removeStay(db, T.planning(o).trip.id, id(c))));
   api.put("/trips/:trip/stays/:id/answers", change((o, b, c) => {
@@ -156,6 +159,8 @@ export function createApp(db: DB, cfg: Config) {
     for (const { mail, unsent } of problemMails(db, o, whose, id(c), stayIn(db, o.trip.id, id(c)).facts.title, part, cfg.url, when)) void cfg.send(mail).catch((e) => { console.error(e); unsent(); });
   }));
   api.put("/trips/:trip/news/seen", change((o, b) => sawNews(db, o, b)));
+  api.get("/trips/:trip/changes", (c) => c.json(allChanges(db, on(c))));
+  api.put("/trips/:trip/changes/told", change((o, b) => toldGroup(db, o, b, at())));
   api.post("/trips/:trip/stays/:id/photos", async (c) => {
     const o = T.planning(on(c));
     addPhoto(db, o.trip.id, id(c), c.req.query("kind"), c.req.query("room"), Buffer.from(await c.req.arrayBuffer()));
@@ -267,7 +272,7 @@ export function createApp(db: DB, cfg: Config) {
     void reading.catch((e) => console.error(e));
     return c.text("ok");
   });
-  mountConnect(app, db, { https: cfg.secureCookies, now: cfg.now });
+  mountConnect(app, db, { https: cfg.secureCookies, now: cfg.now, url: cfg.url, mail: mailLater });
   app.get("/health", (c) => c.text("ok"));
   return app;
 }

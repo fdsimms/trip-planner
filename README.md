@@ -45,6 +45,9 @@ Everyone else opens a link: no password, nothing to install, and an email addres
   getting it back.
 - **Still to book**, on a planner's Home, is whatever on the plan or in Ideas isn't booked yet, soonest first. Each one has a name button: a planner picks who among the planners is booking it, or "Nobody yet".
 - **Remind** (More, Who's coming) writes one text with everything someone still has to do. The planner sends it from their own phone.
+- **What changed.** Home lists what others changed since you last looked, with what it was before and who changed it: the dates, a place being booked,
+  the plan, rooms, cars, costs, and who isn't coming anymore. You get the ones that affect you, and planners get all of them. More, What changed keeps every one, by day,
+  and a planner can send the group a text about what's for everyone from there. During the trip, something that moved says what time it was.
 - **Someone who isn't coming anymore.** They can say so themselves (More, your initial, Not coming anymore?), with a note only the planners see. Nothing changes until
   a planner takes them off the trip (More, Who's coming, their name). That page goes through each cost they have a part in and asks if they still pay for it, adds up
   what they owe, and lists what else changes: the room that's free, the car with no driver, what nobody is bringing, what each person's part of the house comes to. They're kept under Not
@@ -145,8 +148,11 @@ The text and attachments are deleted from the app once they're added or removed.
 a code or a link sent to it, see all their trips in one place, and start one. `server/src/accounts.ts` has the rules: the page says the same thing whether or not an
 address is on a trip, and someone else holding a person's link can't move their trips to another email.
 
-**Planners hear about problems.** Home lists what they haven't seen yet, and a planner with an email is sent one when part of a place doesn't work for someone. One email for
-each person and place until they've looked, and they can turn it off under Your email. `server/src/news.ts`.
+**Planners hear about problems.** Home lists what they haven't seen yet, and a planner with an email is sent one when part of a place doesn't work for someone, one email for
+each person and place until they've looked, or when someone says they aren't coming anymore. They can turn both off under Your email. `server/src/news.ts`, `off.ts`.
+
+**What changed is written down in one place.** `tracked` (`server/src/changes.ts`) compares the trip before and after every change, from the app or from Claude, so nothing that
+changes a trip has to remember to say so. What counts as a change, when several are one, and whom each is for are in `shared/changes.ts`, and the words are in `shared/changeWords.ts`.
 
 Everyone has their own link, which signs in any phone or computer that opens it. The group's link asks which name is
 yours, and never offers a planner's. A planner stays themselves whoever's link they open, since they send everyone's. A link's secret is after the `#`, so browsers don't send it in an address or tell other sites, and it's taken out of the address

@@ -14,7 +14,7 @@ import { AnsweredFor, DateCards } from "../Answers.tsx";
 
 /** Agreeing on when to go. While nobody knows, this is what the Days tab shows too. */
 export function Dates({ under }: { under?: ReactNode }) {
-  useSawNews("dates");
+  useSawNews(["dates"]);
   const { trip, me, planner, act } = useTrip();
   const { asking, choices, answerBy } = trip.dates;
   const left = datesLeft(trip, me).length;
