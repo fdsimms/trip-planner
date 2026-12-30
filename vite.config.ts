@@ -32,5 +32,9 @@ export default defineConfig({
   define: { PDF_FILES: JSON.stringify(PDF_FILES) },
   build: { outDir: "../dist", emptyOutDir: true },
   server: { port: 5173, proxy: { "/api": { target: "http://localhost:8787", changeOrigin: false } } },
-  test: { root: ".", include: ["server/test/**/*.test.ts"], environment: "node" },
+  test: {
+    root: ".", include: ["server/test/**/*.test.ts"], environment: "node",
+    // Node reads the app's files itself. Vite would look for Expo's settings first, and Expo is only installed in phone/, where it isn't needed to run the tests.
+    server: { deps: { external: [/\/phone\//] } },
+  },
 });
