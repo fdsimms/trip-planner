@@ -179,6 +179,8 @@ export interface Person extends Away {
   unanswered?: number;
   /** Their own link, which signs them in. Only the planner is sent it. */
   token?: string;
+  /** When their link was sent, or marked as sent. Only the planner is sent it. */
+  linkSent?: string | null;
 }
 
 /** How someone is getting to the trip, or home from it. */

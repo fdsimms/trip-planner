@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { dayKey, dayText } from "../../../shared/dates.ts";
 import type { Person, Wants } from "../../../shared/types.ts";
 import { TheirDays, daysText } from "../TheirDays.tsx";
 import { nameOf, send, useTrip } from "../ctx.ts";
@@ -11,6 +12,7 @@ import { USES_APP } from "../../../shared/types.ts";
 import { Ballot } from "../Answers.tsx";
 import { THEIR_SHOWER, WANTS_TEXT } from "./WantsPage.tsx";
 
+const sentOn = (at: string) => dayText(dayKey(new Date(at)));
 export const linkFor = (token: string) => `${location.origin}/#/p/${token}`;
 const wantsLines = (w: Wants) => [["Around the place", WANTS_TEXT.around[w.around]], ["Other houses", WANTS_TEXT.neighbors[w.neighbors]], ["Stairs", WANTS_TEXT.stairs[w.stairs]], ["Shower", THEIR_SHOWER[w.shower]]];
 
@@ -20,7 +22,8 @@ export function People() {
   const [name, setName] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const shown = trip.people.find((p) => p.id === open);
-  const invite = (p: Person) => send(`Hi ${p.name}! Here's our ${trip.title} trip. This link is just for you, and works on your phone and computer: ${linkFor(p.token!)}`, say);
+  const markSent = (p: Person, sent: boolean) => act("PUT", `/people/${p.id}/link-sent`, { sent });
+  const invite = async (p: Person) => { if (await send(`Hi ${p.name}! Here's our ${trip.title} trip. This link is just for you, and works on your phone and computer: ${linkFor(p.token!)}`, say) && !p.joined) await markSent(p, true); };
   return (
     <>
       <Head title="Who's coming" back={`#/t/${trip.id}/more`} />
@@ -32,7 +35,9 @@ export function People() {
           return (
             <li key={p.id} className="someone">
               {planner || p.id === me.id ? <button type="button" className="line" onClick={() => setOpen(p.id)}>{what}<Icon name="next" /></button> : <div className="line">{what}</div>}
-              {planner && usesApp(p) && !p.joined ? <div className="strip"><span>Hasn't opened the trip</span><Btn kind="small" onClick={() => invite(p)}>Send {p.name} the link</Btn></div>
+              {planner && usesApp(p) && !p.joined ? <div className="strip">{p.linkSent
+                ? <><span className="grow">Link sent {sentOn(p.linkSent)}<span className="soft">Hasn't opened the trip</span></span><Btn kind="ghost small" onClick={() => invite(p)}>Send again</Btn></>
+                : <><span>Hasn't opened the trip</span><Btn kind="small" onClick={() => invite(p)}>Send {p.name} the link</Btn></>}</div>
                 : left > 0 && <div className="strip"><span>{left} to answer</span>{usesApp(p) ? <Btn kind="small" onClick={() => setReminding(p)}>Remind {p.name}</Btn> : <a className="btn small" href={`#/t/${trip.id}/answer/${p.id}`}>Answer for {p.name}</a>}</div>}
             </li>
           );
@@ -43,12 +48,12 @@ export function People() {
         </>}
       </div>
       {reminding && <RemindSheet person={reminding} link={linkFor(reminding.token!)} onClose={() => setReminding(null)} />}
-      {shown && <PersonSheet person={shown} invite={() => invite(shown)} onClose={() => setOpen(null)} />}
+      {shown && <PersonSheet person={shown} invite={() => invite(shown)} markSent={(sent) => markSent(shown, sent)} onClose={() => setOpen(null)} />}
     </>
   );
 }
 
-function PersonSheet({ person: p, invite, onClose }: { person: Person; invite: () => unknown; onClose: () => void }) {
+function PersonSheet({ person: p, invite, markSent, onClose }: { person: Person; invite: () => unknown; markSent: (sent: boolean) => unknown; onClose: () => void }) {
   const { trip, me, planner, act, say } = useTrip();
   const [name, setName] = useState(p.name);
   const mine = p.id === me.id, T = `#/t/${trip.id}`;
@@ -68,6 +73,9 @@ function PersonSheet({ person: p, invite, onClose }: { person: Person; invite: (
       {planner && !mine && uses && p.joined && <p className="soft">{p.email ? `Signs in with ${p.email}` : "Hasn't added an email. Their link is how they get in."}</p>}
       {planner && mine && !p.email && <section className="stack tight"><h3>Your link</h3><p>Open it on your other phone or computer. Anyone with it can change the trip, so don't share it.</p><Btn onClick={() => send(linkFor(p.token!), say)}>Copy my link</Btn></section>}
       {planner && !mine && uses && <Btn onClick={invite}>Send {p.name} their link</Btn>}
+      {planner && !mine && uses && !p.joined && (p.linkSent
+        ? <div className="stack tight"><p className="soft">Link sent {sentOn(p.linkSent)}</p><Btn kind="ghost" onClick={() => markSent(false)}>Mark as not sent</Btn></div>
+        : <Btn kind="ghost" onClick={() => markSent(true)}>Mark as sent</Btn>)}
       {planner && !mine && uses && <Choice label="Can they change the plan?" value={p.planner ? "yes" : "no"} options={[["no", "No"], ["yes", "Yes, like you"]]} onChange={(v) => act("PATCH", `/people/${p.id}`, { planner: v === "yes" })} />}
       {planner && uses && <div className="stack tight"><Remove label={mine ? "Replace your link" : `Replace ${p.name}'s link`} sure={mine ? "Your old link will stop working, and your other phones and computers will be signed out." : `${p.name}'s old link will stop working, and they'll be signed out until you send the new one.${p.email ? " Their email comes off too, and goes back on if they're signed in when they open it." : ""}`} onRemove={() => act("POST", `/people/${p.id}/link`, {}, "The old link doesn't work anymore")} /><p className="soft">Do this if somebody else got it. The old link stops working, and {mine ? "you need" : `${p.name} needs`} the new one to get back in.</p></div>}
       {planner && !mine && <Remove label={`Take ${p.name} off the trip`} sure={`Take ${p.name} off? Their answers go too.`} onRemove={async () => { if (await act("DELETE", `/people/${p.id}`, undefined, "Taken off")) onClose(); }} />}
