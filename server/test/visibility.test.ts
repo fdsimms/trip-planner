@@ -190,3 +190,28 @@ describe("day notes and stops", () => {
     expect((await s.pat.call("PUT", `${s.T}/days/2027-07-10`, { note: "" })).status).toBe(403);
   });
 });
+
+it("shows what a planner answered for somebody to whoever would see that person's own answer, and nobody else", async () => {
+  const t = await trip(), { robin, pat } = t.ids;
+  const id = await t.house({ totalCents: 90000, currency: "USD" });
+  const { questions: [q] } = await t.robin.ok("POST", `${t.T}/questions`, { title: "Dinners?", options: ["Together", "In turns"] });
+  await t.robin.ok("PATCH", `${t.T}/people/${pat}`, { wants: NATURE });
+  await t.robin.ok("PUT", `${t.T}/questions/${q.id}/vote`, { option: 1, person: pat });
+  const key = (await t.view(t.robin)).stays[0].keysFor![pat].cost;
+  await t.robin.ok("PUT", `${t.T}/stays/${id}/answers`, { part: "cost", answer: "no", note: "more than Pat wants to pay", key, person: pat });
+  // Lee isn't a planner and hasn't voted: only that somebody answered the question.
+  const lee = await t.view(t.lee);
+  expect(JSON.stringify(lee)).not.toMatch(/hot tub|more than Pat|keysFor|"said"/);
+  expect(lee.people.map((p) => [p.wants, p.wantsBy])).toEqual([[null, null], [null, null], [null, null]]);
+  expect(lee.stays[0].answers).toEqual([]);
+  expect(lee.questions[0]).toMatchObject({ answered: 1, votes: null, forYou: null });
+  // Pat is told what was said for them, and who said it, but not how anyone else voted.
+  await t.lee.ok("PUT", `${t.T}/questions/${q.id}/vote`, { option: 0 });
+  const pats = await t.view(t.pat);
+  expect(pats.people[1]).toMatchObject({ wants: NATURE, wantsBy: robin });
+  expect(pats.stays[0].answers).toMatchObject([{ personId: pat, part: "cost", by: robin }]);
+  expect(pats.questions[0]).toMatchObject({ forYou: { by: robin, option: 1 }, mine: null, votes: null });
+  expect(pats.questions[0].said).toBeUndefined();
+  // Answering for Pat doesn't show the planner how Lee voted before voting themselves.
+  expect((await t.view(t.robin)).questions[0]).toMatchObject({ votes: null, said: [{ personId: pat, option: 1 }, { personId: t.ids.lee, option: null }] });
+});

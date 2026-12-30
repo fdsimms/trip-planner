@@ -1,6 +1,7 @@
 import { endsAfter, isTravel } from "./flights.ts";
 import { addDays, dayText, daysBetween, rangeText, runs, weekdayText } from "./dates.ts";
-import { PARTS, type Answer, type Away, type GivenAnswer, type Item, type Part, type Person, type Stay, type StayFacts, type Wants } from "./types.ts";
+import { PARTS, type Answer, type Away, type GivenAnswer, type Item, type Part, type Person, type Stay, type StayFacts, type UsesApp, type Wants } from "./types.ts";
+import { asked, isAsked, payers, theirOwn } from "./asked.ts";
 
 /** How far someone has got with a house. An answer about something that has changed since doesn't count. */
 export interface Standing<P = Person> {
@@ -24,7 +25,7 @@ const nightsOf = (s: Pick<StayFacts, "checkIn" | "checkOut">): string[] => (!s.c
 
 // A group can split between places. A place with nobody named is everyone's.
 export const namedOn = (stay: Pick<StayFacts, "who">, person: string): boolean => !stay.who.length || stay.who.includes(person);
-type Guest = Away & { id: string };
+type Guest = Away & { id: string; app?: UsesApp };
 type Nights = Pick<StayFacts, "who" | "checkIn" | "checkOut">;
 /** Named on it, and there for at least one of its nights. */
 export const staysHere = (stay: Nights, person: Guest): boolean => {
@@ -39,29 +40,36 @@ export interface Share {
   nights: number;
   of: number;
   uneven: boolean;
+  /** A child is staying too, and isn't counted. */
+  children?: true;
 }
-/** Each night's part of the price is split among whoever is there that night. Without dates, or with everyone there
- *  throughout, it's the same for each. Null while there's no price or nobody to pay it. */
+/** Each night's part of the price is split among whoever is there that night, leaving out children as new costs do. Without dates, or with
+ *  everyone there throughout, it's the same for each. Null while there's no price or nobody to pay it. */
 export function share(stay: Nights & Pick<StayFacts, "totalCents">, people: Guest[], me: string): Share | null {
-  const here = sleepers(stay, people);
+  const all = sleepers(stay, people), here = payers(all);
   if (stay.totalCents == null || !here.length) return null;
+  const children = here.length < all.length ? { children: true as const } : {};
   const nights = nightsOf(stay);
   const there = nights.map((n) => here.filter((p) => sleepsOn(p, n))).filter((g) => g.length);
-  if (there.every((g) => g.length === here.length)) return { cents: Math.round(stay.totalCents / here.length), nights: nights.length, of: nights.length, uneven: false };
+  if (there.every((g) => g.length === here.length)) return { cents: Math.round(stay.totalCents / here.length), nights: nights.length, of: nights.length, uneven: false, ...children };
   const mine = there.filter((g) => g.some((p) => p.id === me));
   const night = stay.totalCents / there.length;
-  return { cents: Math.round(mine.reduce((sum, g) => sum + night / g.length, 0)), nights: mine.length, of: nights.length, uneven: true };
+  return { cents: Math.round(mine.reduce((sum, g) => sum + night / g.length, 0)), nights: mine.length, of: nights.length, uneven: true, ...children };
 }
 
-/** A house suits everyone once each person staying there has looked at every part of it and said it works. Silence is never a yes. */
+/** A house suits everyone once every part of it works for each person who's staying there and is asked. Silence is never a yes. */
 export function everyoneHappy(stay: Pick<Stay, "answers">, people: Person[]): boolean {
-  return people.length > 0 && people.every((p) => { const s = standing(stay, p); return !s.left.length && !s.worries.length; });
+  return asked(people).length > 0 && asked(people).every((p) => { const s = standing(stay, p); return !s.left.length && !s.worries.length; });
 }
 
-/** Houses waiting for this person: shown to them, with parts they haven't looked at. Soonest answer first. */
-export function waitingFor<S extends Stay>(stays: S[], person: Guest): S[] {
+/** How far someone has got by themselves. What a planner answered for them counts for the group (`standing`), and they're still asked. */
+export const ownStanding = <P extends { id: string }>(stay: Pick<Stay, "answers">, person: P): Standing<P> => standing({ answers: theirOwn(stay.answers) }, person);
+
+/** Houses waiting for this person: shown to them, with parts nobody has answered, or that they haven't themselves (`own`). Soonest answer first. */
+export function waitingFor<S extends Stay>(stays: S[], person: Guest, own: boolean): S[] {
+  if (!isAsked(person)) return [];
   return stays
-    .filter((s) => s.shown && staysHere(s, person) && standing(s, person).left.length)
+    .filter((s) => s.shown && staysHere(s, person) && (own ? ownStanding : standing)(s, person).left.length)
     .sort((a, b) => (a.answerBy ?? "9999").localeCompare(b.answerBy ?? "9999"));
 }
 
@@ -148,7 +156,7 @@ export function stayProblems(trip: Omit<Booked, "stays"> & { stays: (Booking & P
 export const ANSWERS: Record<Answer, string> = { works: "Works for me", unsure: "Not sure", no: "Doesn't work" };
 
 /** Whether nothing is waiting for someone: they've said what they want, looked at every house, and answered every open question and set of dates. */
-export const isReady = (person: Guest & { wants: Wants | string | null }, stays: Stay[], openQuestions: number, dates: number): boolean => !!person.wants && !waitingFor(stays, person).length && !openQuestions && !dates;
+export const isReady = (person: Guest & { wants: Wants | string | null }, stays: Stay[], openQuestions: number, dates: number): boolean => !isAsked(person) || (!!person.wants && !waitingFor(stays, person, false).length && !openQuestions && !dates);
 
 // Splitting up. A split is only two things on the plan at the same time with different people in them.
 

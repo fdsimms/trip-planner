@@ -20,7 +20,7 @@ export function withHeld(trip: TripView, held: Held[]): TripView {
       const one: PackItem = { id: body.id as string, title: (body.title as string).trim(), mine: !!body.mine, buy: !!body.buy, broughtBy: null, packed: false };
       return { ...t, packing: [...t.packing, one] };
     }
-    if (what === "packing") return { ...t, packing: t.packing.map((p) => (p.id !== id ? p : "bring" in body ? { ...p, broughtBy: body.bring ? t.me : null, packed: false } : { ...p, packed: !!body.packed })) };
+    if (what === "packing") return { ...t, packing: t.packing.map((p) => (p.id !== id ? p : "bring" in body ? { ...p, broughtBy: body.bring ? ((body.person as string | undefined) ?? t.me) : null, packed: false } : { ...p, packed: !!body.packed })) };
     if (what === "costs") {
       if (t.costs.some((c) => c.id === body.id)) return t;
       const { planned, ...cost } = body;

@@ -1,39 +1,49 @@
 import { Fragment } from "react";
 import { StopHeading } from "../Stops.tsx";
 import { useState, type ReactNode } from "react";
-import type { Item, PackItem } from "../../../shared/types.ts";
+import type { Item, PackItem, Person, Travel, TripView } from "../../../shared/types.ts";
 import { addDays, daysBetween, weekdayText, zoneCity } from "../../../shared/dates.ts";
 import { aboardDuring, needsBooking, nowhereToSleep, stayOn, thereOn, yourDay, landingsOn, continuingOn, spanText } from "../../../shared/rules.ts";
 import { arrivesWord, duringText, endsAfter, isTravel } from "../../../shared/flights.ts";
 import { FlightLines } from "../Flight.tsx";
-import { datesText, driveText, names, nameOf, timeText, useTrip } from "../ctx.ts";
-import { Btn, Choice, Head, Nothing } from "../ui.tsx";
+import { datesText, driveText, go, names, nameOf, timeText, useTrip } from "../ctx.ts";
+import { Btn, Choice, Field, Head, Nothing } from "../ui.tsx";
 import { STATUS_NAMES } from "../../../shared/types.ts";
-import { HOW_NAMES, legs } from "../../../shared/travel.ts";
+import { going, HOW_NAMES, legs } from "../../../shared/travel.ts";
 import { isFirm } from "../Status.tsx";
 import { bookerText } from "../Booking.tsx";
 
-/** The plan or the lists on paper. What's above the sheet isn't printed. */
+/** Who somebody without the app can call. It's a planner's own number most of the time, so it isn't sent anywhere. */
+const keptCall = (trip: string) => { try { return localStorage.getItem(`call:${trip}`) ?? ""; } catch { return ""; } };
+const keepCall = (trip: string, text: string) => { try { localStorage.setItem(`call:${trip}`, text); } catch { /* It's still on this sheet. */ } };
+
+/** The plan or the lists on paper. What's above the sheet isn't printed. `what` is "lists", or whose plan it is, for a planner. */
 export function Print({ what }: { what?: string }) {
-  const { trip } = useTrip();
+  const { trip, me, planner } = useTrip();
   const lists = what === "lists";
+  const who = (planner && trip.people.find((p) => p.id === what)) || me;
+  const [large, setLarge] = useState(false);
+  const [call, setCall] = useState(() => keptCall(trip.id));
   const [short, setShort] = useState(false);
   // The owner's choice, 29 December 2026: asked for each time and off until ticked, over always or never printing them.
   const [codes, setCodes] = useState(false);
   // Without dates it's the draft that gets printed, by day number.
   const draft = !lists && !trip.startsOn;
-  const back = `#/t/${trip.id}/${lists ? "packing" : draft ? "draft" : "days"}`;
+  const back = `#/t/${trip.id}/${lists ? "packing" : who !== me ? "people" : draft ? "draft" : "days"}`;
   // A copy kept on this phone from before doesn't say how many days there are.
   if (draft && !trip.draftDays) return <><Head title="Print" back={back} /><Nothing title="There's no plan to print yet"><p>Nothing is drafted and the trip has no dates.</p></Nothing></>;
   return (
     <>
       <div className="stack narrow noprint">
         <Head title="Print" back={back} />
+        {!lists && planner && trip.people.length > 1 && <label className="field"><span className="label">Whose plan?</span><select value={who.id} onChange={(e) => go(`/t/${trip.id}/print/${e.target.value}`)}>{trip.people.map((p) => <option key={p.id} value={p.id}>{p.id === me.id ? "Mine" : p.name}</option>)}</select></label>}
         {!lists && <Choice value={short ? "short" : "full"} options={[["full", "Full"], ["short", "Short"]]} onChange={(v) => setShort(v === "short")} />}
         {!lists && !short && <label className="tick"><input type="checkbox" checked={codes} onChange={(e) => setCodes(e.target.checked)} /><span>{draft ? "Include confirmation numbers" : <>Include door codes, arrival notes and confirmation numbers<span className="soft block">Arrival notes can have Wi-Fi passwords.</span></>}</span></label>}
+        <Choice label="Text size" value={large ? "large" : "regular"} options={[["regular", "Regular"], ["large", "Large"]]} onChange={(v) => setLarge(v === "large")} />
+        {!lists && who !== me && <Field label="Who can they call?" optional maxLength={80} value={call} onChange={(e) => { setCall(e.target.value); keepCall(trip.id, e.target.value); }} placeholder="e.g. Sam, 555-0100" hint="Printed at the top. It's only kept on this device." />}
         <Btn kind="main" onClick={() => window.print()}>Print</Btn>
       </div>
-      <article className="paper narrow">{lists ? <Lists /> : <Plan short={short} codes={codes && !short} />}</article>
+      <article className={`paper narrow ${large ? "large" : ""}`}>{lists ? <Lists /> : <Plan who={who} short={short} codes={codes && !short} call={who !== me ? call.trim() : ""} />}</article>
     </>
   );
 }
@@ -44,8 +54,19 @@ const Row = ({ time, name, children }: { time?: string; name: string; children?:
   <li><span className="clock">{time}</span><div><b>{name}</b>{children}</div></li>
 );
 
-function Plan({ short, codes }: { short: boolean; codes: boolean }) {
-  const { trip, me } = useTrip();
+/** How someone gets there or home, as they said, when it isn't already on the plan. */
+function theirWay(trip: TripView, who: Person, way: Travel["way"], day: string) {
+  const g = going(trip, who, way);
+  if (!g || g.from || g.day !== day) return null;
+  const car = g.how === "ride" || g.how === "drive" ? trip.cars?.find((c) => c.driver === who.id || c.riders.includes(who.id)) : undefined;
+  const how = car?.driver && car.driver !== who.id ? `Riding with ${nameOf(trip, car.driver)}` : HOW_NAMES[g.how];
+  return { at: g.at, row: <Row key={way} time={g.at ? timeText(g.at) : ""} name={way === "there" ? "You get there" : "You leave for home"}><span className="block">{how}</span>{g.note && <span className="block">{g.note}</span>}</Row> };
+}
+
+function Plan({ who, short, codes, call }: { who: Person; short: boolean; codes: boolean; call: string }) {
+  const { trip: all, me: reader } = useTrip();
+  // Somebody else's says what they'd see in the app, so a place only planners see isn't on it.
+  const trip = who === reader ? all : { ...all, stays: all.stays.filter((s) => s.shown) }, me = who;
   const aboard = (i: Item) => aboardDuring(trip.items, me, trip.people, i);
   const row = (i: Item) => (
     <Row key={i.id} time={i.at ? timeText(i.at) : ""} name={i.title}>
@@ -78,11 +99,19 @@ function Plan({ short, codes }: { short: boolean; codes: boolean }) {
   return (
     <>
       <Title title={trip.title} sub={<>{datesText(trip)}<span className="block">{me.name}'s {trip.startsOn ? "plan" : "draft plan"}</span></>} />
+      {call && <p><b>Questions? Call {call}</b></p>}
       {days.map(({ key, title, on, tonight, arriving, away, zone, moment, noBed }, n) => {
         const items = yourDay(trip.items.filter(on), me, trip.people).mine;
         const going = trip.startsOn ? continuingOn(trip.items, me, key) : [];
         const note = trip.startsOn ? trip.dayNotes?.[key] : undefined;
         const landed = landingsOn(trip.items, me, trip.startsOn ? { day: key } : { draftDay: Number(key) });
+        const [there, home] = trip.startsOn ? [theirWay(trip, me, "there", key), theirWay(trip, me, "home", key)] : [null, null];
+        // In with the day's plan by its time. Without one, getting there is first and leaving is last.
+        const plan = items.map((i) => ({ at: i.at, row: row(i) }));
+        const place = (one: typeof there, last: boolean) => { if (!one) return; const at = one.at ? plan.findIndex((x) => x.at && x.at > one.at!) : last ? -1 : 0; plan.splice(at < 0 ? plan.length : at, 0, one); };
+        place(there, false);
+        place(home, true);
+        const room = tonight?.rooms.find((r) => r.people.includes(me.id));
         return (
           <Fragment key={key}>
           {trip.startsOn && <StopHeading days={days.map((d) => d.key)} at={n} />}
@@ -95,8 +124,9 @@ function Plan({ short, codes }: { short: boolean; codes: boolean }) {
               {away && <li><span className="clock" /><div>{away}</div></li>}
               {landed.map((i) => <Row key={`land-${i.id}`} time={i.until ? timeText(i.until) : ""} name={i.to ? `${arrivesWord(i.kind)} in ${i.to}` : arrivesWord(i.kind)}><span className="block">{i.title}</span></Row>)}
               {going.map((i) => <Row key={`more-${i.id}`} name={i.title}><span className="block">{spanText(i, key)}</span></Row>)}
-              {items.map(row)}
+              {plan.map((x) => x.row)}
               {tonight && <Row time="Tonight" name={tonight.title}>
+                {arriving && room && <span className="block"><b>Your room: {room.name}</b></span>}
                 {!short && arriving && <>
                   {(tonight.address || tonight.town) && <span className="block">{tonight.address || tonight.town}</span>}
                   {tonight.checkInFrom && <span className="block">Check in from {timeText(tonight.checkInFrom)}</span>}
@@ -106,7 +136,7 @@ function Plan({ short, codes }: { short: boolean; codes: boolean }) {
                 </>}
               </Row>}
               {noBed && <Row time="Tonight" name="Nowhere to sleep yet" />}
-              {!items.length && !going.length && !landed.length && !tonight && !noBed && !away && <li><span className="clock" /><div>Nothing planned</div></li>}
+              {!plan.length && !going.length && !landed.length && !tonight && !noBed && !away && <li><span className="clock" /><div>Nothing planned</div></li>}
             </ul>
           </section>
           </Fragment>

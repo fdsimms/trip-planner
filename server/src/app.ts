@@ -7,6 +7,7 @@ import { HttpError } from "./errors.ts";
 import type { Body } from "./check.ts";
 import { addPhoto, MAX_PHOTO, removePhoto, removeStay, saveAnswer, saveStay, stayIn } from "./stays.ts";
 import * as T from "./trips.ts";
+import { nowUsesApp } from "./answering.ts";
 import * as S from "./stops.ts";
 import * as V from "./travel.ts";
 import { removePlanned, savePlanned } from "./planned.ts";
@@ -116,7 +117,8 @@ export function createApp(db: DB, cfg: Config) {
   api.post("/group", async (c) => c.json(T.lookAtGroupLink(db, key(c), await body(c))));
   api.post("/join", async (c) => { const b = await body(c); return c.json(T.joinByGroupLink(db, newKey(c), b, at())); });
 
-  api.get("/trips/:trip", (c) => c.json(view(on(c))));
+  // Someone who was down as not using the app, and has the trip open. A child who only looks is still a child.
+  api.get("/trips/:trip", (c) => { const o = on(c); if (o.person.app === "no") nowUsesApp(db, o); return c.json(view(o)); });
   api.patch("/trips/:trip", change((o, b) => T.changeTrip(db, T.planning(o), b)));
   api.delete("/trips/:trip", (c) => { T.removeTrip(db, on(c)); return c.json({ deleted: true }); });
   api.post("/trips/:trip/switch", change((o, b, c) => T.switchTo(db, key(c)!, o, b, at())));
@@ -141,9 +143,9 @@ export function createApp(db: DB, cfg: Config) {
   api.patch("/trips/:trip/stays/:id", change((o, b, c) => adding(db, T.planning(o), b.sent, () => saveStay(db, o.trip.id, id(c), b, ids(o), at()))));
   api.delete("/trips/:trip/stays/:id", change((o, _, c) => removeStay(db, T.planning(o).trip.id, id(c))));
   api.put("/trips/:trip/stays/:id/answers", change((o, b, c) => {
-    const when = at(), part = saveAnswer(db, o.trip.id, id(c), o.me, b, o.people, when);
+    const when = at(), { part, whose } = saveAnswer(db, o, id(c), b, when);
     // Not waited for: their answer is saved whether or not anyone can be told.
-    for (const { mail, unsent } of problemMails(db, o, id(c), stayIn(db, o.trip.id, id(c)).facts.title, part, cfg.url, when)) void cfg.send(mail).catch((e) => { console.error(e); unsent(); });
+    for (const { mail, unsent } of problemMails(db, o, whose, id(c), stayIn(db, o.trip.id, id(c)).facts.title, part, cfg.url, when)) void cfg.send(mail).catch((e) => { console.error(e); unsent(); });
   }));
   api.put("/trips/:trip/news/seen", change((o, b) => sawNews(db, o, b)));
   api.post("/trips/:trip/stays/:id/photos", async (c) => {

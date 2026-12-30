@@ -1,6 +1,7 @@
 import { addDays, asDate, dayText, daysBetween, nightsBetween, weekdayName } from "./dates.ts";
-import type { DateChoice, StayFacts, TripView } from "./types.ts";
+import type { DateChoice, StayFacts, TripView, UsesApp } from "./types.ts";
 import { outsideDays } from "./rules.ts";
+import { asked, isAsked, theirOwn } from "./asked.ts";
 import type { Item } from "./types.ts";
 
 // Agreeing on when to go. A choice is a first and last day of any length: one night, a long weekend or three weeks.
@@ -12,17 +13,17 @@ export interface Span { from: string; to: string }
 /** A trip whose dates aren't picked yet is never over. */
 export const isOver = (trip: { endsOn: string | null }, today: string): boolean => !!trip.endsOn && today > trip.endsOn;
 
-/** The choices someone still has to answer. None once the dates are picked. */
-export const datesLeft = (trip: Pick<TripView, "dates">, personId: string): DateChoice[] =>
-  trip.dates.asking ? trip.dates.choices.filter((c) => !c.answers.some((a) => a.personId === personId)) : [];
+/** The choices someone still has to answer. None once the dates are picked. Whoever is looking has to have answered themselves. */
+export const datesLeft = (trip: Pick<TripView, "dates" | "me">, p: { id: string; app?: UsesApp }): DateChoice[] =>
+  trip.dates.asking && isAsked(p) ? trip.dates.choices.filter((c) => !(p.id === trip.me ? theirOwn(c.answers) : c.answers).some((a) => a.personId === p.id)) : [];
 
-/** Who said what about one, and who hasn't said. Silence is never a yes. */
-export function whoSaid<P extends { id: string }>(c: DateChoice, people: P[]): { works: P[]; maybe: P[]; no: P[]; quiet: P[] } {
-  const of = (a: string | undefined) => people.filter((p) => c.answers.find((x) => x.personId === p.id)?.answer === a);
+/** Who said what about one, and who hasn't said, of those who are asked. Silence is never a yes. */
+export function whoSaid<P extends { id: string; app?: UsesApp }>(c: DateChoice, people: P[]): { works: P[]; maybe: P[]; no: P[]; quiet: P[] } {
+  const of = (a: string | undefined) => asked(people).filter((p) => c.answers.find((x) => x.personId === p.id)?.answer === a);
   return { works: of("works"), maybe: of("maybe"), no: of("no"), quiet: of(undefined) };
 }
 /** Best first: the fewest who can't, then the most it works for, then the fewest who'd have to make it work, then the soonest. */
-export function bestFirst(choices: DateChoice[], people: { id: string }[]): DateChoice[] {
+export function bestFirst(choices: DateChoice[], people: { id: string; app?: UsesApp }[]): DateChoice[] {
   const n = new Map(choices.map((c) => [c, whoSaid(c, people)]));
   return [...choices].sort((a, b) => {
     const [x, y] = [n.get(a)!, n.get(b)!];

@@ -1,7 +1,8 @@
 import { type DB, newId, tx } from "./db.ts";
 import { HttpError } from "./errors.ts";
 import { type Body, text } from "./check.ts";
-import { standing, staysHere } from "../../shared/rules.ts";
+import { ownStanding, staysHere } from "../../shared/rules.ts";
+import { isAsked } from "../../shared/asked.ts";
 import type { Stay, Talk } from "../../shared/types.ts";
 import type { Me, PersonRow } from "./trips.ts";
 
@@ -15,7 +16,7 @@ interface Row { seq: number; id: string; thing: string; person_id: string; body:
  * place, over one for each part). A place only planners see has none, since it would all show once everyone could.
  */
 export const mayTalk = (stay: Pick<Stay, "answers" | "who" | "shown" | "checkIn" | "checkOut">, person: PersonRow): boolean =>
-  stay.shown && (!staysHere(stay, person) || !standing(stay, person).left.length);
+  stay.shown && (!staysHere(stay, person) || !isAsked(person) || !ownStanding(stay, person).left.length);
 
 /** What one person is sent about each thing on a trip. `open` is false while they aren't to read it, and they get the count alone. */
 export function talkOf(db: DB, on: Me): (thing: string, open: boolean) => Talk {

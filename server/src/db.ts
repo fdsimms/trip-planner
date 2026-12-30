@@ -406,6 +406,15 @@ export const MIGRATIONS: string[] = [
   CREATE INDEX people_inbox_was ON people(inbox_was);
   UPDATE people SET inbox_was = inbox, inbox = NULL;
   `,
+  // Whether someone uses the app (yes, no or child), and which planner answered for them (answering.ts). NULL is their own answer. It isn't tied to
+  // people: when that planner is taken off the trip, it still wasn't their own.
+  `
+  ALTER TABLE people ADD COLUMN app TEXT NOT NULL DEFAULT 'yes';
+  ALTER TABLE people ADD COLUMN wants_by TEXT;
+  ALTER TABLE answers ADD COLUMN by TEXT;
+  ALTER TABLE date_answers ADD COLUMN by TEXT;
+  ALTER TABLE votes ADD COLUMN by TEXT;
+  `,
 ];
 
 export function openDb(path: string): DB {

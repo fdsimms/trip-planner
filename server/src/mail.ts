@@ -38,12 +38,12 @@ export function signInMail(to: string, code: string, link: string, minutes: numb
 }
 
 /** To a planner: someone says part of a place isn't right. Everything in it was typed by somebody, so none of it is HTML. */
-export function problemMail(to: string, m: { subject: string; trip: string; place: string; answer: string; note: string; link: string; stop: string }): Mail {
+export function problemMail(to: string, m: { subject: string; trip: string; place: string; answer: string; note: string; /** Who answered for them, or "". */ from: string; link: string; stop: string }): Mail {
   const said = m.note ? `“${m.note}”` : "";
   return {
     to, link: m.link, subject: `${m.subject} (${m.trip})`,
-    text: `${m.place}\n${m.answer}\n${said}\n\nSee the answers:\n${m.link}\n\nStop these emails for this trip:\n${m.stop}\n`,
-    html: page(m.link, m.place, `<div style="border-left:5px solid ${SUN};padding:4px 0 4px 14px"><p style="margin:0;font-size:16px;line-height:1.5;font-weight:700">${escape(m.answer)}</p>${said && p(said, "margin:0")}</div>${button(m.link, "See the answers")}<p style="margin:0;font-size:14px"><a href="${escape(m.stop)}" style="color:${SEA}">Stop these emails for this trip</a></p>`),
+    text: `${m.place}\n${m.answer}\n${said}${m.from && `\n${m.from}`}\n\nSee the answers:\n${m.link}\n\nStop these emails for this trip:\n${m.stop}\n`,
+    html: page(m.link, m.place, `<div style="border-left:5px solid ${SUN};padding:4px 0 4px 14px"><p style="margin:0;font-size:16px;line-height:1.5;font-weight:700">${escape(m.answer)}</p>${said && p(said, "margin:0")}${m.from && p(m.from, "margin:0")}</div>${button(m.link, "See the answers")}<p style="margin:0;font-size:14px"><a href="${escape(m.stop)}" style="color:${SEA}">Stop these emails for this trip</a></p>`),
   };
 }
 

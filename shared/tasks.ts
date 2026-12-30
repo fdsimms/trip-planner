@@ -1,4 +1,5 @@
-import { datesLeft, isOver } from "./when.ts";
+import { isOver } from "./when.ts";
+import { myQuestions } from "./asked.ts";
 import { waitingOn } from "./remind.ts";
 import { isIdea, isSkipped } from "./rules.ts";
 import type { TripView } from "./types.ts";
@@ -31,11 +32,9 @@ export function tripTasks(trip: TripView, today: string): TripTask[] {
     }
   }
   const w = waitingOn(trip, me, today);
-  if (datesLeft(trip, me.id).length) out.push({ key: "dates", title: `Say which dates work for ${trip.title}`, due: trip.dates.answerBy, note: "", path: "dates", canCheck: false });
+  if (w.dates) out.push({ key: "dates", title: `Say which dates work for ${trip.title}`, due: trip.dates.answerBy, note: "", path: "dates", canCheck: false });
   for (const s of w.stays) out.push({ key: `look:${s.id}`, title: `Look at ${s.title}`, due: s.answerBy, note: "", path: `look/${s.id}`, canCheck: false });
-  for (const q of trip.questions) {
-    if (q.mine == null && q.settled == null) out.push({ key: `question:${q.id}`, title: `Answer: ${q.title}`, due: q.answerBy, note: "", path: "questions", canCheck: false });
-  }
+  for (const q of myQuestions(trip)) out.push({ key: `question:${q.id}`, title: `Answer: ${q.title}`, due: q.answerBy, note: "", path: "questions", canCheck: false });
   if (w.wants) out.push({ key: "wants", title: `Say what you want in a place to stay for ${trip.title}`, due: null, note: "", path: "wants", canCheck: false });
   return out;
 }

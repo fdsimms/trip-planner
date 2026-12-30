@@ -3,19 +3,21 @@
 import type { DB } from "./db.ts";
 import type { Body } from "./check.ts";
 import type { Me } from "./trips.ts";
+import type { For } from "./answering.ts";
 import { problemMail, type Mail } from "./mail.ts";
 import { type News, problemLine } from "../../shared/news.ts";
 import { standing, staysHere } from "../../shared/rules.ts";
 import { ANSWERS } from "../../shared/rules.ts";
-import { PART_TITLES } from "../../shared/parts.ts";
+import { partTitle } from "../../shared/parts.ts";
+import { isAsked } from "../../shared/asked.ts";
 import type { DateChoice, Part, Stay } from "../../shared/types.ts";
 
-/** What a planner hasn't seen yet. Nothing is new to anyone else. */
+/** What a planner hasn't seen yet, and didn't say for someone themselves. Nothing is new to anyone else. */
 export function newsFor(db: DB, on: Me, stays: Pick<Stay, "id" | "answers" | "who" | "checkIn" | "checkOut">[], dates: { asking: boolean; choices: DateChoice[] }): News[] {
   if (!on.me.planner) return [];
   const seen = new Map((db.prepare("SELECT thing_id, at FROM news_seen WHERE person_id = ?").all(on.me.id) as { thing_id: string; at: string }[]).map((s) => [s.thing_id, s.at]));
   const isNew = (thing: string, at: string | null): at is string => !!at && at > (seen.get(thing) ?? "");
-  const others = on.people.filter((p) => p.id !== on.me.id);
+  const others = on.people.filter((p) => p.id !== on.me.id && isAsked(p));
   const out: News[] = [];
   const when = db.prepare("SELECT person_id, part, at FROM answers WHERE stay_id = ?");
   for (const stay of stays) {
@@ -23,16 +25,17 @@ export function newsFor(db: DB, on: Me, stays: Pick<Stay, "id" | "answers" | "wh
     for (const p of others) {
       if (!staysHere(stay, p)) continue;
       for (const w of standing(stay, p).worries) {
+        if (w.by === on.me.id) continue;
         const at = times.find((t) => t.person_id === p.id && t.part === w.part)?.at ?? null;
-        if (isNew(stay.id, at)) out.push({ kind: "stay", stayId: stay.id, personId: p.id, part: w.part, answer: w.answer as "unsure" | "no", note: w.note, at });
+        if (isNew(stay.id, at)) out.push({ kind: "stay", stayId: stay.id, personId: p.id, part: w.part, answer: w.answer as "unsure" | "no", note: w.note, at, by: w.by });
       }
     }
   }
   if (dates.asking) {
-    const times = db.prepare("SELECT MAX(a.at) AS at FROM date_answers a JOIN date_choices c ON c.id = a.choice_id WHERE c.trip_id = ? AND a.person_id = ?");
+    const last = db.prepare("SELECT a.at, a.by FROM date_answers a JOIN date_choices c ON c.id = a.choice_id WHERE c.trip_id = ? AND a.person_id = ? AND a.by IS NOT ? ORDER BY a.at DESC LIMIT 1");
     for (const p of others) {
-      const { at } = times.get(on.trip.id, p.id) as { at: string | null };
-      if (isNew("dates", at)) out.push({ kind: "dates", personId: p.id, works: dates.choices.filter((c) => c.answers.some((a) => a.personId === p.id && a.answer === "works")).length, total: dates.choices.length, at });
+      const { at, by } = (last.get(on.trip.id, p.id, on.me.id) ?? { at: null, by: null }) as { at: string | null; by: string | null };
+      if (isNew("dates", at)) out.push({ kind: "dates", personId: p.id, works: dates.choices.filter((c) => c.answers.some((a) => a.personId === p.id && a.answer === "works")).length, total: dates.choices.length, at, by });
     }
   }
   return out.sort((a, b) => b.at.localeCompare(a.at));
@@ -50,20 +53,20 @@ export function sawNews(db: DB, on: Me, b: Body) {
  * The emails to send now that someone has said a part isn't right. One for each planner about each person and place, until
  * that planner has looked at the place: going through five parts is one email. `unsent` takes it back if it didn't go out.
  */
-export function problemMails(db: DB, on: Me, stayId: string, title: string, part: Part, url: string, at: string): { mail: Mail; unsent: () => void }[] {
-  const given = db.prepare("SELECT answer, note FROM answers WHERE stay_id = ? AND person_id = ? AND part = ?").get(stayId, on.me.id, part) as { answer: "unsure" | "no" | "works"; note: string } | undefined;
+export function problemMails(db: DB, on: Me, { person: who, by }: For, stayId: string, title: string, part: Part, url: string, at: string): { mail: Mail; unsent: () => void }[] {
+  const given = db.prepare("SELECT answer, note FROM answers WHERE stay_id = ? AND person_id = ? AND part = ?").get(stayId, who.id, part) as { answer: "unsure" | "no" | "works"; note: string } | undefined;
   if (!given || given.answer === "works") return [];
   const out: { mail: Mail; unsent: () => void }[] = [];
   for (const p of on.people) {
-    if (!p.planner || p.id === on.me.id || !p.email || p.no_alerts) continue;
-    const key = [p.id, on.me.id, stayId] as const;
+    if (!p.planner || p.id === on.me.id || p.id === who.id || !p.email || p.no_alerts) continue;
+    const key = [p.id, who.id, stayId] as const;
     const last = db.prepare("SELECT at FROM alerts_sent WHERE planner_id = ? AND person_id = ? AND stay_id = ?").get(...key) as { at: string } | undefined;
     const looked = db.prepare("SELECT at FROM news_seen WHERE person_id = ? AND thing_id = ?").get(p.id, stayId) as { at: string } | undefined;
     if (last && !(looked && looked.at >= last.at)) continue;
     db.prepare("INSERT INTO alerts_sent (planner_id, person_id, stay_id, at) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET at = excluded.at").run(...key, at);
     out.push({
       mail: problemMail(p.email, {
-        subject: problemLine(on.me.name, part, given.answer), trip: on.trip.title, place: title, answer: `${PART_TITLES[part]}: ${ANSWERS[given.answer]}`, note: given.note,
+        subject: problemLine(who.name, part, given.answer), trip: on.trip.title, place: title, answer: `${partTitle(part, who.name)}: ${ANSWERS[given.answer]}`, note: given.note, from: by ? `${on.me.name} answered for ${who.name}.` : "",
         link: `${url}/#/t/${on.trip.id}/house/${stayId}`, stop: `${url}/#/t/${on.trip.id}/email`,
       }),
       unsent: () => void db.prepare("DELETE FROM alerts_sent WHERE planner_id = ? AND person_id = ? AND stay_id = ? AND at = ?").run(...key, at),

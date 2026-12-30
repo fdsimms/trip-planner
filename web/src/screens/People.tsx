@@ -1,15 +1,18 @@
 import { useState } from "react";
 import type { Person, Wants } from "../../../shared/types.ts";
 import { TheirDays, daysText } from "../TheirDays.tsx";
-import { send, useTrip } from "../ctx.ts";
+import { nameOf, send, useTrip } from "../ctx.ts";
 import { Btn, Choice, Field, Head, Icon, Remove, Sheet } from "../ui.tsx";
 import { Face, PAINT_NAMES, PAINTS } from "../art.tsx";
 import { RemindSheet } from "../Remind.tsx";
-import { isWaiting, waitingLines, waitingOn } from "../../../shared/remind.ts";
-import { WANTS_TEXT } from "./WantsPage.tsx";
+import { toAnswer, waitingOn } from "../../../shared/remind.ts";
+import { usesApp } from "../../../shared/asked.ts";
+import { USES_APP } from "../../../shared/types.ts";
+import { Ballot } from "../Answers.tsx";
+import { THEIR_SHOWER, WANTS_TEXT } from "./WantsPage.tsx";
 
 export const linkFor = (token: string) => `${location.origin}/#/p/${token}`;
-const wantsLines = (w: Wants) => [["Around the place", WANTS_TEXT.around[w.around]], ["Other houses", WANTS_TEXT.neighbors[w.neighbors]], ["Stairs", WANTS_TEXT.stairs[w.stairs]], ["Shower", WANTS_TEXT.shower[w.shower]]];
+const wantsLines = (w: Wants) => [["Around the place", WANTS_TEXT.around[w.around]], ["Other houses", WANTS_TEXT.neighbors[w.neighbors]], ["Stairs", WANTS_TEXT.stairs[w.stairs]], ["Shower", THEIR_SHOWER[w.shower]]];
 
 export function People() {
   const { trip, me, planner, act, say, today } = useTrip();
@@ -22,12 +25,18 @@ export function People() {
     <>
       <Head title="Who's coming" back={`#/t/${trip.id}/more`} />
       <div className="stack narrow">
-        <ul className="rows">{trip.people.map((p) => (
-          <li key={p.id} className="line"><Face person={p} size={44} />
-            <span className="grow"><b>{p.name}{p.id === me.id ? " (you)" : ""}</b>{p.planner && <span className="soft">Planning the trip</span>}{daysText(trip, p) && <span className="soft">{daysText(trip, p)}</span>}{planner && !p.joined && <span className="soft">Hasn't opened the trip</span>}{planner && p.joined && p.id !== me.id && waitingLines(waitingOn(trip, p, today)).map((l) => <span key={l} className="soft">{l}</span>)}</span>
-            {planner && p.id !== me.id && (!p.joined ? <Btn kind="small dark" onClick={() => invite(p)}>Send link</Btn> : isWaiting(waitingOn(trip, p, today)) && <Btn kind="small" onClick={() => setReminding(p)}>Remind</Btn>)}
-            {(planner || p.id === me.id) && <button type="button" className="round" aria-label={`Change ${p.name}`} onClick={() => setOpen(p.id)}><Icon name="next" /></button>}
-          </li>))}</ul>
+        <ul className="rows">{trip.people.map((p) => {
+          const tag = p.planner ? "Planner" : p.app === "no" ? "Doesn't use the app" : p.app === "child" ? "Child" : "";
+          const what = <><Face person={p} size={44} /><span className="grow"><span className="named"><b>{p.name}{p.id === me.id ? " (you)" : ""}</b>{tag && <span className="tag">{tag}</span>}</span>{daysText(trip, p) && <span className="soft">{daysText(trip, p)}</span>}</span></>;
+          const left = planner && p.id !== me.id ? toAnswer(waitingOn(trip, p, today)) : 0;
+          return (
+            <li key={p.id} className="someone">
+              {planner || p.id === me.id ? <button type="button" className="line" onClick={() => setOpen(p.id)}>{what}<Icon name="next" /></button> : <div className="line">{what}</div>}
+              {planner && usesApp(p) && !p.joined ? <div className="strip"><span>Hasn't opened the trip</span><Btn kind="small" onClick={() => invite(p)}>Send {p.name} the link</Btn></div>
+                : left > 0 && <div className="strip"><span>{left} to answer</span>{usesApp(p) ? <Btn kind="small" onClick={() => setReminding(p)}>Remind {p.name}</Btn> : <a className="btn small" href={`#/t/${trip.id}/answer/${p.id}`}>Answer for {p.name}</a>}</div>}
+            </li>
+          );
+        })}</ul>
         {planner && <>
           <form className="addrow" onSubmit={async (e) => { e.preventDefault(); if (await act("POST", "/people", { name })) setName(""); }}><Field label="Add someone" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Sam" /><Btn type="submit" kind="dark">Add</Btn></form>
           <section className="stack tight"><h2>One link for a group text</h2><p>Whoever opens it picks their name. Their own link is easier for anyone who isn't used to apps.</p><Btn onClick={() => send(`Here's our ${trip.title} trip. Open this and pick your name: ${location.origin}/#/g/${trip.token}`, say)}>Send the group link</Btn></section>
@@ -42,20 +51,26 @@ export function People() {
 function PersonSheet({ person: p, invite, onClose }: { person: Person; invite: () => unknown; onClose: () => void }) {
   const { trip, me, planner, act, say } = useTrip();
   const [name, setName] = useState(p.name);
-  const mine = p.id === me.id;
+  const mine = p.id === me.id, T = `#/t/${trip.id}`;
+  // Whoever plans the trip uses the app.
+  const uses = usesApp(p);
   return (
     <Sheet title={mine ? "You" : p.name} unsaved={name.trim() !== p.name} onClose={onClose}>
       <div className="paints" role="group" aria-label="Color">{PAINTS.map((_, i) => <button type="button" key={i} aria-label={PAINT_NAMES[i]} aria-pressed={p.color === i} onClick={() => act("PATCH", `/people/${p.id}`, { color: i })}><Face person={{ color: i, name }} size={44} /></button>)}</div>
       <Field label="Name" value={name} onChange={(e) => setName(e.target.value)} />
       <Btn kind="main" disabled={name.trim() === p.name} onClick={() => act("PATCH", `/people/${p.id}`, { name }, "Saved")}>Save the name</Btn>
+      {planner && !mine && !p.planner && <Ballot label={`How ${p.name} answers`} picked={USES_APP.indexOf(p.app ?? "yes")} onPick={(i) => act("PATCH", `/people/${p.id}`, { app: USES_APP[i] })}
+        options={[{ text: `${p.name} uses the app`, more: "Gets their own link" }, { text: `${p.name} doesn't use the app`, more: `You answer for ${p.name}` }, { text: `${p.name} is a child`, more: "Isn't asked anything, and isn't in new costs" }]} />}
+      {planner && !mine && p.app !== "child" && <a className={`btn ${uses ? "" : "dark"}`} href={`${T}/answer/${p.id}`}>Answer for {p.name}</a>}
+      {planner && !mine && p.app === "no" && <a className="btn" href={`${T}/print/${p.id}`}>Print {p.name}'s plan</a>}
       {trip.startsOn && trip.endsOn && <TheirDays person={p} from={trip.startsOn} to={trip.endsOn} />}
-      {planner && !mine && (p.wants ? <section><h3>What they want in a place to stay</h3><dl>{wantsLines(p.wants).map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}</dl>{p.wants.more && <p className="quote">{p.wants.more}</p>}</section> : <p className="soft">They haven't said what they want in a place to stay.</p>)}
-      {planner && !mine && p.joined && <p className="soft">{p.email ? `Signs in with ${p.email}` : "Hasn't added an email. Their link is how they get in."}</p>}
+      {planner && !mine && p.app !== "child" && (p.wants ? <section><h3>What they want in a place to stay</h3><dl>{wantsLines(p.wants).map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}</dl>{p.wants.more && <p className="quote">{p.wants.more}</p>}{p.wantsBy && <p className="soft">{p.wantsBy === me.id ? "You" : nameOf(trip, p.wantsBy)} answered this for {p.name}.</p>}</section> : uses && <p className="soft">They haven't said what they want in a place to stay.</p>)}
+      {planner && !mine && uses && p.joined && <p className="soft">{p.email ? `Signs in with ${p.email}` : "Hasn't added an email. Their link is how they get in."}</p>}
       {planner && mine && !p.email && <section className="stack tight"><h3>Your link</h3><p>Open it on your other phone or computer. Anyone with it can change the trip, so don't share it.</p><Btn onClick={() => send(linkFor(p.token!), say)}>Copy my link</Btn></section>}
-      {planner && !mine && <Btn onClick={invite}>Send {p.name} their link</Btn>}
-      {planner && !mine && <Choice label="Can they change the plan?" value={p.planner ? "yes" : "no"} options={[["no", "No"], ["yes", "Yes, like you"]]} onChange={(v) => act("PATCH", `/people/${p.id}`, { planner: v === "yes" })} />}
-      {planner && <Remove label="Make a new link" sure={mine ? "Your old link will stop working, and your other phones and computers will be signed out." : `${p.name}'s old link will stop working, and they'll be signed out until you send the new one.${p.email ? " Their email comes off too, and goes back on if they're signed in when they open it." : ""}`} onRemove={() => act("POST", `/people/${p.id}/link`, {}, "The old link doesn't work anymore")} />}
-      {planner && !mine && <Remove label="Take them off the trip" sure={`Take ${p.name} off? Their answers go too.`} onRemove={async () => { if (await act("DELETE", `/people/${p.id}`, undefined, "Taken off")) onClose(); }} />}
+      {planner && !mine && uses && <Btn onClick={invite}>Send {p.name} their link</Btn>}
+      {planner && !mine && uses && <Choice label="Can they change the plan?" value={p.planner ? "yes" : "no"} options={[["no", "No"], ["yes", "Yes, like you"]]} onChange={(v) => act("PATCH", `/people/${p.id}`, { planner: v === "yes" })} />}
+      {planner && uses && <div className="stack tight"><Remove label={mine ? "Replace your link" : `Replace ${p.name}'s link`} sure={mine ? "Your old link will stop working, and your other phones and computers will be signed out." : `${p.name}'s old link will stop working, and they'll be signed out until you send the new one.${p.email ? " Their email comes off too, and goes back on if they're signed in when they open it." : ""}`} onRemove={() => act("POST", `/people/${p.id}/link`, {}, "The old link doesn't work anymore")} /><p className="soft">Do this if somebody else got it. The old link stops working, and {mine ? "you need" : `${p.name} needs`} the new one to get back in.</p></div>}
+      {planner && !mine && <Remove label={`Take ${p.name} off the trip`} sure={`Take ${p.name} off? Their answers go too.`} onRemove={async () => { if (await act("DELETE", `/people/${p.id}`, undefined, "Taken off")) onClose(); }} />}
     </Sheet>
   );
 }

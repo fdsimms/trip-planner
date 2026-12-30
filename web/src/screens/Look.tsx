@@ -1,8 +1,10 @@
 import { useRef, useState } from "react";
 import { lastRefundDay } from "../../../shared/refunds.ts";
-import type { Answer, Part, PhotoKind, Stay } from "../../../shared/types.ts";
+import type { Answer, Part, Person, PhotoKind, Stay } from "../../../shared/types.ts";
 import { PARTS } from "../../../shared/types.ts";
-import { partText, PART_TITLES } from "../../../shared/parts.ts";
+import { partText, partTitle } from "../../../shared/parts.ts";
+import { isAsked } from "../../../shared/asked.ts";
+import { SaidForYou } from "../Answers.tsx";
 import { ANSWERS, share, staysHere } from "../../../shared/rules.ts";
 import { fromAboveLink, streetViewLink } from "../../../shared/maps.ts";
 import { mapOf, useTrip } from "../ctx.ts";
@@ -18,18 +20,25 @@ type Sent = { said: Said & { part: Part }; done: Promise<boolean> };
 
 /**
  * A place to stay, one part at a time. There's no "looks good" for the whole of it: each part is shown, then answered.
+ * With `person`, a planner goes through it with somebody, and sees what that person would be shown.
  */
-export function Look({ id }: { id: string }) {
-  const { trip, me, act } = useTrip();
+export function Look({ id, person }: { id: string; person?: string }) {
+  const { trip, me, planner, act } = useTrip();
   const s = trip.stays.find((x) => x.id === id);
-  const given = (p: Part) => s?.answers.find((a) => a.personId === me.id && a.part === p);
-  const [step, setStep] = useState(() => Math.max(0, PARTS.findIndex((p) => { const a = given(p); return !a || a.stale; })));
+  const who = person ? trip.people.find((p) => p.id === person) : me;
+  const other = !!who && who.id !== me.id;
+  const keys: Partial<Record<Part, string>> = (other ? s?.keysFor?.[who.id] : s?.keys) ?? {};
+  // Someone else's own answers stay theirs, so only the parts they haven't answered are gone through.
+  const [parts] = useState(() => PARTS.filter((p) => keys[p]));
+  const given = (p: Part) => s?.answers.find((a) => a.personId === who?.id && a.part === p && (other || !a.by));
+  const forMe = (p: Part) => (other ? undefined : s?.answers.find((a) => a.personId === me.id && a.part === p && a.by && !a.stale));
+  const [step, setStep] = useState(() => Math.max(0, parts.findIndex((p) => { const a = given(p); return !a || a.stale; })));
   // What they picked here. "Works for me" is sent at once. The others are sent when they go on, or leave, so the planner
   // gets the reason along with them. Any of them is thrown away if that part changes first.
   const [draft, setDraft] = useState<Partial<Record<Part, Said>>>({});
   const last = useRef<Sent | null>(null);
   const send = (part: Part, d: Said): Promise<boolean> => {
-    const said = { ...d, part };
+    const said = { ...d, part, ...(other ? { person: who.id } : {}) };
     if (last.current && same(last.current.said, said)) return last.current.done;
     const mine: Sent = { said, done: (last.current?.done ?? Promise.resolve(true)).then(() => act("PUT", `/stays/${id}/answers`, said)).then((ok) => { if (!ok && last.current === mine) last.current = null; return ok; }) };
     last.current = mine;
@@ -38,22 +47,25 @@ export function Look({ id }: { id: string }) {
   /** Theirs for a part, when it isn't what's saved. */
   const unsaid = (p: Part) => {
     const d = draft[p], a = given(p);
-    return d && d.key === s?.keys[p] && !(a && !a.stale && a.answer === d.answer && a.note === (d.answer === "works" ? "" : d.note.trim())) ? d : null;
+    return d && d.key === keys[p] && !(a && !a.stale && a.answer === d.answer && a.note === (d.answer === "works" ? "" : d.note.trim())) ? d : null;
   };
   useLeaving(() => { for (const p of PARTS) { const d = unsaid(p); if (d) void send(p, d); } });
   if (!s) return <Nothing title="That place isn't here anymore"><a className="btn" href={`#/t/${trip.id}/houses`}>See the places</a></Nothing>;
   const back = `#/t/${trip.id}/house/${s.id}`;
-  const top = <header className="looktop"><div><b>{s.title}</b><a href={back}>Close</a></div><ol aria-label={`Part ${Math.min(step + 1, 5)} of 5`}>{PARTS.map((p, i) => <li key={p} className={i <= step ? "on" : ""} />)}</ol></header>;
-  const part = PARTS[step];
-  if (!staysHere(s, me)) return <>{top}<Nothing title="You aren't staying here"><p>There's nothing to answer.</p></Nothing></>;
-  if (!part) return <>{top}<Done stay={s} onOpen={setStep} back={back} /></>;
+  const top = <header className="looktop"><div><b>{s.title}</b><a href={back}>Close</a></div><ol aria-label={`Part ${Math.min(step + 1, parts.length)} of ${parts.length}`}>{parts.map((p, i) => <li key={p} className={i <= step ? "on" : ""} />)}</ol></header>;
+  if (!who || !isAsked(who) || (other && !planner)) return <>{top}<Nothing title="There's nothing to answer here" /></>;
+  if (!staysHere(s, who)) return <>{top}<Nothing title={other ? `${who.name} isn't staying here` : "You aren't staying here"}><p>There's nothing to answer.</p></Nothing></>;
+  if (!parts.length) return <>{top}<Nothing title={s.shown ? `${who.name} has answered everything here` : "Only planners see this place"}>{!s.shown && <p>Show it to everyone first.</p>}</Nothing></>;
+  const part = parts[step];
+  if (!part) return <>{top}<Done stay={s} who={who} parts={parts} onOpen={setStep} back={back} /></>;
 
-  const room = s.rooms.find((r) => r.people.includes(me.id)) ?? null;
-  const t = partText(part, s, room, me.wants, share(s, trip.people, me.id));
-  const old = given(part);
-  const d = draft[part]?.key === s.keys[part] ? draft[part] : old && !old.stale ? { answer: old.answer, note: old.note, key: s.keys[part] } : undefined;
+  const label = (a: Answer) => (other && a === "works" ? "Works" : ANSWERS[a]);
+  const room = s.rooms.find((r) => r.people.includes(who.id)) ?? null;
+  const t = partText(part, s, room, who.wants, share(s, trip.people, who.id), other ? who.name : undefined);
+  const old = given(part), forYou = forMe(part), key = keys[part] ?? "";
+  const d = draft[part]?.key === key ? draft[part] : old && !old.stale ? { answer: old.answer, note: old.note, key } : undefined;
   const set = (answer: Answer, note = d?.note ?? "") => {
-    const now = { answer, note, key: s.keys[part] };
+    const now = { answer, note, key };
     setDraft({ ...draft, [part]: now });
     if (answer === "works") void send(part, now);
   };
@@ -66,14 +78,16 @@ export function Look({ id }: { id: string }) {
       <div className="look">
         <Pictures key={part} stay={s} part={part} roomId={room?.id} />
         <div className="lookside">
+          {other && <p className="note"><b>You're answering for {who.name}.</b> Show {who.name} the pictures, or read this out.</p>}
           <h1>{t.title}</h1>
           {t.flags.map((f) => <p key={f.title} className={`note ${f.kind}`}><b>{f.title}</b><br />{f.text}</p>)}
           <div>{t.lines.map((l) => <p key={l} className="pre">{l}</p>)}</div>
           {part === "around" && s.spot === "exact" && (s.lat != null || s.address) && <div className="row">{s.lat != null ? <><a className="btn small" href={streetViewLink(s.lat, s.lng!)} target="_blank" rel="noreferrer">Walk down the street</a><a className="btn small" href={fromAboveLink(s.lat, s.lng!)} target="_blank" rel="noreferrer">Fly over it</a></> : <a className="btn small" href={mapOf(s.address)} target="_blank" rel="noreferrer">See it on a map</a>}</div>}
           <div className="answer">
-            {d && d.answer !== "works" && <Field label="What bothers you?" optional maxLength={400} value={d.note} onChange={(e) => set(d.answer, e.target.value)} placeholder={{ around: "e.g. too close to the road", room: "e.g. we need two bedside tables", stairs: "e.g. I'd rather sleep downstairs", nearby: "e.g. I want to walk to the water", cost: "e.g. more than I want to spend" }[part]} />}
-            <div className="choice big">{(["works", "unsure", "no"] as const).map((a) => <button type="button" key={a} aria-pressed={d?.answer === a} onClick={() => set(a)}>{ANSWERS[a]}</button>)}</div>
-            <div className="row"><Btn onClick={before} disabled={!step}>Back</Btn><Btn kind="main grow" disabled={!d} onClick={next}>{!d ? "Pick an answer first" : step === 4 ? "See my answers" : "Next"}</Btn></div>
+            {forYou && !d && <SaidForYou by={forYou.by!} answer={ANSWERS[forYou.answer]} />}
+            {d && d.answer !== "works" && <Field label={other ? `What bothers ${who.name}?` : "What bothers you?"} optional maxLength={400} value={d.note} onChange={(e) => set(d.answer, e.target.value)} placeholder={{ around: "e.g. too close to the road", room: "e.g. we need two bedside tables", stairs: "e.g. I'd rather sleep downstairs", nearby: "e.g. I want to walk to the water", cost: "e.g. more than I want to spend" }[part]} />}
+            <div className="choice big">{(["works", "unsure", "no"] as const).map((a) => <button type="button" key={a} aria-pressed={d?.answer === a} onClick={() => set(a)}>{label(a)}</button>)}</div>
+            <div className="row"><Btn onClick={before} disabled={!step}>Back</Btn><Btn kind="main grow" disabled={!d} onClick={next}>{!d ? "Pick an answer first" : step === parts.length - 1 ? (other ? "See the answers" : "See my answers") : "Next"}</Btn></div>
           </div>
         </div>
       </div>
@@ -106,16 +120,17 @@ function Pictures({ stay, part, roomId }: { stay: Stay; part: Part; roomId?: str
   );
 }
 
-function Done({ stay, onOpen, back }: { stay: Stay; onOpen: (step: number) => void; back: string }) {
+function Done({ stay, who, parts, onOpen, back }: { stay: Stay; who: Person; parts: Part[]; onOpen: (step: number) => void; back: string }) {
   const { me, trip } = useTrip();
-  const mine = stay.answers.filter((a) => a.personId === me.id);
+  const other = who.id !== me.id;
+  const mine = stay.answers.filter((a) => a.personId === who.id && parts.includes(a.part) && (other || !a.by));
   const worries = mine.filter((a) => a.answer !== "works").length;
   const planners = trip.people.filter((p) => p.planner && p.id !== me.id).map((p) => p.name);
   return (
     <div className="stack narrow done-page">
-      {!worries && <span className="pop"><Face person={me} size={96} /></span>}
-      <div><h1>{worries ? "Thanks for looking closely" : "You'd stay here"}</h1><p>{worries ? (planners.length ? `${planners.join(" and ")} will see what's bothering you${stay.booked && lastRefundDay(stay) ? ", and there's time to change it" : ""}.` : "It's on the place's page.") : "You looked at all five parts, and they all work for you."}</p></div>
-      <ul className="rows">{PARTS.map((p, i) => { const a = mine.find((x) => x.part === p); return <li key={p}><button type="button" className="line" onClick={() => onOpen(i)}><span className="grow">{PART_TITLES[p]}</span><b className={`tag ${a?.answer ?? ""}`}>{a ? (a.stale ? "Look again" : ANSWERS[a.answer]) : "Not looked at"}</b></button></li>; })}</ul>
+      {!worries && <span className="pop"><Face person={who} size={96} /></span>}
+      {other ? <div><h1>{worries ? "Those are the answers" : `It works for ${who.name}`}</h1><p>{worries ? `What's bothering ${who.name} is on the place's page, for planners to see.` : `You answered for ${who.name}, and everyone who's planning can see that.`}</p></div> : <div><h1>{worries ? "Thanks for looking closely" : "You'd stay here"}</h1><p>{worries ? (planners.length ? `${planners.join(" and ")} will see what's bothering you${stay.booked && lastRefundDay(stay) ? ", and there's time to change it" : ""}.` : "It's on the place's page.") : "You looked at all five parts, and they all work for you."}</p></div>}
+      <ul className="rows">{parts.map((p, i) => { const a = mine.find((x) => x.part === p); return <li key={p}><button type="button" className="line" onClick={() => onOpen(i)}><span className="grow">{partTitle(p, other ? who.name : undefined)}</span><b className={`tag ${a?.answer ?? ""}`}>{a ? (a.stale ? "Look again" : other && a.answer === "works" ? "Works" : ANSWERS[a.answer]) : "Not looked at"}</b></button></li>; })}</ul>
       <p className="soft">Tap any of these to change it.</p>
       <a className="btn main" href={back}>Done</a>
     </div>

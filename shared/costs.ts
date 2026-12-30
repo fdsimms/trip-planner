@@ -1,5 +1,6 @@
 import { money } from "./parts.ts";
 import { share, sleepers } from "./rules.ts";
+import { payers } from "./asked.ts";
 import { CURRENCIES, CURRENCY_NAMES, type Cost, type Currency, type TripView } from "./types.ts";
 
 export interface Owes {
@@ -125,9 +126,9 @@ export interface PlannedLine {
 
 /** Everything the trip is expected to cost: what a planner put down, and the price of each booked house everyone can see. */
 export function plannedLines(trip: Partial<Pick<TripView, "planned">> & Pick<TripView, "stays" | "people">): PlannedLine[] {
-  const all = trip.people.map((p) => p.id);
+  const all = payers(trip.people).map((p) => p.id);
   const houses = trip.stays.filter((s) => s.booked && s.shown && s.totalCents).map((s) => {
-    const people = sleepers(s, trip.people).map((p) => p.id);
+    const people = payers(sleepers(s, trip.people)).map((p) => p.id);
     return { id: s.id, title: s.title, cents: s.totalCents!, currency: s.currency, people, each: null, house: true, parts: Object.fromEntries(people.map((id) => [id, share(s, trip.people, id)!.cents])) };
   });
   // A copy kept on a phone from before has none.

@@ -13,7 +13,7 @@ import { APP_NAME } from "../../shared/app.ts";
  *   the places this browser has on its trips (`issueCode`), and a one-time code. From a browser that's signed in, it also gets
  *   the trips that person joins later.
  * - The client trades the code for an access token and a refresh token (`exchange`). Each refresh token works once.
- * - The key is a row in `devices` or `sessions` (or both), so "Make a new link" and taking someone off the trip cut an app off like any other device. It starts
+ * - The key is a row in `devices` or `sessions` (or both), so replacing their link and taking someone off the trip cut an app off like any other device. It starts
  *   with "app:", which no hash of a cookie does, so knowing one lets nobody in. Codes and tokens are only kept as hashes.
  */
 
