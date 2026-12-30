@@ -42,12 +42,21 @@ press() {
     xcrun simctl io "$PHONE" screenshot "failed-$1.png"
     # What could be pressed there, by the names that Maestro knows them by.
     maestro --device "$PHONE" hierarchy 2>/dev/null | grep -oE '"(text|accessibilityText|resource-id)" : "[^"]+"' | sort -u | head -80 || true
+    # And what iOS made of the links that were opened.
+    xcrun simctl spawn "$PHONE" log show --last 12m --style compact --predicate 'eventMessage CONTAINS[c] "webcal" OR eventMessage CONTAINS[c] "app-bound" OR (process == "Wanderment" AND (eventMessage CONTAINS[c] "openURL" OR eventMessage CONTAINS[c] "decidePolicy" OR eventMessage CONTAINS[c] "policyAction"))' 2>/dev/null | cut -c1-400 | tail -60 || true
+    if [ "$1" = calendar ]; then
+      xcrun simctl listapps "$PHONE" | grep -c '"com.apple.mobilecal"' || true
+      xcrun simctl openurl "$PHONE" "webcal://$SITE/api/calendar/none.ics" || true
+      sleep 15; xcrun simctl io "$PHONE" screenshot "08-straight-from-ios.png"
+      xcrun simctl launch "$PHONE" com.apple.mobilecal || true
+      sleep 15; xcrun simctl io "$PHONE" screenshot "08-the-calendar-app.png"
+    fi
   }
   find "$WORK/$1" "$PWD" "$HOME/.maestro/tests" -name "[0-9][0-9]-*.png" -exec cp -n {} "$OUT/" \; 2>/dev/null || true
 }
 FAILED=
 # Each starts the app again, so one that gets stuck doesn't stop the rest.
-for flow in links files calendar print sharing; do press "$flow"; done
+for flow in links files calendar outside print sharing; do press "$flow"; done
 # No signal from here on, and in dark mode.
 xcrun simctl ui "$PHONE" appearance dark
 kill $FRONT && wait $FRONT 2>/dev/null || true

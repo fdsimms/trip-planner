@@ -89,7 +89,7 @@ export function App() {
           // iOS can take the page out of memory while the app is in the background, which leaves it blank.
           onContentProcessDidTerminate={again}
           onShouldStartLoadWithRequest={(r) => {
-            if (ours(r.url) || r.isTopFrame === false || r.url === "about:blank") return true;
+            if (ours(r.url) || r.url === "about:blank") return true;
             open(r.url);
             return false;
           }}
