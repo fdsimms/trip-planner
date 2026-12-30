@@ -1,3 +1,4 @@
+import { wantsAt } from "../../../shared/wants.ts";
 import { useRef, useState } from "react";
 import { lastRefundDay } from "../../../shared/refunds.ts";
 import type { Answer, Part, Person, PhotoKind, Stay } from "../../../shared/types.ts";
@@ -61,7 +62,7 @@ export function Look({ id, person }: { id: string; person?: string }) {
 
   const label = (a: Answer) => (other && a === "works" ? "Works" : ANSWERS[a]);
   const room = s.rooms.find((r) => r.people.includes(who.id)) ?? null;
-  const t = partText(part, s, room, who.wants, share(s, trip.people, who.id), other ? who.name : undefined);
+  const t = partText(part, s, room, wantsAt(who.wants, s, trip.stops), share(s, trip.people, who.id), other ? who.name : undefined);
   const old = given(part), forYou = forMe(part), key = keys[part] ?? "";
   const d = draft[part]?.key === key ? draft[part] : old && !old.stale ? { answer: old.answer, note: old.note, key } : undefined;
   const set = (answer: Answer, note = d?.note ?? "") => {

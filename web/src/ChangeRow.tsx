@@ -44,10 +44,12 @@ function Answered({ news: n }: { news: News }) {
 function Changed({ change: c, words: w, ago, trip, onItem }: { change: Change; words: Words; ago: string; trip: TripView; onItem: (id: string) => void }) {
   const { take } = useTrip();
   const by = personOf(trip, c.by);
-  const here = c.what === "item" ? trip.items.some((i) => i.id === c.id) : c.what === "stay" || c.what === "room" ? trip.stays.some((s) => s.id === c.id) : true;
-  const page = { item: "days", stay: here ? `house/${c.id}` : "houses", room: here ? `house/${c.id}` : "houses", car: "travel", ride: "travel", cost: "costs", purse: "costs", dates: "dates", person: "people" }[c.what];
+  // A ticket is opened from what it's on.
+  const on = c.what === "ticket" ? (c.after ?? c.before) : null, item = c.what === "item" ? c.id : on?.item;
+  const here = item ? trip.items.some((i) => i.id === item) : on ? trip.stays.some((s) => s.id === on.stay) : c.what === "stay" || c.what === "room" ? trip.stays.some((s) => s.id === c.id) : true;
+  const page = { item: "days", stay: here ? `house/${c.id}` : "houses", room: here ? `house/${c.id}` : "houses", car: "travel", ride: "travel", cost: "costs", purse: "costs", dates: "dates", person: "people", ticket: on?.stay ? (here ? `house/${on.stay}` : "houses") : "days" }[c.what];
   const line = <>{by && <Face person={by} />}<span className="grow"><b>{w.title}</b>{w.lines.map((l) => <span key={l} className="soft">{l}</span>)}<span className="soft">{byLine(c, w.did, trip)}{ago}</span></span><Icon name="next" /></>;
-  if (c.what === "item" && here) return <button type="button" className="line" onClick={() => onItem(c.id)}>{line}</button>;
+  if (item && here) return <button type="button" className="line" onClick={() => onItem(item)}>{line}</button>;
   // Whatever still has a page or a sheet of its own says by itself that it's been looked at.
   const gone = () => { if (!here) api<TripView>("PUT", `/trips/${trip.id}/news/seen`, { thing: c.id, upTo: c.at }).then(take, () => {}); };
   return <a className="line" href={`#/t/${trip.id}/${page}`} onClick={gone}>{line}</a>;

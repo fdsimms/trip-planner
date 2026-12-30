@@ -1,5 +1,8 @@
 import { useState } from "react";
 import { useSawNews } from "../NewNews.tsx";
+import { AddTicket, TicketRows } from "../Tickets.tsx";
+import { ticketsOn } from "../../../shared/tickets.ts";
+import { wantsAt } from "../../../shared/wants.ts";
 import { AskToShow, OnlyPlanners } from "../ShowIt.tsx";
 import type { Person, Stay } from "../../../shared/types.ts";
 import { refundShort } from "../../../shared/refunds.ts";
@@ -80,7 +83,7 @@ function rivals(stays: Stay[]): Stay[][] {
 const ROWS = [["around", "Around it"], ["neighbors", "Nearest house"], ["spot", "Exact address"], ["steps", "Steps to your bed"], ["shower", "Shower"], ["cost", "Cost for you"], ["cancel", "Money back"]] as const;
 function Compare({ stays }: { stays: Stay[] }) {
   const { trip, me } = useTrip();
-  const cells = stays.map((s) => compareCells(s, roomOf(s, me.id), me.wants, share(s, trip.people, me.id)));
+  const cells = stays.map((s) => compareCells(s, roomOf(s, me.id), wantsAt(me.wants, s, trip.stops), share(s, trip.people, me.id)));
   return (
     <section>
       <h2>Compared for you</h2>
@@ -126,6 +129,7 @@ function Arriving({ stay: s }: { stay: Stay }) {
       {s.doorCode && <p>Door or lockbox code<br /><b className="code">{s.doorCode}</b></p>}
       {s.arriveNote && <p className="pre">{s.arriveNote}</p>}
       {s.confirmation && <p>Confirmation number<br /><b className="code">{s.confirmation}</b></p>}
+      <TicketRows on={{ stayId: s.id }} />
       {place && <a className="btn dark" href={directions(place)} target="_blank" rel="noreferrer">Directions</a>}
     </div>
   );
@@ -148,7 +152,7 @@ export function HousePage({ id, ask = false }: { id: string; ask?: boolean }) {
   const [asking, setAsking] = useState(ask);
   const [sure, setSure] = useState(false);
   const [paying, setPaying] = useState<PlannedLine | null>(null);
-  useSawNews([id]);
+  useSawNews([id, ...ticketsOn(trip, { stayId: id }).map((t) => t.id)]);
   if (!s) return <Nothing title="That place isn't here anymore"><a className="btn" href={`#/t/${trip.id}/houses`}>See the places</a></Nothing>;
   const T = `#/t/${trip.id}`;
   const mine = ownStanding(s, me);
@@ -171,7 +175,7 @@ export function HousePage({ id, ask = false }: { id: string; ask?: boolean }) {
         <div>{KIND_TEXT[s.kind] && <p>{KIND_TEXT[s.kind]}</p>}<p><b>{s.booked ? "Booked" : "Not booked"}</b></p>{bookedOn(s) && <p>{s.booked ? "Booked" : "Listed"} on {bookedOn(s)}</p>}{s.checkIn && s.checkOut && <p>{rangeText(s.checkIn, s.checkOut)}</p>}{(s.who.length > 0 || !inIt) && <p><b>{stayingText(s, trip.people, me)}</b></p>}{s.totalCents != null && <p>{money(s.totalCents, s.currency)} in all</p>}{paid && <p>{unpaid ? `${money(unpaid.paid, s.currency)} is paid already` : "It's all paid"}</p>}{inIt && part && part.cents !== s.totalCents && <p>Your part is {money(part.cents, s.currency)}</p>}{refundShort(s) && <p className="soft pre">{refundShort(s)}</p>}</div>
         {planner && unpaid && <Btn onClick={() => setPaying(unpaid)}>Add what was paid</Btn>}
         {toAnswer && mine.left.length > 0 && <div className="call"><h2>{mine.left.length === 5 ? "Look at it one part at a time" : `${mine.left.length} ${mine.left.length === 1 ? "part" : "parts"} left to look at`}</h2><p>{s.answerBy ? `Please answer by ${dayText(s.answerBy)}.` : "It takes a few minutes."}</p>{forMe && <p>{nameOf(trip, forMe.by!)} answered for you. Your own answers count instead, once you've looked.</p>}<a className="btn dark" href={`${T}/look/${s.id}`}>Look around</a></div>}
-        {s.booked && (s.address || s.doorCode || s.arriveNote || s.confirmation || s.checkInFrom || s.checkOutBy || s.leaveNote) && <section><h2>Getting in and out</h2><div className="stack tight"><Times stay={s} /><Arriving stay={s} /></div></section>}
+        {(s.booked || ticketsOn(trip, { stayId: s.id }).length > 0) && <section><h2>Getting in and out</h2><div className="stack tight">{s.booked && <Times stay={s} />}<Arriving stay={s} /><AddTicket on={{ stayId: s.id }} label="Add a PDF or picture" /></div></section>}
         {s.rooms.some((r) => r.people.length) && <section><h2>Who sleeps where</h2><ul className="rows">{s.rooms.map((r) => <li key={r.id} className="line"><span className="grow"><b>{r.name}</b>{r.bed && <span className="soft">{r.bed}</span>}<span className="soft">{r.people.length ? names(r.people.map((p) => (p === me.id ? "You" : nameOf(trip, p)))) : "Nobody yet"}</span></span></li>)}</ul></section>}
         {s.url && <a href={s.url} target="_blank" rel="noreferrer">See the listing on {site(s.url)}</a>}
       </div><div className="stack">

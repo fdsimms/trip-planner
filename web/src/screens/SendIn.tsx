@@ -9,6 +9,9 @@ import { centsText, go, nameOf, send, timeText, useTrip } from "../ctx.ts";
 import type { TripView } from "../../../shared/types.ts";
 import { Btn, Field, Head, Icon, Remove, Sheet } from "../ui.tsx";
 import { useOpened } from "../unsaved.ts";
+import { PlaceField } from "../PlaceField.tsx";
+import { addressOnly } from "../../../shared/places.ts";
+import { KeepFiles, worthKeeping } from "../Tickets.tsx";
 import { type FromEmail, ItemForm } from "./Days.tsx";
 
 /** Under More: your own address to forward things to, and what's waiting to be added. */
@@ -17,7 +20,7 @@ export function SendIn() {
   const [address, setAddress] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [adding, setAdding] = useState<FromEmail | null>(null);
-  const [stay, setStay] = useState<{ sent: string; start: StayDraft } | null>(null);
+  const [stay, setStay] = useState<{ sent: SentIn; start: StayDraft } | null>(null);
   useEffect(() => { api<{ address: string | null }>("GET", `/trips/${trip.id}/inbox`).then((r) => setAddress(r.address), (e: Error) => setError(e.message)); }, [trip.id]);
   const waiting = trip.sent ?? [];
   return (
@@ -33,7 +36,7 @@ export function SendIn() {
             <p className="soft">Only you have this address, so don't pass it on. You can send from any of your email accounts.</p>
           </> : <p className="soft">{error || "Getting your address"}</p>}
         </section>}
-        {waiting.length > 0 && <section><h2>Waiting to be added</h2><ul className="stack tight">{waiting.map((s) => <Sent key={s.id} sent={s} add={setAdding} place={(start) => setStay({ sent: s.id, start })} />)}</ul></section>}
+        {waiting.length > 0 && <section><h2>Waiting to be added</h2><ul className="stack tight">{waiting.map((s) => <Sent key={s.id} sent={s} add={setAdding} place={(start) => setStay({ sent: s, start })} />)}</ul></section>}
       </div>
       {adding && <ItemForm from={adding} day={adding.start?.day && trip.startsOn && trip.endsOn && adding.start.day >= trip.startsOn && adding.start.day <= trip.endsOn ? adding.start.day : null} onClose={() => setAdding(null)} />}
       {stay && <AddStay sent={stay.sent} start={stay.start} onClose={() => setStay(null)} />}
@@ -55,7 +58,7 @@ function Sent({ sent, add, place }: { sent: SentIn; add: (from: FromEmail) => vo
       {sent.reading && <p className="soft">Being read. Look again in a minute.</p>}
       {!sent.reading && !sent.drafts.length && <div className="stack tight">
         <p>This couldn't be read.</p>
-        {planner && <Btn onClick={() => add({ id: sent.id, by })}>Add it to the plan yourself</Btn>}
+        {planner && <Btn onClick={() => add({ id: sent.id, by, files: sent.files })}>Add it to the plan yourself</Btn>}
       </div>}
       {sent.drafts.map((d) => <div key={d.id}>
         <div className="line">
@@ -66,7 +69,7 @@ function Sent({ sent, add, place }: { sent: SentIn; add: (from: FromEmail) => vo
           </span>
           {d.what === "plan" && d.at && <time>{timeText(d.at)}</time>}
         </div>
-        {planner && <div className="row sent-acts"><Btn kind="small dark" onClick={() => (d.what === "plan" ? add({ id: sent.id, by, start: d }) : place(d))}>Check and add</Btn>{only ? remove("Don't add") : <Btn kind="small ghost" onClick={() => drop(d.id)}>Don't add</Btn>}</div>}
+        {planner && <div className="row sent-acts"><Btn kind="small dark" onClick={() => (d.what === "plan" ? add({ id: sent.id, by, files: sent.files, start: d }) : place(d))}>Check and add</Btn>{only ? remove("Don't add") : <Btn kind="small ghost" onClick={() => drop(d.id)}>Don't add</Btn>}</div>}
       </div>)}
       <div className="sent-foot">
         <details>
@@ -81,11 +84,12 @@ function Sent({ sent, add, place }: { sent: SentIn; add: (from: FromEmail) => vo
 }
 
 /** A place read from an email: a new one, or the details of one that's already on the trip. */
-function AddStay({ sent, start, onClose }: { sent: string; start: StayDraft; onClose: () => void }) {
+function AddStay({ sent, start, onClose }: { sent: SentIn; start: StayDraft; onClose: () => void }) {
   const { trip, take, say, act } = useTrip();
   const [which, setWhich] = useState("");
-  const [f, setF] = useState({ title: start.title, checkIn: start.checkIn ?? "", checkOut: start.checkOut ?? "", total: centsText(start.totalCents), confirmation: start.confirmation, address: start.address });
-  const [, edited] = useOpened({ f, which });
+  const [f, setF] = useState({ title: start.title, checkIn: start.checkIn ?? "", checkOut: start.checkOut ?? "", total: centsText(start.totalCents), confirmation: start.confirmation, address: start.address, town: start.town, lat: null as number | null, lng: null as number | null });
+  const [keep, setKeep] = useState(() => worthKeeping(sent.files));
+  const [, edited] = useOpened({ f, which, keep });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const save = async () => {
     const total = f.total.trim() ? toCents(f.total) : null;
@@ -93,9 +97,9 @@ function AddStay({ sent, start, onClose }: { sent: string; start: StayDraft; onC
     // Only what was read or typed is sent, so nothing already known about the place is wiped.
     const facts = Object.fromEntries(Object.entries({
       title: which ? "" : f.title, checkIn: f.checkIn, checkOut: f.checkOut, totalCents: total, currency: total == null ? "" : start.currency, confirmation: f.confirmation, address: f.address,
-      town: start.town, url: start.url, via: start.via, cancelBy: start.cancelBy, arriveNote: start.arriveNote, doorCode: start.doorCode, booked: start.booked || "",
+      town: f.town, lat: f.lat, lng: f.lng, ...(f.lat == null ? {} : { spot: "exact" }), url: start.url, via: start.via, cancelBy: start.cancelBy, arriveNote: start.arriveNote, doorCode: start.doorCode, booked: start.booked || "",
     }).filter(([, v]) => v !== "" && v != null));
-    const body = { ...facts, sent: { id: sent, draft: start.id } };
+    const body = { ...facts, sent: { id: sent.id, draft: start.id, keep } };
     if (which) {
       if (!(await act("PATCH", `/stays/${which}`, body, "Saved"))) return;
       onClose();
@@ -117,7 +121,8 @@ function AddStay({ sent, start, onClose }: { sent: string; start: StayDraft; onC
       <div className="two"><Field label="First night" optional type="date" value={f.checkIn} onChange={set("checkIn")} /><Field label="Day you leave" optional type="date" value={f.checkOut} onChange={set("checkOut")} /></div>
       <Field label={start.currency ? `Price (${start.currency})` : "Price"} optional inputMode="decimal" value={f.total} onChange={set("total")} placeholder="e.g. 1200" />
       <Field label="Confirmation number" optional value={f.confirmation} onChange={set("confirmation")} placeholder="e.g. AB12CD" />
-      <Field label="Address" optional value={f.address} onChange={set("address")} placeholder="e.g. 5 Main Street, Gull Cove" />
+      <PlaceField label="Address" optional day={f.checkIn} value={f.address} onType={(e) => setF({ ...f, address: e.target.value, lat: null, lng: null })} onPick={(at) => setF({ ...f, address: addressOnly(at), town: f.town || at.town, lat: at.lat, lng: at.lng })} placeholder="e.g. 5 Main Street, Gull Cove" />
+      <KeepFiles files={sent.files} kept={keep} onChange={setKeep} who="place" />
       <Btn kind="main" onClick={save}>{which ? "Save to this place" : "Add the place"}</Btn>
     </Sheet>
   );

@@ -3,6 +3,8 @@ import type { Wants } from "../../../shared/types.ts";
 import { go, nameOf, useTrip } from "../ctx.ts";
 import { Btn, Choice, Field, Head } from "../ui.tsx";
 import { useOpened, useUnsaved } from "../unsaved.ts";
+import { StopRows } from "../StopWants.tsx";
+import { stopsToAsk } from "../../../shared/wants.ts";
 
 export const WANTS_TEXT = {
   around: { nature: "Nature, not a town", town: "In a town", either: "Either is fine" },
@@ -33,7 +35,7 @@ export function WantsPage() {
   const [w, setW] = useState<Partial<Wants>>(me.wants ?? {});
   const [more, setMore] = useState(me.wants?.more ?? "");
   useUnsaved(useOpened({ w, more })[1]);
-  const left = WANTS_LEFT(w);
+  const left = WANTS_LEFT(w), asks = stopsToAsk(trip, me, w).length > 0;
   const planners = trip.people.filter((p) => p.planner && p.id !== me.id).map((p) => p.name).join(" and ");
   return (
     <>
@@ -41,9 +43,10 @@ export function WantsPage() {
       <div className="stack narrow">
         <p>We'll check every place for these and tell you when one doesn't match.{planners && ` Only ${planners} can see what you pick.`}</p>
         {me.wantsBy && <p className="note"><b>{nameOf(trip, me.wantsBy)} answered this for you.</b> Change anything that isn't right, then save it.</p>}
-        <WantsChoices w={w} onChange={setW} />
+        {asks ? <section className="stack"><h2>Everywhere on the trip</h2><WantsChoices w={w} onChange={setW} /></section> : <WantsChoices w={w} onChange={setW} />}
+        <StopRows person={me} w={w} onChange={setW} />
         <Field label="Anything else?" optional area maxLength={400} value={more} onChange={(e) => setMore(e.target.value)} placeholder="e.g. A view of the water, and it has to be quiet" />
-        <Btn kind="main" disabled={left > 0} onClick={async () => { if (await act("PATCH", `/people/${me.id}`, { wants: { ...w, more } }, "Saved")) go(`/t/${trip.id}`); }}>{left ? `${left} more to pick` : "Save"}</Btn>
+        <Btn kind="main" disabled={left > 0} onClick={async () => { if (await act("PATCH", `/people/${me.id}`, { wants: { ...w, at: w.at ?? {}, more } }, "Saved")) go(`/t/${trip.id}`); }}>{left ? `${left} more to pick` : "Save"}</Btn>
       </div>
     </>
   );

@@ -451,6 +451,32 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE people ADD COLUMN calendar TEXT;
   CREATE UNIQUE INDEX people_calendar ON people (calendar) WHERE calendar IS NOT NULL;
   `,
+  // Tickets and PDFs (tickets.ts), each for one thing on the plan or one place. person_id is who one is for, null for everyone. shown_in is the currency
+  // someone sees the trip's total in. looked_up keeps what other services answered, so they aren't asked again: exchange rates and where a town is.
+  `
+  CREATE TABLE tickets (
+    id TEXT PRIMARY KEY,
+    trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    item_id TEXT REFERENCES items(id) ON DELETE CASCADE,
+    stay_id TEXT REFERENCES stays(id) ON DELETE CASCADE,
+    person_id TEXT REFERENCES people(id) ON DELETE CASCADE,
+    added_by TEXT REFERENCES people(id) ON DELETE SET NULL,
+    title TEXT NOT NULL,
+    name TEXT NOT NULL,
+    type TEXT NOT NULL,
+    bytes BLOB NOT NULL,
+    CHECK ((item_id IS NULL) <> (stay_id IS NULL))
+  );
+  CREATE INDEX tickets_trip ON tickets (trip_id);
+  ALTER TABLE people ADD COLUMN shown_in TEXT;
+  CREATE TABLE looked_up (
+    what TEXT NOT NULL,
+    key TEXT NOT NULL,
+    value TEXT NOT NULL,
+    at TEXT NOT NULL,
+    PRIMARY KEY (what, key)
+  );
+  `,
 ];
 
 export function openDb(path: string): DB {

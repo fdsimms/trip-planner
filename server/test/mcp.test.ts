@@ -703,3 +703,50 @@ describe("a link Claude is told was sent", () => {
     expect(data.waitingForOthers.find((w: { person: string }) => w.person === "Sam").how).toContain("marked as sent");
   });
 });
+
+describe("tickets, stops, a rough total and places from Claude", () => {
+  it("says what a ticket is called and who it's for, and never gives the file", async () => {
+    const s = await trip();
+    const item = (await s.robin.ok("POST", `${s.T}/items`, { title: "Boat to the island", day: "2027-07-11" })).items[0].id;
+    const f = new FormData();
+    for (const [k, v] of Object.entries({ item, person: s.ids.pat, title: "Seat 12A" })) f.append(k, v);
+    f.append("file", new File([PNG], "a.png"));
+    const [ticket] = (await s.robin.ok("POST", `${s.T}/tickets`, f)).tickets;
+    const [pats, lees] = [await connect(s, s.pat), await connect(s, s.lee)];
+    const read = async (c: typeof pats) => (await c.tool("get_trip", { trip_id: s.id })).data;
+    expect((await read(pats)).days[1].plan[0].tickets).toEqual(["Seat 12A (for Pat)"]);
+    expect(JSON.stringify(await read(pats))).not.toContain(ticket.id);
+    expect(JSON.stringify([await read(lees), (await lees.tool("whats_changed", { trip_id: s.id, everything: true })).data])).not.toContain("Seat 12A");
+  });
+
+  it("saves what somebody wants at one stop, over what they said for everywhere", async () => {
+    const s = await trip(), c = await connect(s, s.pat);
+    await s.robin.ok("POST", `${s.T}/stops`, { name: "Gull Cove", firstDay: "2027-07-10", lastDay: "2027-07-12" });
+    const set = (args: object) => c.tool("set_wants", { trip_id: s.id, ...args });
+    expect((await set({ stop: "Gull Cove", stairs: "fine" })).text).toContain("everywhere first");
+    await set({ around: "nature", neighbors: "far", stairs: "few", shower: "own" });
+    expect((await set({ stop: "Gulls", stairs: "fine" })).text).toContain("The stops: Gull Cove");
+    await set({ stop: "gull cove", stairs: "fine" });
+    const me = async () => (await c.tool("get_trip", { trip_id: s.id })).data.people[1];
+    expect(await me()).toMatchObject({ wantsInAHouse: { stairs: "few" }, wantsDifferentAtAStop: [{ stop: "Gull Cove", stairs: "fine" }] });
+    await set({ shower: "fine" });
+    expect((await me()).wantsDifferentAtAStop).toEqual([{ stop: "Gull Cove", stairs: "fine" }]);
+    await set({ stop: "Gull Cove", stairs: "few" });
+    expect((await me()).wantsDifferentAtAStop).toBeUndefined();
+  });
+
+  it("adds up what the trip comes to, and leaves what people owe as it was paid", async () => {
+    const s = await trip({ rates: async () => ({ day: "2027-02-28", per: { USD: 1, CAD: 1.5 } }) }), c = await connect(s, s.pat);
+    await s.robin.ok("POST", `${s.T}/costs`, { title: "Dinner", cents: 9000, currency: "USD", paidBy: s.ids.robin, split: [s.ids.robin, s.ids.pat, s.ids.lee] });
+    const costs = async (args = {}) => (await c.tool("get_lists_and_costs", { trip_id: s.id, ...args })).data;
+    expect((await costs()).roughTotal).toMatchObject({ for: "Pat", currency: "USD", inAll: 30, forEveryone: 90 });
+    const cad = await costs({ total_in: "CAD" });
+    expect(cad.roughTotal).toMatchObject({ currency: "CAD", partSoFar: 45, forEveryone: 135, ratesFrom: "2027-02-28" });
+    expect(cad.toBeEven.map((x: { currency: string }) => x.currency)).toEqual(["USD", "USD"]);
+  });
+
+  it("looks up a place only where that's set up", async () => {
+    const s = await trip({ places: async () => [{ name: "Gull Bakery", named: true, address: "5 Main Street", whole: "Gull Bakery, 5 Main Street", town: "Gull Cove", lat: 45, lng: -63 }] }), c = await connect(s, s.pat);
+    expect(JSON.parse((await c.tool("find_places", { trip_id: s.id, text: "gull bakery" })).text)).toEqual([{ name: "Gull Bakery", address: "Gull Bakery, 5 Main Street", town: "Gull Cove", mapSpot: { lat: 45, lng: -63 } }]);
+  });
+});

@@ -12,6 +12,9 @@ import { RefundPicker } from "../RefundPicker.tsx";
 import { policySite } from "../../../shared/refunds.ts";
 import { sleepers } from "../../../shared/rules.ts";
 import { roomDoubts } from "../../../shared/parts.ts";
+import { PlaceField } from "../PlaceField.tsx";
+import { addressOnly } from "../../../shared/places.ts";
+import { wantsAt } from "../../../shared/wants.ts";
 
 const ASK_HOST = "Hi! Could you tell me roughly where the place is before we book?";
 const KIND = [["house", "House"], ["apartment", "Apartment"], ["cabin", "Cabin"], ["hotel", "Hotel"], ["campsite", "Campsite"], ["unknown", "Don't know"]] as const;
@@ -34,11 +37,11 @@ const AskHost = () => {
 
 function NewHouse() {
   const { trip, take, say } = useTrip();
-  const [f, setF] = useState<Pick<StayFacts, "title" | "kind" | "via" | "town" | "url" | "booked" | "spot" | "address" | "around">>({ title: "", kind: "unknown", via: "", town: "", url: "", booked: false, spot: "rough", address: "", around: "unknown" });
+  const [f, setF] = useState<Pick<StayFacts, "title" | "kind" | "via" | "town" | "url" | "booked" | "spot" | "address" | "around" | "lat" | "lng">>({ title: "", kind: "unknown", via: "", town: "", url: "", booked: false, spot: "rough", address: "", around: "unknown", lat: null, lng: null });
   useUnsaved(useOpened(f)[1]);
   const save = async () => {
     try {
-      const r = await api<{ made: string; trip: TripView }>("POST", `/trips/${trip.id}/stays`, { ...f, address: f.spot === "exact" ? f.address : "" });
+      const r = await api<{ made: string; trip: TripView }>("POST", `/trips/${trip.id}/stays`, { ...f, ...(f.spot === "exact" ? {} : { address: "", lat: null, lng: null }) });
       take(r.trip);
       go(`/t/${trip.id}/edit/${r.made}/new`);
     } catch (e) { say((e as Error).message, true); }
@@ -54,7 +57,7 @@ function NewHouse() {
         <Field label="Where it's booked or listed" optional value={f.via} onChange={(e) => setF({ ...f, via: e.target.value })} placeholder="e.g. Airbnb" hint="Leave this empty if the link is for Airbnb, Vrbo or Booking.com." />
         <Choice label="Is it booked?" value={f.booked ? "yes" : "no"} options={[["no", "Thinking about it"], ["yes", "Booked"]]} onChange={(v) => setF({ ...f, booked: v === "yes", spot: v === "yes" ? "exact" : f.spot })} />
         <Choice label="Do you know exactly where it is?" value={f.spot} options={[["rough", "Only the rough area"], ["exact", "Yes, exactly"]]} onChange={(spot) => setF({ ...f, spot })} />
-        {f.spot === "rough" ? <AskHost /> : <Field label="Address" optional value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} placeholder="e.g. 12 Harbour Road, Gull Cove" />}
+        {f.spot === "rough" ? <AskHost /> : <PlaceField label="Address" optional value={f.address} onType={(e) => setF({ ...f, address: e.target.value, lat: null, lng: null })} onPick={(at) => setF({ ...f, address: addressOnly(at), lat: at.lat, lng: at.lng, town: f.town || at.town, title: f.title || (at.named ? at.name : "") })} placeholder="e.g. 12 Harbour Road, Gull Cove" />}
         <Choice label="What's around it?" value={f.around} options={AROUND} onChange={(around) => setF({ ...f, around })} />
         <Btn kind="main" onClick={save}>Add the place</Btn>
         <p className="soft">Nobody else sees it until you show it to them.</p>
@@ -113,7 +116,7 @@ function Edit({ stay, added }: { stay: Stay; added: boolean }) {
         <Part title="What's around it" open>
           <Choice label="Do you know exactly where it is?" value={f.spot} options={[["rough", "Only the rough area"], ["exact", "Yes, exactly"]]} onChange={(v) => setF({ ...f, spot: v })} />
           {f.spot === "rough" ? <AskHost /> : <>
-            {text("address", "Address", "e.g. 12 Harbour Road, Gull Cove")}
+            <PlaceField label="Address" optional day={f.checkIn} value={f.address} onType={set("address")} onPick={(at) => setF({ ...f, address: addressOnly(at), spotText: `${at.lat}, ${at.lng}`, town: f.town || at.town })} placeholder="e.g. 12 Harbour Road, Gull Cove" />
             <Field label="Map location" optional value={f.spotText} onChange={set("spotText")} placeholder="e.g. 47.57, -52.68" hint="In Google Maps, press and hold the building, then copy the numbers it shows. This lets everyone see the street and the view from above." />
             {spot && <div className="row"><a className="btn small" href={streetViewLink(spot.lat, spot.lng)} target="_blank" rel="noreferrer">Try the street</a><a className="btn small" href={fromAboveLink(spot.lat, spot.lng)} target="_blank" rel="noreferrer">Try from above</a></div>}
           </>}
@@ -135,7 +138,7 @@ function Edit({ stay, added }: { stay: Stay; added: boolean }) {
               <Field label="Steps up to it" optional inputMode="numeric" value={r.steps} onChange={(e) => room(i, { steps: digits(e.target.value) })} placeholder="e.g. 13" hint="From the front door's floor. 0 if it's on the same floor." />
               <Choice label="Shower" value={r.shower} options={[["own", "Their own"], ["shared", "Shared"], ["unknown", "Don't know"]]} onChange={(shower) => room(i, { shower })} />
               <div className="field" role="group" aria-label="Who sleeps here"><span className="label">Who sleeps here?</span><div className="choice wrap">{trip.people.filter((p) => staying(p.id)).map((p) => <button type="button" key={p.id} aria-pressed={r.people.includes(p.id)} onClick={() => setF({ ...f, rooms: f.rooms.map((x, j) => ({ ...x, people: j === i && !x.people.includes(p.id) ? [...x.people, p.id] : x.people.filter((q) => q !== p.id) })) })}>{p.name}</button>)}</div></div>
-              {trip.people.filter((p) => r.people.includes(p.id)).flatMap((p) => roomDoubts(saved, saved.rooms[i], p.wants, p.name)).map((d) => <p key={d.title} className="note off"><b>{d.title}.</b> {d.text}</p>)}
+              {trip.people.filter((p) => r.people.includes(p.id)).flatMap((p) => roomDoubts(saved, saved.rooms[i], wantsAt(p.wants, saved, trip.stops), p.name)).map((d) => <p key={d.title} className="note off"><b>{d.title}.</b> {d.text}</p>)}
               <Field label="Note" optional value={r.note} onChange={(e) => room(i, { note: e.target.value })} placeholder="e.g. The window faces the street" />
               {r.id ? pics("room", "Pictures of this room", r.id) : <p className="soft">Save, then add pictures of it.</p>}
               <Btn kind="ghost" onClick={() => setF({ ...f, rooms: f.rooms.filter((_, j) => j !== i) })}>Take this room off</Btn>

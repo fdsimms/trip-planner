@@ -13,6 +13,7 @@ import { isTravel, MOST_DAYS_LATER } from "../../shared/flights.ts";
 import type { Draft, SentIn } from "../../shared/sent.ts";
 import type { Mail } from "./mail.ts";
 import { sentInMail } from "./mail.ts";
+import { keepFiles } from "./tickets.ts";
 
 /** An email as the server gets it (resendInbox.ts). */
 export interface Email {
@@ -197,13 +198,18 @@ export function removeSent(db: DB, on: Me, id: string, draft?: string) {
 
 /**
  * Saves something that came from an email and takes it off the waiting ones, both or neither, so two planners can't add
- * it twice. `ref` is what the request said it came from: {id, draft}.
+ * it twice. `ref` is what the request said it came from: {id, draft, keep}. `keep` is the files that stay with what was added, because the rest are
+ * deleted with the email. They're for `person`, or for everyone. `save` answers with the id of what it saved.
  */
-export function adding<T>(db: DB, on: Me, ref: unknown, save: () => T): T {
+export function adding(db: DB, on: Me, ref: unknown, onto: "item" | "stay", person: string | null, save: () => string): string {
   if (!ref || typeof ref !== "object") return save();
-  const { id, draft } = ref as { id?: unknown; draft?: unknown };
+  const { id, draft, keep } = ref as { id?: unknown; draft?: unknown; keep?: unknown };
   return tx(db, () => {
     const out = save();
+    if (Array.isArray(keep) && keep.length) {
+      waiting(db, on, String(id));
+      keepFiles(db, on, String(id), keep.map(String), { [onto]: out }, person);
+    }
     removeSent(db, on, String(id), typeof draft === "string" ? draft : undefined);
     return out;
   });

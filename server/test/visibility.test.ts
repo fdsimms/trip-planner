@@ -74,6 +74,20 @@ describe("what each person is sent", () => {
     expect(robin.stays[0].answers[0]).toMatchObject({ personId: t.ids.pat, note: "too close to the road", stale: false });
     expect((await t.view(t.pat)).stays[0].answers).toHaveLength(1);
   });
+  it("gives one person's ticket to them, whoever added it and the planners, and nobody else a word of it", async () => {
+    const t = await trip();
+    const item = (await t.robin.ok("POST", `${t.T}/items`, { title: "Boat to the island", day: "2027-07-11" })).items[0].id;
+    const add = (b: Parameters<typeof t.view>[0], b2: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries({ item, ...b2 })) f.append(k, v); f.append("file", new File([PNG], "a-file.png")); return b.ok("POST", `${t.T}/tickets`, f); };
+    await add(t.robin, { person: t.ids.pat, title: "Seat for Pat" });
+    await add(t.robin, { title: "Booking for all" });
+    const [seat] = (await t.view(t.robin)).tickets!;
+    expect((await t.view(t.pat)).tickets).toHaveLength(2);
+    const lee = JSON.stringify([await t.view(t.lee), await t.lee.ok("GET", `${t.T}/changes`)]);
+    expect(lee).toContain("Booking for all");
+    for (const secret of ["Seat for Pat", seat.id]) expect(lee).not.toContain(secret);
+    const file = async (b: Parameters<typeof t.view>[0]) => (await b.raw("GET", `${t.T}/tickets/${seat.id}`)).status;
+    expect([await file(t.robin), await file(t.pat), await file(t.lee)]).toEqual([200, 200, 404]);
+  });
   it("lets everyone see who has nothing left to do, and not why", async () => {
     const t = await trip();
     const ready = async () => (await t.view(t.lee)).people.map((p) => p.ready);

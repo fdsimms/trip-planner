@@ -71,7 +71,7 @@ export function ownSums(costs: Cost[], person: string): { currency: Currency; pa
 }
 
 /** Something that's different once someone is off the trip, in the words the page and Claude say it in. */
-export interface Change { kind: "room" | "car" | "bring" | "book" | "plan" | "cost" | "planned"; title: string; lines: string[] }
+export interface Change { kind: "room" | "car" | "bring" | "book" | "plan" | "ticket" | "cost" | "planned"; title: string; lines: string[] }
 
 const list = (names: string[]) => (names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
@@ -87,7 +87,7 @@ export function whoIsIn<I extends Pick<Item, "kind" | "in" | "out" | "status" | 
 }
 
 /** What else changes when a planner takes someone off, beside the costs. The trip has to be a planner's, who's sent everyone's answers. */
-export function whatElse(trip: Pick<TripView, "people" | "stays" | "cars" | "items" | "packing" | "planned">, p: Person): Change[] {
+export function whatElse(trip: Pick<TripView, "people" | "stays" | "cars" | "items" | "packing" | "planned" | "tickets">, p: Person): Change[] {
   const nameOf = (id: string) => trip.people.find((x) => x.id === id)?.name ?? "Someone";
   const rest = trip.people.filter((x) => x.id !== p.id), coming = new Set(rest.map((x) => x.id));
   const out: Change[] = [];
@@ -102,6 +102,10 @@ export function whatElse(trip: Pick<TripView, "people" | "stays" | "cars" | "ite
   for (const x of trip.packing.filter((x) => x.broughtBy === p.id)) out.push({ kind: "bring", title: `Nobody is bringing ${x.title}`, lines: [`${p.name} was`] });
   for (const i of trip.items.filter((x) => x.booker === p.id)) out.push({ kind: "book", title: `Nobody is booking ${i.title}`, lines: [`${p.name} was`] });
   for (const i of trip.items.filter((x) => onlyTheirs(x, coming) && x.in.includes(p.id))) out.push({ kind: "plan", title: `Nobody else is on ${i.title}`, lines: ["It stays on the plan until you take it off"] });
+  for (const t of (trip.tickets ?? []).filter((x) => x.personId === p.id)) {
+    const on = trip.items.find((i) => i.id === t.itemId)?.title ?? trip.stays.find((s) => s.id === t.stayId)?.title;
+    out.push({ kind: "ticket", title: `${p.name} can't open ${t.title} anymore`, lines: [...(on ? [`It's on ${on}`] : []), "Planners still can"] });
+  }
   for (const s of trip.stays.filter((x) => x.totalCents && staysHere(x, p))) {
     const now = payers(sleepers(s, rest)).map((x) => ({ was: share(s, trip.people, x.id), is: share(s, rest, x.id) }));
     if (now.every(({ was, is }) => was?.cents === is?.cents)) continue;

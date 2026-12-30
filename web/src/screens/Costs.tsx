@@ -1,13 +1,13 @@
 import { type ReactNode, useState } from "react";
 import { isAsked, payers } from "../../../shared/asked.ts";
 import type { Cost, Planned } from "../../../shared/types.ts";
-import { amountProblem, amountsProblem, inParts, likelyCurrency, newSplit, offeredCurrencies, plannedLines, plannedShare, shares, toCents, type PlannedLine } from "../../../shared/costs.ts";
+import { amountProblem, amountsProblem, inParts, likelyCurrency, newSplit, offeredCurrencies, plannedLines, shares, toCents, type PlannedLine } from "../../../shared/costs.ts";
 import { payWays } from "../../../shared/pay.ts";
 import { MyPaySheet } from "../Pay.tsx";
 import { OwesList } from "../OwesList.tsx";
 import { ShareSheet } from "../ShareSheet.tsx";
+import { TripTotal } from "../TripTotal.tsx";
 import { settled } from "../settled.ts";
-import { ownSums } from "../../../shared/off.ts";
 import { money } from "../../../shared/parts.ts";
 import { centsText, nameOf, names, personOf, useTrip } from "../ctx.ts";
 import { Btn, Choice, Field, Head, Icon, Nothing, Remove, Sheet } from "../ui.tsx";
@@ -25,7 +25,6 @@ export function Costs() {
   const [mineOpen, setMineOpen] = useState(false);
   const waysFor = (id: string) => payWays(personOf(trip, id)?.pay);
   const planned = plannedLines(trip);
-  const myShare = plannedShare(planned, me.id);
   const forWhom = (ids: string[]) => {
     const others = trip.people.filter((p) => !ids.includes(p.id));
     // Someone who isn't coming anymore isn't one of everyone, and can still have a part in it.
@@ -33,25 +32,24 @@ export function Costs() {
     if (!others.length) return names(["everyone", ...off.map((id) => nameOf(trip, id))]);
     return !off.length && others.every((p) => !isAsked(p)) ? `everyone but ${names(others.map((p) => p.name))}` : names(ids.map((p) => you(p)));
   };
-  const { all, who } = settled(trip), together = all(me.id);
-  // What it has come to so far, with whoever shares money with them.
-  const spent = ownSums(trip.costs, me.id).map(({ currency }) => ({ currency, cents: together.reduce((n, id) => n + (ownSums(trip.costs, id).find((x) => x.currency === currency)?.part ?? 0), 0) })).filter((x) => x.cents);
+  const together = settled(trip).all(me.id);
   const you = (id: string, start = false) => (id === me.id ? (start ? "You" : "you") : nameOf(trip, id));
   return (
     <>
       <Head title="Costs" back={`#/t/${trip.id}/more`}><Btn kind="small dark" onClick={() => setOpen("new")}><Icon name="plus" size={20} />Add</Btn></Head>
       <div className="stack narrow">
         {!trip.costs.length && !planned.length && <Nothing title="Nothing to split yet"><p>Add what you pay for as you go. The app works out who owes whom.</p></Nothing>}
+        <TripTotal />
         {trip.costs.length > 0 && <OwesList />}
         {planned.length > 0 && <section><h2>Planned</h2><p className="soft">What you expect to spend. Nobody owes anything for these.</p><ul className="rows">{planned.map((l) => {
           const what = <><span className="grow"><b>{l.title}</b>{l.house ? <><span className="soft">From the house's price</span>{l.paid > 0 && <span className="soft">{money(l.paid, l.currency)} is paid already</span>}</> : <span className="soft">{l.each != null ? `${money(l.each, l.currency)} each, for ${forWhom(l.people)}` : `For ${forWhom(l.people)}`}</span>}</span><span>{money(l.cents, l.currency)}</span></>;
           return <li key={l.id}>{l.house ? <a className="line" href={`#/t/${trip.id}/house/${l.id}`}>{what}</a> : planner ? <button type="button" className="line" onClick={() => setEstimate(trip.planned.find((p) => p.id === l.id)!)}>{what}</button> : <div className="line">{what}</div>}</li>;
-        })}</ul>{myShare.length > 0 && <div className="note"><span className="soft">Your share of what's planned</span>{myShare.map((s) => <b key={s.currency} className="big">About {money(s.cents, s.currency)}</b>)}</div>}</section>}
+        })}</ul></section>}
         {trip.costs.length > 0 && <section><h2>What was paid</h2><ul className="rows">{trip.costs.map((c) => {
           const mine = planner || c.addedBy === me.id || c.paidBy === me.id;
           const what = <><span className="grow"><b>{c.payback ? `${you(c.paidBy, true)} paid ${you(c.split[0])} back` : c.title}</b>{!c.payback && <span className="soft">{you(c.paidBy, true)} {c.cents < 0 ? "got it back" : "paid"}, for {forWhom(c.split)}</span>}{Object.keys(c.amounts).length > 0 && c.split.includes(me.id) && <span className="soft">Your part is {money(Math.abs(shares(c).get(me.id)!), c.currency)}</span>}</span><span>{c.cents < 0 && "Back "}{money(Math.abs(c.cents), c.currency)}</span></>;
           return <li key={c.id}>{mine ? <button type="button" className="line" onClick={() => setOpen(c)}>{what}</button> : <div className="line">{what}</div>}</li>;
-        })}</ul>{spent.length > 0 && <div className="note"><span className="soft">{together.length > 1 ? `What it comes to for ${who(me.id)}` : "Your part of what was paid"}</span>{spent.map((s) => <b key={s.currency} className="big">{money(s.cents, s.currency)}</b>)}</div>}</section>}
+        })}</ul></section>}
         <ul className="rows"><li><button type="button" className="line" onClick={() => setSharing(true)}><span className="grow"><b>Sharing money</b><span className="soft">{together.length > 1 ? `You share with ${names(together.slice(1).map((id) => nameOf(trip, id)))}` : "For a couple, or a family with one wallet"}</span></span><Icon name="next" /></button></li>
           <li><button type="button" className="line" onClick={() => setMineOpen(true)}><span className="grow"><b>How people can pay you</b><span className="soft">{waysFor(me.id).map((w) => w.name).join(", ") || "Nothing added"}</span></span><Icon name="next" /></button></li></ul>
       </div>

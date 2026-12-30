@@ -7,7 +7,7 @@ import type { Owes } from "./costs.ts";
 import type { OwnLine } from "./off.ts";
 // What the server sends and the web app shows.
 
-/** What money can be in. Each is totaled by itself: nobody agreed on a rate. */
+/** What money can be in. What people owe is settled in each by itself, since nobody agreed on a rate. Only a rough total is in one (shared/total.ts). */
 export const CURRENCIES = [
   "CAD", "USD", "MXN", "THB", "EUR", "GBP", "JPY", "AED", "AUD", "BRL", "CHF", "COP", "CRC", "CZK", "DKK", "HKD", "HUF", "IDR", "INR", "ISK", "KRW", "MAD", "MYR", "NOK", "NZD", "PEN", "PHP", "PLN", "SEK", "SGD", "TRY",
   "TWD", "VND", "ZAR",
@@ -35,7 +35,10 @@ export interface Wants {
   stairs: "few" | "fine";
   shower: "own" | "fine";
   more: string;
+  /** What's different at one stop, by the stop's id, and only what's different (shared/wants.ts). */
+  at?: Record<string, StopWants>;
 }
+export type StopWants = Partial<Omit<Wants, "more" | "at">>;
 
 export interface Nearby {
   what: string;
@@ -351,7 +354,29 @@ export interface Stop {
 }
 
 export interface TimeChange { from: string; zone: string }
+/** A ticket, a pass or a confirmation: a PDF or a picture that goes with one thing on the plan, or one place to stay. The file is fetched by its id. */
+export interface Ticket {
+  id: string;
+  itemId: string | null;
+  stayId: string | null;
+  title: string;
+  /** Who it's for. Null is everyone. */
+  personId: string | null;
+  addedBy: string | null;
+  type: string;
+  /** What the file was called. */
+  name: string;
+  /** In bytes. */
+  size: number;
+}
+
 export interface TripView {
+  /** Only the ones this person can open (shared/tickets.ts). A copy kept on a phone from before doesn't have them. */
+  tickets?: Ticket[];
+  /** Typing where something is suggests places here. */
+  findsPlaces?: boolean;
+  /** The currency you picked to see the trip's total in. Nobody else is sent it. */
+  shownIn?: Currency | null;
   /** A copy of the trip kept from before there were these has neither. */
   stops?: Stop[];
   /** A note on a day, by the day. */

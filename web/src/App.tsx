@@ -8,6 +8,7 @@ import { datesLeft } from "../../shared/when.ts";
 import { api, ApiError, kept as keptAnswer } from "./api.ts";
 import { canHold, withHeld } from "../../shared/held.ts";
 import { madeId, useHeld } from "./held.ts";
+import { useCarry } from "./carried.ts";
 import { TripContext, go, type Ctx } from "./ctx.ts";
 import { Mark, TopBar } from "./Logo.tsx";
 import { AskFirst, Btn, Icon, type IconName, Nothing } from "./ui.tsx";
@@ -128,6 +129,7 @@ function Trip({ id, path }: { id: string; path: string[] }) {
   const say = useCallback((text: string, bad = false, stays = false) => setToast((t) => ({ text, bad, stays, n: (t?.n ?? 0) + 1 })), []);
   const take = useCallback((t: TripView) => { turn.current++; setTrip(t); setKept(false); setFrom(new Date()); }, []);
   const { held, hold, flush } = useHeld(id, saved?.me, take, say);
+  useCarry(saved, !kept);
   const trip = useMemo(() => saved && withHeld(saved, held), [saved, held]);
   useEffect(() => { if (saved && !kept) void flush(); }, [saved, kept, flush]);
   useEffect(() => { if (trip) document.title = trip.title; }, [trip?.title]);
