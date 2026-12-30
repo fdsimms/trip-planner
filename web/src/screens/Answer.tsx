@@ -8,6 +8,7 @@ import { useTrip } from "../ctx.ts";
 import { Btn, Head, Icon, Nothing } from "../ui.tsx";
 import { useUnsaved } from "../unsaved.ts";
 import { WANTS_LEFT, WantsChoices } from "./WantsPage.tsx";
+import { StopRows } from "../StopWants.tsx";
 
 /**
  * Everything someone hasn't answered themselves, for a planner who asks them in person or on the phone. One page for each person: the owner's
@@ -60,13 +61,14 @@ function WhatTheyWant({ person: p }: { person: Person }) {
   useUnsaved(left > 0 && left < 4);
   const set = (now: Partial<Wants>) => {
     setW(now);
-    if (!WANTS_LEFT(now)) void act("PATCH", `/people/${p.id}`, { wants: { ...now, more: p.wants?.more ?? "" } }, "Saved").then((ok) => { if (!ok) setW(p.wants ?? {}); });
+    if (!WANTS_LEFT(now)) void act("PATCH", `/people/${p.id}`, { wants: { ...now, at: now.at ?? {}, more: p.wants?.more ?? "" } }, "Saved").then((ok) => { if (!ok) setW(p.wants ?? {}); });
   };
   return (
     <section className="stack">
       <h2>What does {p.name} want in a place to stay?</h2>
-      <Btn onClick={() => set(ANYTHING)}>Anything is fine</Btn>
+      <Btn onClick={() => set({ ...ANYTHING, at: {} })}>Anything is fine</Btn>
       <WantsChoices w={w} theirs onChange={set} />
+      {left === 0 && <StopRows person={p} w={w} onChange={set} />}
       {left > 0 && left < 4 && <p className="soft" role="status">{left} more to pick, and then it's saved.</p>}
     </section>
   );

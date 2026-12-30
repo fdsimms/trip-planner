@@ -14,6 +14,7 @@ import { money } from "../../../shared/parts.ts";
 import { Ballot } from "../Answers.tsx";
 import { newAbout, useSawNews } from "../NewNews.tsx";
 import { THEIR_SHOWER, WANTS_TEXT } from "./WantsPage.tsx";
+import { differsText, onlyDifferent } from "../../../shared/wants.ts";
 
 const sentOn = (at: string) => dayText(dayKey(new Date(at)));
 export const linkFor = (token: string) => `${location.origin}/#/p/${token}`;
@@ -93,7 +94,7 @@ function PersonSheet({ person: p, invite, markSent, onClose }: { person: Person;
       {planner && !mine && p.app !== "child" && <a className={`btn ${uses ? "" : "dark"}`} href={`${T}/answer/${p.id}`}>Answer for {p.name}</a>}
       {planner && !mine && p.app === "no" && <a className="btn" href={`${T}/print/${p.id}`}>Print {p.name}'s plan</a>}
       {trip.startsOn && trip.endsOn && <TheirDays person={p} from={trip.startsOn} to={trip.endsOn} />}
-      {planner && !mine && p.app !== "child" && (p.wants ? <section><h3>What they want in a place to stay</h3><dl>{wantsLines(p.wants).map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}</dl>{p.wants.more && <p className="quote">{p.wants.more}</p>}{p.wantsBy && <p className="soft">{p.wantsBy === me.id ? "You" : nameOf(trip, p.wantsBy)} answered this for {p.name}.</p>}</section> : uses && <p className="soft">They haven't said what they want in a place to stay.</p>)}
+      {planner && !mine && p.app !== "child" && (p.wants ? <section><h3>What they want in a place to stay</h3><dl>{wantsLines(p.wants).map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}{(trip.stops ?? []).map((s) => ({ s, said: differsText(onlyDifferent(p.wants!, p.wants!.at?.[s.id]), true) })).filter((x) => x.said.length).map(({ s, said }) => <div key={s.id}><dt>In {s.name}</dt><dd>{said.map((t) => <p key={t}>{t}</p>)}</dd></div>)}</dl>{p.wants.more && <p className="quote">{p.wants.more}</p>}{p.wantsBy && <p className="soft">{p.wantsBy === me.id ? "You" : nameOf(trip, p.wantsBy)} answered this for {p.name}.</p>}</section> : uses && <p className="soft">They haven't said what they want in a place to stay.</p>)}
       {planner && !mine && uses && p.joined && <p className="soft">{p.email ? `Signs in with ${p.email}` : "Hasn't added an email. Their link is how they get in."}</p>}
       {planner && mine && !p.email && <section className="stack tight"><h3>Your link</h3><p>Open it on your other phone or computer. Anyone with it can change the trip, so don't share it.</p><Btn onClick={() => send(linkFor(p.token!), say)}>Copy my link</Btn></section>}
       {planner && !mine && uses && <Btn onClick={invite}>Send {p.name} their link</Btn>}

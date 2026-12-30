@@ -49,8 +49,9 @@ async function once(req, name) {
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== location.origin || url.pathname.endsWith(".ics") || url.pathname.startsWith("/oauth/")) return;
-  if (e.request.mode === "navigate") e.respondWith(newest(e.request, SHELL, "/"));
-  else if (/^\/api\/trips\/[^/]+\/photos\//.test(url.pathname)) e.respondWith(once(e.request, DATA));
+  // Only the app's own page is kept as the page. A file somebody sent in opens in a tab of its own, and used to be kept in its place.
+  if (e.request.mode === "navigate" && !url.pathname.startsWith("/api/")) e.respondWith(newest(e.request, SHELL, "/"));
+  else if (/^\/api\/trips\/[^/]+\/(photos|tickets)\//.test(url.pathname)) e.respondWith(once(e.request, DATA));
   else if (url.pathname.startsWith("/api/")) e.respondWith(newest(e.request, DATA));
   else e.respondWith(url.pathname.startsWith("/assets/") ? once(e.request, SHELL) : newest(e.request, SHELL));
 });

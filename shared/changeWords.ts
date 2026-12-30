@@ -7,7 +7,7 @@ import { money } from "./parts.ts";
 import { thereOn, yourDay } from "./rules.ts";
 import type { TripView } from "./types.ts";
 import { seatsLeft } from "./travel.ts";
-import { asGuests, asItem, type CarWas, type Change, type ChangeTrip as Trip, type CostWas, dayMoved, fold, type ItemWas, movedPlace, type PurseWas, type RideWas, type StayWas, statesOf, stillSo, type Told, type What } from "./changes.ts";
+import { asGuests, asItem, type CarWas, type Change, type ChangeTrip as Trip, type CostWas, dayMoved, fold, type ItemWas, movedPlace, type PurseWas, type RideWas, type StayWas, statesOf, stillSo, type TicketWas, type Told, type What } from "./changes.ts";
 
 type One<W extends What> = Extract<Change, { what: W }>;
 
@@ -112,6 +112,17 @@ function personWords(c: One<"person">, trip: Trip): Words {
   return { title: mine ? "You're coming after all" : `${name} is coming after all`, lines: [], did: `put ${mine ? "you" : name} back` };
 }
 
+function ticketWords(c: One<"ticket">, trip: Trip): Words {
+  const { before: b, after: a } = c, s = (a ?? b)!;
+  const now = trip.tickets?.find((t) => t.id === c.id);
+  const title = now?.title ?? s.title, on = trip.items.find((i) => i.id === s.item)?.title ?? trip.stays.find((x) => x.id === s.stay)?.title ?? s.on;
+  const whose = (t: TicketWas) => (!t.personId ? "everyone" : t.personId === trip.me ? "you" : (nameOf(trip, t.personId) ?? "someone"));
+  const mine = a?.personId === trip.me && !!a.item;
+  if (!a) return { title: `Removed from ${on}: ${title}`, lines: [`It was for ${whose(b!)}`], did: "took it off" };
+  if (!b) return { title: mine ? `Your ticket for ${on} is here` : `New on ${on}: ${title}`, lines: [mine ? title : `For ${whose(a)}`], did: "added it" };
+  return { title: `${title} is for ${whose(a)} now`, lines: [on, `Before: ${whose(b)}`], did: "changed it" };
+}
+
 function purseWords(c: One<"purse">, trip: Trip): Words {
   const said = (s: PurseWas) => {
     const all = [...s.people].sort((a, b) => Number(b === trip.me) - Number(a === trip.me)).map((id) => (id === trip.me ? "You" : (nameOf(trip, id) ?? "Someone")));
@@ -127,6 +138,7 @@ export function wordsOf(c: Change, trip: Trip, today: string): Words | null {
   switch (c.what) {
     case "item": return itemWords(c, trip);
     case "stay": return stayWords(c, trip);
+    case "ticket": return ticketWords(c, trip);
     case "room": return roomWords(c, trip);
     case "car": return carWords(c, trip, today);
     case "ride": return rideWords(c, trip);
@@ -188,7 +200,7 @@ function groupLine(c: Change, trip: Trip, today: string): string | null {
 /** What a group text says has changed: everything for everyone since the last one was sent, or this last week. `rows` are oldest first, as a planner gets them. */
 export function groupLines(trip: Trip & Pick<TripView, "startsOn" | "endsOn">, rows: Change[], told: Told | null, today: string): string[] {
   const from = addDays(today, -FIRST_TEXT_DAYS), hidden = new Set(trip.stays.filter((s) => !s.shown).map((s) => s.id));
-  const since = asGuests(rows, hidden).filter((c) => (told ? c.at > told.upTo : dayOf(c.at) >= from));
+  const since = asGuests(rows, hidden, null).filter((c) => (told ? c.at > told.upTo : dayOf(c.at) >= from));
   return stillSo(fold(since), statesOf(trip)).map((c) => groupLine(c, trip, today)).filter((l) => l != null);
 }
 /** The text a planner sends to the group (the owner's choice, 30 December 2026, over the app emailing everyone), to change or send as it is. */

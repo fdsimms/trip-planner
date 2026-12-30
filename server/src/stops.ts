@@ -1,5 +1,5 @@
 // The stops of a trip that moves around, and notes on its days. Everyone sees both. app.ts checks who's planning.
-import { type DB, newId } from "./db.ts";
+import { type DB, newId, tx } from "./db.ts";
 import { HttpError } from "./errors.ts";
 import { type Body, day, text } from "./check.ts";
 import { type Me } from "./trips.ts";
@@ -48,5 +48,9 @@ export function saveStop(db: DB, on: Me, id: string | null, b: Body): string {
 }
 
 export function removeStop(db: DB, on: Me, id: string) {
-  if (!db.prepare("DELETE FROM stops WHERE id = ? AND trip_id = ?").run(id, on.trip.id).changes) throw new HttpError(404, "That stop isn't here anymore.");
+  tx(db, () => {
+    if (!db.prepare("DELETE FROM stops WHERE id = ? AND trip_id = ?").run(id, on.trip.id).changes) throw new HttpError(404, "That stop isn't here anymore.");
+    // What people wanted there goes with it.
+    db.prepare(`UPDATE people SET wants = json_remove(wants, '$.at."' || ? || '"') WHERE trip_id = ? AND wants IS NOT NULL`).run(id, on.trip.id);
+  });
 }

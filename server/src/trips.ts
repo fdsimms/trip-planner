@@ -11,7 +11,7 @@ import { sentOf } from "./inbox.ts";
 import { partKey, photosOf, roomsOf, staysOf } from "./stays.ts";
 import { addDays, daysBetween } from "../../shared/dates.ts";
 import { dayNotesOf, stopsOf } from "./stops.ts";
-import { type TimeChange, ITEM_KINDS, PARTS, SCENES, STATUSES, USES_APP, type Answer, type Cost, type Item, type Part, type Person, type Scene, type TripCard, type TripView, type UsesApp, type Wants } from "../../shared/types.ts";
+import { type Stop, type StopWants, type TimeChange, ITEM_KINDS, PARTS, SCENES, STATUSES, USES_APP, type Answer, type Cost, type Item, type Part, type Person, type Scene, type TripCard, type TripView, type UsesApp, type Wants } from "../../shared/types.ts";
 import { datesOf, setDates, span } from "./dates.ts";
 import { datesLeft } from "../../shared/when.ts";
 import { type Account, accountOf, keep } from "./accounts.ts";
@@ -20,6 +20,8 @@ import { isAsked } from "../../shared/asked.ts";
 import { answeringFor, theyAnswered } from "./answering.ts";
 import { plannedOf } from "./planned.ts";
 import { isPartOfIt, offView } from "./off.ts";
+import { ticketsOf } from "./tickets.ts";
+import { onlyDifferent } from "../../shared/wants.ts";
 import { whoIsIn } from "../../shared/off.ts";
 import { carsOf, travelOf } from "./travel.ts";
 import { newsFor } from "./news.ts";
@@ -28,7 +30,7 @@ import { mineOf } from "./todos.ts";
 import { addComment, mayTalk, removeComment, sawComments, talkOf, type Thing } from "./comments.ts";
 
 export interface TripRow { id: string; title: string; /** '' for both until the dates are picked. */ starts_on: string; ends_on: string; asking: number; dates_by: string | null; token: string; notes: string; scene: Scene; draft_days: number; time_zone: string; time_changes: string; currencies: string; /** When the group was last sent what changed (changes.ts). */ told: string | null }
-export interface PersonRow { id: string; purse: string | null; calendar: string | null; trip_id: string; name: string; color: number; planner: number; token: string; app: UsesApp; wants: string | null; wants_by: string | null; joined_at: string | null; dates_note: string; account_id: string | null; link_sent_at: string | null; email: string | null; arrives: string | null; leaves: string | null; pay: string | null; no_alerts: number; /** When they were taken off the trip (off.ts). */ off_at: string | null; leaving: string | null }
+export interface PersonRow { id: string; purse: string | null; shown_in: Currency | null; calendar: string | null; trip_id: string; name: string; color: number; planner: number; token: string; app: UsesApp; wants: string | null; wants_by: string | null; joined_at: string | null; dates_note: string; account_id: string | null; link_sent_at: string | null; email: string | null; arrives: string | null; leaves: string | null; pay: string | null; no_alerts: number; /** When they were taken off the trip (off.ts). */ off_at: string | null; leaving: string | null }
 export interface Me { trip: TripRow; me: { id: string; name: string; planner: boolean }; person: PersonRow; /** Everyone who's coming. */ people: PersonRow[]; /** Who isn't anymore (off.ts). */ off: PersonRow[]; /** Who this browser is signed in as, if anyone. */ account?: Account }
 
 const NOT_ON_IT = "You can't open this trip here. Your link may have been replaced, so ask whoever is planning it for the new one.";
@@ -253,6 +255,28 @@ export const personIn = (on: Me, id: string) => {
   if (!p) throw new HttpError(404, "They aren't on this trip anymore.");
   return p;
 };
+const WANTED = {
+  around: (v: unknown) => oneOf(v, ["nature", "town", "either"], "What's around it"),
+  neighbors: (v: unknown) => oneOf(v, ["far", "fine"], "The neighbors"),
+  stairs: (v: unknown) => oneOf(v, ["few", "fine"], "The stairs"),
+  shower: (v: unknown) => oneOf(v, ["own", "fine"], "The shower"),
+};
+/** What's different at each stop there is, and only what's different. */
+function wantsAtStops(sent: unknown, everywhere: Wants, stops: Stop[]): NonNullable<Wants["at"]> {
+  const all = (sent && typeof sent === "object" ? sent : {}) as Record<string, Body | undefined>;
+  return Object.fromEntries(stops.flatMap(({ id }) => {
+    const w = all[id];
+    if (!w || typeof w !== "object") return [];
+    const said: StopWants = {};
+    if (w.around != null) said.around = WANTED.around(w.around);
+    if (w.neighbors != null) said.neighbors = WANTED.neighbors(w.neighbors);
+    if (w.stairs != null) said.stairs = WANTED.stairs(w.stairs);
+    if (w.shower != null) said.shower = WANTED.shower(w.shower);
+    const there = onlyDifferent(everywhere, said);
+    return Object.keys(there).length ? [[id, there]] : [];
+  }));
+}
+
 export function changePerson(db: DB, on: Me, id: string, b: Body) {
   const p = personIn(on, id);
   if (p.id !== on.me.id) planning(on);
@@ -273,14 +297,19 @@ export function changePerson(db: DB, on: Me, id: string, b: Body) {
   if ("wants" in b) {
     const w = (b.wants ?? {}) as Body;
     const wants: Wants = {
-      around: oneOf(w.around, ["nature", "town", "either"], "What's around it"),
-      neighbors: oneOf(w.neighbors, ["far", "fine"], "The neighbors"),
-      stairs: oneOf(w.stairs, ["few", "fine"], "The stairs"),
-      shower: oneOf(w.shower, ["own", "fine"], "The shower"),
+      around: WANTED.around(w.around), neighbors: WANTED.neighbors(w.neighbors), stairs: WANTED.stairs(w.stairs), shower: WANTED.shower(w.shower),
       more: text(w.more, "What else you want", 400),
     };
     const whose = answeringFor(db, on, { person: id });
+    // A page from before there were these sends nothing about stops, so what was said about those stays, unless a planner said it and now they're saying it themselves.
+    const before = p.wants && (whose.by || !p.wants_by) ? (JSON.parse(p.wants) as Wants).at : undefined;
+    const at = wantsAtStops("at" in w ? w.at : before, wants, stopsOf(db, on.trip.id));
+    if (Object.keys(at).length) wants.at = at;
     if (!db.prepare("UPDATE people SET wants = ?, wants_by = ? WHERE id = ? AND (? IS NULL OR wants IS NULL OR wants_by IS NOT NULL)").run(JSON.stringify(wants), whose.by, id, whose.by).changes) throw theyAnswered(whose);
+  }
+  if ("shownIn" in b) {
+    if (p.id !== on.me.id) throw new HttpError(403, "Everyone picks the currency they see the total in for themselves.");
+    db.prepare("UPDATE people SET shown_in = ? WHERE id = ?").run(oneOf(b.shownIn, CURRENCIES, "The currency"), id);
   }
   if ("planner" in b) {
     planning(on);
@@ -344,6 +373,7 @@ export function itemsOf(db: DB, tripId: string): Omit<Item, "talk">[] {
  * only to planners; links go only to planners; someone's own packing goes only to them; and how others answered a
  * question waits until you have, and what's said about a place until you've answered all of it (comments.ts). An answer a
  * planner gave for someone says so to everyone who's sent it, and isn't that person's own: it opens neither of those for them.
+ * A ticket for one person goes to them, whoever added it and the planners (`mayOpen`, shared/tickets.ts), and which currency someone sees goes to them.
  * Someone who isn't coming anymore only gets what they owe (`offView`), and nothing they said or were down for counts for anyone else.
  */
 export function tripView(db: DB, on: Me): TripView {
@@ -394,7 +424,7 @@ export function tripView(db: DB, on: Me): TripView {
     stays: all.map((s) => ({ ...s, answers: s.answers.filter((a) => sees(a.personId)) })), items, questions, travel: travelOf(db, trip.id), cars: carsOf(db, trip.id), packing, costs: costsOf(db, trip.id), planned: plannedOf(db, on), sent: sentOf(db, on),
     draftDays: trip.starts_on ? 0 : Math.max(trip.draft_days, ...items.map((i) => i.draftDay ?? 0)),
     ...(me.planner ? { token: trip.token, news: newsFor(db, on, all, dates), alerts: !on.person.no_alerts } : {}),
-    mine: mineOf(db, me.id), calendar: on.person.calendar,
+    mine: mineOf(db, me.id), calendar: on.person.calendar, shownIn: on.person.shown_in, tickets: ticketsOf(db, on, new Set(all.map((s) => s.id))),
   };
   return { ...view, changes: newFor(db, on, view) };
 }
@@ -462,7 +492,7 @@ export function saveItem(db: DB, on: Me, id: string | null, b: Body): string {
   });
   return made;
 }
-const itemIn = (db: DB, on: Me, id: string) => {
+export const itemIn = (db: DB, on: Me, id: string) => {
   const i = db.prepare("SELECT id, added_by, day, draft_day AS draftDay, status FROM items WHERE id = ? AND trip_id = ?").get(id, on.trip.id) as { id: string; added_by: string | null; day: string | null; draftDay: number | null; status: Item["status"] } | undefined;
   if (!i) throw new HttpError(404, "That isn't here anymore.");
   return i;

@@ -4,7 +4,7 @@ import { bodyLimit } from "hono/body-limit";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import type { DB } from "./db.ts";
 import { OAuthError, checkAuthorize, checkClient, exchange, registerClient, keyForAccessToken } from "./oauth.ts";
-import { mcpServer } from "./mcp.ts";
+import { type Asks, mcpServer } from "./mcp.ts";
 import type { Mail } from "./mail.ts";
 import { APP_NAME } from "../../shared/app.ts";
 
@@ -13,7 +13,7 @@ import { APP_NAME } from "../../shared/app.ts";
  * endpoint itself. None of it uses the cookie. The other half ("Allow", and the list of connections) is under /api in app.ts, behind the
  * same checks as the rest.
  */
-export function mountConnect(app: Hono, db: DB, opts: { https: boolean; now: () => Date; /** Where the app is, for a link in an email. */ url: string; mail: (m: Mail) => void }) {
+export function mountConnect(app: Hono, db: DB, opts: { https: boolean; now: () => Date; /** Where the app is, for a link in an email. */ url: string; mail: (m: Mail) => void } & Asks) {
   const { now, url, mail } = opts;
   // It calls itself by the address it was reached at, so putting it online needs no setting for this.
   const urlOf = (c: Context) => `${opts.https ? "https" : "http"}://${c.req.header("X-Forwarded-Host") ?? c.req.header("Host") ?? new URL(c.req.url).host}`;
@@ -101,7 +101,7 @@ export function mountConnect(app: Hono, db: DB, opts: { https: boolean; now: () 
       return c.json({ error: "invalid_token", error_description: `Connect ${APP_NAME} again.` }, 401, { "WWW-Authenticate": `Bearer resource_metadata="${urlOf(c)}/.well-known/oauth-protected-resource/mcp"` });
     }
     if (c.req.method !== "POST") return c.json({ jsonrpc: "2.0", error: { code: -32000, message: "Method not allowed." }, id: null }, 405, { Allow: "POST" });
-    const server = mcpServer(db, key, () => now().toISOString(), { url, mail });
+    const server = mcpServer(db, key, () => now().toISOString(), { url, mail, rates: opts.rates, places: opts.places });
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     await server.connect(transport);
     return transport.handleRequest(c.req.raw);

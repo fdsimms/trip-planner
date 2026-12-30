@@ -1,9 +1,13 @@
 import { useSawNews } from "../NewNews.tsx";
 import { wasText } from "../../../shared/changeWords.ts";
-import type { PlanDraft } from "../../../shared/sent.ts";
+import type { PlanDraft, SentIn } from "../../../shared/sent.ts";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { stillToBook } from "../../../shared/remind.ts";
 import { DayNote } from "../DayNote.tsx";
+import { PlaceField } from "../PlaceField.tsx";
+import type { Found } from "../../../shared/places.ts";
+import { AddTicket, KeepFiles, OpenTicket, TicketRows, worthKeeping } from "../Tickets.tsx";
+import { ticketsOn } from "../../../shared/tickets.ts";
 import { StopHeading, StopsHint } from "../Stops.tsx";
 import { STATUSES, STATUS_NAMES, WAYS, type Item, type ItemKind, type Status, type Stay } from "../../../shared/types.ts";
 import { dayRoute, isMapLink, placeFrom, pointOf } from "../../../shared/maps.ts";
@@ -122,20 +126,20 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now,
             <span className={`dot ${i.kind}`}><Icon name={i.kind} size={20} /></span>
             <span className="grow"><b>{i.title}</b><FlightLines item={i} />{i.lastDay && <span className="soft">{spanText(i, day)}</span>}{i.place && <span className="soft">{i.place}</span>}{onNow && wasText(trip.changes, i.id) && <span className="tag no">{wasText(trip.changes, i.id)}</span>}<StatusTag item={i} />{aboard && <span className="tag no">{duringText(aboard.kind)}</span>}{e.next && <span className="tag next">Next</span>}{needsBooking(i) && <span className="tag no">{bookText(i, today)}</span>}{needsBooking(i) && i.booker && <span className="soft">{bookerText(i, trip)}</span>}</span>
             {i.at && <time>{timeText(i.at)}</time>}
-          </button></li>
+          </button>{now && !e.done && <OpenTicket itemId={i.id} />}</li>
           ); }
           if (e.kind === "more") { const i = e.item; return (
           <li key={`more-${i.id}`}><button type="button" className={`line ${i.status}`} onClick={() => setOpen(i.id)}>
             <span className={`dot ${i.kind}`}><Icon name={i.kind} size={20} /></span>
             <span className="grow"><b>{i.title}</b><span className="soft">{spanText(i, day)}</span><StatusTag item={i} /></span>
-          </button></li>
+          </button>{now && <OpenTicket itemId={i.id} />}</li>
           ); }
           if (e.kind === "land") { const i = e.item; return (
           <li key={`land-${i.id}`} className={state}><button type="button" className={`line ${i.status}`} onClick={() => setOpen(i.id)}>
             <span className={`dot ${i.kind}`}><Icon name={i.kind} size={20} /></span>
             <span className="grow"><b>{i.to ? `${arrivesWord(i.kind)} in ${i.to}` : arrivesWord(i.kind)}</b><span className="soft">{i.title}</span><StatusTag item={i} />{e.next && <span className="tag next">Next</span>}</span>
             {i.until && <time>{timeText(i.until)}</time>}
-          </button></li>
+          </button>{now && !e.done && !rows.some((r) => r.kind === "item" && r.item === i && !r.done) && <OpenTicket itemId={i.id} />}</li>
           ); }
           if (e.kind === "way") { const w = e.own; return (
           <li key={w.way} className={state}><a className="line" href={`#/t/${trip.id}/travel`}>
@@ -184,7 +188,8 @@ export function ItemSheet({ item, onClose }: { item: Item; onClose: () => void }
   const [moving, setMoving] = useState(false);
   // Looking at it is what clears it, so it's kept from when this was opened.
   const [was] = useState(() => wasText(trip.changes, item.id));
-  useSawNews([item.id]);
+  const papers = ticketsOn(trip, { itemId: item.id }), tickets = papers.length;
+  useSawNews([item.id, ...papers.map((t) => t.id)]);
   if (editing) return <ItemForm item={item} day={item.day} draft={item.draftDay} onClose={() => setEditing(false)} />;
   if (moving) return <MoveDay item={item} onClose={() => setMoving(false)} />;
   const mine = planner || (isIdea(item) && item.addedBy === me.id), at = pointOf(item);
@@ -193,11 +198,13 @@ export function ItemSheet({ item, onClose }: { item: Item; onClose: () => void }
       <div>{item.day && <p><b>{weekdayText(item.day)}</b></p>}{item.lastDay && <p>{spanText(item, item.day!)}</p>}{item.draftDay && <p><b>Day {item.draftDay}</b></p>}{isTravel(item.kind) ? <FlightLines item={item} leaves block /> : item.at && <p>{timeText(item.at)}{item.until && !item.lastDay ? ` to ${timeText(item.until)}` : ""}</p>}{item.driveMinutes ? <p>{driveText(item.driveMinutes)} of driving</p> : null}<StatusTag item={item} /></div>
       {was && <p><span className="tag no">{was}</span></p>}
       {stillToBook(item, there.day) && <BookIt item={item} />}
+      {tickets > 0 && <section className="stack tight"><h2>Tickets</h2><TicketRows on={{ itemId: item.id }} /><AddTicket on={{ itemId: item.id }} label="Add a ticket or PDF" /></section>}
       {item.note && <p className="pre">{item.note}</p>}
       {item.confirmation && <p>Confirmation number<br /><b className="code">{item.confirmation}</b></p>}
       {at && <div className="stack tight">{item.place && <p>{item.place}</p>}<div className="row"><a className="btn" href={isMapLink(item.url) ? item.url : mapOf(item.place)} target="_blank" rel="noreferrer">See it on a map</a><a className="btn" href={directions(at)} target="_blank" rel="noreferrer">Directions</a></div></div>}
       {item.url && !(at && isMapLink(item.url)) && <a href={item.url} target="_blank" rel="noreferrer">Open {site(item.url)}</a>}
       <Coming item={item} />
+      {!tickets && !isIdea(item) && <AddTicket on={{ itemId: item.id }} label="Add a ticket or PDF" kind="ghost" />}
       {planner && trip.people.length > 1 && <ForOthers item={item} />}
       {isIdea(item) && item.addedBy && <p className="soft">{nameOf(trip, item.addedBy)}'s idea</p>}
       <Comments talk={item.talk} about={{ itemId: item.id }} placeholder="e.g. mornings are better" />
@@ -235,7 +242,7 @@ function ForOthers({ item }: { item: Item }) {
 }
 
 /** What an added thing came from: an email that was sent in, and what was read from it, when anything was. */
-export interface FromEmail { id: string; by: string; start?: PlanDraft }
+export interface FromEmail { id: string; by: string; files: SentIn["files"]; start?: PlanDraft }
 
 /** Adds something, or changes it. With no day it's an idea. */
 export function ItemForm({ item, day, draft, kind: first = "do", leg: asked, from, onClose }: { item?: Item; day: string | null; draft?: number | null; /** What a new one starts as. */ kind?: ItemKind; /** The leg it's being added for. */ leg?: Leg; from?: FromEmail; onClose: () => void }) {
@@ -264,6 +271,7 @@ export function ItemForm({ item, day, draft, kind: first = "do", leg: asked, fro
   const [later, setLater] = useState<number | null>(item ? endsAfter(item) : (from?.start?.daysLater ?? null));
   const [more, setMore] = useState(!!(was?.url || was?.confirmation || item?.driveMinutes || was?.until));
   const [who, setWho] = useState(from?.start?.people ?? []);
+  const [keep, setKeep] = useState(() => worthKeeping(from?.files ?? []));
   const said = from?.start?.day;
   const outside = said && trip.startsOn && trip.endsOn && (said < trip.startsOn || said > trip.endsOn) ? said : null;
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
@@ -274,6 +282,10 @@ export function ItemForm({ item, day, draft, kind: first = "do", leg: asked, fro
     setMore(true);
     if (!f.title || k === "title") setNamed(true);
     setF({ ...f, url: found.url, title: (k === "title" ? "" : f.title) || found.name, place: (k === "place" ? "" : f.place) || found.address });
+  };
+  const found = (at: Found) => {
+    if (!f.title && at.named) setNamed(true);
+    setF({ ...f, place: at.whole, title: f.title || (at.named ? at.name : "") });
   };
   const idea = !f.day && !f.draft;
   // Without dates a planner places things by the draft's day instead.
@@ -288,9 +300,9 @@ export function ItemForm({ item, day, draft, kind: first = "do", leg: asked, fro
     ...(trip.startsOn ? {} : { draftDay: draftDay ? Number(draftDay) : null }),
   };
   const [opened] = useOpened(body);
-  const [, edited] = useOpened({ f, later, who });
+  const [, edited] = useOpened({ f, later, who, keep });
   const save = async () => {
-    const sent = from && { sent: { id: from.id, draft: from.start?.id }, who };
+    const sent = from && { sent: { id: from.id, draft: from.start?.id, keep }, who };
     if (await act(item ? "PATCH" : "POST", item ? `/items/${item.id}` : "/items", item ? changed(opened, body, [["day", "lastDay", "draftDay"], ["at", "until", "daysLater"]]) : { ...body, ...sent }, item ? "Saved" : "Added")) onClose();
   };
   const booked = isTravel(f.kind) || f.kind === "car";
@@ -320,7 +332,7 @@ export function ItemForm({ item, day, draft, kind: first = "do", leg: asked, fro
       {planner && !idea && <div className="firmness"><Choice label="How firm is it?" value={f.status} options={STATUSES.map((s) => [s, STATUS_NAMES[s]] as const)} onChange={(status) => setF({ ...f, status })} /></div>}
       {planner && f.kind !== "drive" && <Choice label="Does it need booking?" value={f.book ? "yes" : "no"} options={[["no", "No, or it's booked"], ["yes", "Still to book"]]} onChange={(v) => setF({ ...f, book: v === "yes" })} />}
       {planner && f.book && f.kind !== "drive" && <Field label="Book it by" type="date" optional value={f.bookBy} onChange={set("bookBy")} />}
-      <Field label="Where" optional value={f.place} onChange={paste("place")} placeholder="e.g. Blue Door Bakery, Gull Cove" hint={isMapLink(f.url) && !f.place ? "The map link is saved. It doesn't say the name, so type it here too." : "A name and a town, or an address. You can paste a link from a maps app too."} />
+      <PlaceField label="Where" optional day={f.day} value={f.place} onType={paste("place")} onPick={found} placeholder="e.g. Blue Door Bakery, Gull Cove" hint={isMapLink(f.url) && !f.place ? "The map link is saved. It doesn't say the name, so type it here too." : "A name and a town, or an address. You can paste a link from a maps app too."} />
       <Field label="Note" area optional value={f.note} onChange={set("note")} placeholder="e.g. Bring a warm coat" />
       {more || booked ? <>
         {!idea && <Field label="Confirmation number" optional value={f.confirmation} onChange={set("confirmation")} placeholder="e.g. AB12CD" />}
@@ -329,8 +341,9 @@ export function ItemForm({ item, day, draft, kind: first = "do", leg: asked, fro
       </> : <Btn kind="ghost" onClick={() => setMore(true)}>{idea ? "Add a link" : "Add a link, a confirmation number or driving time"}</Btn>}
       {outside && <p className="note">The email says {dayText(outside)}, which isn't one of the trip's days.</p>}
       {from && <div className="field" role="group" aria-label="Who's on it?"><span className="label">Who's on it?</span><div className="choice wrap">{trip.people.map((p) => <button type="button" key={p.id} aria-pressed={who.includes(p.id)} onClick={() => setWho(who.includes(p.id) ? who.filter((x) => x !== p.id) : [...who, p.id])}>{p.name}</button>)}</div></div>}
+      {from && <KeepFiles files={from.files} kept={keep} onChange={setKeep} who={who.length === 1 ? who[0] : null} />}
       <Btn kind="main" onClick={save}>{item ? "Save" : from ? (idea ? "Add to Ideas" : "Add to the plan") : "Add"}</Btn>
-      {item && <Remove label="Delete it" sure={`Delete "${item.title}" for everyone?`} onRemove={async () => { if (await act("DELETE", `/items/${item.id}`, undefined, "Deleted")) onClose(); }} />}
+      {item && <Remove label="Delete it" sure={`Delete "${item.title}"${ticketsOn(trip, { itemId: item.id }).length ? " and its tickets" : ""} for everyone?`} onRemove={async () => { if (await act("DELETE", `/items/${item.id}`, undefined, "Deleted")) onClose(); }} />}
     </Sheet>
   );
 }

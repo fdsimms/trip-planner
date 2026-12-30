@@ -6,7 +6,7 @@ import { go, nameOf, useTrip } from "../ctx.ts";
 import { Btn, Head, Icon, type IconName, Nothing } from "../ui.tsx";
 import { useUnsaved } from "../unsaved.ts";
 
-const ICON: Record<Change["kind"], IconName> = { room: "houses", car: "car", bring: "more", book: "days", plan: "days", cost: "houses", planned: "more" };
+const ICON: Record<Change["kind"], IconName> = { room: "houses", car: "car", bring: "more", book: "days", plan: "days", ticket: "file", cost: "houses", planned: "more" };
 
 /**
  * For a planner: taking someone who isn't coming anymore off the trip. Each cost they have a part in is asked about by itself (the owner's choice,

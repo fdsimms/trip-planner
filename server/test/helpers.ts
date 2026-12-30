@@ -1,5 +1,5 @@
 import { openDb } from "../src/db.ts";
-import { createApp } from "../src/app.ts";
+import { createApp, type Config } from "../src/app.ts";
 import type { Mail } from "../src/mail.ts";
 import type { Part, Stay, TripView } from "../../shared/types.ts";
 
@@ -7,16 +7,16 @@ export const HOST = "https://trips.example.com";
 export const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 
 /** The real app over a database in memory. `browser` is one phone or computer with its own cookies. */
-export function setup(starters: string[] = [], send?: (m: Mail) => Promise<unknown>) {
+export function setup(starters: string[] = [], send?: (m: Mail) => Promise<unknown>, more: Partial<Pick<Config, "places" | "rates" | "inbox">> = {}) {
   const db = openDb(":memory:");
   const clock = { now: new Date(2027, 2, 1, 12) };
   const mail: Mail[] = [];
-  const app = createApp(db, { starters, url: HOST, send: send ?? (async (m) => mail.push(m)), secureCookies: true, now: () => clock.now });
+  const app = createApp(db, { starters, url: HOST, send: send ?? (async (m) => mail.push(m)), secureCookies: true, now: () => clock.now, ...more });
   const browser = () => {
     let cookie = "";
     const raw = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
-      const bytes = body instanceof Uint8Array;
-      const res = await app.request(`${HOST}/api${path}`, { method, headers: { Host: "trips.example.com", Origin: HOST, Cookie: cookie, "Content-Type": bytes ? "image/png" : "application/json", ...headers }, body: body === undefined ? undefined : bytes ? (body as unknown as BodyInit) : JSON.stringify(body) });
+      const bytes = body instanceof Uint8Array, form = body instanceof FormData;
+      const res = await app.request(`${HOST}/api${path}`, { method, headers: { Host: "trips.example.com", Origin: HOST, Cookie: cookie, ...(form ? {} : { "Content-Type": bytes ? "image/png" : "application/json" }), ...headers }, body: body === undefined ? undefined : bytes || form ? (body as unknown as BodyInit) : JSON.stringify(body) });
       const set = res.headers.get("Set-Cookie");
       if (set) cookie = set.split(";")[0];
       return res;
@@ -40,8 +40,8 @@ export function setup(starters: string[] = [], send?: (m: Mail) => Promise<unkno
 export type Browser = ReturnType<ReturnType<typeof setup>["browser"]>;
 
 /** A trip planned by Robin, with Pat and Lee on it, each in a browser of their own. */
-export async function trip() {
-  const s = setup();
+export async function trip(more?: Parameters<typeof setup>[2]) {
+  const s = setup([], undefined, more);
   const robin = s.browser();
   const { id } = await robin.ok("POST", "/trips", { title: "The coast", startsOn: "2027-07-10", endsOn: "2027-07-17", name: "Robin", others: ["Pat", "Lee"] });
   const T = `/trips/${id}`;

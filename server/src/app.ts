@@ -23,6 +23,10 @@ import { problemMails, sawNews } from "./news.ts";
 import { allChanges, toldGroup, tracked } from "./changes.ts";
 import { adding, addressOf, fileOf, type Inbox, receive, removeSent } from "./inbox.ts";
 import { signed } from "./resendInbox.ts";
+import { addTicket, changeTicket, removeTicket, ticketFile, TOO_BIG } from "./tickets.ts";
+import { type FindPlaces, placeFinder } from "./places.ts";
+import { type GetRates, ratesOn } from "./lookups.ts";
+import { MAX_TICKET } from "../../shared/tickets.ts";
 import { addTodo, checkTodo, connectedTrip, forgetConnected, removeTodo, saveConnected } from "./todos.ts";
 import { putBack, sayLeaving, takeOff } from "./off.ts";
 import { dayKey } from "../../shared/dates.ts";
@@ -39,6 +43,10 @@ export interface Config {
   now: () => Date;
   /** Sending things in by email (inbox.ts). Left out until it's set up, and then nothing offers it. */
   inbox?: Inbox;
+  /** Suggests places while somebody types (places.ts). Left out until it's set up, and then nothing offers it. */
+  places?: FindPlaces;
+  /** Today's exchange rates, for the rough total on Costs. Without any, each currency is added up by itself. */
+  rates?: GetRates;
 }
 const COOKIE = "trip_key";
 
@@ -65,7 +73,9 @@ export function createApp(db: DB, cfg: Config) {
     if (c.req.method !== "GET" && origin && (URL.canParse(origin) ? new URL(origin).host : "") !== (c.req.header("X-Forwarded-Host") ?? c.req.header("Host") ?? new URL(c.req.url).host)) throw new HttpError(403, "That didn't come from this app.");
     await next();
   });
-  api.use("*", bodyLimit({ maxSize: MAX_PHOTO + 1000, onError: () => { throw new HttpError(413, "That's too big to send."); } }));
+  const upTo = (most: number, said: string) => bodyLimit({ maxSize: most, onError: () => { throw new HttpError(413, said); } });
+  const small = upTo(MAX_PHOTO + 1000, "That's too big to send."), forTickets = upTo(MAX_TICKET + 5000, TOO_BIG);
+  api.use("*", (c, next) => (/\/trips\/[^/]+\/tickets$/.test(c.req.path) ? forTickets : small)(c, next));
 
   const key = (c: Context) => getCookie(c, COOKIE);
   const newKey = (c: Context) => {
@@ -85,7 +95,7 @@ export function createApp(db: DB, cfg: Config) {
   const onOrOff = (c: Context) => T.onTrip(db, key(c), c.req.param("trip")!, "allow");
   /** Sends an email without making anyone wait for it. */
   const mailLater = (m: Mail) => void cfg.send(m).catch((e) => console.error(e));
-  const view = (o: T.Me) => ({ ...T.tripView(db, o), sendsIn: !!cfg.inbox });
+  const view = (o: T.Me) => ({ ...T.tripView(db, o), sendsIn: !!cfg.inbox, findsPlaces: !!cfg.places });
   /** A change to a trip, answered with the trip as it is now, so the screen always shows what was saved. */
   const change = (fn: (on: T.Me, b: Body, c: Context) => unknown, who = on) => async (c: Context) => {
     who(c);
@@ -94,6 +104,11 @@ export function createApp(db: DB, cfg: Config) {
     return c.json(view(who(c)));
   };
   const id = (c: Context) => c.req.param("id")!;
+  const sendFile = (c: Context, f: { name: string; type: string; bytes: Uint8Array }, headers: Record<string, string> = {}) =>
+    c.body(new Uint8Array(f.bytes), 200, { "Content-Type": f.type, "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(f.name)}`, "X-Content-Type-Options": "nosniff", ...headers });
+  /** Who something that was sent in is for, when it's one person: then what came with it is only theirs. */
+  const onlyOne = (who: unknown) => (Array.isArray(who) && who.length === 1 ? String(who[0]) : null);
+  const findPlaces = cfg.places && placeFinder(db, cfg.places), rates = ratesOn(db, cfg.rates);
 
   api.get("/trips", (c) => { const k = key(c); return c.json({ trips: T.tripsFor(db, k), email: (k && accountOf(db, sha256(k))?.email) || null, asks: cfg.starters.length > 0 } satisfies Front); });
   api.post("/trips", async (c) => {
@@ -154,8 +169,8 @@ export function createApp(db: DB, cfg: Config) {
   api.post("/trips/:trip/people/:id/link", change((o, _, c) => T.freshLink(db, key(c)!, o, id(c))));
 
   const ids = (o: T.Me) => new Set(o.people.map((p) => p.id));
-  api.post("/trips/:trip/stays", async (c) => { const o = T.planning(on(c)); const b = await body(c); const made = tracked(db, o, at(), () => adding(db, o, b.sent, () => saveStay(db, o.trip.id, null, b, ids(o), at()))); return c.json({ made, trip: view(on(c)) }); });
-  api.patch("/trips/:trip/stays/:id", change((o, b, c) => adding(db, T.planning(o), b.sent, () => saveStay(db, o.trip.id, id(c), b, ids(o), at()))));
+  api.post("/trips/:trip/stays", async (c) => { const o = T.planning(on(c)); const b = await body(c); const made = tracked(db, o, at(), () => adding(db, o, b.sent, "stay", null, () => saveStay(db, o.trip.id, null, b, ids(o), at()))); return c.json({ made, trip: view(on(c)) }); });
+  api.patch("/trips/:trip/stays/:id", change((o, b, c) => adding(db, T.planning(o), b.sent, "stay", null, () => saveStay(db, o.trip.id, id(c), b, ids(o), at()))));
   api.delete("/trips/:trip/stays/:id", change((o, _, c) => removeStay(db, T.planning(o).trip.id, id(c))));
   api.put("/trips/:trip/stays/:id/answers", change((o, b, c) => {
     const when = at(), { part, whose } = saveAnswer(db, o, id(c), b, when);
@@ -179,14 +194,36 @@ export function createApp(db: DB, cfg: Config) {
   api.get("/trips/:trip/photos/:id", (c) => { const p = photo(on(c), id(c)); return c.body(new Uint8Array(p.bytes), 200, { "Content-Type": p.type, "Cache-Control": "private, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff" }); });
   api.delete("/trips/:trip/photos/:id", change((o, _, c) => removePhoto(db, T.planning(o).trip.id, id(c))));
 
+  // A form and not JSON, because the file comes with what it's for.
+  api.post("/trips/:trip/tickets", async (c) => {
+    const o = on(c), form = await c.req.formData().catch(() => null), file = form?.get("file");
+    if (!form || !(file instanceof File)) throw new HttpError(400, "Pick a PDF or a picture first.");
+    const b = Object.fromEntries(["item", "stay", "person", "title"].map((k) => [k, form.get(k) ?? undefined])), bytes = Buffer.from(await file.arrayBuffer());
+    tracked(db, o, at(), () => void addTicket(db, o, b, { name: file.name, bytes }));
+    return c.json(view(on(c)));
+  });
+  api.patch("/trips/:trip/tickets/:id", change((o, b, c) => changeTicket(db, o, id(c), b)));
+  api.delete("/trips/:trip/tickets/:id", change((o, _, c) => removeTicket(db, o, id(c))));
+  // Like a picture, a file never changes under its id, so a phone keeps it.
+  api.get("/trips/:trip/tickets/:id", (c) => sendFile(c, ticketFile(db, on(c), id(c)), { "Cache-Control": "private, max-age=31536000, immutable" }));
+
+  // A POST, so that what's typed isn't in an address, and no phone keeps the answer.
+  api.post("/trips/:trip/places", async (c) => {
+    const o = on(c), b = await body(c);
+    if (!findPlaces) throw new HttpError(404, "Looking for places isn't set up here.");
+    return c.json({ places: await findPlaces(o, b, cfg.now()) });
+  });
+  api.get("/rates", async (c) => c.json({ rates: await rates(cfg.now()) }));
+
   // Something sent in by email is a planner's to add, idea or not.
   api.put("/trips/:trip/days/:day", change((o, b, c) => S.setDayNote(db, T.planning(o), c.req.param("day")!, b)));
   api.post("/trips/:trip/stops", change((o, b) => void S.saveStop(db, T.planning(o), null, b)));
   api.patch("/trips/:trip/stops/:id", change((o, b, c) => void S.saveStop(db, T.planning(o), id(c), b)));
   api.delete("/trips/:trip/stops/:id", change((o, _, c) => S.removeStop(db, T.planning(o), id(c))));
-  api.post("/trips/:trip/items", change((o, b) => adding(db, b.sent ? T.planning(o) : o, b.sent, () => {
+  api.post("/trips/:trip/items", change((o, b) => adding(db, b.sent ? T.planning(o) : o, b.sent, "item", onlyOne(b.who), () => {
     const made = T.saveItem(db, o, null, b);
     if (b.sent && Array.isArray(b.who)) for (const person of b.who) T.setComing(db, o, made, { person, coming: true });
+    return made;
   })));
   api.patch("/trips/:trip/items/:id", change((o, b, c) => T.saveItem(db, o, id(c), b)));
   api.delete("/trips/:trip/items/:id", change((o, _, c) => T.removeItem(db, o, id(c))));
@@ -228,10 +265,7 @@ export function createApp(db: DB, cfg: Config) {
     return c.body(card, 200, { "Content-Type": "text/vcard; charset=utf-8", "Content-Disposition": `attachment; filename="${APP_NAME}.vcf"` });
   });
   api.delete("/trips/:trip/sent/:id", change((o, _, c) => removeSent(db, o, id(c), c.req.query("draft"))));
-  api.get("/trips/:trip/sent-files/:id", (c) => {
-    const f = fileOf(db, on(c), id(c));
-    return c.body(new Uint8Array(f.bytes), 200, { "Content-Type": f.type, "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(f.name)}`, "X-Content-Type-Options": "nosniff" });
-  });
+  api.get("/trips/:trip/sent-files/:id", (c) => sendFile(c, fileOf(db, on(c), id(c))));
   api.post("/trips/:trip/todos", change((o, b) => addTodo(db, o, b)));
   api.patch("/trips/:trip/todos/:id", change((o, b, c) => checkTodo(db, o, id(c), b)));
   api.delete("/trips/:trip/todos/:id", change((o, _, c) => removeTodo(db, o, id(c))));
@@ -277,7 +311,7 @@ export function createApp(db: DB, cfg: Config) {
     void reading.catch((e) => console.error(e));
     return c.text("ok");
   });
-  mountConnect(app, db, { https: cfg.secureCookies, now: cfg.now, url: cfg.url, mail: mailLater });
+  mountConnect(app, db, { https: cfg.secureCookies, now: cfg.now, url: cfg.url, mail: mailLater, rates, places: findPlaces });
   app.get("/health", (c) => c.text("ok"));
   return app;
 }

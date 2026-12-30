@@ -183,6 +183,7 @@ li.line > .grow:has(+ .round:last-child) { min-width: 0; }
 .firmness .choice { grid-template-columns: repeat(2, minmax(0, 1fr)); } a.line.soft { color: var(--soft); }
 .card { border: 1px solid var(--line); border-radius: var(--box); padding: var(--s3) var(--s4) var(--s4); } .cards { display: grid; gap: var(--s4); grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); align-items: start; }
 .note { border-radius: var(--r); padding: var(--s3) var(--s4); background: var(--gray); display: grid; gap: var(--s2); } p.note { display: block; }
+.note > .line { min-height: 0; padding: 0; align-items: baseline; gap: 0 var(--s3); } .note > .line > :last-child { white-space: nowrap; }
 .note .big { font: 800 var(--title) var(--head); line-height: 1.15; }
 .note.off { background: var(--flag); } .note.good { background: var(--good); }
 .comment { display: flex; gap: var(--s3); align-items: start; } .comment .btn.ghost { min-height: 44px; }
@@ -201,6 +202,11 @@ li.line > .grow:has(+ .round:last-child) { min-width: 0; }
 .riders { display: flex; align-items: center; gap: var(--s2); margin-top: var(--s1); font-size: var(--small); color: var(--soft); }
 .day time { flex: none; font-variant-numeric: tabular-nums; }
 .day > .note { margin-bottom: var(--s2); }
+.found > .credit { display: flex; flex-wrap: wrap; gap: 0 var(--s4); padding-block: var(--s2); font-size: var(--small); } .found .credit a { color: inherit; }
+.under-row { padding: 0 0 var(--s4) calc(38px + var(--s3)); }
+/* A ticket, on white like paper whatever the screen is, so that a code on it can be read. */
+.the-ticket { display: grid; gap: var(--s2); } .the-ticket > * { display: block; width: 100%; height: auto; background: #fff; border: 1px solid var(--line); border-radius: var(--r); }
+.file-name { overflow-wrap: anywhere; }
 .dot { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--gray); color: var(--ink); }
 .dot.do { background: #5d8f7b; color: #fff; } .dot.eat { background: #e58a3c; color: #13262d; } .dot.drive, .dot.car { background: #2f7f9b; color: #fff; } .dot.flight, .dot.train, .dot.bus, .dot.boat { background: #c23b2a; color: #fff; } .dot.sleep { background: #13262d; color: #ffd75e; }
 

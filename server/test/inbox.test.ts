@@ -109,6 +109,22 @@ describe("sending things in", () => {
     expect((await s.view(s.robin)).items).toHaveLength(1);
   });
 
+  it("keeps the files that are picked with what was added, for whoever it's for, and deletes the rest", async () => {
+    const s = await setup(), bytes = new TextEncoder().encode("%PDF-1.7 made up");
+    await s.deliver("e1", { files: [{ name: "boarding_pass-pat.pdf", type: "application/pdf", bytes }, { name: "logo.png", type: "image/png", bytes }, { name: "photo.heic", type: "image/heic", bytes }] });
+    const [sent] = (await s.view(s.robin)).sent!, [pass, , photo] = sent.files;
+    const add = (who: string[], keep: string[]) => s.robin.call("POST", `${s.T}/items`, { kind: "flight", title: "Fly to Gull Cove", day: "2027-07-10", sent: { id: sent.id, draft: sent.drafts[0].id, keep }, who });
+    const { items, tickets } = (await add([s.people[1].id], [pass.id, photo.id, "somebody else's"])).json as TripView;
+    expect(tickets).toEqual([expect.objectContaining({ title: "boarding pass pat", name: "boarding_pass-pat.pdf", type: "application/pdf", personId: s.people[1].id, itemId: items[0].id })]);
+    const file = await s.pat.raw("GET", `${s.T}/tickets/${tickets![0].id}`);
+    expect(new Uint8Array(await file.arrayBuffer())).toEqual(bytes);
+    expect((await s.view(s.lee)).tickets).toEqual([]);
+    expect(s.db.prepare("SELECT COUNT(*) AS n FROM sent_files").get()).toEqual({ n: 0 });
+    // The email is dealt with, so nothing more comes out of it.
+    expect((await add([], [pass.id])).status).toBe(409);
+    expect((await s.view(s.robin)).tickets).toHaveLength(1);
+  });
+
   it("stays waiting when it can't be saved", async () => {
     const s = await setup();
     await s.deliver("e1");

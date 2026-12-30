@@ -12,7 +12,7 @@ Everyone else opens a link: no password, nothing to install, and an email addres
   mountains, beach, city, lake and woods, or desert.
 - **Stays** are looked at one part at a time: what's around it, your bedroom, stairs and showers, what's nearby, what it costs. Each part
   gets its own answer. What you said you want is checked against every house, and what nobody knows is said out loud.
-  If a part changes after you answered, you're asked again.
+  If a part changes after you answered, you're asked again. What you want can be different at one stop: a place is checked against what you said for the stop it's at.
 - **People who don't use the app.** A planner marks someone as not using it (More, Who's coming), asks them, and answers for them on one page: which dates work, the open
   questions, what they want in a place, and each place one part at a time. A planner can do this for anyone who hasn't answered. Everyone sees who gave the answer,
   and someone's own answer always replaces it. A child isn't asked anything, and is only in a cost that somebody adds them to.
@@ -33,6 +33,11 @@ Everyone else opens a link: no password, nothing to install, and an email addres
 - **Days** is the plan, with a note on any day, things that run over several days, and named stops for a trip that moves around: flights, trains, buses, boats, the car, drives, meals and things to do, with times, directions and confirmation numbers. It goes into any
   calendar app as a file, or by a link of your own that the calendar checks for changes. The link leaves out door codes and confirmation numbers, and can be turned off.
   A planner can move something to another day with one tap, and a day with a few places on it opens in Google Maps as one route.
+- **Tickets and PDFs** go on the flight, tour or booked place they're for: a boarding pass, a booking, a parking pass. Each is for everyone or for one person, and one person's opens
+  only for them, for whoever added it and for planners. Yours are saved on your phone when you open the trip, so they open with no signal. On the day, Today has a button that opens
+  yours. A PDF in a forwarded booking email can stay with what's added from it. Claude sees what a ticket is called and can't open it, and calendars and printed plans leave them out.
+- **Finding a place by name.** Typing under "Where", or a place to stay's address, suggests places near where you'll be that day. Picking one fills in its address and
+  its name. Anything can still be typed, or a map link pasted. This needs a key (see "Finding places by name").
 - **Comments** go on a place to stay, and on anything on the plan or in Ideas. Whoever is staying somewhere sees what was said about it once they've
   answered all five parts. Home lists the ones you haven't seen.
 - **Printing** (on Days, its draft included, and on Lists, in a browser) puts your own plan on paper, in full or as a short list of times and names, and a packing and shopping
@@ -56,7 +61,8 @@ Everyone else opens a link: no password, nothing to install, and an email addres
   Someone added by mistake, who isn't part of anything, is just deleted.
 - **Splitting between places.** A planner says who's staying at a place when it isn't everyone. Its price is shared by them, only they answer about it, and each person's days show their own.
 - **Arriving late or leaving early.** You, or a planner, say which days you're there. Your days and places follow, and a price is split night by night among whoever is there.
-- **Money** can be in any of 34 currencies (`CURRENCY_NAMES`, `shared/types.ts`). A planner picks the trip's under More, Trip settings, and each is totaled by itself.
+- **Money** can be in any of 34 currencies (`CURRENCY_NAMES`, `shared/types.ts`). A planner picks the trip's under More, Trip settings. What people owe each other stays in the currency
+  it was paid in. The top of Costs has one rough total of what the trip comes to, paid and planned, in the currency you pick, with how it adds up and the day the exchange rates are from.
 - **A cost** is split the same each, or some people's amounts are typed and everyone else shares the rest. Money that came back, such as a cancelled ferry, is added the same way
   and shared by the people it's for.
 - **Part of a price**, such as a deposit, can be added to a booked place or to something planned. What's left stays under Planned until it's paid.
@@ -67,7 +73,7 @@ Everyone else opens a link: no password, nothing to install, and an email addres
   house from its listing, say what's left to do and draft reminders, as whoever connected it. It can do what that person can in the app, saying
   which dates work, a planner's calls, and answers from someone a planner has asked included. It can't answer about a house or see anyone's link.
 
-With no signal, the last copy of the trip and the pictures you've seen still open. A line at the top says when that copy is from. You can check off the lists, add to them, add a cost, say
+With no signal, the last copy of the trip, your tickets and the pictures you've seen still open. A line at the top says when that copy is from. You can check off the lists, add to them, add a cost, say
 you're in for something or how you're getting there, and get in or out of a car. It's sent once there's a connection. If a car has filled up
 by then, you're told. Other changes need one.
 
@@ -144,6 +150,21 @@ PDF to. What arrives is read with Claude and waits for a planner to check it. Un
 What's forwarded goes to Resend and to Anthropic, and is billed by them. Each address has at most 30 emails a day read, and the whole app at most 50.
 The text and attachments are deleted from the app once they're added or removed.
 
+## Finding places by name
+
+Optional. Suggestions come from [Geoapify](https://www.geoapify.com), which looks in OpenStreetMap. Until there's a key, the app doesn't suggest anything.
+
+1. Make a free account at [myprojects.geoapify.com](https://myprojects.geoapify.com), add a project and copy its API key. The free plan needs no card and has 3,000 searches a day.
+2. Set it:
+
+   ```bash
+   fly secrets set GEOAPIFY_KEY="..."
+   ```
+
+The server does the asking. Geoapify gets what's typed, the names of the trip's stops or towns, and where people are that day to within a kilometer. It's never told who's typing or which trip it's for.
+
+Exchange rates come from [Frankfurter](https://frankfurter.dev) with nothing to set up. It's only asked for the day's rates.
+
 ## How it's built
 
 `shared/` is the rules and the words both sides use, `server/` is Hono over SQLite, and `web/` is React with no router or state library.
@@ -161,6 +182,10 @@ changes a trip has to remember to say so. What counts as a change, when several 
 Everyone has their own link, which signs in any phone or computer that opens it. The group's link asks which name is
 yours, and never offers a planner's. A planner stays themselves whoever's link they open, since they send everyone's. A link's secret is after the `#`, so browsers don't send it in an address or tell other sites, and it's taken out of the address
 once it's used. Replacing someone's link (More, Who's coming, their name) stops the old one, takes the person's email off the trip and signs out whoever used it.
+
+**Tickets are kept in the database**, and in its copies, like pictures of houses. `mayOpen` (`shared/tickets.ts`) is who can open one, which the server checks each time. A PDF is
+drawn in the app by [pdf.js](https://mozilla.github.io/pdf.js/) (`web/src/pdf.ts`), because an app on a Home Screen has no way back from one that the phone opens. That's loaded only
+when there's one to draw. `web/src/carried.ts` saves them on the phone.
 
 **Claude connects over MCP** at `/mcp`, with OAuth (`server/src/connect.ts`, `oauth.ts`; the tools are `mcp.ts`). A connection is one more device that has
 opened someone's link, or signed in as them, with a key of its own, so it sees and changes what they can, and a new link cuts it off too.

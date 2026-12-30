@@ -19,10 +19,11 @@ function keep(path: string, res: Response) {
 }
 
 export async function api<T>(method: string, path: string, body?: unknown, wait?: number): Promise<T> {
-  const picture = body instanceof Blob;
+  // A picture goes by itself, and a file with what it's for goes as a form. Neither is JSON.
+  const asIs = body instanceof Blob || body instanceof FormData;
   let res: Response;
   try {
-    res = await fetch(`/api${path}`, { method, signal: wait ? AbortSignal.timeout(wait) : undefined, headers: body === undefined || picture ? {} : { "Content-Type": "application/json" }, body: body === undefined ? undefined : picture ? body : JSON.stringify(body) });
+    res = await fetch(`/api${path}`, { method, signal: wait ? AbortSignal.timeout(wait) : undefined, headers: body === undefined || asIs ? {} : { "Content-Type": "application/json" }, body: body === undefined ? undefined : asIs ? body : JSON.stringify(body) });
   } catch {
     throw new ApiError(0, method === "GET" || OPENS.test(path) ? "Couldn't connect. Check your internet and try again." : "You're offline, so that wasn't saved. Try again when you have a signal.");
   }

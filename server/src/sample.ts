@@ -17,12 +17,21 @@ const app = createApp(openDb(path), { starters: [], url: "", send: async () => {
 function browser() {
   let cookie = "";
   return async (method: string, p: string, body?: unknown): Promise<any> => {
-    const res = await app.request(`http://localhost/api${p}`, { method, headers: { "Content-Type": "application/json", Cookie: cookie }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const res = await app.request(`http://localhost/api${p}`, { method, headers: body instanceof FormData ? { Cookie: cookie } : { "Content-Type": "application/json", Cookie: cookie }, body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body) });
     cookie = res.headers.get("Set-Cookie")?.split(";")[0] ?? cookie;
     const json = (await res.json()) as { error?: string };
     if (!res.ok) throw new Error(`${method} ${p}: ${json.error}`);
     return json;
   };
+}
+/** A page with a few words on it, so there's a ticket to open. */
+function pdf(...lines: string[]) {
+  const words = `BT /F1 22 Tf 40 340 Td 34 TL ${lines.map((l) => `(${l}) Tj T*`).join(" ")} ET`;
+  const parts = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 420 400] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>", `<< /Length ${words.length} >>\nstream\n${words}\nendstream`, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"];
+  let out = "%PDF-1.4\n";
+  const starts = parts.map((x, i) => { const at = out.length; out += `${i + 1} 0 obj\n${x}\nendobj\n`; return at; });
+  const table = `xref\n0 6\n0000000000 65535 f \n${starts.map((n) => `${String(n).padStart(10, "0")} 00000 n \n`).join("")}`;
+  return new Blob([`${out}${table}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${out.length}\n%%EOF`], { type: "application/pdf" });
 }
 const today = dayKey(new Date());
 const from = process.argv.includes("today") ? addDays(today, -2) : addDays(today, 40);
@@ -38,7 +47,11 @@ for (const [b, i] of [[pat, 1], [lee, 2], [sam, 3]] as const) await b("POST", "/
 
 const nature = { around: "nature", neighbors: "far", stairs: "few", shower: "own", more: "Somewhere quiet, with a view of the water" };
 await robin("PATCH", `${T}/people/${r}`, { wants: { around: "either", neighbors: "fine", stairs: "fine", shower: "fine", more: "" } });
-await lee("PATCH", `${T}/people/${l}`, { wants: nature });
+// Two places a few hours apart, and Lee doesn't want the same in both.
+await robin("POST", `${T}/stops`, { name: "Gull Cove", firstDay: d(0), lastDay: d(2) });
+await robin("POST", `${T}/stops`, { name: "Birch Pond", firstDay: d(3), lastDay: d(7) });
+const pond = ((await robin("GET", T)) as TripView).stops!.find((x) => x.name === "Birch Pond")!.id;
+await lee("PATCH", `${T}/people/${l}`, { wants: { ...nature, at: { [pond]: { stairs: "fine" } } } });
 await sam("PATCH", `${T}/people/${s}`, { wants: { ...nature, stairs: "fine", more: "" } });
 
 const room = (name: string, bed: string, steps: number, shower: string, people: string[], note = "") => ({ name, bed, steps, shower, note, people });
@@ -82,8 +95,17 @@ if (from > today) {
   const { items, me } = (await robin("GET", T)) as TripView;
   await robin("PUT", `${T}/items/${items.find((i) => i.title === "Puffin boat tour")!.id}/booker`, { person: me });
 } else await item(robin, { kind: "flight", title: "Fly home", day: d(7), at: "16:20", until: "19:45", confirmation: "QX9M4B" });
-// An evening where people split up.
 const planned = async (title: string) => ((await robin("GET", T)) as TripView).items.find((i) => i.title === title)!.id;
+const ticket = async (item: string, title: string, file: Blob, person?: string) => {
+  const form = new FormData();
+  for (const [k, x] of Object.entries({ item: await planned(item), title, ...(person ? { person } : {}) })) form.append(k, x);
+  form.append("file", file, `${title}.pdf`);
+  await robin("POST", `${T}/tickets`, form);
+};
+await ticket("Whale boat", "Boat tickets", pdf("Gull Cove Whale Boats", "6 people", "9:30 AM", "WB-331"));
+await ticket("Fly to Gull Cove", "Seat 14C", pdf("Boarding pass", "Robin", "Seat 14C", "QX7T2L"), r);
+await ticket("Fly to Gull Cove", "Seat 14D", pdf("Boarding pass", "Pat", "Seat 14D", "QX7T2L"), p);
+// An evening where people split up.
 await item(robin, { kind: "do", title: "Hockey game", day: d(1), at: "19:00", until: "21:30", place: "Gull Cove Arena" });
 await item(robin, { kind: "do", title: "Stay home with the dog", day: d(1), at: "19:00", until: "21:30" });
 for (const [title, who] of [["Hockey game", [r, p, l]], ["Stay home with the dog", [s]]] as const) for (const person of who) await robin("PUT", `${T}/items/${await planned(title)}/coming`, { coming: true, person });
@@ -115,6 +137,7 @@ await robin("POST", `${T}/packing`, { title: "Rain jacket", mine: true });
 await robin("POST", `${T}/planned`, { title: "Rental van", cents: 64000, currency: "CAD", split: [] });
 await robin("POST", `${T}/planned`, { title: "Food", cents: 25000, each: true, currency: "CAD", split: [] });
 await robin("POST", `${T}/costs`, { title: "Deposit on the harbor house", cents: 64000, currency: "CAD", paidBy: r, split: [r, p, l, s, a, j], stayId: h1 });
+await sam("POST", `${T}/costs`, { title: "Airport parking", cents: 4200, currency: "USD", paidBy: s, split: [s, l] });
 await lee("POST", `${T}/costs`, { title: "Whale boat tickets", cents: 39000, currency: "CAD", paidBy: l, split: [r, p, l, s, a, j] });
 
 // Everyone has seen all of that, and then a few things changed.

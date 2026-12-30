@@ -52,10 +52,18 @@ without asking the owner:
 - **A screen that shows what a rule decides calls it** (`shared/rules.ts`, `shared/costs.ts`), never a second copy.
 - **Days are "2027-07-10"** and go through `shared/dates.ts`. Never cut one out of `toISOString()` (UTC). Times on the plan have no zone: 9:00 is
   9:00 wherever they are. Only the calendar file turns one into a moment, where the trip's time zone is known (`zonesOf`, `server/src/calendar.ts`).
-- **Money is whole cents**, and different currencies are never added together. There are no coins smaller than a yen (`unitOf`, `shared/costs.ts`).
+- **Money is whole cents**, and different currencies are never added together, except in the one rough total at the top of Costs (`shared/total.ts`; the owner's choice, 30 December
+  2026, over a line under each sum), which says "About" and which day its rates are from. Nothing anybody owes ever goes through a rate. There are no coins smaller than a yen (`unitOf`, `shared/costs.ts`).
   Money that came back is a cost below zero, typed amounts included, so shares and balances need nothing extra, but words do ("got back $50", never "paid −$50"). A cost with a `stayId` pays for
   that place, and what's left of its price is `leftToPay`. Whoever shares money (`Person.purse`) settles as one, so `settleUp` and `alreadyPaid` always take `pursesOf`, and a screen gets
   who owes whom from `settled` (`web/src/settled.ts`).
+- **A ticket or PDF is on the thing it's for**, an item or a place (the owner's choice, 30 December 2026, over a page of tickets as well). `mayOpen` (`shared/tickets.ts`) is who can open
+  one, and `tripView` and the file's own route both ask it. Claude, calendars and printed plans never get the file. Which ones a phone keeps for when there's no signal is `isCarried`
+  (`web/src/carried.ts`), and only say one is saved once it is. A PDF is drawn by `web/src/pdf.ts`, which is loaded with `import()` and nowhere else, since it's bigger than the app.
+- **What someone wants in a place is asked through `wantsAt`** (`shared/wants.ts`), never `Person.wants` alone: it can be different at one stop (the owner's choice, 30 December 2026,
+  over answering one stop at a time).
+- **Places are looked for by the server** (`server/src/places.ts`), with Geoapify (the owner's choice, 30 December 2026: Google doesn't allow keeping names and addresses, and Apple doesn't
+  allow keeping results or showing them without its map). Its credit and OpenStreetMap's stay under the suggestions. It isn't told who's asking, and without a key nothing is offered.
 - **What can be changed with no signal is `canHold`** (`shared/held.ts`), and `withHeld` shows it until it's sent. Add only what can't be wrong by the
   time it arrives, never an answer about a house, and make sending it twice harmless. Getting into a car is held though the seat can go first: the refusal says so (the owner's choice, 29 December 2026). `server/test/held.test.ts` checks both against the server.
 - **A form sends only what was changed on it** (`useOpened`, `web/src/unsaved.ts`, and `changed`, `shared/edits.ts`), because somebody else may have changed the rest since
