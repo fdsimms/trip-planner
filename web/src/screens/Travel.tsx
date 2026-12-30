@@ -10,6 +10,8 @@ import { bookText, bookerText } from "../Booking.tsx";
 import { Face } from "../art.tsx";
 import { Btn, Choice, Field, Head, Icon, Remove, Sheet } from "../ui.tsx";
 import { ItemForm, ItemSheet } from "./Days.tsx";
+import { Legs } from "../Legs.tsx";
+import type { Leg } from "../../../shared/legs.ts";
 
 /** Getting there, getting around and getting home. */
 import { FlightLines } from "../Flight.tsx";
@@ -19,6 +21,7 @@ export function Travel() {
   const [saying, setSaying] = useState<{ person: string; way: Way } | null>(null);
   const [car, setCar] = useState<string | "new" | null>(null);
   const [adding, setAdding] = useState(false);
+  const [leg, setLeg] = useState<Leg | null>(null);
   const [way, setWay] = useState<Way>("there");
   // What's this person's own: what they're in for, or haven't turned down where nothing else is at the same time.
   const planned = trip.items.filter((i) => !isIdea(i) && !isSkipped(i));
@@ -36,6 +39,7 @@ export function Travel() {
       {unbooked && <section className="call narrow"><h2>{unbooked.title} isn't booked yet</h2><p>{bookText(unbooked, today)}</p>{unbooked.booker && <p>{bookerText(unbooked, trip)}</p>}{planner && <Btn kind="dark" onClick={() => setOpen(unbooked.id)}>I've booked it</Btn>}</section>}
       <div className="split">
         <div className="stack">
+          <Legs onOpen={setOpen} onAdd={setLeg} />
           <section><h2>Your way there and home</h2>
             <ul className="rows">
               <MyWay way="there" onClick={() => setSaying({ person: me.id, way: "there" })} />
@@ -70,6 +74,7 @@ export function Travel() {
       {shown && <ItemSheet item={shown} onClose={() => setOpen(null)} />}
       {saying && <WaySheet key={`${saying.person} ${saying.way}`} {...saying} onPick={(person) => setSaying({ ...saying, person })} onClose={() => setSaying(null)} />}
       {car && <CarSheet car={cars.find((c) => c.id === car)} onClose={() => setCar(null)} />}
+      {leg && <ItemForm day={leg.day} kind="flight" leg={leg} onClose={() => setLeg(null)} />}
       {adding && <ItemForm day={trip.startsOn} kind="flight" onClose={() => setAdding(false)} />}
     </>
   );
