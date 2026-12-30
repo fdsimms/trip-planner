@@ -1,4 +1,4 @@
-# Somebody's own days, in the iPhone's Calendar.
+# The link that puts somebody's own days in the iPhone's Calendar. run.sh looks at whether iOS was given it.
 appId: com.fdsimms.wanderment
 ---
 - launchApp
@@ -18,8 +18,4 @@ appId: com.fdsimms.wanderment
     timeout: 30000
 - takeScreenshot: 07-calendars
 - tapOn: "Apple Calendar.*"
-- extendedWaitUntil:
-    notVisible: "Another calendar"
-    timeout: 60000
 - waitForAnimationToEnd
-- takeScreenshot: 08-in-the-calendar

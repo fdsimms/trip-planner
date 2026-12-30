@@ -36,27 +36,25 @@ xcrun simctl install "$PHONE" "$APP"
 cd "$OUT"
 # A Mac at GitHub can be busy for minutes after a simulator starts, and Maestro only waits two of them.
 export MAESTRO_DRIVER_STARTUP_TIMEOUT=420000
+# The links that iOS was asked to open lately, and by which app.
+links() { xcrun simctl spawn "$PHONE" log show --last 10m --style compact --predicate 'process == "SpringBoard" AND eventMessage BEGINSWITH "Handling OpenURL"' 2>/dev/null | grep "SpringBoard\[" | cut -c1-300 || true; }
 press() {
   maestro --device "$PHONE" test --test-output-dir "$WORK/$1" -e LINK="$LINK" -e TRIP="$TRIP" "../$1.yaml" || {
     FAILED=1
     xcrun simctl io "$PHONE" screenshot "failed-$1.png"
     # What could be pressed there, by the names that Maestro knows them by.
     maestro --device "$PHONE" hierarchy 2>/dev/null | grep -oE '"(text|accessibilityText|resource-id)" : "[^"]+"' | sort -u | head -80 || true
-    # And what iOS made of the links that were opened.
-    xcrun simctl spawn "$PHONE" log show --last 12m --style compact --predicate 'eventMessage CONTAINS[c] "webcal" OR eventMessage CONTAINS[c] "app-bound" OR (process == "Wanderment" AND (eventMessage CONTAINS[c] "openURL" OR eventMessage CONTAINS[c] "decidePolicy" OR eventMessage CONTAINS[c] "policyAction"))' 2>/dev/null | cut -c1-400 | tail -60 || true
-    if [ "$1" = calendar ]; then
-      xcrun simctl listapps "$PHONE" | grep -c '"com.apple.mobilecal"' || true
-      xcrun simctl openurl "$PHONE" "webcal://$SITE/api/calendar/none.ics" || true
-      sleep 15; xcrun simctl io "$PHONE" screenshot "08-straight-from-ios.png"
-      xcrun simctl launch "$PHONE" com.apple.mobilecal || true
-      sleep 15; xcrun simctl io "$PHONE" screenshot "08-the-calendar-app.png"
-    fi
+    links
   }
   find "$WORK/$1" "$PWD" "$HOME/.maestro/tests" -name "[0-9][0-9]-*.png" -exec cp -n {} "$OUT/" \; 2>/dev/null || true
 }
 FAILED=
 # Each starts the app again, so one that gets stuck doesn't stop the rest.
-for flow in links files calendar outside print sharing; do press "$flow"; done
+for flow in links files calendar outside print sharing; do
+  press "$flow"
+  # A simulator does nothing with a calendar's address, whoever opens it. So this is as far as it can be followed here.
+  if [ "$flow" = calendar ] && ! links | grep "from Wanderment.*webcal://$SITE/api/calendar/"; then echo "The calendar's address wasn't given to iOS"; FAILED=1; fi
+done
 # No signal from here on, and in dark mode.
 xcrun simctl ui "$PHONE" appearance dark
 kill $FRONT && wait $FRONT 2>/dev/null || true
