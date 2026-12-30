@@ -21,5 +21,8 @@ appId: com.fdsimms.wanderment
 - waitForAnimationToEnd
 - takeScreenshot: 21-a-ticket-with-no-signal
 - tapOn: "Open the file"
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: ".*Gull Cove Whale Boats.*"
+    timeout: 30000
+    optional: true
 - takeScreenshot: 22-its-file-with-no-signal

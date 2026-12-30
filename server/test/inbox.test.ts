@@ -57,7 +57,7 @@ describe("sending things in", () => {
     expect((await s.pat.call("GET", `${s.T}/inbox`)).json.address).toBe(s.address);
     expect((await s.lee.call("GET", `${s.T}/inbox`)).json.address).not.toBe(s.address);
     expect((await (await s.pat.raw("GET", `${s.T}/inbox.vcf`)).text())).toContain(s.address);
-    expect((await (await s.pat.raw("GET", `${s.T}/inbox.vcf`)).text())).toContain("FN:Wanderment: The coast\r\n");
+    expect((await (await s.pat.raw("GET", `${s.T}/inbox.vcf`)).text())).toContain("N:;Wanderment: The coast;;;\r\nFN:Wanderment: The coast\r\n");
   });
 
   it("cuts a long trip name between words, and leaves out what can't go in an address", async () => {

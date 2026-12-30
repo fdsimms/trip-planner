@@ -1,4 +1,4 @@
-# The first time it's opened, and a link that brings the trip.
+# The first time it's opened, a link that brings the trip, and links while it's running, starting and closed.
 appId: com.fdsimms.wanderment
 ---
 - launchApp:
@@ -13,13 +13,31 @@ appId: com.fdsimms.wanderment
     text: "Open"
     optional: true
 - extendedWaitUntil:
-    visible: ".*The North Shore.*"
+    visible: "Day 3 in The North Shore"
     timeout: 30000
 - waitForAnimationToEnd
 - takeScreenshot: 02-the-trip
+# The days open on today's, so what's under the clock is the end of the day before.
 - openLink: wanderment://t/${TRIP}/days
 - extendedWaitUntil:
-    visible: "Add to calendar"
+    visible: "See the day on a map"
     timeout: 15000
-- scroll
-- takeScreenshot: 03-scrolled-past-the-clock
+- waitForAnimationToEnd
+- takeScreenshot: 03-under-the-clock
+- openLink: wanderment://t/${TRIP}/costs
+- extendedWaitUntil:
+    visible: "Costs"
+    timeout: 15000
+# While it's starting.
+- launchApp
+- openLink: wanderment://t/${TRIP}/packing
+- extendedWaitUntil:
+    visible: "Lists"
+    timeout: 60000
+# And when it isn't running.
+- stopApp
+- openLink: wanderment://t/${TRIP}/costs
+- extendedWaitUntil:
+    visible: "Costs"
+    timeout: 60000
+- takeScreenshot: 04-opened-by-a-link

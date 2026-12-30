@@ -1,6 +1,7 @@
+import * as Linking from "expo-linking";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect, useRef, useState } from "react";
-import { Alert, Linking, Pressable, StyleSheet, Text, View, useColorScheme } from "react-native";
+import { Alert, Pressable, StyleSheet, Text, View, useColorScheme } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { pageOf } from "./links.ts";
 import { PhoneSheets } from "./modules/sheets";
@@ -16,33 +17,47 @@ const open = (url: string) => void Linking.openURL(url).catch(() => Alert.alert(
 /** The site's own page colors, light and dark (web/src/styles.css). */
 const GROUND = { light: "#ffffff", dark: "#0e1b21" }, INK = { light: "#13262d", dark: "#eef4f5" };
 
-/** What the site asks for. `trouble` is something to say when there's no page of its own to say it on. */
-interface Asked { file?: { name: string; data: string }; print?: string; trouble?: { title: string; why: string } }
+/** What the site says. `up` is that it's there to be told things. `trouble` is something to say when there's no page of its own to say it on. */
+interface Asked { up?: true; file?: { name: string; data: string }; print?: string; trouble?: { title: string; why: string } }
 
 void SplashScreen.preventAutoHideAsync();
 
 export function App() {
   const web = useRef<WebView<object>>(null);
   const [first, setFirst] = useState<string | null>(null);
-  /** Whether there's a page to tell. Before that, or when it couldn't be loaded, a link is what gets loaded. */
+  /** Whether there's a page to tell. The page says so itself, because iOS counts every step from one page to another in it as a load that's starting. */
   const up = useRef(false);
+  /** A link that came when there wasn't one. */
+  const late = useRef<string | null>(null);
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
 
   useEffect(() => {
-    void Linking.getInitialURL().then((url) => setFirst(pageOf(url, WEB) ?? "/"), () => setFirst("/"));
     const heard = Linking.addEventListener("url", ({ url }) => {
       const page = pageOf(url, WEB);
       if (!page) return;
-      // The site goes there itself, so it can ask first about what isn't saved.
-      if (up.current) web.current?.injectJavaScript(`dispatchEvent(new CustomEvent("wanderment-open", { detail: ${JSON.stringify(page.slice(2))} })); true;`);
-      else setFirst(page);
+      if (up.current) return go(page);
+      // Loaded, in case nothing else is about to be, and said again once the page is up, in case something else was.
+      late.current = page;
+      setFirst(page);
     });
+    // The link that started the app, or one that came while it was starting, before anything was listening.
+    setFirst((page) => page ?? pageOf(Linking.getLinkingURL(), WEB) ?? "/");
     return () => heard.remove();
   }, []);
+
+  /** The site goes there itself, so it can ask first about what isn't saved. */
+  const go = (page: string) => web.current?.injectJavaScript(`dispatchEvent(new CustomEvent("wanderment-open", { detail: ${JSON.stringify(page.slice(2))} })); true;`);
+  const again = () => { up.current = false; web.current?.reload(); };
 
   const onMessage = async ({ nativeEvent: { url, data } }: WebViewMessageEvent) => {
     if (!ours(url)) return;
     const asked = JSON.parse(data) as Asked;
+    if (asked.up) {
+      up.current = true;
+      if (late.current) go(late.current);
+      late.current = null;
+      return;
+    }
     if (asked.trouble) return Alert.alert(asked.trouble.title, asked.trouble.why);
     try {
       if (asked.file) await PhoneSheets.show(asked.file.name, asked.file.data);
@@ -66,15 +81,13 @@ export function App() {
           limitsNavigationsToAppBoundDomains
           // Every address comes to onShouldStartLoadWithRequest. One that isn't listed here is opened only if iOS was told its scheme ahead of time.
           originWhitelist={["*"]}
-          onLoadStart={() => { up.current = false; }}
-          onLoad={() => { up.current = true; }}
           onLoadEnd={() => void SplashScreen.hideAsync()}
           // The site leaves room for the notch and the home bar itself.
           contentInsetAdjustmentBehavior="never"
           automaticallyAdjustContentInsets={false}
           allowsBackForwardNavigationGestures
           // iOS can take the page out of memory while the app is in the background, which leaves it blank.
-          onContentProcessDidTerminate={() => web.current?.reload()}
+          onContentProcessDidTerminate={again}
           onShouldStartLoadWithRequest={(r) => {
             if (ours(r.url) || r.isTopFrame === false || r.url === "about:blank") return true;
             open(r.url);
@@ -84,7 +97,7 @@ export function App() {
           renderError={() => (
             <View style={[styles.all, styles.error, { backgroundColor: GROUND[scheme] }]}>
               <Text style={[styles.words, { color: INK[scheme] }]}>Couldn't open Wanderment. Check your internet connection, then try again.</Text>
-              <Pressable accessibilityRole="button" style={styles.button} onPress={() => web.current?.reload()}>
+              <Pressable accessibilityRole="button" style={styles.button} onPress={again}>
                 <Text style={styles.label}>Try again</Text>
               </Pressable>
             </View>

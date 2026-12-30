@@ -44,6 +44,7 @@ export function lastTrip(id: string | null) {
   try { if (id) localStorage.setItem(LAST, id); else localStorage.removeItem(LAST); } catch { /* Then it starts on the list of trips. */ }
 }
 
+let goes: ((path: string) => void) | null = null, late: string | null = null;
 /** Runs once, before anything is drawn. */
 export function startInApp() {
   if (!app) return;
@@ -51,6 +52,9 @@ export function startInApp() {
   let last: string | null = null;
   try { last = localStorage.getItem(LAST); } catch { /* It starts on the list of trips. */ }
   if (last && !location.hash.replace(/^#\/?/, "")) location.replace(`#/t/${last}`);
+  // A link can come before anything here is drawn, and it's kept until something can go there.
+  addEventListener("wanderment-open", (e) => { const to = String((e as CustomEvent).detail); if (goes) goes(to); else late = to; });
+  ask({ up: true });
   document.addEventListener("click", (e) => {
     const link = (e.target as Element).closest?.<HTMLAnchorElement>('a[href^="/api/"]');
     if (!link) return;
@@ -60,7 +64,9 @@ export function startInApp() {
 }
 /** A link somebody tapped somewhere else, such as in a message, while the app was running. */
 export function onOpened(go: (path: string) => void) {
-  const heard = (e: Event) => go(String((e as CustomEvent).detail));
-  addEventListener("wanderment-open", heard);
-  return () => removeEventListener("wanderment-open", heard);
+  goes = go;
+  const to = late;
+  late = null;
+  if (to !== null) go(to);
+  return () => { goes = null; };
 }

@@ -260,9 +260,9 @@ export function createApp(db: DB, cfg: Config) {
   api.get("/trips/:trip/inbox.vcf", (c) => {
     const o = on(c);
     if (!cfg.inbox) throw new HttpError(404, "There's nothing here.");
-    // The trip is in the contact's name too, so two trips' contacts can be told apart.
+    // The trip is in the contact's name too, so two trips' contacts can be told apart. An iPhone takes the name from N alone.
     const name = `${APP_NAME}: ${o.trip.title}`.replace(/[\\,;]/g, "\\$&").replace(/\s+/g, " ");
-    const card = ["BEGIN:VCARD", "VERSION:3.0", `FN:${name}`, `ORG:${APP_NAME}`, `EMAIL;TYPE=INTERNET:${addressOf(db, o, cfg.inbox.domain)}`, "END:VCARD", ""].join("\r\n");
+    const card = ["BEGIN:VCARD", "VERSION:3.0", `N:;${name};;;`, `FN:${name}`, `ORG:${APP_NAME}`, `EMAIL;TYPE=INTERNET:${addressOf(db, o, cfg.inbox.domain)}`, "END:VCARD", ""].join("\r\n");
     return c.body(card, 200, { "Content-Type": "text/vcard; charset=utf-8", "Content-Disposition": `attachment; filename="${APP_NAME}.vcf"` });
   });
   api.delete("/trips/:trip/sent/:id", change((o, _, c) => removeSent(db, o, id(c), c.req.query("draft"))));
