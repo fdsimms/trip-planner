@@ -42,7 +42,7 @@ press() {
 }
 FAILED=
 # Each starts the app again, so one that gets stuck doesn't stop the rest.
-for flow in links files print sharing; do press "$flow"; done
+for flow in links files calendar print sharing; do press "$flow"; done
 # No signal from here on, and in dark mode.
 xcrun simctl ui "$PHONE" appearance dark
 kill $FRONT && wait $FRONT 2>/dev/null || true

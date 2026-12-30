@@ -170,7 +170,7 @@ Exchange rates come from [Frankfurter](https://frankfurter.dev) with nothing to 
 It's the same site, full screen, with an icon of its own (`phone/`). A change to the site is in the app as soon as it's online, without a new build. The app adds what a page can't do by itself:
 
 - Links to a trip open in the app, from a message or an email. So do sign-in links.
-- Tickets, the days for a calendar and other files open over the trip, with a way back and a way to share or save them.
+- Tickets and other files open over the trip, with a way back and a way to share or save them.
 - Printing works.
 - It opens on the trip you had open last.
 - With no signal, it opens the trip and your tickets, as the site does.

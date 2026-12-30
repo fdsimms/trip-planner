@@ -1,0 +1,22 @@
+# Somebody's own days, in the iPhone's Calendar.
+appId: com.fdsimms.wanderment
+---
+- launchApp
+- openLink: wanderment://t/${TRIP}/days
+- extendedWaitUntil:
+    visible: "See the day on a map"
+    timeout: 60000
+# They open on today's. The rest is above.
+- scrollUntilVisible:
+    element: "Add to calendar"
+    direction: UP
+- tapOn: "Add to calendar"
+- assertNotVisible: "Download the days"
+- tapOn: "Make my calendar link"
+- extendedWaitUntil:
+    visible: "Apple Calendar.*"
+    timeout: 30000
+- takeScreenshot: 07-calendars
+- tapOn: "Apple Calendar.*"
+- waitForAnimationToEnd
+- takeScreenshot: 08-in-the-calendar

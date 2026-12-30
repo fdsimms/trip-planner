@@ -1,5 +1,6 @@
 import { useTrip } from "./ctx.ts";
 import { LineLink } from "./Lines.tsx";
+import { inApp } from "./phone.ts";
 import { Btn, Sheet } from "./ui.tsx";
 
 /** Someone's own days in their phone's calendar: a link their calendar reads again by itself, or a file that stays as it is. */
@@ -21,8 +22,9 @@ export function AddCalendar({ onClose }: { onClose: () => void }) {
         <p className="hint">Anyone with this link can see your days, so keep it to yourself. It has no door codes or confirmation numbers.</p>
         <Btn kind="ghost" onClick={() => act("PUT", "/calendar", { on: false }, "The link is turned off")}>Turn this link off</Btn>
       </>}
-      <p>Or add your days as they are now. They won't change with the plan.</p>
-      <a className="btn" href={`/api/trips/${trip.id}/calendar.ics`} download>Download the days</a>
+      {/* The iPhone shows an app the days in the file, with no way to add them. The link above adds them there. */}
+      {!inApp && <><p>Or add your days as they are now. They won't change with the plan.</p>
+        <a className="btn" href={`/api/trips/${trip.id}/calendar.ics`} download>Download the days</a></>}
     </Sheet>
   );
 }

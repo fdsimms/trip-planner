@@ -19,7 +19,7 @@ const nameOf = (res: Response) => {
   const said = res.headers.get("Content-Disposition") ?? "", [, coded] = /filename\*=UTF-8''([^;]+)/.exec(said) ?? [], [, plain] = /filename="([^"]+)"/.exec(said) ?? [];
   return coded ? decodeURIComponent(coded) : plain ?? "File";
 };
-/** A file of the trip's: a ticket, something sent in, the days for a calendar. It's read here, because only this page is signed in, and a ticket kept for
+/** A file of the trip's: a ticket, or something sent in. It's read here, because only this page is signed in, and a ticket kept for
  *  when there's no signal is here too. */
 async function show(link: HTMLAnchorElement) {
   if (link.getAttribute("aria-busy") === "true") return;

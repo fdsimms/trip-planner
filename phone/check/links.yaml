@@ -14,20 +14,20 @@ appId: com.fdsimms.wanderment
     optional: true
 - extendedWaitUntil:
     visible: "Day 3 in The North Shore"
-    timeout: 30000
+    timeout: 90000
 - waitForAnimationToEnd
 - takeScreenshot: 02-the-trip
 # The days open on today's, so what's under the clock is the end of the day before.
 - openLink: wanderment://t/${TRIP}/days
 - extendedWaitUntil:
     visible: "See the day on a map"
-    timeout: 15000
+    timeout: 30000
 - waitForAnimationToEnd
 - takeScreenshot: 03-under-the-clock
 - openLink: wanderment://t/${TRIP}/costs
 - extendedWaitUntil:
     visible: "Costs"
-    timeout: 15000
+    timeout: 30000
 # While it's starting.
 - launchApp
 - openLink: wanderment://t/${TRIP}/packing

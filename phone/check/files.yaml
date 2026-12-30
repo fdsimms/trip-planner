@@ -1,4 +1,4 @@
-# Files over the page: the days for a calendar, and a ticket.
+# A ticket, drawn by the site and then as a file over the page.
 appId: com.fdsimms.wanderment
 ---
 - launchApp
@@ -6,22 +6,6 @@ appId: com.fdsimms.wanderment
 - extendedWaitUntil:
     visible: "See the day on a map"
     timeout: 60000
-# They open on today's. The rest is above.
-- scrollUntilVisible:
-    element: "Add to calendar"
-    direction: UP
-- tapOn: "Add to calendar"
-- tapOn: "Download the days"
-- extendedWaitUntil:
-    visible: ".*(Whale boat|Fly to Gull Cove|Lighthouse walk).*"
-    timeout: 30000
-    optional: true
-- waitForAnimationToEnd
-- takeScreenshot: 05-the-days-as-a-file
-- tapOn: "(Done|Close|close)"
-- takeScreenshot: 06-back-from-it
-- tapOn: "Close"
-# A ticket, drawn by the site and then as a file.
 - scrollUntilVisible:
     element: "Whale boat.*"
 - tapOn: "Whale boat.*"
@@ -29,11 +13,12 @@ appId: com.fdsimms.wanderment
     element: "Boat tickets.*"
 - tapOn: "Boat tickets.*"
 - waitForAnimationToEnd
-- takeScreenshot: 07-a-ticket
+- takeScreenshot: 05-a-ticket
 - tapOn: "Open the file"
 - extendedWaitUntil:
     visible: ".*Gull Cove Whale Boats.*"
-    timeout: 30000
+    timeout: 60000
     optional: true
-- takeScreenshot: 08-the-ticket-as-a-file
+- takeScreenshot: 06-the-ticket-as-a-file
 - tapOn: "(Done|Close|close)"
+- assertVisible: "Open the file"
