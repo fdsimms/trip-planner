@@ -12,7 +12,7 @@ appId: com.fdsimms.wanderment
     text: "Open"
     optional: true
 - extendedWaitUntil:
-    visible: "The North Shore.*"
+    visible: ".*The North Shore.*"
     timeout: 30000
 - waitForAnimationToEnd
 - takeScreenshot: 02-the-trip

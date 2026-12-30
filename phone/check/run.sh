@@ -34,10 +34,13 @@ xcrun simctl keychain "$PHONE" add-root-cert "$WORK/ca.pem"
 xcrun simctl install "$PHONE" "$APP"
 
 cd "$OUT"
-press() { maestro --device "$PHONE" test -e LINK="$LINK" -e TRIP="$TRIP" "../$1.yaml" || { xcrun simctl io "$PHONE" screenshot "failed-$1.png"; FAILED=1; }; }
+press() {
+  maestro --device "$PHONE" test --test-output-dir "$WORK/$1" -e LINK="$LINK" -e TRIP="$TRIP" "../$1.yaml" || { xcrun simctl io "$PHONE" screenshot "failed-$1.png"; FAILED=1; }
+  find "$WORK/$1" "$PWD" "$HOME/.maestro/tests" -name "[0-9][0-9]-*.png" -exec cp -n {} "$OUT/" \; 2>/dev/null || true
+}
 FAILED=
 press signal
 # No signal from here on.
-kill $FRONT
+kill $FRONT && wait $FRONT 2>/dev/null || true
 press no-signal
 exit ${FAILED:-0}

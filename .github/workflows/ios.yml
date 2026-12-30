@@ -43,7 +43,7 @@ jobs:
             phone/package-lock.json
       # The same app isn't built again when only the check changed.
       - id: built
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: phone/out/Wanderment.app
           key: app-${{ runner.os }}-${{ hashFiles('phone/*.json', 'phone/*.ts', 'phone/*.tsx', 'phone/assets/**', 'phone/modules/**') }}
@@ -57,6 +57,12 @@ jobs:
           xcodebuild -workspace ios/Wanderment.xcworkspace -scheme Wanderment -configuration Release -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/build ARCHS=arm64 ONLY_ACTIVE_ARCH=NO | tail -n 200
           mkdir -p out && cp -R ios/build/Build/Products/Release-iphonesimulator/Wanderment.app out/
+      # Kept even when the check fails after it, or fixing the check would build it again each time.
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: phone/out/Wanderment.app
+          key: ${{ steps.built.outputs.cache-primary-key }}
       - name: Build the site
         run: npm ci && npx vite build
       - name: Get what presses the buttons
