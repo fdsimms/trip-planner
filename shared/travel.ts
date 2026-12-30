@@ -27,12 +27,26 @@ export const mayPickDriver = (was: string | null, now: string | null, me: string
 type Trip = { startsOn: string | null; endsOn: string | null; items: Item[]; travel?: Travel[] };
 export interface Going { how: How; /** The day they get there, or leave. */ day: string | null; at: string | null; note: string; /** What on the plan this came from, when they haven't said. */ from?: Item }
 
-const HOW_OF: Partial<Record<Item["kind"], How>> = { flight: "fly", train: "train", bus: "bus", boat: "ferry" };
+export const HOW_OF: Partial<Record<Item["kind"], How>> = { flight: "fly", train: "train", bus: "bus", boat: "ferry" };
+
+/** What someone is on: one that people have said they're in for is theirs alone, and one nobody has is everyone's who hasn't turned it down.
+ *  Two at the same time are a choice, so neither counts until they're in for one. */
+export function aboard(items: Item[], person: Someone): Item[] {
+  const theirs = theirTravel(items, person);
+  return theirs.filter((i) => i.in.includes(person.id) || !theirs.some((o) => o !== i && sameTime(i, o)));
+}
+const byCar = (how: How) => how === "ride" || how === "drive";
+/** The car someone is getting there or home in, when that's how they're going. A van that its driver only picks up after flying in isn't it. */
+export function carFor(trip: Trip & { people: Someone[]; /** A copy kept on a phone from before has none. */ cars?: Car[] }, person: string, way: Way, how: How): Car | undefined {
+  if (!byCar(how)) return;
+  return trip.cars?.find((c) => {
+    const driver = c.driver !== person && trip.people.find((p) => p.id === c.driver);
+    return onBoard(c).includes(person) && (!driver || byCar(going(trip, driver, way)?.how ?? "drive"));
+  });
+}
 
 /**
- * How someone is getting there or home, and on which day: what's been said, or else a flight, train, bus or boat on the plan on their first or last day.
- * One that people have said they're in for is theirs alone, and one nobody has is everyone's who hasn't turned it down.
- * Two at the same time are a choice, so neither counts until they're in for one.
+ * How someone is getting there or home, and on which day: what's been said, or else a flight, train, bus or boat on the plan on their first or last day (`aboard`).
  */
 export function going(trip: Trip, person: Away & { id: string }, way: Way): Going | undefined {
   const there = way === "there";
@@ -41,8 +55,7 @@ export function going(trip: Trip, person: Away & { id: string }, way: Way): Goin
   if (said) return { ...said, day: edge };
   // On a trip of one day there's no telling the way there from the way home.
   if (!edge || trip.startsOn === trip.endsOn) return;
-  const theirs = theirTravel(trip.items, person);
-  const taken = theirs.filter((i) => i.in.includes(person.id) || !theirs.some((o) => o !== i && sameTime(i, o)));
+  const taken = aboard(trip.items, person);
   const lands = (i: Item) => addDays(i.day!, endsAfter(i));
   // There, it's the day and time it arrives. Home, it's when it leaves. With a connection, it's the last one in and the first one out.
   const dayOf = (i: Item) => (there ? lands(i) : i.day!);
@@ -60,10 +73,10 @@ export function going(trip: Trip, person: Away & { id: string }, way: Way): Goin
 
 export interface OwnWay { way: Way; at: string | null; title: string; how: string; note: string }
 /** How someone gets there or home on this day, as they said it under Travel. What's read off the plan is on that day already. */
-export function ownWay(trip: Trip & { people: { id: string; name: string }[]; /** A copy kept on a phone from before has none. */ cars?: Car[] }, person: Someone, way: Way, day: string): OwnWay | null {
+export function ownWay(trip: Trip & { people: (Someone & { name: string })[]; /** A copy kept on a phone from before has none. */ cars?: Car[] }, person: Someone, way: Way, day: string): OwnWay | null {
   const g = going(trip, person, way);
   if (!g || g.from || g.day !== day) return null;
-  const car = g.how === "ride" || g.how === "drive" ? trip.cars?.find((c) => onBoard(c).includes(person.id)) : undefined;
+  const car = carFor(trip, person.id, way, g.how);
   const driver = car?.driver && car.driver !== person.id ? trip.people.find((p) => p.id === car.driver) : undefined;
   return { way, at: g.at, title: way === "there" ? "You get there" : "You leave for home", how: driver ? `Riding with ${driver.name}` : HOW_NAMES[g.how], note: g.note };
 }

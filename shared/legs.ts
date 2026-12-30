@@ -49,6 +49,9 @@ export function isFor(leg: Leg, i: Moving) {
   return leg.key === "home" ? outside(i.to) : outside(i.from);
 }
 
+/** Whether something on the plan says itself that it goes to this leg's stop, wherever it's from. */
+export const goesTo = (leg: Leg, i: Moving) => isFor(leg, i) && says(i.to, leg.to);
+
 /** What's on the plan for a leg. */
 export const onLeg = <I extends Item>(leg: Leg, items: I[]): I[] => items.filter((i) => !isIdea(i) && !isSkipped(i) && isFor(leg, i));
 

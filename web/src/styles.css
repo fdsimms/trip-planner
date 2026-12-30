@@ -36,7 +36,7 @@ button { cursor: pointer; background: none; border: 0; padding: 0; text-align: i
 .narrow { max-width: 600px; width: 100%; }
 main.narrow { max-width: 632px; }
 section > h2 { margin-bottom: var(--s2); } section > h2 + p { margin-bottom: var(--s2); } section > .rows + :is(.note, .soft, .btn) { margin-top: var(--s2); }
-.row { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; } .row.links { column-gap: var(--s6); }
+.row { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; } .row.links { column-gap: var(--s6); } .row.links > .btn { text-align: left; }
 .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: var(--s4); }
 .head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s3); }
 .front { padding-top: 0; } .front > .stack { max-width: 600px; width: 100%; margin: 0 auto; }
@@ -198,7 +198,7 @@ li.line > .grow:has(+ .round:last-child) { min-width: 0; }
 /* Several people's circles lap over each other, so the words and the time beside them still fit. */
 .faces { display: flex; flex-wrap: wrap; flex: none; max-width: 40%; padding-left: 10px; } .faces > .face { margin-left: -10px; }
 .line time { flex: none; font-variant-numeric: tabular-nums; }
-li.line.leg > .grow { min-width: min(7rem, 60%); }
+.riders { display: flex; align-items: center; gap: var(--s2); margin-top: var(--s1); font-size: var(--small); color: var(--soft); }
 .day time { flex: none; font-variant-numeric: tabular-nums; }
 .day > .note { margin-bottom: var(--s2); }
 .dot { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--gray); color: var(--ink); }

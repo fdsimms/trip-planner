@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import type { Person, Scene, StayFacts } from "../../shared/types.ts";
+import { names } from "./ctx.ts";
 
 // The drawings. A trip's scene is scenery only: one building doesn't stand for one person, and every window is lit.
 // People are a circle with their initial, in a color of their own, the same everywhere (the owner's choice, 29 December 2026,
@@ -19,6 +20,18 @@ export function Face({ person, size = 36 }: { person: Pick<Person, "color" | "na
       <circle cx="20" cy="20" r="19" fill={PAINTS[person.color]} stroke={person.color === 3 ? "#7c9099" : "none"} strokeWidth="1.5" />
       <text x="20" y="20" dy=".36em" textAnchor="middle" fontSize="18" fontWeight="700" fill={light ? INK : "#fff"}>{[...person.name.trim()][0]?.toUpperCase()}</text>
     </svg>
+  );
+}
+
+// How many circles fit beside a name. With more people, the last one says how many are left.
+const FACES = 4;
+export function Going({ people }: { people: Pick<Person, "id" | "color" | "name">[] }) {
+  const shown = people.length > FACES ? people.slice(0, FACES - 1) : people;
+  return (
+    <span className="going" role="img" aria-label={names(people.map((p) => p.name))}>
+      {shown.map((p) => <Face key={p.id} person={p} size={28} />)}
+      {people.length > shown.length && <i>+{people.length - shown.length}</i>}
+    </span>
   );
 }
 
