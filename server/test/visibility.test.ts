@@ -222,3 +222,20 @@ it("shows what a planner answered for somebody to whoever would see that person'
   // Answering for Pat doesn't show the planner how Lee voted before voting themselves.
   expect((await t.view(t.robin)).questions[0]).toMatchObject({ votes: null, said: [{ personId: pat, option: 1 }, { personId: t.ids.lee, option: null }] });
 });
+
+describe("a link marked as sent", () => {
+  it("is for planners to set and see, and goes when the link is replaced", async () => {
+    const t = await trip();
+    const path = `${t.T}/people/${t.ids.lee}/link-sent`;
+    expect((await t.pat.call("PUT", path, { sent: true })).status).toBe(403);
+    await t.robin.ok("PUT", path, { sent: true });
+    const lee = async (b: typeof t.robin) => (await t.view(b)).people.find((p) => p.id === t.ids.lee)!;
+    expect((await lee(t.robin)).linkSent).toBe(t.clock.now.toISOString());
+    expect(await lee(t.pat)).not.toHaveProperty("linkSent");
+    await t.robin.ok("PUT", path, { sent: false });
+    expect((await lee(t.robin)).linkSent).toBeNull();
+    await t.robin.ok("PUT", path, { sent: true });
+    await t.robin.ok("POST", `${t.T}/people/${t.ids.lee}/link`, {});
+    expect((await lee(t.robin)).linkSent).toBeNull();
+  });
+});

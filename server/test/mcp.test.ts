@@ -647,3 +647,14 @@ describe("flights and currencies from Claude", () => {
     expect((await c.tool("add_cost", { trip_id, title: "Boat", amount: 1800, currency: "THB", paid_by: "me" })).error).toBe(false);
   });
 });
+
+describe("a link Claude is told was sent", () => {
+  it("is marked, and whats_left stops asking to send it", async () => {
+    const s = await trip();
+    await s.robin.ok("POST", `${s.T}/people`, { name: "Sam" });
+    const c = await connect(s, s.robin);
+    expect((await c.tool("change_person", { trip_id: s.id, person: "Sam", link_sent: true })).error).toBe(false);
+    const { data } = await c.tool("whats_left", { trip_id: s.id, today: "2027-03-01" });
+    expect(data.waitingForOthers.find((w: { person: string }) => w.person === "Sam").how).toContain("marked as sent");
+  });
+});

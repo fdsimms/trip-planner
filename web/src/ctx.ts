@@ -30,11 +30,11 @@ export const centsText = (n: number | null) => (n == null ? "" : (n / 100).toFix
 export const directions = (place: string) => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(place)}`;
 export const mapOf = (place: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`;
 export const site = (url: string) => new URL(url).hostname.replace(/^www\./, "");
-/** Offers the phone's own way to send something, or copies it. */
+/** Offers the phone's own way to send something, or copies it. False when they backed out or it couldn't be copied. */
 export async function send(text: string, say: Ctx["say"]) {
   if (navigator.share && matchMedia("(pointer: coarse)").matches) {
-    try { await navigator.share({ text }); return; } catch (e) { if ((e as Error).name === "AbortError") return; }
+    try { await navigator.share({ text }); return true; } catch (e) { if ((e as Error).name === "AbortError") return false; }
   }
-  try { await navigator.clipboard.writeText(text); say("Copied. Paste it into a message."); }
-  catch { say("Couldn't copy that. Select it and copy it yourself.", true); }
+  try { await navigator.clipboard.writeText(text); say("Copied. Paste it into a message."); return true; }
+  catch { say("Couldn't copy that. Select it and copy it yourself.", true); return false; }
 }

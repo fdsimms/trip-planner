@@ -136,6 +136,7 @@ export function createApp(db: DB, cfg: Config) {
   api.post("/trips/:trip/people", change((o, b) => T.addPerson(db, T.planning(o), b)));
   api.patch("/trips/:trip/people/:id", change((o, b, c) => T.changePerson(db, o, id(c), b)));
   api.delete("/trips/:trip/people/:id", change((o, _, c) => T.removePerson(db, o, id(c))));
+  api.put("/trips/:trip/people/:id/link-sent", change((o, b, c) => T.markLinkSent(db, o, id(c), b, at())));
   api.post("/trips/:trip/people/:id/link", change((o, _, c) => T.freshLink(db, key(c)!, o, id(c))));
 
   const ids = (o: T.Me) => new Set(o.people.map((p) => p.id));

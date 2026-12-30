@@ -415,6 +415,10 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE date_answers ADD COLUMN by TEXT;
   ALTER TABLE votes ADD COLUMN by TEXT;
   `,
+  // When a planner sent someone their link, or said they had. It only matters until they've opened the trip.
+  `
+  ALTER TABLE people ADD COLUMN link_sent_at TEXT;
+  `,
 ];
 
 export function openDb(path: string): DB {
