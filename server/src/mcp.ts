@@ -151,7 +151,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
   /** What nobody knows about a house yet, in the app's own words. */
   const unknowns = (t: TripView, s: Stay) => PARTS.flatMap((p) => partText(p, s, s.rooms.find((r) => r.people.includes(t.me)) ?? null, null, share(s, t.people, t.me)).flags).filter((f) => f.kind === "unknown").map((f) => f.title);
 
-  tool("get_trips", "Trips", "The trips you can see, with their ids and dates, and who you are on each. Start here.", read, {}, () => json({ trips: T.tripsAs(db, keyHash).map(({ name, ...t }) => ({ ...t, youAre: name })) }));
+  tool("get_trips", "Trips", "The trips you can see, with their ids and dates, and who you are on each. Start here.", read, {}, () => json({ trips: T.tripsAs(db, keyHash).map(({ name, people, ...t }) => ({ ...t, youAre: name, people: people?.map((p) => p.name) })) }));
 
   tool("get_trip", "Read a trip", "The dates, who's coming, the houses, the plan day by day, ideas nobody has put on a day, how people are getting there and home, the legs between the stops with what is on the plan for each (an empty one has nothing added yet), the cars, open questions and the good-to-know notes. get_house has everything about one house, and get_lists_and_costs the lists and money. Everyone on the trip sees the plan and the ideas. saidTheyreIn and saidNotForThem are who has answered about each (set_coming). Anyone in neither hasn't said, and can still see it. hasOpenedIt: false means they haven't seen the trip yet. A trip with no dates can have a draft, by day number: Day 1 becomes the first day of whatever dates are picked.", read, { trip_id: TRIP }, ({ trip_id }) => {
     const t = see(trip_id);

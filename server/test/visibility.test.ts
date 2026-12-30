@@ -41,6 +41,13 @@ describe("getting in", () => {
 });
 
 describe("what each person is sent", () => {
+  it("lists who's on each trip as a name and a color, and nothing else about them", async () => {
+    const t = await trip();
+    const [card] = (await t.pat.ok("GET", "/trips")).trips;
+    expect(card.people.map((p: any) => p.name)).toEqual(["Robin", "Pat", "Lee"]);
+    for (const p of card.people) expect(Object.keys(p).sort()).toEqual(["color", "id", "name"]);
+    expect((await t.browser().ok("GET", "/trips")).trips).toEqual([]);
+  });
   it("doesn't send what's said about a place to someone who hasn't answered all of it", async () => {
     const t = await trip();
     const h = await t.house();
@@ -260,7 +267,9 @@ describe("someone who isn't coming anymore", () => {
     const phone = t.browser();
     await phone.ok("POST", "/enter", { token: t.people[1].token });
     expect((await t.view(phone)).notComing!.owes).toHaveLength(1);
-    expect((await phone.ok("GET", "/trips")).trips).toMatchObject([{ id: t.id, off: true }]);
-    expect("off" in (await t.lee.ok("GET", "/trips")).trips[0]).toBe(false);
+    // Neither list has them among who's coming, and theirs doesn't say who is.
+    const [theirs, lees] = [(await phone.ok("GET", "/trips")).trips[0], (await t.lee.ok("GET", "/trips")).trips[0]];
+    expect([theirs.id, theirs.off, theirs.people]).toEqual([t.id, true, undefined]);
+    expect([lees.off, lees.people.map((p: any) => p.name)]).toEqual([undefined, ["Robin", "Lee"]]);
   });
 });

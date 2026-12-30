@@ -432,6 +432,8 @@ export interface TripCard {
   startsOn: string | null;
   endsOn: string | null;
   name: string;
+  /** Everyone who's coming. A copy kept on a phone from before doesn't have it, and neither does a trip they aren't coming on anymore. */
+  people?: Pick<Person, "id" | "name" | "color">[];
   /** They aren't coming on it anymore. */
   off?: boolean;
 }

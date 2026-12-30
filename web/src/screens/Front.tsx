@@ -1,7 +1,7 @@
 import { useState } from "react";
-import type { Front as FrontView, Scene } from "../../../shared/types.ts";
+import type { Front as FrontView, Scene, TripCard } from "../../../shared/types.ts";
 import { api } from "../api.ts";
-import { datesText, go } from "../ctx.ts";
+import { datesText, go, names } from "../ctx.ts";
 import { Btn, Choice, Field, Icon, Nothing } from "../ui.tsx";
 import { Banner, Face } from "../art.tsx";
 import { Logo, TopBar } from "../Logo.tsx";
@@ -34,7 +34,7 @@ export function Front() {
       <Banner />
       <div className="stack">
         <div className="stack tight"><Logo />{trips.length || email ? <h2>Your trips</h2> : <p>Plan a trip together.</p>}</div>
-        {trips.length > 0 && <ul className="rows">{trips.map((t) => <li key={t.id}><a className="line" href={`#/t/${t.id}`}><span className="grow"><b>{t.title}</b><span className="soft">{datesText(t)}</span>{t.off && <span className="soft">You're not coming</span>}</span><Icon name="next" /></a></li>)}</ul>}
+        {trips.length > 0 && <ul className="rows">{trips.map((t) => <li key={t.id}><a className="line" href={`#/t/${t.id}`}><span className="grow trip"><span className="grow"><b>{t.title}</b><span className="soft">{datesText(t)}</span>{t.off && <span className="soft">You're not coming</span>}</span>{t.people && <Going people={t.people} />}</span><Icon name="next" /></a></li>)}</ul>}
         {!trips.length && email && <p>None yet. If somebody sent you a link to one, open it here.</p>}
         {!trips.length && needsEmail
           ? <><SignInSteps done={async (id) => { if (id) go(`/t/${id}`); else await opening.again(); }} /><p className="soft">Do you have a link to a trip? Open it instead. You don't need to sign in.</p></>
@@ -44,6 +44,18 @@ export function Front() {
           : (trips.length > 0 || !needsEmail) && <Btn kind="ghost" onClick={() => setSigningIn(true)}>{trips.length ? "Sign in to see your other trips" : "Sign in"}</Btn>}
       </div>
     </main>
+  );
+}
+
+// How many circles fit beside a trip's name. With more people, the last one says how many are left.
+const FACES = 4;
+function Going({ people }: { people: NonNullable<TripCard["people"]> }) {
+  const shown = people.length > FACES ? people.slice(0, FACES - 1) : people;
+  return (
+    <span className="going" role="img" aria-label={names(people.map((p) => p.name))}>
+      {shown.map((p) => <Face key={p.id} person={p} size={28} />)}
+      {people.length > shown.length && <i>+{people.length - shown.length}</i>}
+    </span>
   );
 }
 

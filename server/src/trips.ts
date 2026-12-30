@@ -52,12 +52,15 @@ export function planning(on: Me): Me {
 }
 
 /** The trips a browser has open, with the ones they aren't coming on anymore, where they see what they owe. */
-export const tripsFor = (db: DB, key: string | undefined): TripCard[] =>
-  key ? tripsOf(db, sha256(key)).map(({ off_at, ...t }) => ({ ...t, ...(off_at ? { off: true } : {}) })) : [];
+export const tripsFor = (db: DB, key: string | undefined): TripCard[] => (key ? tripsOf(db, sha256(key)) : []);
 /** The trips something acting for them can see and change. */
-export const tripsAs = (db: DB, keyHash: string): TripCard[] => tripsOf(db, keyHash).flatMap(({ off_at, ...t }) => (off_at ? [] : [t]));
-const tripsOf = (db: DB, keyHash: string) =>
-  db.prepare("SELECT t.id, t.title, NULLIF(t.starts_on, '') AS startsOn, NULLIF(t.ends_on, '') AS endsOn, p.name, p.off_at FROM places x JOIN trips t ON t.id = x.trip_id JOIN people p ON p.id = x.person_id WHERE x.key_hash = ? ORDER BY t.starts_on = '' DESC, t.starts_on DESC").all(keyHash) as unknown as (TripCard & { off_at: string | null })[];
+export const tripsAs = (db: DB, keyHash: string): TripCard[] => tripsOf(db, keyHash).filter((t) => !t.off);
+function tripsOf(db: DB, keyHash: string): TripCard[] {
+  const trips = db.prepare("SELECT t.id, t.title, NULLIF(t.starts_on, '') AS startsOn, NULLIF(t.ends_on, '') AS endsOn, p.name, p.off_at FROM places x JOIN trips t ON t.id = x.trip_id JOIN people p ON p.id = x.person_id WHERE x.key_hash = ? ORDER BY t.starts_on = '' DESC, t.starts_on DESC").all(keyHash) as unknown as (TripCard & { off_at: string | null })[];
+  const coming = db.prepare("SELECT id, name, color FROM people WHERE trip_id = ? AND off_at IS NULL ORDER BY rowid");
+  // Who's on it is part of the trip, which somebody who isn't coming isn't told about.
+  return trips.map(({ off_at, ...t }) => (off_at ? { ...t, off: true } : { ...t, people: coming.all(t.id) as unknown as TripCard["people"] }));
+}
 
 const nameOf = (v: unknown, people: PersonRow[], except?: string) => {
   const name = text(v, "The name", 30, true);
