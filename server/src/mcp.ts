@@ -209,7 +209,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     const me = t.people.find((p) => p.id === t.me)!;
     const mine = waitingOn(t, me, today);
     return json(trim({
-      stillToBook: toBook(t.items).map((i) => trim({ id: i.id, title: i.title, day: i.day, draftDay: i.draftDay, bookBy: i.bookBy, bookingIt: i.booker && names(t)(i.booker), late: (!!i.bookBy && i.bookBy < today) || null })),
+      stillToBook: toBook(t.items, today).map((i) => trim({ id: i.id, title: i.title, day: i.day, draftDay: i.draftDay, bookBy: i.bookBy, bookingIt: i.booker && names(t)(i.booker), late: (!!i.bookBy && i.bookBy < today) || null })),
       nightsWithNothingBooked: openNights(t).filter((d) => d >= today),
       nowhereToSleepWhenOthersDo: withoutBed(t, today),
       cancelBy: t.stays.filter((s) => (lastRefundDay(s) ?? "") >= today).map((s) => trim({ house: s.title, booked: s.booked, lastDayToCancelForFree: s.cancelBy && s.cancelBy >= today ? s.cancelBy : null, lastDayToGetPartBack: s.partBy, percentBack: s.partPercent })),

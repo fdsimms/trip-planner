@@ -34,7 +34,7 @@ describe("how firm something on the plan is", () => {
     const t = await add({ status: "skipped" });
     await t.robin.ok("POST", `${t.T}/items`, { title: "Dinner", day: "2027-07-11", at: "19:00" });
     const view = await t.view(t.robin);
-    expect(toBook(view.items)).toEqual([]);
+    expect(toBook(view.items, "2027-03-01")).toEqual([]);
     expect(notPicked(view.items, ["robin", "pat"].map(guest))).toEqual([]);
     expect(yourDay(view.items, guest("pat"), view.people).mine).toHaveLength(2);
     expect((await t.robin.call("PUT", `${t.path}/booker`, { person: t.ids.robin })).status).toBe(409);
@@ -42,6 +42,6 @@ describe("how firm something on the plan is", () => {
     expect(await ics()).not.toContain("Warm-up");
     await t.robin.ok("PATCH", t.path, { status: "probably_skipping" });
     expect(await ics()).toContain("Warm-up (probably skipping)");
-    expect(toBook((await t.view(t.robin)).items)).toHaveLength(1);
+    expect(toBook((await t.view(t.robin)).items, "2027-03-01")).toHaveLength(1);
   });
 });

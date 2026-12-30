@@ -25,7 +25,8 @@ without asking the owner:
 - **What's around a place is one fact like any other** (the owner's choice, 29 December 2026, over requiring it before a place is shown to
   everyone, and requiring road and aerial pictures to be viewed before answering). Don't add either back, or copy that stresses it.
 - **An answer only counts for what that person saw.** `partKey` (`server/src/stays.ts`) names everything a part shows them, so anything new
-  shown in a part goes in it, or a changed fact would keep an old yes. `server/test/looking.test.ts`.
+  shown in a part goes in it, or a changed fact would keep an old yes. Better words for the same thing are put back to the old ones there
+  (`asFirstSaid`, `shared/parts.ts`), or everyone would be asked again. `server/test/looking.test.ts`.
 - **Nothing floats over a warning.** The answer buttons come after everything they're about.
 
 ## Rules
@@ -50,7 +51,7 @@ without asking the owner:
 - **Every change checks permission on the server**, starting from `onTrip` and `planning`. The app only hides buttons.
 - **A screen that shows what a rule decides calls it** (`shared/rules.ts`, `shared/costs.ts`), never a second copy.
 - **Days are "2027-07-10"** and go through `shared/dates.ts`. Never cut one out of `toISOString()` (UTC). Times on the plan have no zone: 9:00 is
-  9:00 wherever they are.
+  9:00 wherever they are. Only the calendar file turns one into a moment, where the trip's time zone is known (`zonesOf`, `server/src/calendar.ts`).
 - **Money is whole cents**, and different currencies are never added together. There are no coins smaller than a yen (`unitOf`, `shared/costs.ts`).
 - **What can be changed with no signal is `canHold`** (`shared/held.ts`), and `withHeld` shows it until it's sent. Add only what can't be wrong by the
   time it arrives, never an answer about a house, and make sending it twice harmless. Getting into a car is held though the seat can go first: the refusal says so (the owner's choice, 29 December 2026). `server/test/held.test.ts` checks both against the server.

@@ -37,6 +37,20 @@ export function tripNow(trip: { startsOn: string | null; timeZone?: string; time
   }
   return now;
 }
+type Zoned = { timeZone?: string; timeChanges?: { from: string; zone: string }[] };
+/** The trip's zone on one of its days, "" when nobody has said. On a day it changes, that's the new one. */
+export const zoneOn = (trip: Zoned, day: string): string => (trip.timeZone ? (trip.timeChanges ?? []).filter((c) => c.from <= day).at(-1)?.zone ?? trip.timeZone : "");
+/** The moment it's this day and time ("14:05") in a zone. */
+export function momentIn(zone: string, day: string, time: string): Date {
+  const [y, m, d] = day.split("-").map(Number), [h, min] = time.split(":").map(Number), want = Date.UTC(y, m - 1, d, h, min);
+  let at = want;
+  // The first try can be off by an hour next to a change of the clocks, and the second puts it right.
+  for (let i = 0; i < 2; i++) {
+    const there = nowIn(zone, new Date(at)), [ty, tm, td] = there.day.split("-").map(Number), [th, tmin] = there.time.split(":").map(Number);
+    at += want - Date.UTC(ty, tm - 1, td, th, tmin);
+  }
+  return new Date(at);
+}
 /** When something was, on this device's own clock: "today at 9:40 AM", "yesterday at 9:40 AM" or "on July 12 at 9:40 AM". */
 export function whenText(at: Date, now: Date): string {
   const { day, time } = nowIn(undefined, at), today = dayKey(now);

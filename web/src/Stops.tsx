@@ -12,8 +12,8 @@ export function StopHeading({ days, at }: { days: string[]; at: number }) {
   const { trip } = useTrip();
   const h = headingFor(trip.stops, days, at);
   if (!h) return null;
-  if (typeof h === "string") return <header className="leg"><h2>{h === "between" ? "Between stops" : "After the last stop"}</h2></header>;
-  return <header className="leg"><h2>{h.name}</h2><p className="soft">{rangeText(h.firstDay, h.lastDay)}</p></header>;
+  if (typeof h === "string") return <header className="stophead"><h2>{h === "between" ? "Between stops" : "After the last stop"}</h2></header>;
+  return <header className="stophead"><h2>{h.name}</h2><p className="soft">{rangeText(h.firstDay, h.lastDay)}</p></header>;
 }
 
 /** For planners: the stops there are, and adding one. */

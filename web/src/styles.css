@@ -14,7 +14,7 @@
   dialog.sheet::backdrop { background: rgb(0 0 0 / .7); }
 }
 * { box-sizing: border-box; }
-html { font-size: 18px; -webkit-text-size-adjust: 100%; }
+html { /* 18px, or more for someone who has made their browser's text larger. */ font-size: 112.5%; -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--ground); color: var(--ink); font: 400 1rem/1.45 "Atkinson Hyperlegible", system-ui, sans-serif; overflow-wrap: break-word; }
 h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; padding: 0; }
 h1, h2, .count b { font-family: var(--head); font-weight: 800; letter-spacing: -.01em; }
@@ -304,4 +304,4 @@ dl > div { display: flex; justify-content: space-between; gap: var(--s3); paddin
 .column .narrow { max-width: none; }
 
 /* A stop's name, across the days it covers. */
-.leg { grid-column: 1 / -1; border-top: 3px solid var(--ink); padding-top: var(--s2); }
+.stophead { grid-column: 1 / -1; border-top: 3px solid var(--ink); padding-top: var(--s2); }

@@ -8,9 +8,19 @@ import type { OwnLine } from "./off.ts";
 // What the server sends and the web app shows.
 
 /** What money can be in. Each is totaled by itself: nobody agreed on a rate. */
-export const CURRENCIES = ["CAD", "USD", "MXN", "THB", "EUR", "GBP", "JPY"] as const;
+export const CURRENCIES = [
+  "CAD", "USD", "MXN", "THB", "EUR", "GBP", "JPY", "AED", "AUD", "BRL", "CHF", "COP", "CRC", "CZK", "DKK", "HKD", "HUF", "IDR", "INR", "ISK", "KRW", "MAD", "MYR", "NOK", "NZD", "PEN", "PHP", "PLN", "SEK", "SGD", "TRY",
+  "TWD", "VND", "ZAR",
+] as const;
 export type Currency = (typeof CURRENCIES)[number];
-export const CURRENCY_NAMES: Record<Currency, string> = { CAD: "Canadian dollars", USD: "US dollars", MXN: "Mexican pesos", THB: "Thai baht", EUR: "Euros", GBP: "British pounds", JPY: "Japanese yen" };
+export const CURRENCY_NAMES: Record<Currency, string> = { CAD: "Canadian dollars", USD: "US dollars", MXN: "Mexican pesos", THB: "Thai baht", EUR: "Euros", GBP: "British pounds", JPY: "Japanese yen",
+  AED: "Emirati dirhams", AUD: "Australian dollars", BRL: "Brazilian reais", CHF: "Swiss francs", COP: "Colombian pesos", CRC: "Costa Rican colones", CZK: "Czech crowns", DKK: "Danish crowns", HKD: "Hong Kong dollars",
+  HUF: "Hungarian forints", IDR: "Indonesian rupiah", INR: "Indian rupees", ISK: "Icelandic crowns", KRW: "South Korean won", MAD: "Moroccan dirhams", MYR: "Malaysian ringgit", NOK: "Norwegian crowns",
+  NZD: "New Zealand dollars", PEN: "Peruvian soles", PHP: "Philippine pesos", PLN: "Polish zlotys", SEK: "Swedish crowns", SGD: "Singapore dollars", TRY: "Turkish lira", TWD: "New Taiwan dollars", VND: "Vietnamese dong",
+  ZAR: "South African rand",
+};
+/** The ones with nothing smaller than one of them. */
+export const WHOLE_ONLY: readonly string[] = ["JPY", "KRW", "VND", "ISK"];
 
 /** The parts of a house people look at, one at a time, in this order. What's around it is always first. */
 export const PARTS = ["around", "room", "stairs", "nearby", "cost"] as const;

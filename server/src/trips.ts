@@ -1,7 +1,7 @@
 import { MOST_DAYS_LATER, isTravel } from "../../shared/flights.ts";
 import { CURRENCIES, type Currency } from "../../shared/types.ts";
 import { HANDLES, PAY_KINDS, PAY_NAMES, type PayWays } from "../../shared/pay.ts";
-import { alreadyPaid, amountsProblem } from "../../shared/costs.ts";
+import { MOST_CENTS, alreadyPaid, amountsProblem } from "../../shared/costs.ts";
 import { mergeList } from "../../shared/edits.ts";
 import { type DB, newId, newToken, sha256, tx } from "./db.ts";
 import { HttpError } from "./errors.ts";
@@ -14,7 +14,7 @@ import { type TimeChange, ITEM_KINDS, PARTS, SCENES, STATUSES, USES_APP, type An
 import { datesOf, setDates, span } from "./dates.ts";
 import { datesLeft } from "../../shared/when.ts";
 import { type Account, accountOf, keep } from "./accounts.ts";
-import { isIdea, isReady, isSkipped, staysHere } from "../../shared/rules.ts";
+import { choosingPlaces, isIdea, isReady, isSkipped, staysHere } from "../../shared/rules.ts";
 import { isAsked } from "../../shared/asked.ts";
 import { answeringFor, theyAnswered } from "./answering.ts";
 import { plannedOf } from "./planned.ts";
@@ -30,7 +30,7 @@ export interface TripRow { id: string; title: string; /** '' for both until the 
 export interface PersonRow { id: string; trip_id: string; name: string; color: number; planner: number; token: string; app: UsesApp; wants: string | null; wants_by: string | null; joined_at: string | null; dates_note: string; account_id: string | null; link_sent_at: string | null; email: string | null; arrives: string | null; leaves: string | null; pay: string | null; no_alerts: number; /** When they were taken off the trip (off.ts). */ off_at: string | null; leaving: string | null }
 export interface Me { trip: TripRow; me: { id: string; name: string; planner: boolean }; person: PersonRow; /** Everyone who's coming. */ people: PersonRow[]; /** Who isn't anymore (off.ts). */ off: PersonRow[]; /** Who this browser is signed in as, if anyone. */ account?: Account }
 
-const NOT_ON_IT = "This trip doesn't exist, or you aren't on it. Open the link you were sent, or sign in.";
+const NOT_ON_IT = "You can't open this trip here. Your link may have been replaced, so ask whoever is planning it for the new one.";
 /** Everyone there has been, who isn't coming anymore too. */
 const everyoneOf = (db: DB, tripId: string) => db.prepare("SELECT p.*, a.email FROM people p LEFT JOIN accounts a ON a.id = p.account_id WHERE p.trip_id = ? ORDER BY p.rowid").all(tripId) as unknown as PersonRow[];
 
@@ -372,11 +372,12 @@ export function tripView(db: DB, on: Me): TripView {
   const unanswered = (id: string) => (!counted.has(id) ? [] : questions).filter((q) => q.settled == null && !votes.some((v) => v.question_id === q.id && v.person_id === id)).length;
   const dates = datesOf(db, on);
   const items = itemsOf(db, trip.id).map((i) => ({ ...i, ...whoIsIn(i, coming), talk: talk(i.id, true) }));
+  const choosing = choosingPlaces({ startsOn: trip.starts_on || null, endsOn: trip.ends_on || null, stays: all, items, people });
   const packing = (db.prepare("SELECT * FROM packing WHERE trip_id = ? AND (owner_id IS NULL OR owner_id = ?) ORDER BY rowid").all(trip.id, me.id) as { id: string; title: string; owner_id: string | null; brought_by: string | null; left_by: string | null; buy: number; packed: number }[]).map((p) => ({
     id: p.id, title: p.title, mine: !!p.owner_id, buy: !!p.buy, broughtBy: p.brought_by, leftBy: p.left_by, packed: !!p.packed }));
   const view: TripView = {
     id: trip.id, title: trip.title, scene: trip.scene, startsOn: trip.starts_on || null, endsOn: trip.ends_on || null, dates, timeZone: trip.time_zone, currencies: JSON.parse(trip.currencies), timeChanges: JSON.parse(trip.time_changes) as TimeChange[], notes: trip.notes, stops: stopsOf(db, trip.id), dayNotes: dayNotesOf(db, trip.id), me: me.id, signedIn: !!on.person.account_id && on.account?.id === on.person.account_id,
-    people: people.map((p): Person => ({ id: p.id, name: p.name, color: p.color, planner: !!p.planner, joined: !!p.joined_at, app: p.app, pay: p.pay ? JSON.parse(p.pay) : {}, arrives: p.arrives, leaves: p.leaves, email: sees(p.id) ? p.email : null, ready: isReady(p, all, unanswered(p.id), datesLeft({ dates, me: "" }, p).length), wants: sees(p.id) && p.wants ? JSON.parse(p.wants) : null, wantsBy: sees(p.id) ? p.wants_by : null, ...(sees(p.id) ? { leaving: p.leaving } : {}), ...(me.planner ? { unanswered: unanswered(p.id), token: p.token, linkSent: p.link_sent_at, kept: isPartOfIt(db, p.id) } : {}) })),
+    people: people.map((p): Person => ({ id: p.id, name: p.name, color: p.color, planner: !!p.planner, joined: !!p.joined_at, app: p.app, pay: p.pay ? JSON.parse(p.pay) : {}, arrives: p.arrives, leaves: p.leaves, email: sees(p.id) ? p.email : null, ready: isReady(p, all, unanswered(p.id), datesLeft({ dates, me: "" }, p).length, choosing), wants: sees(p.id) && p.wants ? JSON.parse(p.wants) : null, wantsBy: sees(p.id) ? p.wants_by : null, ...(sees(p.id) ? { leaving: p.leaving } : {}), ...(me.planner ? { unanswered: unanswered(p.id), token: p.token, linkSent: p.link_sent_at, kept: isPartOfIt(db, p.id) } : {}) })),
     off: on.off.map((p) => ({ id: p.id, name: p.name, color: p.color, pay: p.pay ? JSON.parse(p.pay) : {} })),
     stays: all.map((s) => ({ ...s, answers: s.answers.filter((a) => sees(a.personId)) })), items, questions, travel: travelOf(db, trip.id), cars: carsOf(db, trip.id), packing, costs: costsOf(db, trip.id), planned: plannedOf(db, on), sent: sentOf(db, on),
     draftDays: trip.starts_on ? 0 : Math.max(trip.draft_days, ...items.map((i) => i.draftDay ?? 0)),
@@ -574,7 +575,7 @@ export function saveCost(db: DB, on: Me, id: string | null, sent: Body): string 
   const b: Body = { ...all.find((c) => c.id === id), ...sent };
   // Someone who isn't coming can still be part of one, and one held on a phone with no signal can be from before they were taken off.
   const here = new Set([...on.people, ...on.off].map((p) => p.id));
-  const cents = whole(b.cents, "The amount", 100_000_000);
+  const cents = whole(b.cents, "The amount", MOST_CENTS);
   if (!cents) throw new HttpError(400, "Type how much it was.");
   const split = [...new Set(Array.isArray(b.split) ? (b.split as string[]) : [])];
   if (!split.length) throw new HttpError(400, "Pick who it was for.");

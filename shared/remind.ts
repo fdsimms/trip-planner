@@ -1,10 +1,10 @@
 import { dayText } from "./dates.ts";
-import { needsBooking, waitingFor } from "./rules.ts";
+import { choosingPlaces, needsBooking, waitingFor } from "./rules.ts";
 import { datesLeft, isOver } from "./when.ts";
 import { isAsked, myQuestions } from "./asked.ts";
 import type { Item, Person, Stay, TripView } from "./types.ts";
 
-type Asking = Pick<TripView, "stays" | "endsOn" | "dates" | "questions" | "people" | "me">;
+type Asking = Pick<TripView, "stays" | "items" | "startsOn" | "endsOn" | "dates" | "questions" | "people" | "me">;
 export interface Waiting { dates: number; wants: boolean; stays: Stay[]; questions: number }
 /**
  * What someone still has to do. A house nobody can turn down anymore isn't asked about. Whoever is looking is asked for whatever they haven't
@@ -13,7 +13,7 @@ export interface Waiting { dates: number; wants: boolean; stays: Stay[]; questio
 export function waitingOn(trip: Asking, p: Person, today: string): Waiting {
   if (isOver(trip, today) || !isAsked(p)) return { dates: 0, wants: false, stays: [], questions: 0 };
   const own = p.id === trip.me;
-  return { dates: datesLeft(trip, p).length, wants: !p.wants || (own && !!p.wantsBy), stays: waitingFor(trip.stays, p, own).filter((s) => !s.checkIn || s.checkIn > today), questions: own ? myQuestions(trip).length : (p.unanswered ?? 0) };
+  return { dates: datesLeft(trip, p).length, wants: choosingPlaces(trip) && (!p.wants || (own && !!p.wantsBy)), stays: waitingFor(trip.stays, p, own).filter((s) => !s.checkIn || s.checkIn > today), questions: own ? myQuestions(trip).length : (p.unanswered ?? 0) };
 }
 export const isWaiting = (w: Waiting) => w.dates > 0 || w.wants || w.stays.length > 0 || w.questions > 0;
 /** How many things that is, all the dates being one. */
@@ -39,5 +39,7 @@ export function reminder(trip: Asking, p: Person, today: string, link?: string):
   return `Hi ${p.name}! When you get a chance, could you open our trip and ${list}?${by ? ` I'm hoping to have everyone's answers by ${dayText(by)}.` : ""}${link ? ` This is your link: ${link}` : ""}`;
 }
 
+/** Whether it still has to be booked. Once its day is over, it's too late to say so. */
+export const stillToBook = (i: Pick<Item, "book" | "status" | "day" | "lastDay">, today: string): boolean => needsBooking(i) && !(i.day && (i.lastDay ?? i.day) < today);
 /** Everything still to book, soonest first. */
-export const toBook = (items: Item[]): Item[] => items.filter(needsBooking).sort((a, b) => (a.bookBy ?? a.day ?? "9999").localeCompare(b.bookBy ?? b.day ?? "9999"));
+export const toBook = (items: Item[], today: string): Item[] => items.filter((i) => stillToBook(i, today)).sort((a, b) => (a.bookBy ?? a.day ?? "9999").localeCompare(b.bookBy ?? b.day ?? "9999"));

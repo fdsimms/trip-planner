@@ -1,6 +1,7 @@
 import type { Share } from "./rules.ts";
 import { refundLines, refundShort, termsKnown } from "./refunds.ts";
 import type { Part, Room, StayFacts, Wants } from "./types.ts";
+import { WHOLE_ONLY } from "./types.ts";
 
 // What each part of a house says to one person, and what about it isn't what they asked for. The page for looking at a
 // house, the table that compares them and the planner's list all ask here, so they can't disagree.
@@ -49,7 +50,7 @@ const AROUND = { town: "It's in a town.", edge: "It's at the edge of a town.", a
 const NEIGHBORS = { next: "The nearest house is right next door.", near: "You can see other houses from it.", far: "You can't see any other houses from it.", unknown: "" };
 const steps = (n: number) => (n === 0 ? "no steps" : n === 1 ? "1 step" : `${n} steps`);
 export const money = (cents: number, currency: string) => {
-  const n = currency === "JPY" ? Math.round(cents / 100) : cents / 100;
+  const n = WHOLE_ONLY.includes(currency) ? Math.round(cents / 100) : cents / 100;
   const text = n.toLocaleString("en-US", Number.isInteger(n) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   // Only dollars get the sign. Everything else goes by its letters.
   return `${currency === "CAD" || currency === "USD" ? "$" : ""}${text} ${currency}`;
@@ -58,8 +59,13 @@ export const money = (cents: number, currency: string) => {
 /** Steps from outside to their bed, or null while either count is missing. */
 export const stepsToBed = (stay: Pick<StayFacts, "doorSteps">, room: Room | null) => (stay.doorSteps == null || room?.steps == null ? null : stay.doorSteps + room.steps);
 
+/** Said of whatever a planner left empty. Nobody may be looking into it, so it doesn't say that somebody is. */
+const NOT_ADDED = "Nobody has added it yet.";
+/** The words these flags had before. What someone answered counts for what they saw, and saying the same thing better doesn't change what they saw. */
+export const asFirstSaid = (f: Flag): Flag => ({ ...f, title: / have a room yet$/.test(f.title) ? "Nobody has picked rooms yet" : f.title, text: f.text === NOT_ADDED ? "We're finding out." : f.text });
+
 const surroundings = (stay: StayFacts, wants: Wants | null, v: Voice): Flag | null => {
-  if (stay.around === "unknown") return { kind: "unknown", title: "We don't know what's around it yet", text: "We're finding out." };
+  if (stay.around === "unknown") return { kind: "unknown", title: "We don't know what's around it yet", text: NOT_ADDED };
   if (wants?.around === "nature" && stay.around !== "alone")
     return { kind: "off", title: `${v.asked} for nature, not a town`, text: stay.around === "town" ? "This one is in a town." : "This one is at the edge of a town." };
   if (wants?.around === "town" && stay.around !== "town")
@@ -67,23 +73,26 @@ const surroundings = (stay: StayFacts, wants: Wants | null, v: Voice): Flag | nu
   return null;
 };
 const closeness = (stay: StayFacts, wants: Wants | null, v: Voice): Flag | null => {
-  if (stay.neighbors === "unknown") return { kind: "unknown", title: "We don't know how close the neighbors are", text: "We're finding out." };
+  if (stay.neighbors === "unknown") return { kind: "unknown", title: "We don't know how close the neighbors are", text: NOT_ADDED };
   if (wants?.neighbors === "far" && stay.neighbors !== "far") return { kind: "off", title: `${v.asked} not to be close to neighbors`, text: NEIGHBORS[stay.neighbors] };
   return null;
 };
-const climbing = (stay: StayFacts, room: Room | null, wants: Wants | null, v: Voice): Flag | null => {
+const climbing = (stay: Pick<StayFacts, "doorSteps">, room: Room | null, wants: Wants | null, v: Voice): Flag | null => {
   const n = stepsToBed(stay, room);
-  if (n == null) return { kind: "unknown", title: "We don't know how many steps there are", text: "We're finding out." };
+  if (n == null) return { kind: "unknown", title: "We don't know how many steps there are", text: NOT_ADDED };
   return wants?.stairs === "few" && n >= MANY_STEPS ? { kind: "off", title: `${v.asked} for few stairs`, text: `There are ${steps(n)} from outside to ${v.your} room.` } : null;
 };
 const showering = (room: Room | null, wants: Wants | null, v: Voice): Flag | null => {
-  if (!room || room.shower === "unknown") return { kind: "unknown", title: `We don't know who shares ${v.your} shower`, text: "We're finding out." };
+  if (!room || room.shower === "unknown") return { kind: "unknown", title: `We don't know who shares ${v.your} shower`, text: NOT_ADDED };
   return wants?.shower === "own" && room.shower === "shared" ? { kind: "off", title: `${v.asked} for ${v.own} shower`, text: `${v.would} share one with other people.` } : null;
 };
 const cancelling = (stay: StayFacts): Flag | null => {
   if (stay.cancelPolicy === "none") return { kind: "off", title: "We can't get our money back", text: "Once it's booked, cancelling doesn't return anything." };
   return termsKnown(stay) ? null : { kind: "unknown", title: "We don't know if we can cancel", text: "We may not get our money back." };
 };
+
+/** What about a room isn't what somebody asked for, for a planner who's picking who sleeps where. */
+export const roomDoubts = (stay: Pick<StayFacts, "doorSteps">, room: Room, wants: Wants | null, name: string): Flag[] => [climbing(stay, room, wants, voice(name)), showering(room, wants, voice(name))].filter((f): f is Flag => f?.kind === "off");
 
 /** `name` is whoever a planner is answering for. Without it, the part speaks to the person it's for. */
 export function partText(part: Part, stay: StayFacts, room: Room | null, wants: Wants | null, mine: Share | null, name?: string): PartText {
@@ -96,10 +105,10 @@ export function partText(part: Part, stay: StayFacts, room: Room | null, wants: 
     if (stay.spot === "rough")
       flags.push({ kind: "unknown", title: "We don't have the exact address yet", text: `${v.again} once we know.` });
   } else if (part === "room") {
-    if (!room) flags.push({ kind: "unknown", title: "Nobody has picked rooms yet", text: `${v.again} once we know which is ${name ? v.your : "yours"}.` });
+    if (!room) flags.push({ kind: "unknown", title: `${v.you === "you" ? "You don't" : `${v.you} doesn't`} have a room yet`, text: `${v.again} once we know which is ${name ? v.your : "yours"}.` });
     else {
       lines.push(`${v.would} be in ${room.name}.`, room.bed ? `The bed: ${room.bed}.` : "", room.note);
-      if (!room.bed) flags.push({ kind: "unknown", title: "We don't know what bed it has", text: "We're finding out." });
+      if (!room.bed) flags.push({ kind: "unknown", title: "We don't know what bed it has", text: NOT_ADDED });
     }
   } else if (part === "stairs") {
     if (stay.doorSteps != null) lines.push(`There ${stay.doorSteps === 1 ? "is" : "are"} ${steps(stay.doorSteps)} at the front door.`);
@@ -109,9 +118,9 @@ export function partText(part: Part, stay: StayFacts, room: Room | null, wants: 
     flags.push(climbing(stay, room, wants, v), showering(room, wants, v));
   } else if (part === "nearby") {
     lines.push(stay.nearbyNote);
-    if (!stay.nearby.length && !stay.nearbyNote) flags.push({ kind: "unknown", title: "We don't know what's nearby yet", text: "We're finding out." });
+    if (!stay.nearby.length && !stay.nearbyNote) flags.push({ kind: "unknown", title: "We don't know what's nearby yet", text: NOT_ADDED });
   } else {
-    if (!mine) flags.push({ kind: "unknown", title: "We don't know the price yet", text: "We're finding out." });
+    if (!mine) flags.push({ kind: "unknown", title: "We don't know the price yet", text: NOT_ADDED });
     else {
       const { cents, nights, of, uneven } = mine;
       const span = !of ? "" : uneven && nights < of ? `, for ${nights} of the ${of} nights` : `, for ${of === 1 ? "one night" : `all ${of} nights`}`;

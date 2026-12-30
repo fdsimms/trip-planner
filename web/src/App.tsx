@@ -120,12 +120,12 @@ function Trip({ id, path }: { id: string; path: string[] }) {
     return () => { document.removeEventListener("visibilitychange", back); removeEventListener("online", back); clearInterval(every); };
   }, [load]);
   useEffect(() => {
-    if (!toast) return;
+    if (!toast || toast.stays) return;
     const t = setTimeout(() => setToast(null), toast.bad ? 7000 : toast.text.length > 40 ? 5000 : 3000);
     return () => clearTimeout(t);
   }, [toast]);
 
-  const say = useCallback((text: string, bad = false) => setToast((t) => ({ text, bad, n: (t?.n ?? 0) + 1 })), []);
+  const say = useCallback((text: string, bad = false, stays = false) => setToast((t) => ({ text, bad, stays, n: (t?.n ?? 0) + 1 })), []);
   const take = useCallback((t: TripView) => { turn.current++; setTrip(t); setKept(false); setFrom(new Date()); }, []);
   const { held, hold, flush } = useHeld(id, saved?.me, take, say);
   const trip = useMemo(() => saved && withHeld(saved, held), [saved, held]);
@@ -173,7 +173,7 @@ function Trip({ id, path }: { id: string; path: string[] }) {
     <TripContext.Provider value={ctx}>
       <TopBar href={trip.notComing ? undefined : `#/t/${id}/`} />
       {kept && <div className="offline" role="status">
-        <p>No connection. {from ? `This is the trip as it was ${whenText(from, now)}.` : "This is the last copy on this device."}</p>
+        <p>No signal. {from ? `This is the trip as it was ${whenText(from, now)}.` : "This is the trip as you last saw it."}</p>
         {held.length > 0 && <p>{held.length} {held.length === 1 ? "change" : "changes"} will be sent when you have a signal.</p>}
       </div>}
       {trip.notComing ? <main className="page front"><NotComing /></main> : <><main className={`page ${page === "" ? "front" : COLUMN.includes(page) || (page === "days" && !trip.startsOn) ? "column" : ""}`}>{screen}</main>

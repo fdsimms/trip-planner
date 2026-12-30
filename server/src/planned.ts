@@ -3,7 +3,7 @@ import { HttpError } from "./errors.ts";
 import { type Body, oneOf, text, whole, yes } from "./check.ts";
 import type { Me } from "./trips.ts";
 import { CURRENCIES, type Planned } from "../../shared/types.ts";
-import { amountProblem } from "../../shared/costs.ts";
+import { MOST_CENTS, amountProblem } from "../../shared/costs.ts";
 import { payers } from "../../shared/asked.ts";
 
 // What the trip is expected to cost. Everyone sees it, only planners change it, and it never counts toward who owes whom.
@@ -26,7 +26,7 @@ const plannedIn = (db: DB, on: Me, id: string) => {
 export function savePlanned(db: DB, on: Me, id: string | null, sent: Body): string {
   // A field that isn't sent stays as it was.
   const b: Body = id ? { ...plannedIn(db, on, id), ...sent } : sent;
-  const cents = whole(b.cents, "The amount", 100_000_000);
+  const cents = whole(b.cents, "The amount", MOST_CENTS);
   if (!cents) throw new HttpError(400, "Type how much you expect it to be.");
   const split = [...new Set(Array.isArray(b.split) ? (b.split as string[]) : [])];
   if (split.some((p) => !on.people.some((x) => x.id === p))) throw new HttpError(400, "Pick people who are on the trip.");

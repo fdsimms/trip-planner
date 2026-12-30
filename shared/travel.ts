@@ -68,7 +68,7 @@ export function ownWay(trip: Trip & { people: { id: string; name: string }[]; /*
   return { way, at: g.at, title: way === "there" ? "You get there" : "You leave for home", how: driver ? `Riding with ${driver.name}` : HOW_NAMES[g.how], note: g.note };
 }
 
-export interface Leg<P> { day: string | null; at: string | null; how: How; /** Read off the plan: they haven't said it themselves. */ planned: boolean; people: P[] }
+export interface Leg<P> { day: string | null; at: string | null; how: How; /** Read off the plan: they haven't said it themselves. */ planned: boolean; people: P[]; /** What they said about it, each by whose it is. */ notes: { id: string; text: string }[] }
 /** Who gets there (or leaves) when, soonest first, with those who come the same way at the same time together. */
 export function legs<P extends Away & { id: string }>(trip: Trip & { people: P[] }, way: Way): { said: Leg<P>[]; quiet: P[] } {
   const said: Leg<P>[] = [], quiet: P[] = [];
@@ -76,9 +76,10 @@ export function legs<P extends Away & { id: string }>(trip: Trip & { people: P[]
     const t = going(trip, p, way);
     if (!t) { quiet.push(p); continue; }
     const planned = !!t.from;
+    const notes = t.note ? [{ id: p.id, text: t.note }] : [];
     const same = said.find((l) => l.day === t.day && l.at === t.at && l.how === t.how && l.planned === planned);
-    if (same) same.people.push(p);
-    else said.push({ day: t.day, at: t.at, how: t.how, planned, people: [p] });
+    if (same) { same.people.push(p); same.notes.push(...notes); }
+    else said.push({ day: t.day, at: t.at, how: t.how, planned, people: [p], notes });
   }
   const order = (l: Leg<P>) => `${l.day ?? ""} ${l.at ?? "99:99"}`;
   return { said: said.sort((a, b) => order(a).localeCompare(order(b))), quiet };

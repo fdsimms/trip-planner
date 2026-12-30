@@ -1,7 +1,8 @@
 import { useSawNews } from "../NewNews.tsx";
 import { wasText } from "../../../shared/changeWords.ts";
 import type { PlanDraft } from "../../../shared/sent.ts";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { stillToBook } from "../../../shared/remind.ts";
 import { DayNote } from "../DayNote.tsx";
 import { StopHeading } from "../Stops.tsx";
 import { STATUSES, STATUS_NAMES, WAYS, type Item, type ItemKind, type Status } from "../../../shared/types.ts";
@@ -37,7 +38,7 @@ export function Days() {
       {!planner && !trip.items.some((i) => i.day) && <p>Nothing is planned yet. <a href={`#/t/${trip.id}/ideas`}>Add an idea</a> for something you'd like to do.</p>}
       <DaysSwitch on="days" />
       {mixed && <FirmOnly only={only} onChange={setOnly} />}
-      <div className="days">{days.map((d, n) => <Fragment key={d}><StopHeading days={days} at={n} /><DayPlan day={d} title={weekdayText(d)} past={d < there.day} firm={mixed && only} sleep /></Fragment>)}</div>
+      <div className="days">{days.map((d, n) => <Fragment key={d}><StopHeading days={days} at={n} /><DayPlan here={d === there.day && n > 0} day={d} title={weekdayText(d)} past={d < there.day} firm={mixed && only} sleep /></Fragment>)}</div>
     </>
   );
 }
@@ -68,10 +69,13 @@ export function Draft() {
 }
 
 /** One day: a date on the trip, or a day of the draft. */
-export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now }: { day?: string; draft?: number; title: string; past?: boolean; sleep?: boolean; /** Leaves out what isn't firm. */ firm?: boolean; /** Has checking out and arriving among the things that day. */ moves?: boolean; /** The time, when this day is today. */ now?: string }) {
+export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now, here }: { /** Opens the page here. */ here?: boolean; day?: string; draft?: number; title: string; past?: boolean; sleep?: boolean; /** Leaves out what isn't firm. */ firm?: boolean; /** Has checking out and arriving among the things that day. */ moves?: boolean; /** The time, when this day is today. */ now?: string }) {
   const { trip, me, planner, today, there } = useTrip();
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  // While the trip is on, the days start at today, with the ones before it above.
+  const top = useRef<HTMLElement>(null);
+  useEffect(() => { if (here) top.current?.scrollIntoView(); }, []);
   const items = trip.items.filter((i) => (draft ? i.draftDay === draft : i.day === day));
   const [from, to] = [stayOn(trip.stays, daysBetween(trip.startsOn ?? day, day).at(-2) ?? "", me), stayOn(trip.stays, day, me)];
   // The rest of the group's places that night, when it's split.
@@ -95,7 +99,7 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now 
   // While the trip is on, something that moved says what it was on the day itself, for whoever goes by that and not by Home.
   const onNow = !!trip.startsOn && !!trip.endsOn && there.day >= trip.startsOn && there.day <= trip.endsOn;
   return (
-    <section className={`day ${past ? "past" : ""}`}>
+    <section ref={top} className={`day ${past ? "past" : ""}`}>
       <header><h2>{title}</h2>{drive > 0 && <span className="soft">{driveText(drive)} of driving</span>}</header>
       {day && <DayNote day={day} />}
       {moment && !ways.some((w) => (w.way === "there") === (day === me.arrives)) && <p><b>{moment}</b></p>}
@@ -148,7 +152,7 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now 
             <span className="see">See it</span>
           </button></li>;
         })}
-        {sleep && trip.endsOn && day < trip.endsOn && (to || nowhereToSleep(trip, me, day)) && <li>{to ? <a className="line" href={`#/t/${trip.id}/house/${to.id}`}><span className="dot sleep"><Icon name="bed" size={20} /></span><span className="grow">{from && from !== to ? "Move to " : from ? "Another night at " : "Sleep at "}<b>{to.title}</b></span></a> : <a className="line soft" href={`#/t/${trip.id}/houses`}><span className="dot"><Icon name="bed" size={20} /></span><span className="grow">Nowhere to sleep yet</span></a>}</li>}
+        {sleep && trip.endsOn && day < trip.endsOn && (to || (!past && nowhereToSleep(trip, me, day))) && <li>{to ? <a className="line" href={`#/t/${trip.id}/house/${to.id}`}><span className="dot sleep"><Icon name="bed" size={20} /></span><span className="grow">{from && from !== to ? "Move to " : from ? "Another night at " : "Sleep at "}<b>{to.title}</b></span></a> : <a className="line soft" href={`#/t/${trip.id}/houses`}><span className="dot"><Icon name="bed" size={20} /></span><span className="grow">Nowhere to sleep yet</span></a>}</li>}
         {sleep && elsewhere.map(({ stay: s, here }) => <li key={s.id} className="others"><a className="line" href={`#/t/${trip.id}/house/${s.id}`}><span className="grow"><b>{names(here.map((p) => p.name))}</b><span className="soft">At {s.title}</span></span><span className="see">See it</span></a></li>)}
         {!sleep && !away && !items.length && !rows.length && <li className="line soft">Nothing planned. Take it slow.</li>}
         {!sleep && !away && items.length > 0 && !rows.length && !others.length && <li className="line soft">Nothing firm yet.</li>}
@@ -163,7 +167,7 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now 
 
 /** Everything about one thing on the plan, with what you'd need standing outside it. */
 export function ItemSheet({ item, onClose }: { item: Item; onClose: () => void }) {
-  const { trip, planner, me } = useTrip();
+  const { trip, planner, me, there } = useTrip();
   const [editing, setEditing] = useState(false);
   // Looking at it is what clears it, so it's kept from when this was opened.
   const [was] = useState(() => wasText(trip.changes, item.id));
@@ -172,12 +176,12 @@ export function ItemSheet({ item, onClose }: { item: Item; onClose: () => void }
   const mine = planner || (isIdea(item) && item.addedBy === me.id);
   return (
     <Sheet title={item.title} unsaved={false} onClose={onClose}>
-      <div>{item.day && <p><b>{weekdayText(item.day)}</b></p>}{item.lastDay && <p>{spanText(item, item.day!)}</p>}{item.draftDay && <p><b>Day {item.draftDay}</b></p>}{isTravel(item.kind) ? <FlightLines item={item} leaves /> : item.at && <p>{timeText(item.at)}{item.until ? ` to ${timeText(item.until)}` : ""}</p>}{item.driveMinutes ? <p>{driveText(item.driveMinutes)} of driving</p> : null}<StatusTag item={item} /></div>
+      <div>{item.day && <p><b>{weekdayText(item.day)}</b></p>}{item.lastDay && <p>{spanText(item, item.day!)}</p>}{item.draftDay && <p><b>Day {item.draftDay}</b></p>}{isTravel(item.kind) ? <FlightLines item={item} leaves block /> : item.at && <p>{timeText(item.at)}{item.until && !item.lastDay ? ` to ${timeText(item.until)}` : ""}</p>}{item.driveMinutes ? <p>{driveText(item.driveMinutes)} of driving</p> : null}<StatusTag item={item} /></div>
       {was && <p><span className="tag no">{was}</span></p>}
-      {needsBooking(item) && <BookIt item={item} />}
+      {stillToBook(item, there.day) && <BookIt item={item} />}
       {item.note && <p className="pre">{item.note}</p>}
       {item.confirmation && <p>Confirmation number<br /><b className="code">{item.confirmation}</b></p>}
-      {item.place && <div className="row"><a className="btn" href={mapOf(item.place)} target="_blank" rel="noreferrer">See it on a map</a><a className="btn" href={directions(item.place)} target="_blank" rel="noreferrer">Directions</a></div>}
+      {item.place && <div className="stack tight"><p>{item.place}</p><div className="row"><a className="btn" href={mapOf(item.place)} target="_blank" rel="noreferrer">See it on a map</a><a className="btn" href={directions(item.place)} target="_blank" rel="noreferrer">Directions</a></div></div>}
       {item.url && <a href={item.url} target="_blank" rel="noreferrer">Open {site(item.url)}</a>}
       <Coming item={item} />
       {planner && trip.people.length > 1 && <ForOthers item={item} />}
@@ -273,7 +277,7 @@ export function ItemForm({ item, day, draft, kind: first = "do", leg: asked, fro
   return (
     <Sheet title={from ? `Sent in by ${from.by}` : item ? "Change this" : day ? `Add to ${weekdayText(day)}` : draft ? `Add to Day ${draft}` : "Add an idea"} unsaved={edited} onClose={onClose}>
       {!idea && (
-        <KindPick value={f.kind} onChange={(kind) => setF({ ...f, kind })}>
+        <KindPick value={f.kind} onChange={(kind) => setF({ ...f, kind, title: named || moves(kind) ? f.title : "" })}>
           {planner && legs.length > 0 && <LegPick legs={legs} value={leg?.key ?? ""} onChange={pickLeg} />}
         </KindPick>
       )}
@@ -294,7 +298,7 @@ export function ItemForm({ item, day, draft, kind: first = "do", leg: asked, fro
       {planner && !idea && <div className="firmness"><Choice label="How firm is it?" value={f.status} options={STATUSES.map((s) => [s, STATUS_NAMES[s]] as const)} onChange={(status) => setF({ ...f, status })} /></div>}
       {planner && f.kind !== "drive" && <Choice label="Does it need booking?" value={f.book ? "yes" : "no"} options={[["no", "No, or it's booked"], ["yes", "Still to book"]]} onChange={(v) => setF({ ...f, book: v === "yes" })} />}
       {planner && f.book && f.kind !== "drive" && <Field label="Book it by" type="date" optional value={f.bookBy} onChange={set("bookBy")} />}
-      <Field label="Where" optional value={f.place} onChange={set("place")} placeholder="e.g. 5 Main Street, Gull Cove" />
+      <Field label="Where" optional value={f.place} onChange={set("place")} placeholder="e.g. Blue Door Bakery, Gull Cove" hint="A name and a town, or an address, so the map can find it." />
       <Field label="Note" area optional value={f.note} onChange={set("note")} placeholder="e.g. Bring a warm coat" />
       {more || booked ? <>
         {!idea && <Field label="Confirmation number" optional value={f.confirmation} onChange={set("confirmation")} placeholder="e.g. AB12CD" />}

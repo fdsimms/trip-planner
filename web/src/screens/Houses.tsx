@@ -8,7 +8,8 @@ import { compareCells, partTitle, bookedOn, KIND_TEXT } from "../../../shared/pa
 import { asked, isAsked, usesApp } from "../../../shared/asked.ts";
 import { ANSWERS, everyoneHappy, nightNow, noBedFrom, ownStanding, share, sleepers, standing, stayOn, staysHere } from "../../../shared/rules.ts";
 import { timeText, directions, go, nameOf, names, send, site, useTrip } from "../ctx.ts";
-import { Btn, Head, Icon, Nothing } from "../ui.tsx";
+import { Btn, Head, Icon, Nothing, Sheet } from "../ui.tsx";
+import { money } from "../../../shared/parts.ts";
 import { AroundArt, Face } from "../art.tsx";
 import { linkFor } from "./People.tsx";
 import { answeredFor } from "../Answers.tsx";
@@ -143,11 +144,12 @@ export function HousePage({ id, ask = false }: { id: string; ask?: boolean }) {
   const { trip, me, planner, act, say } = useTrip();
   const s = trip.stays.find((x) => x.id === id);
   const [asking, setAsking] = useState(ask);
+  const [sure, setSure] = useState(false);
   useSawNews([id]);
   if (!s) return <Nothing title="That place isn't here anymore"><a className="btn" href={`#/t/${trip.id}/houses`}>See the places</a></Nothing>;
   const T = `#/t/${trip.id}`;
   const mine = ownStanding(s, me);
-  const inIt = staysHere(s, me);
+  const inIt = staysHere(s, me), part = share(s, trip.people, me.id);
   const toAnswer = inIt && s.shown && isAsked(me);
   const forMe = s.answers.find((a) => a.personId === me.id && a.by && !a.stale);
   const others = asked(sleepers(s, trip.people)).map((p) => standing(s, p));
@@ -155,15 +157,17 @@ export function HousePage({ id, ask = false }: { id: string; ask?: boolean }) {
   const happy = everyoneHappy(s, sleepers(s, trip.people));
   const unfinished = others.filter((o) => o.left.length).map((o) => o.person.name);
   const worried = others.filter((o) => o.worries.length).map((o) => o.person.name);
+  const book = async () => { if (await act("PATCH", `/stays/${s.id}`, { booked: true }, "Marked as booked")) { setSure(false); setAsking(true); } };
   const remind = (o: (typeof others)[number]) => send(`Hi ${o.person.name}! Could you look at ${s.title}${s.answerBy ? ` by ${dayText(s.answerBy)}` : ""}? It takes a few minutes: ${linkFor(o.person.token!)}`, say);
   return (
     <>
       <Head title={s.title} sub={s.town} back={`${T}/houses`} />
       <div className="split"><div className="stack">
         <Cover stay={s} />
-        <div>{KIND_TEXT[s.kind] && <p>{KIND_TEXT[s.kind]}</p>}<p><b>{s.booked ? "Booked" : "Not booked"}</b></p>{bookedOn(s) && <p>{s.booked ? "Booked" : "Listed"} on {bookedOn(s)}</p>}{s.checkIn && s.checkOut && <p>{rangeText(s.checkIn, s.checkOut)}</p>}{(s.who.length > 0 || !inIt) && <p><b>{stayingText(s, trip.people, me)}</b></p>}{refundShort(s) && <p className="soft pre">{refundShort(s)}</p>}</div>
+        <div>{KIND_TEXT[s.kind] && <p>{KIND_TEXT[s.kind]}</p>}<p><b>{s.booked ? "Booked" : "Not booked"}</b></p>{bookedOn(s) && <p>{s.booked ? "Booked" : "Listed"} on {bookedOn(s)}</p>}{s.checkIn && s.checkOut && <p>{rangeText(s.checkIn, s.checkOut)}</p>}{(s.who.length > 0 || !inIt) && <p><b>{stayingText(s, trip.people, me)}</b></p>}{s.totalCents != null && <p>{money(s.totalCents, s.currency)} in all</p>}{inIt && part && part.cents !== s.totalCents && <p>Your part is {money(part.cents, s.currency)}</p>}{refundShort(s) && <p className="soft pre">{refundShort(s)}</p>}</div>
         {toAnswer && mine.left.length > 0 && <div className="call"><h2>{mine.left.length === 5 ? "Look at it one part at a time" : `${mine.left.length} ${mine.left.length === 1 ? "part" : "parts"} left to look at`}</h2><p>{s.answerBy ? `Please answer by ${dayText(s.answerBy)}.` : "It takes a few minutes."}</p>{forMe && <p>{nameOf(trip, forMe.by!)} answered for you. Your own answers count instead, once you've looked.</p>}<a className="btn dark" href={`${T}/look/${s.id}`}>Look around</a></div>}
         {s.booked && (s.address || s.doorCode || s.arriveNote || s.confirmation || s.checkInFrom || s.checkOutBy || s.leaveNote) && <section><h2>Getting in and out</h2><div className="stack tight"><Times stay={s} /><Arriving stay={s} /></div></section>}
+        {s.rooms.some((r) => r.people.length) && <section><h2>Who sleeps where</h2><ul className="rows">{s.rooms.map((r) => <li key={r.id} className="line"><span className="grow"><b>{r.name}</b>{r.bed && <span className="soft">{r.bed}</span>}<span className="soft">{r.people.length ? names(r.people.map((p) => (p === me.id ? "You" : nameOf(trip, p)))) : "Nobody yet"}</span></span></li>)}</ul></section>}
         {s.url && <a href={s.url} target="_blank" rel="noreferrer">See the listing on {site(s.url)}</a>}
       </div><div className="stack">
         {toAnswer && !mine.left.length && (<section><h2>What you said</h2><ul className="rows">{s.answers.filter((a) => a.personId === me.id).map((a) => <li key={a.part} className="line"><span className="grow">{partTitle(a.part)}</span><b className={`tag ${a.answer}`}>{ANSWERS[a.answer]}</b></li>)}</ul><a className="btn" href={`${T}/look/${s.id}`}>Look again, or change an answer</a></section>)}
@@ -182,9 +186,15 @@ export function HousePage({ id, ask = false }: { id: string; ask?: boolean }) {
         {planner && <section className="stack tight">
           {!s.shown && <OnlyPlanners stay={s} />}
           <Btn onClick={() => go(`/t/${trip.id}/edit/${s.id}`)}>Change the details or add pictures</Btn>
-          {!s.booked && <Btn onClick={async () => { if (await act("PATCH", `/stays/${s.id}`, { booked: true }, "Marked as booked")) setAsking(true); }}>I've booked it</Btn>}
+          {!s.booked && <Btn onClick={() => (worried.length || s.cancelPolicy === "none" ? setSure(true) : book())}>I've booked it</Btn>}
         </section>}
       </div></div>
+      {sure && <Sheet title="Mark it as booked?" unsaved={false} onClose={() => setSure(false)}>
+        {worried.length > 0 && <p className="note off">{names(worried)} {worried.length === 1 ? "isn't" : "aren't"} happy with part of it.</p>}
+        {s.cancelPolicy === "none" && <p className="note off">It can't be refunded.</p>}
+        <p>This tells everyone it's booked. You still book it on the listing's own site.</p>
+        <Btn kind="main" onClick={book}>I've booked it</Btn>
+      </Sheet>}
       {asking && planner && s.booked && !s.shown && <AskToShow stay={s} onClose={() => { setAsking(false); if (ask) location.replace(`${T}/house/${s.id}`); }} />}
     </>
   );

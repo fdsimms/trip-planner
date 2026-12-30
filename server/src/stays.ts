@@ -4,10 +4,10 @@ import { type Body, clock, day, link, notPast, oneOf, text, whole, yes } from ".
 import { namedOn, share, staysHere } from "../../shared/rules.ts";
 import { answeringFor, type For, theyAnswered } from "./answering.ts";
 import type { Me } from "./trips.ts";
-import { partText } from "../../shared/parts.ts";
+import { asFirstSaid, partText } from "../../shared/parts.ts";
 import { CANCEL_POLICIES, LONG_STAY, policyDays, policySite } from "../../shared/refunds.ts";
 import { nightsBetween } from "../../shared/dates.ts";
-import { amountProblem } from "../../shared/costs.ts";
+import { MOST_CENTS, amountProblem } from "../../shared/costs.ts";
 import { mergeList, mergeRooms } from "../../shared/edits.ts";
 import { CURRENCIES, KINDS, PARTS, PHOTO_KINDS, type Answer, type Away, type Part, type Photo, type PhotoKind, type Room, type StayFacts, type UsesApp } from "../../shared/types.ts";
 
@@ -51,7 +51,7 @@ export function cleanFacts(old: StayFacts, b: Body): StayFacts {
     if (!Array.isArray(b.nearby) || b.nearby.length > 8) throw new HttpError(400, "List up to 8 things nearby.");
     f.nearby = b.nearby.map((n: Body) => ({ what: text(n?.what, "What's nearby", 60, true), minutes: whole(n?.minutes, "The minutes", 1440) ?? 0, how: oneOf(n?.how, ["walk", "drive"], "How you get there") }));
   }
-  if (has("totalCents")) f.totalCents = whole(b.totalCents, "The price", 100_000_000);
+  if (has("totalCents")) f.totalCents = whole(b.totalCents, "The price", MOST_CENTS);
   if (has("currency")) f.currency = oneOf(b.currency, CURRENCIES, "The currency");
   const parts = f.totalCents == null ? null : amountProblem(f.totalCents, f.currency);
   if (parts) throw new HttpError(400, parts);
@@ -143,7 +143,7 @@ export function partKey(part: Part, facts: StayFacts, rooms: Room[], photos: Pho
   const more = part === "around" ? [facts.address, facts.lat, facts.lng] : part === "nearby" ? facts.nearby : [];
   // A grammar fix alone ("There are 1 step") mustn't undo answers, so the key still reads the old words.
   const lines = t.lines.map((l) => l.replace("There is 1 step at", "There are 1 step at"));
-  return sha256(JSON.stringify([lines, t.flags, pics, more])).slice(0, 16);
+  return sha256(JSON.stringify([lines, t.flags.map(asFirstSaid), pics, more])).slice(0, 16);
 }
 
 const things = (v: unknown) => (Array.isArray(v) ? v.filter((x) => x && typeof x === "object") : null) as Body[] | null;

@@ -1,7 +1,7 @@
 import { money } from "./parts.ts";
 import { hasLeft, share, sleepers } from "./rules.ts";
 import { payers } from "./asked.ts";
-import { CURRENCIES, CURRENCY_NAMES, type Away, type Cost, type Currency, type TripView, type UsesApp } from "./types.ts";
+import { CURRENCIES, CURRENCY_NAMES, WHOLE_ONLY, type Away, type Cost, type Currency, type TripView, type UsesApp } from "./types.ts";
 
 export interface Owes {
   from: string;
@@ -22,7 +22,9 @@ export function toCents(typed: string): number | null {
 }
 
 /** The smallest amount of a currency, in cents. There's nothing smaller than a yen. */
-export const unitOf = (currency: Currency): number => (currency === "JPY" ? 100 : 1);
+export const unitOf = (currency: Currency): number => (WHOLE_ONLY.includes(currency) ? 100 : 1);
+/** The most that can be typed: a hundred million, because a house for a week is tens of millions of dong. */
+export const MOST_CENTS = 10_000_000_000;
 
 /** Why an amount can't be in this currency, or null when it can. */
 export const amountProblem = (cents: number, currency: Currency): string | null => (cents % unitOf(currency) ? `${CURRENCY_NAMES[currency]} don't come in parts. Type a whole number.` : null);
@@ -41,6 +43,9 @@ export function offeredCurrencies(trip: Partial<Pick<TripView, "planned" | "curr
   const picked = new Set([...(trip.currencies ?? FIRST_CURRENCIES), ...usedCurrencies(trip)]);
   return CURRENCIES.filter((c) => picked.has(c));
 }
+
+/** What a new amount is probably in: what the trip's last cost was in, or its last place with a price. */
+export const likelyCurrency = (trip: Parameters<typeof offeredCurrencies>[0]): Currency => trip.costs[0]?.currency ?? trip.stays.filter((s) => s.totalCents != null).at(-1)?.currency ?? offeredCurrencies(trip)[0];
 
 /** What each person it was for owes of one cost: their own amount where one was typed, and an even part of the rest for
  *  everyone else. What doesn't divide go one each to the first few, so nothing is lost to rounding. */

@@ -130,6 +130,7 @@ export function Group({ token }: { token: string }) {
         <h2>Which one is you?</h2>
         {error && <p className="note off" role="alert">{error}</p>}
         <div className="who">{got.people.map((p) => <Btn key={p.id} onClick={() => join(p.id)}><Face person={p} size={44} />{p.name}</Btn>)}</div>
+        {got.people.length > 0 && <p className="soft">Helping to plan it? Your name isn't here, because planners open their own link. Ask another planner to send you yours.</p>}
         {!got.people.length && <p>Nobody has been added yet. Ask whoever is planning the trip.</p>}
       </div>
     </main></>

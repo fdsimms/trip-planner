@@ -2,8 +2,8 @@ import { isTravel } from "../../../shared/flights.ts";
 import { useState } from "react";
 import { HOWS, type Car, type How, type Item, type Person, type Way } from "../../../shared/types.ts";
 import { daysBetween, weekdayText } from "../../../shared/dates.ts";
-import { hasLeft, isIdea, isSkipped, needsBooking, yourDay } from "../../../shared/rules.ts";
-import { toBook } from "../../../shared/remind.ts";
+import { hasLeft, isIdea, isSkipped, spanText, yourDay } from "../../../shared/rules.ts";
+import { stillToBook, toBook } from "../../../shared/remind.ts";
 import { HOW_NAMES, drivingText, going, legs, mayChangeCar, mayPickDriver, seatsLeft, stillIn } from "../../../shared/travel.ts";
 import { driveText, names, nameOf, timeText, useTrip } from "../ctx.ts";
 import { bookText, bookerText } from "../Booking.tsx";
@@ -19,7 +19,7 @@ import type { Leg } from "../../../shared/legs.ts";
 import { FlightLines } from "../Flight.tsx";
 import { newAbout, useSawNews } from "../NewNews.tsx";
 export function Travel() {
-  const { trip, me, planner, today } = useTrip();
+  const { trip, me, planner, today, there } = useTrip();
   useSawNews(newAbout(trip, "car", "ride"));
   const [open, setOpen] = useState<string | null>(null);
   const [saying, setSaying] = useState<{ person: string; way: Way } | null>(null);
@@ -32,7 +32,7 @@ export function Travel() {
   const mine = yourDay(planned, me, trip.people).mine;
   const legsOfMine = mine.filter((i) => isTravel(i.kind));
   const around = planned.filter((i) => i.kind === "drive" || i.kind === "car");
-  const unbooked = toBook(mine).filter((i) => isTravel(i.kind) || i.kind === "car")[0];
+  const unbooked = toBook(mine, there.day).filter((i) => isTravel(i.kind) || i.kind === "car")[0];
   // A copy of the trip kept on this phone from before has neither.
   const cars = trip.cars ?? [];
   const { said, quiet } = legs(trip, way);
@@ -40,7 +40,7 @@ export function Travel() {
   return (
     <>
       <Head title="Travel" sub="Getting there, around and home"><Btn kind="small" onClick={() => setCar("new")}><Icon name="plus" size={20} />Add a car</Btn></Head>
-      {unbooked && <section className="call narrow"><h2>{unbooked.title} isn't booked yet</h2><p>{bookText(unbooked, today)}</p>{unbooked.booker && <p>{bookerText(unbooked, trip)}</p>}{planner && <Btn kind="dark" onClick={() => setOpen(unbooked.id)}>I've booked it</Btn>}</section>}
+      {unbooked && <section className="call narrow"><h2>{unbooked.title} isn't booked yet</h2><p>{bookText(unbooked, today)}</p>{unbooked.booker && <p>{bookerText(unbooked, trip)}</p>}{planner && <Btn kind="dark" onClick={() => setOpen(unbooked.id)}>See it, or mark it as booked</Btn>}</section>}
       <div className="split">
         <div className="stack">
           <Legs onOpen={setOpen} onAdd={setLeg} />
@@ -57,7 +57,7 @@ export function Travel() {
               {said.map((l) => (
                 <li key={`${l.day} ${l.at} ${l.how} ${l.planned}`} className="line leg">
                   <Faces people={l.people} />
-                  <span className="grow"><b>{names(l.people.map((p) => p.name))}</b><span className="soft">{HOW_NAMES[l.how]}</span>{l.day && <span className="soft">{weekdayText(l.day)}</span>}{l.planned && <span className="soft">From the plan</span>}</span>
+                  <span className="grow"><b>{names(l.people.map((p) => p.name))}</b><span className="soft">{HOW_NAMES[l.how]}</span>{l.day && <span className="soft">{weekdayText(l.day)}</span>}{l.planned && <span className="soft">From the plan</span>}{l.notes.map((n) => <span key={n.id} className="soft">{l.people.length > 1 ? `${nameOf(trip, n.id)}: ${n.text}` : n.text}</span>)}</span>
                   {l.at && <time>{timeText(l.at)}</time>}
                 </li>
               ))}
@@ -87,8 +87,8 @@ export function Travel() {
     return (
       <li><button type="button" className={`line wraps ${i.status}`} onClick={onClick}>
         <span className={`dot ${i.kind}`}><Icon name={i.kind} size={20} /></span>
-        <span className="grow"><b>{i.title}</b>{i.day && <span className="soft">{weekdayText(i.day)}</span>}{isTravel(i.kind) ? <FlightLines item={i} leaves /> : i.at && <span className="soft">{timeText(i.at)}{i.until ? ` to ${timeText(i.until)}` : ""}</span>}{i.driveMinutes ? <span className="soft">{driveText(i.driveMinutes)} of driving</span> : null}{i.confirmation && <span className="soft">Confirmation {i.confirmation}</span>}</span>
-        {needsBooking(i) && <span className="tag no">To book</span>}
+        <span className="grow"><b>{i.title}</b>{i.day && <span className="soft">{weekdayText(i.day)}</span>}{isTravel(i.kind) ? <FlightLines item={i} leaves /> : i.at && <span className="soft">{timeText(i.at)}{i.until && !i.lastDay ? ` to ${timeText(i.until)}` : ""}</span>}{i.lastDay && <span className="soft">{spanText(i, i.day!)}</span>}{i.driveMinutes ? <span className="soft">{driveText(i.driveMinutes)} of driving</span> : null}{i.confirmation && <span className="soft">Confirmation {i.confirmation}</span>}</span>
+        {stillToBook(i, there.day) && <span className="tag no">To book</span>}
       </button></li>
     );
   }
