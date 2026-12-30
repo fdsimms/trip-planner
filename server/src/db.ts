@@ -419,6 +419,14 @@ export const MIGRATIONS: string[] = [
   `
   ALTER TABLE people ADD COLUMN link_sent_at TEXT;
   `,
+  // Someone who isn't coming anymore (off.ts). off_at is when a planner took them off: they're kept for the costs, and for if they come after all.
+  // leaving is what they said themselves before that, '' when they said nothing more. left_by is who was driving a car, or bringing something, until then.
+  `
+  ALTER TABLE people ADD COLUMN off_at TEXT;
+  ALTER TABLE people ADD COLUMN leaving TEXT;
+  ALTER TABLE cars ADD COLUMN left_by TEXT;
+  ALTER TABLE packing ADD COLUMN left_by TEXT;
+  `,
 ];
 
 export function openDb(path: string): DB {

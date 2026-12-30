@@ -5,7 +5,7 @@ import { amountProblem, amountsProblem, newSplit, offeredCurrencies, plannedLine
 import { payWays } from "../../../shared/pay.ts";
 import { MyPaySheet, PaySheet } from "../Pay.tsx";
 import { money } from "../../../shared/parts.ts";
-import { centsText, nameOf, names, useTrip } from "../ctx.ts";
+import { centsText, nameOf, names, personOf, useTrip } from "../ctx.ts";
 import { Btn, Choice, Field, Head, Icon, Nothing, Remove, Sheet } from "../ui.tsx";
 import { changed } from "../../../shared/edits.ts";
 import { useOpened } from "../unsaved.ts";
@@ -18,12 +18,15 @@ export function Costs() {
   const [settling, setSettling] = useState<PlannedLine | null>(null);
   const [sending, setSending] = useState<Owes | null>(null);
   const [mineOpen, setMineOpen] = useState(false);
-  const waysFor = (id: string) => payWays(trip.people.find((p) => p.id === id)?.pay);
+  const waysFor = (id: string) => payWays(personOf(trip, id)?.pay);
   const planned = plannedLines(trip);
   const myShare = plannedShare(planned, me.id);
   const forWhom = (ids: string[]) => {
     const others = trip.people.filter((p) => !ids.includes(p.id));
-    return !others.length ? "everyone" : others.every((p) => !isAsked(p)) ? `everyone but ${names(others.map((p) => p.name))}` : names(ids.map((p) => you(p)));
+    // Someone who isn't coming anymore isn't one of everyone, and can still have a part in it.
+    const off = ids.filter((id) => !trip.people.some((p) => p.id === id));
+    if (!others.length) return names(["everyone", ...off.map((id) => nameOf(trip, id))]);
+    return !off.length && others.every((p) => !isAsked(p)) ? `everyone but ${names(others.map((p) => p.name))}` : names(ids.map((p) => you(p)));
   };
   const mineFirst = (o: { from: string; to: string }) => Number(o.from !== me.id && o.to !== me.id);
   const owes = settleUp(trip.costs).sort((a, b) => mineFirst(a) - mineFirst(b));
@@ -74,7 +77,9 @@ function CostSheet({ cost, paying, onClose }: { cost?: Cost; paying?: PlannedLin
   const [, edited] = useOpened({ title, amount, currency, paidBy, split, uneven, typed });
   const remove = <Remove label="Delete it" sure="Delete this for everyone? What people owe will change." onRemove={async () => { if (await act("DELETE", `/costs/${cost?.id}`, undefined, "Deleted")) onClose(); }} />;
   if (cost?.payback) return <Sheet title="Paid back" unsaved={false} onClose={onClose}><p>{nameOf(trip, cost.paidBy)} paid {nameOf(trip, cost.split[0])} {money(cost.cents, cost.currency)}.</p>{remove}</Sheet>;
-  const people = trip.people.map((p) => [p.id, p.id === me.id ? "Me" : p.name] as const);
+  // Whoever isn't coming anymore is only offered where they already are.
+  const off = (trip.off ?? []).filter((p) => cost?.paidBy === p.id || cost?.split.includes(p.id));
+  const people = [...trip.people, ...off].map((p) => [p.id, p.id === me.id ? "Me" : p.name] as const);
   const parts = cents == null ? null : shares({ cents, split, amounts, currency });
   const plans = trip.items.filter((i) => i.in.length > 0 && i.in.length < trip.people.length);
   const save = async () => {

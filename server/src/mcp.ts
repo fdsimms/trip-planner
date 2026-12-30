@@ -19,6 +19,8 @@ import { isAsked, myQuestions, usesApp } from "../../shared/asked.ts";
 import { onLeg, stopLegs } from "../../shared/legs.ts";
 import { newSplit, offeredCurrencies, plannedLines, plannedShare, settleUp, shares } from "../../shared/costs.ts";
 import { removePlanned, savePlanned } from "./planned.ts";
+import { putBack, sayLeaving, takeOff } from "./off.ts";
+import { costsFor, whatElse } from "../../shared/off.ts";
 import { daysBetween, isDay, tripNow } from "../../shared/dates.ts";
 import { partText } from "../../shared/parts.ts";
 import { isWaiting, reminder, toBook, waitingLines, waitingOn } from "../../shared/remind.ts";
@@ -45,7 +47,7 @@ export const INSTRUCTIONS = `${APP_NAME} is where a family or a group of friends
 - Everyone on the trip sees most changes at once. Say what you're about to add, change or delete and get a yes first, unless they've just told you exactly what to do. Nothing deleted can be brought back.
 - Never guess a fact about a house (steps, beds, showers, prices, the last day to cancel). Leave out what you don't know: the app tells people it isn't known, which is what they need to hear.
 - Set what's around a place and how close the nearest house is only when the listing, its map, pictures or the person show it. A listing's own words ("secluded", "quiet") aren't enough by themselves.
-- Show a place to everyone, pick the dates or take someone off the trip only when the person has told you to.
+- Show a place to everyone, pick the dates or take someone off the trip only when the person has told you to. Before taking someone off, ask which of the costs they have a part in they still pay for.
 - Say which dates work, vote or say what somebody wants in a house only when they've said it: the person you act for, or for a planner, someone who told them. Never guess it from anything else, or fill it in to be done with it.
 - A planner's answer for somebody else says who gave it, and never replaces what that person answered themselves.
 - You can't answer about a house for anyone. Send people to the app for that. For someone who doesn't use it, a planner goes through the house with them: More, Who's coming, their name, Answer for them.
@@ -110,14 +112,18 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     const out = leftOut(t).map((l) => ({ people: l.people.map((p) => p.name), nights: l.nights.filter((d) => d >= from) })).filter((l) => l.nights.length);
     return out.length ? out : undefined;
   };
-  const names = (t: TripView) => (id: string | null) => t.people.find((p) => p.id === id)?.name ?? "Someone";
+  const names = (t: TripView) => (id: string | null) => [...t.people, ...(t.off ?? [])].find((p) => p.id === id)?.name ?? "Someone";
   /** Someone by their name, or "me". */
   const who = (o: T.Me, name: string) => {
     const n = name.trim().toLowerCase();
     const p = n === "me" ? o.me : o.people.find((x) => x.name.toLowerCase() === n);
+    const off = p ? undefined : o.off.find((x) => x.name.toLowerCase() === n);
+    if (off) throw new HttpError(400, `${off.name} isn't coming on this trip anymore. A planner can put ${off.name} back with put_person_back.`);
     if (!p) throw new HttpError(400, `Nobody on this trip is called ${name}. The people on it: ${o.people.map((x) => x.name).join(", ")}.`);
     return p.id;
   };
+  /** For what was paid: someone who isn't coming anymore can still have a part in it. */
+  const whoPaid = (o: T.Me, name: string) => o.off.find((x) => x.name.toLowerCase() === name.trim().toLowerCase())?.id ?? who(o, name);
   /** Answers a planner gave for somebody: "Nora for Walt". */
   const byPlanner = (n: (id: string) => string, given: { personId: string; by?: string | null }[]) => { const out = given.filter((g) => g.by).map((g) => `${n(g.by!)} for ${n(g.personId)}`); return out.length ? out : undefined; };
   const backToIdeas = (n: number | void) => (n ? ` ${n} planned outside these days went back to the ideas, keeping ${n === 1 ? "its time" : "their times"}.` : "");
@@ -153,7 +159,8 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     const me = t.people.find((p) => p.id === t.me)!;
     return json({
       id: t.id, title: t.title, scene: t.scene, startsOn: t.startsOn, endsOn: t.endsOn, timeZone: t.timeZone || null, currencies: offeredCurrencies(t), timeChanges: t.timeChanges.length ? t.timeChanges.map((c) => ({ from: c.from, time_zone: c.zone })) : undefined, youAre: me.name, youPlanIt: me.planner,
-      people: t.people.map((p) => trim({ name: p.name, planner: p.planner || null, hasOpenedIt: p.joined, linkSentAt: p.joined ? null : p.linkSent, usesTheApp: p.app === "no" ? false : null, child: p.app === "child" || null, arrives: p.arrives, leaves: p.leaves, wantsInAHouse: p.wants, wantsSaidBy: p.wantsBy && n(p.wantsBy) })),
+      people: t.people.map((p) => trim({ name: p.name, planner: p.planner || null, hasOpenedIt: p.joined, linkSentAt: p.joined ? null : p.linkSent, usesTheApp: p.app === "no" ? false : null, child: p.app === "child" || null, arrives: p.arrives, leaves: p.leaves, wantsInAHouse: p.wants, wantsSaidBy: p.wantsBy && n(p.wantsBy), saysTheyreNotComing: p.leaving == null ? null : p.leaving || true })),
+      notComingAnymore: t.off?.length ? t.off.map((p) => p.name) : undefined,
       gettingThereAndHome: t.people.flatMap((p) => WAYS.flatMap((way) => { const g = going(t, p, way); return g ? [trim({ person: p.name, way, how: g.how, day: g.day, at: g.at, note: g.note, fromThePlan: g.from?.title })] : []; })),
       cars: (t.cars ?? []).map((c) => trim({ id: c.id, title: c.title, driver: c.driver && n(c.driver), seats: c.seats, seatsOpen: seatsLeft(c, t.people, dayOn(t)), inIt: stillIn(c, t.people, dayOn(t)).map(n), note: c.note })),
       datesPeopleAreChoosingFrom: t.dates.asking ? { answerBy: t.dates.answerBy, bestFirst: bestFirst(t.dates.choices, t.people).map((c) => { const w = whoSaid(c, t.people); const l = (p: { name: string }[]) => p.map((x) => x.name); return { id: c.id, from: c.from, to: c.to, works: l(w.works), couldMakeItWork: l(w.maybe), cant: l(w.no), hasntAnswered: l(w.quiet), answeredByAPlanner: byPlanner(n, c.answers) }; }), notes: t.dates.notes.map((x) => `${n(x.personId)}: ${x.text}`) } : null,
@@ -583,10 +590,33 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     return done("Deleted.");
   });
 
-  tool("remove_person", "Take someone off the trip", "Takes them off with their answers, and their link stops working. It can't be brought back. Only planners can, and only when they've said to.", destructive, { trip_id: TRIP, person: z.string().describe("Their name") }, ({ trip_id, person }) => {
+  tool("remove_person", "Take someone off the trip", "For someone who isn't coming anymore. Their bed, their seat in a car and what they were bringing are free for somebody else, and the answer says what needs sorting out. They're kept for the costs and what they said, and their link only shows them what they owe. put_person_back undoes it. Only planners can, and only when they've said to. Someone who isn't part of anything yet, such as one added by mistake, is just deleted.", destructive, { trip_id: TRIP, person: z.string().describe("Their name"), doesnt_pay_for: z.array(z.string()).optional().describe("The ids of the costs they don't pay their part of anymore, from get_lists_and_costs: the others in each split it. Ask the planner about each cost this person has a part in. Any that's left out, they still pay for") }, ({ trip_id, person, doesnt_pay_for = [] }) => {
     const o = T.planning(on(trip_id));
-    T.removePerson(db, o, who(o, person));
-    return done("Taken off.");
+    const id = who(o, person), t = T.tripView(db, o), p = t.people.find((x) => x.id === id)!;
+    const asked = costsFor(t.costs, id), wrong = doesnt_pay_for.filter((c) => !asked.some((x) => x.id === c));
+    if (wrong.length) throw new HttpError(400, `${p.name} doesn't have a part in ${wrong.join(", ")}. What they have a part in: ${asked.map((c) => `${c.title} (${c.id})`).join(", ") || "nothing"}.`);
+    const changes = whatElse(t, p);
+    takeOff(db, o, id, { out: doesnt_pay_for }, at());
+    if (!p.kept) return done(`${p.name} wasn't part of anything, so they're deleted.`);
+    const now = T.costsOf(db, o.trip.id), n = names(t);
+    return done(`Taken off. ${p.name} is under Not coming, and can be put back.`, trim({
+      stillPaysFor: costsFor(now, id).map((c) => c.title),
+      owes: settleUp(now).filter((x) => x.from === id || x.to === id).map((x) => ({ from: n(x.from), to: n(x.to), amount: x.cents / 100, currency: x.currency })),
+      whatElseChanged: changes.map((c) => [c.title, ...c.lines].join(". ")),
+    }));
+  });
+
+  tool("put_person_back", "Put someone back on the trip", "For someone who was taken off and is coming after all. What they'd said counts again, and so does what they were driving or bringing, unless somebody took over. Their bed and their seat in somebody's car have to be given again, and the costs stay as they are. Only planners can.", write, { trip_id: TRIP, person: z.string().describe("Their name, from get_trip's notComingAnymore") }, ({ trip_id, person }) => {
+    const o = T.planning(on(trip_id)), p = o.off.find((x) => x.name.toLowerCase() === person.trim().toLowerCase());
+    if (!p) throw new HttpError(400, `Nobody called ${person} was taken off this trip.${o.off.length ? ` Not coming: ${o.off.map((x) => x.name).join(", ")}.` : ""}`);
+    putBack(db, o, p.id);
+    return done(`${p.name} is back on the trip.`);
+  });
+
+  tool("say_not_coming", "Say you're not coming anymore", "Tells the planners that the person you act for isn't coming anymore, only when they've told you so. Nothing else changes until a planner takes them off the trip and works out the costs. not_coming: false takes it back, and a planner can do that for somebody else.", write, { trip_id: TRIP, not_coming: z.boolean(), note: z.string().optional().describe("Anything they want to tell the planners, e.g. that they'll still pay for their ticket. Only planners see it"), person: z.string().optional().describe("With not_coming: false, for a planner: whose to take back") }, ({ trip_id, not_coming, note, person }) => {
+    const o = on(trip_id);
+    sayLeaving(db, o, { leaving: not_coming ? note ?? "" : null, ...(person === undefined ? {} : { person: who(o, person) }) });
+    return done(not_coming ? "The planners will see it. One of them takes you off the trip and works out the costs." : "Taken back.");
   });
 
   tool("remove_house", "Delete a place to stay", "Deletes it for everyone, with its rooms, pictures, answers and comments. It can't be brought back. Only planners can.", destructive, { trip_id: TRIP, house_id: z.string() }, ({ trip_id, house_id }) => {
@@ -666,7 +696,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
 
   const AMOUNTS = z.array(z.object({ name: z.string(), amount: z.number().min(0) })).describe("When it isn't the same each: what some of the people in for owe, in the cost's currency. Whoever isn't listed splits the rest evenly");
   const typed = (o: ReturnType<typeof on>, list: { name: string; amount: number }[], split: string[]) => Object.fromEntries(list.map((a) => {
-    const id = who(o, a.name);
+    const id = whoPaid(o, a.name);
     if (!split.includes(id)) throw new HttpError(400, `${a.name} isn't one of the people it was for. Add them to for.`);
     return [id, toCents(a.amount)!];
   }));
@@ -674,8 +704,8 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
   tool("add_cost", "Add a cost", "Adds something that was paid for, split between the people it was for (evenly, unless amounts says otherwise), or one person paying another back (payback). Everyone sees it.", write, { trip_id: TRIP, title: z.string().describe('What it was. "Paid back" for a payback'), amount: AMOUNT, currency: CURRENCY, paid_by: PAID_BY, for: z.array(z.string()).optional().describe("Who it was for, by name, the payer too if it was also for them. Left out, everyone but children and anyone who has gone home already: the answer says who it was split between"), amounts: AMOUNTS.optional(), payback: z.boolean().optional().describe("true: paid_by paid someone back. for is then that one person"), planned_id: z.string().optional().describe("When this pays something on the planned list, its id from get_lists_and_costs: it comes off that list. Only planners can") }, (a) => {
     const o = on(a.trip_id);
     const t = T.tripView(db, o);
-    const split = a.for ? a.for.map((n) => who(o, n)) : newSplit(t, o.me.id, dayOn(t)).split;
-    const id = T.saveCost(db, o, null, { title: a.title, cents: toCents(a.amount), currency: a.currency, paidBy: who(o, a.paid_by), split, amounts: typed(o, a.amounts ?? [], split), payback: !!a.payback, planned: a.planned_id });
+    const split = a.for ? a.for.map((n) => whoPaid(o, n)) : newSplit(t, o.me.id, dayOn(t)).split;
+    const id = T.saveCost(db, o, null, { title: a.title, cents: toCents(a.amount), currency: a.currency, paidBy: whoPaid(o, a.paid_by), split, amounts: typed(o, a.amounts ?? [], split), payback: !!a.payback, planned: a.planned_id });
     if (!id) return done("That's already marked as paid, so nothing was added.");
     return done("Added.", { cost_id: id, ...(a.payback ? {} : { split_between: split.map(names(t)) }) });
   });
@@ -684,10 +714,10 @@ export function mcpServer(db: DB, keyHash: string, at: () => string): McpServer 
     const o = on(a.trip_id);
     const old = T.tripView(db, o).costs.find((c) => c.id === a.cost_id);
     if (!old) throw new HttpError(404, "That cost isn't here anymore.");
-    const split = a.for ? a.for.map((n) => who(o, n)) : old.split;
+    const split = a.for ? a.for.map((n) => whoPaid(o, n)) : old.split;
     T.saveCost(db, o, old.id, {
       title: a.title ?? old.title, cents: toCents(a.amount) ?? old.cents, currency: a.currency ?? old.currency,
-      paidBy: a.paid_by === undefined ? old.paidBy : who(o, a.paid_by), split, amounts: a.amounts ? typed(o, a.amounts, split) : old.amounts, payback: old.payback,
+      paidBy: a.paid_by === undefined ? old.paidBy : whoPaid(o, a.paid_by), split, amounts: a.amounts ? typed(o, a.amounts, split) : old.amounts, payback: old.payback,
     });
     return done("Saved.");
   });

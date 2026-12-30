@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Comment, Talk, TripView } from "../../shared/types.ts";
 import { dayText, weekdayText } from "../../shared/dates.ts";
-import { nameOf, timeText, useTrip } from "./ctx.ts";
+import { nameOf, personOf, timeText, useTrip } from "./ctx.ts";
 import { api } from "./api.ts";
 import { Btn, Field, Remove } from "./ui.tsx";
 import { useUnsaved } from "./unsaved.ts";
@@ -34,7 +34,7 @@ export function Comments({ talk, about, placeholder }: { talk: Talk | undefined;
 
 function One({ comment: c }: { comment: Comment }) {
   const { trip, me, planner, today, act } = useTrip();
-  const person = trip.people.find((p) => p.id === c.personId);
+  const person = personOf(trip, c.personId);
   return (
     <div className="comment">
       {person && <Face person={person} size={32} />}

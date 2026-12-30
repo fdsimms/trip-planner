@@ -117,7 +117,7 @@ interface Who { id: string; trip_id: string; name: string; email: string | null 
 export async function receive(db: DB, inbox: Inbox, emailId: string, o: { url: string; now: Date; send: (mail: Mail) => Promise<unknown> }): Promise<{ reading: Promise<void> }> {
   const email = await inbox.fetch(emailId);
   const locals = [...new Set(email.to.map((a) => a.toLowerCase().match(/([^\s<>"]+)@([^\s<>"]+)/)).filter((m) => m && m[2] === inbox.domain.toLowerCase()).map((m) => m![1]))];
-  const found = locals.flatMap((local) => db.prepare("SELECT p.id, p.trip_id, p.name, a.email FROM people p LEFT JOIN accounts a ON a.id = p.account_id WHERE p.inbox = ? OR p.inbox_was = ?").all(local, local) as unknown as Who[]);
+  const found = locals.flatMap((local) => db.prepare("SELECT p.id, p.trip_id, p.name, a.email FROM people p LEFT JOIN accounts a ON a.id = p.account_id WHERE (p.inbox = ? OR p.inbox_was = ?) AND p.off_at IS NULL").all(local, local) as unknown as Who[]);
   const jobs = found.map((who) => {
     const since = new Date(o.now.getTime() - 86_400_000).toISOString();
     const lately = db.prepare("SELECT COUNT(*) AS everyone, COALESCE(SUM(person_id = ?), 0) AS theirs FROM sent WHERE asked = 1 AND at > ?").get(who.id, since) as { everyone: number; theirs: number };
@@ -137,7 +137,7 @@ export async function receive(db: DB, inbox: Inbox, emailId: string, o: { url: s
 
 async function readOne(db: DB, inbox: Inbox, email: Email, who: Who, id: string, mayRead: boolean, o: { url: string; send: (mail: Mail) => Promise<unknown> }) {
   const trip = db.prepare("SELECT title, NULLIF(starts_on, '') AS startsOn, NULLIF(ends_on, '') AS endsOn FROM trips WHERE id = ?").get(who.trip_id) as { title: string; startsOn: string | null; endsOn: string | null };
-  const people = db.prepare("SELECT id, name, planner FROM people WHERE trip_id = ? ORDER BY rowid").all(who.trip_id) as { id: string; name: string; planner: number }[];
+  const people = db.prepare("SELECT id, name, planner FROM people WHERE trip_id = ? AND off_at IS NULL ORDER BY rowid").all(who.trip_id) as { id: string; name: string; planner: number }[];
   let drafts: Draft[] = [];
   if (inbox.read && mayRead) {
     try { drafts = draftsFrom(await inbox.read(email, { ...trip, people: people.map((p) => p.name), sender: who.name }), people); }

@@ -110,8 +110,10 @@ describe("connecting Claude", () => {
     expect([await works(mine), await works(pats)]).toEqual([401, 200]);
     const late = (await mine.trade(waiting)).json.access_token;
     expect((await rpc(s, late, "tools/list")).status).toBe(401);
+    // Off the trip, it's still connected for their other trips, and this one isn't there.
     await s.robin.ok("DELETE", `${s.T}/people/${s.ids.pat}`);
-    expect(await works(pats)).toBe(401);
+    expect((await pats.tool("get_trips")).data.trips).toEqual([]);
+    for (const [tool, args] of [["get_trip", {}], ["get_lists_and_costs", {}], ["remove_car", { car_id: "x" }]] as const) expect((await pats.tool(tool, { trip_id: s.id, ...args })).text).toContain("not coming on this trip anymore");
   });
 
   it("keeps to a number of apps nobody has let in", async () => {
@@ -621,8 +623,30 @@ describe("what Claude changes", () => {
     const s = await trip();
     const c = await connect(s, s.robin);
     const { json } = await rpc(s, c.tokens.access_token, "tools/list");
-    expect(json.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(["add_comment", "add_cost", "add_dates", "add_good_to_know", "add_person", "add_picture", "add_planned_cost", "add_to_list", "answer_dates", "ask_dates_again", "ask_question", "change_cost", "change_good_to_know", "change_person", "change_planned_cost", "change_trip", "check_off", "delete_trip", "get_house", "get_lists_and_costs", "get_sent_in", "get_trip", "get_trips", "pick_dates", "remove_car", "remove_comment", "remove_cost", "remove_dates", "remove_from_list", "remove_house", "remove_person", "remove_picture", "remove_plan_item", "remove_planned_cost", "remove_question", "remove_sent_in", "remove_stop", "ride_in_car", "save_car", "save_house", "save_plan_item", "save_stop", "say_bringing", "set_coming", "set_day_note", "set_travel", "set_wants", "settle_question", "start_trip", "vote", "whats_left"]);
+    expect(json.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(["add_comment", "add_cost", "add_dates", "add_good_to_know", "add_person", "add_picture", "add_planned_cost", "add_to_list", "answer_dates", "ask_dates_again", "ask_question", "change_cost", "change_good_to_know", "change_person", "change_planned_cost", "change_trip", "check_off", "delete_trip", "get_house", "get_lists_and_costs", "get_sent_in", "get_trip", "get_trips", "pick_dates", "put_person_back", "remove_car", "remove_comment", "remove_cost", "remove_dates", "remove_from_list", "remove_house", "remove_person", "remove_picture", "remove_plan_item", "remove_planned_cost", "remove_question", "remove_sent_in", "remove_stop", "ride_in_car", "save_car", "save_house", "save_plan_item", "save_stop", "say_bringing", "say_not_coming", "set_coming", "set_day_note", "set_travel", "set_wants", "settle_question", "start_trip", "vote", "whats_left"]);
   });
+});
+
+it("takes someone off a trip a cost at a time, says what that leaves, and puts them back", async () => {
+  const s = await trip();
+  const [c, pats] = [await connect(s, s.robin), await connect(s, s.pat)], trip_id = s.id;
+  const add = async (title: string, amount: number, paid_by: string) => (await c.tool("add_cost", { trip_id, title, amount, currency: "CAD", paid_by, for: ["Robin", "Pat", "Lee"] })).data.cost_id as string;
+  const [, wood] = [await add("Deposit", 600, "me"), await add("Firewood", 60, "Pat")];
+  await c.tool("save_car", { trip_id, title: "Pat's car", driver: "Pat", seats: 4 });
+  expect((await pats.tool("say_not_coming", { trip_id, not_coming: true, note: "I'll still pay for the deposit" })).error).toBe(false);
+  expect((await c.tool("get_trip", { trip_id })).data.people[1].saysTheyreNotComing).toBe("I'll still pay for the deposit");
+  expect((await c.tool("remove_person", { trip_id, person: "Pat", doesnt_pay_for: ["nope"] })).text).toContain(`Firewood (${wood})`);
+  expect((await s.view(s.robin)).people).toHaveLength(3);
+  const off = await c.tool("remove_person", { trip_id, person: "Pat", doesnt_pay_for: [wood] });
+  expect(off.data).toEqual({ stillPaysFor: ["Deposit"], owes: [{ from: "Pat", to: "Robin", amount: 140, currency: "CAD" }], whatElseChanged: ["Pat's car has no driver"] });
+  expect((await c.tool("get_trip", { trip_id })).data).toMatchObject({ people: [{ name: "Robin" }, { name: "Lee" }], notComingAnymore: ["Pat"] });
+  // They can still be paid back, and can't be given anything to do.
+  expect((await c.tool("add_cost", { trip_id, title: "Paid back", amount: 140, currency: "CAD", paid_by: "Pat", for: ["Robin"], payback: true })).error).toBe(false);
+  expect((await c.tool("set_travel", { trip_id, person: "Pat", way: "there", how: "fly" })).text).toContain("put_person_back");
+  expect((await pats.tool("put_person_back", { trip_id, person: "Pat" })).error).toBe(true);
+  expect((await c.tool("put_person_back", { trip_id, person: "Sam" })).text).toContain("Not coming: Pat.");
+  expect((await c.tool("put_person_back", { trip_id, person: "pat" })).error).toBe(false);
+  expect((await pats.tool("get_trip", { trip_id })).data.cars[0].driver).toBe("Pat");
 });
 
 it("says how someone's getting there and who's in which car, as them", async () => {

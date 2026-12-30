@@ -41,7 +41,7 @@ export function setDates(db: DB, tripId: string, from: string, to: string): numb
 }
 
 export function datesOf(db: DB, { trip, people }: Me): TripView["dates"] {
-  const said = db.prepare("SELECT a.* FROM date_answers a JOIN date_choices c ON c.id = a.choice_id WHERE c.trip_id = ? ORDER BY a.rowid").all(trip.id) as { choice_id: string; person_id: string; answer: DateAnswer; by: string | null }[];
+  const said = (db.prepare("SELECT a.* FROM date_answers a JOIN date_choices c ON c.id = a.choice_id WHERE c.trip_id = ? ORDER BY a.rowid").all(trip.id) as { choice_id: string; person_id: string; answer: DateAnswer; by: string | null }[]).filter((a) => people.some((p) => p.id === a.person_id));
   const rows = db.prepare("SELECT id, starts_on, ends_on FROM date_choices WHERE trip_id = ? ORDER BY starts_on, ends_on").all(trip.id) as { id: string; starts_on: string; ends_on: string }[];
   return {
     asking: !!trip.asking, answerBy: trip.dates_by,

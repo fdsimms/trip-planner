@@ -23,6 +23,7 @@ import { problemMails, sawNews } from "./news.ts";
 import { adding, addressOf, fileOf, type Inbox, receive, removeSent } from "./inbox.ts";
 import { signed } from "./resendInbox.ts";
 import { addTodo, checkTodo, connectedTrip, forgetConnected, removeTodo, saveConnected } from "./todos.ts";
+import { putBack, sayLeaving, takeOff } from "./off.ts";
 import { dayKey } from "../../shared/dates.ts";
 import { keyForAccessToken } from "./oauth.ts";
 
@@ -79,13 +80,15 @@ export function createApp(db: DB, cfg: Config) {
   };
   const at = () => cfg.now().toISOString();
   const on = (c: Context) => T.onTrip(db, key(c), c.req.param("trip")!);
+  /** Someone who isn't coming anymore too. Only for seeing and settling what they owe. */
+  const onOrOff = (c: Context) => T.onTrip(db, key(c), c.req.param("trip")!, "allow");
   const view = (o: T.Me) => ({ ...T.tripView(db, o), sendsIn: !!cfg.inbox });
   /** A change to a trip, answered with the trip as it is now, so the screen always shows what was saved. */
-  const change = (fn: (on: T.Me, b: Body, c: Context) => unknown) => async (c: Context) => {
-    on(c);
+  const change = (fn: (on: T.Me, b: Body, c: Context) => unknown, who = on) => async (c: Context) => {
+    who(c);
     const b = c.req.method === "DELETE" ? {} : await body(c);
-    fn(on(c), b, c);
-    return c.json(view(on(c)));
+    fn(who(c), b, c);
+    return c.json(view(who(c)));
   };
   const id = (c: Context) => c.req.param("id")!;
 
@@ -118,7 +121,7 @@ export function createApp(db: DB, cfg: Config) {
   api.post("/join", async (c) => { const b = await body(c); return c.json(T.joinByGroupLink(db, newKey(c), b, at())); });
 
   // Someone who was down as not using the app, and has the trip open. A child who only looks is still a child.
-  api.get("/trips/:trip", (c) => { const o = on(c); if (o.person.app === "no") nowUsesApp(db, o); return c.json(view(o)); });
+  api.get("/trips/:trip", (c) => { const o = onOrOff(c); if (o.person.app === "no") nowUsesApp(db, o); return c.json(view(o)); });
   api.patch("/trips/:trip", change((o, b) => T.changeTrip(db, T.planning(o), b)));
   api.delete("/trips/:trip", (c) => { T.removeTrip(db, on(c)); return c.json({ deleted: true }); });
   api.post("/trips/:trip/switch", change((o, b, c) => T.switchTo(db, key(c)!, o, b, at())));
@@ -135,7 +138,11 @@ export function createApp(db: DB, cfg: Config) {
 
   api.post("/trips/:trip/people", change((o, b) => T.addPerson(db, T.planning(o), b)));
   api.patch("/trips/:trip/people/:id", change((o, b, c) => T.changePerson(db, o, id(c), b)));
-  api.delete("/trips/:trip/people/:id", change((o, _, c) => T.removePerson(db, o, id(c))));
+  // A page from before they could be kept sends this, and nothing about the costs, so they still pay for all of them.
+  api.delete("/trips/:trip/people/:id", change((o, _, c) => takeOff(db, o, id(c), {}, at())));
+  api.post("/trips/:trip/people/:id/off", change((o, b, c) => takeOff(db, o, id(c), b, at())));
+  api.post("/trips/:trip/people/:id/back", change((o, _, c) => putBack(db, o, id(c))));
+  api.put("/trips/:trip/leaving", change((o, b) => sayLeaving(db, o, b)));
   api.put("/trips/:trip/people/:id/link-sent", change((o, b, c) => T.markLinkSent(db, o, id(c), b, at())));
   api.post("/trips/:trip/people/:id/link", change((o, _, c) => T.freshLink(db, key(c)!, o, id(c))));
 
@@ -191,8 +198,8 @@ export function createApp(db: DB, cfg: Config) {
   api.post("/trips/:trip/packing", change((o, b) => T.addPacking(db, o, b)));
   api.patch("/trips/:trip/packing/:id", change((o, b, c) => T.changePacking(db, o, id(c), b)));
   api.delete("/trips/:trip/packing/:id", change((o, _, c) => T.removePacking(db, o, id(c))));
-  api.put("/trips/:trip/pay", change((o, b) => T.setPay(db, o, b)));
-  api.post("/trips/:trip/costs", change((o, b) => T.saveCost(db, o, null, b)));
+  api.put("/trips/:trip/pay", change((o, b) => T.setPay(db, o, b), onOrOff));
+  api.post("/trips/:trip/costs", change((o, b) => T.saveCost(db, o, null, b), onOrOff));
   api.patch("/trips/:trip/costs/:id", change((o, b, c) => T.saveCost(db, o, id(c), b)));
   api.delete("/trips/:trip/costs/:id", change((o, _, c) => T.removeCost(db, o, id(c))));
 
@@ -235,12 +242,12 @@ export function createApp(db: DB, cfg: Config) {
 
   // Letting an app in (oauth.ts): what it's asking for, then Allow or Cancel, which both answer with where to go next.
   const asked = (b: Body) => checkAuthorize(db, b.query && typeof b.query === "object" ? (b.query as Body) : {});
-  api.post("/connect", async (c) => { const r = asked(await body(c)); return c.json({ name: r.clientName, host: new URL(r.redirectUri).host, tasks: r.redirectUri.startsWith("dundundun:"), trips: T.tripsFor(db, key(c)), later: !!accountOf(db, sha256(key(c) ?? "")) }); });
+  api.post("/connect", async (c) => { const r = asked(await body(c)); return c.json({ name: r.clientName, host: new URL(r.redirectUri).host, tasks: r.redirectUri.startsWith("dundundun:"), trips: T.tripsFor(db, key(c)).filter((t) => !t.off), later: !!accountOf(db, sha256(key(c) ?? "")) }); });
   api.post("/connect/answer", async (c) => {
     const b = await body(c);
     const r = asked(b);
     if (b.allow !== true) return c.json({ redirect: denyRedirect(r) });
-    if (!T.tripsFor(db, key(c)).length) throw new HttpError(401, "Open the link you were sent first, so it's clear who you are.");
+    if (!T.tripsFor(db, key(c)).some((t) => !t.off)) throw new HttpError(401, "Open the link you were sent first, so it's clear who you are.");
     return c.json({ redirect: issueCode(db, sha256(key(c)!), r, cfg.now()) });
   });
   api.get("/trips/:trip/connections", (c) => c.json(connectionsOf(db, on(c).me.id)));

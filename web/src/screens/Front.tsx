@@ -34,7 +34,7 @@ export function Front() {
       <Banner />
       <div className="stack">
         <div className="stack tight"><Logo />{trips.length || email ? <h2>Your trips</h2> : <p>Plan a trip together.</p>}</div>
-        {trips.length > 0 && <ul className="rows">{trips.map((t) => <li key={t.id}><a className="line" href={`#/t/${t.id}`}><span className="grow trip"><span className="grow"><b>{t.title}</b><span className="soft">{datesText(t)}</span></span>{t.people && <Going people={t.people} />}</span><Icon name="next" /></a></li>)}</ul>}
+        {trips.length > 0 && <ul className="rows">{trips.map((t) => <li key={t.id}><a className="line" href={`#/t/${t.id}`}><span className="grow trip"><span className="grow"><b>{t.title}</b><span className="soft">{datesText(t)}</span>{t.off && <span className="soft">You're not coming</span>}</span>{t.people && <Going people={t.people} />}</span><Icon name="next" /></a></li>)}</ul>}
         {!trips.length && email && <p>None yet. If somebody sent you a link to one, open it here.</p>}
         {!trips.length && needsEmail
           ? <><SignInSteps done={async (id) => { if (id) go(`/t/${id}`); else await opening.again(); }} /><p className="soft">Do you have a link to a trip? Open it instead. You don't need to sign in.</p></>

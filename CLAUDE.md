@@ -39,6 +39,11 @@ without asking the owner:
 - **A child isn't asked anything, isn't waited for and isn't in a new cost** (`asked`, `payers`, `shared/asked.ts`). Anything that counts people or splits money starts from those.
 - **Someone who has gone home early** (`hasLeft`, `shared/rules.ts`) isn't in a new cost unless they're picked (`newSplit`, `shared/costs.ts`), and their seat in a car is free (`seatsLeft`, `shared/travel.ts`).
   Which day it is comes from `there` in the app. The server doesn't know the phone's day, so it's lenient, and never refuses a seat the page offered.
+- **Someone who isn't coming anymore is kept, not deleted** (`people.off_at`, `server/src/off.ts`): `Me.people` is who's coming, and what every rule counts. `Me.off` is the rest,
+  for their names, what they paid and putting them back. `onTrip` refuses them everything but what they owe, and `tripView` gives them that alone (`offView`). Something new
+  that a person can be down for goes in `isPartOfIt`, in `takeOff` if somebody else could need it, and in `whatElse` (`shared/off.ts`), which tells the planner first.
+  Their costs are settled one at a time, over one answer for all of them, and they can say it themselves while a planner finishes it, over only planners starting it
+  (the owner's choices, 30 December 2026).
 - **Every change checks permission on the server**, starting from `onTrip` and `planning`. The app only hides buttons.
 - **A screen that shows what a rule decides calls it** (`shared/rules.ts`, `shared/costs.ts`), never a second copy.
 - **Days are "2027-07-10"** and go through `shared/dates.ts`. Never cut one out of `toISOString()` (UTC). Times on the plan have no zone: 9:00 is

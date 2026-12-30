@@ -9,6 +9,8 @@ import { RemindSheet } from "../Remind.tsx";
 import { toAnswer, waitingOn } from "../../../shared/remind.ts";
 import { usesApp } from "../../../shared/asked.ts";
 import { USES_APP } from "../../../shared/types.ts";
+import { settleUp } from "../../../shared/costs.ts";
+import { money } from "../../../shared/parts.ts";
 import { Ballot } from "../Answers.tsx";
 import { THEIR_SHOWER, WANTS_TEXT } from "./WantsPage.tsx";
 
@@ -35,13 +37,15 @@ export function People() {
           return (
             <li key={p.id} className="someone">
               {planner || p.id === me.id ? <button type="button" className="line" onClick={() => setOpen(p.id)}>{what}<Icon name="next" /></button> : <div className="line">{what}</div>}
-              {planner && usesApp(p) && !p.joined ? <div className="strip">{p.linkSent
+              {planner && p.id !== me.id && p.leaving != null ? <div className="strip"><span>Isn't coming</span><a className="btn small" href={`#/t/${trip.id}/off/${p.id}`}>Take {p.name} off</a></div>
+                : planner && usesApp(p) && !p.joined ? <div className="strip">{p.linkSent
                 ? <><span className="grow">Link sent {sentOn(p.linkSent)}<span className="soft">Hasn't opened the trip</span></span><Btn kind="ghost small" onClick={() => invite(p)}>Send again</Btn></>
                 : <><span>Hasn't opened the trip</span><Btn kind="small" onClick={() => invite(p)}>Send {p.name} the link</Btn></>}</div>
                 : left > 0 && <div className="strip"><span>{left} to answer</span>{usesApp(p) ? <Btn kind="small" onClick={() => setReminding(p)}>Remind {p.name}</Btn> : <a className="btn small" href={`#/t/${trip.id}/answer/${p.id}`}>Answer for {p.name}</a>}</div>}
             </li>
           );
         })}</ul>
+        <Off />
         {planner && <>
           <form className="addrow" onSubmit={async (e) => { e.preventDefault(); if (await act("POST", "/people", { name })) setName(""); }}><Field label="Add someone" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Sam" /><Btn type="submit" kind="dark">Add</Btn></form>
           <section className="stack tight"><h2>One link for a group text</h2><p>Whoever opens it picks their name. Their own link is easier for anyone who isn't used to apps.</p><Btn onClick={() => send(`Here's our ${trip.title} trip. Open this and pick your name: ${location.origin}/#/g/${trip.token}`, say)}>Send the group link</Btn></section>
@@ -50,6 +54,24 @@ export function People() {
       {reminding && <RemindSheet person={reminding} link={linkFor(reminding.token!)} onClose={() => setReminding(null)} />}
       {shown && <PersonSheet person={shown} invite={() => invite(shown)} markSent={(sent) => markSent(shown, sent)} onClose={() => setOpen(null)} />}
     </>
+  );
+}
+
+/** Who isn't coming anymore, with what's still to be paid. */
+function Off() {
+  const { trip, me, planner, act } = useTrip();
+  const off = trip.off ?? [];
+  if (!off.length) return null;
+  const owes = settleUp(trip.costs), who = (id: string) => (id === me.id ? "you" : nameOf(trip, id));
+  return (
+    <section><h2>Not coming</h2><ul className="rows">{off.map((p) => (
+      <li key={p.id} className="someone">
+        <div className="line"><Face person={p} size={44} /><span className="grow"><b>{p.name}</b>
+          {owes.filter((o) => o.from === p.id).map((o) => <span key={o.to + o.currency} className="soft">Owes {who(o.to)} {money(o.cents, o.currency)}</span>)}
+          {owes.filter((o) => o.to === p.id).map((o) => <span key={o.from + o.currency} className="soft">Gets {money(o.cents, o.currency)} from {who(o.from)}</span>)}</span></div>
+        {planner && <div className="strip"><span>Can come after all?</span><Btn kind="small" onClick={() => act("POST", `/people/${p.id}/back`, {}, `${p.name} is back on the trip`)}>Put {p.name} back</Btn></div>}
+      </li>
+    ))}</ul></section>
   );
 }
 
@@ -78,7 +100,7 @@ function PersonSheet({ person: p, invite, markSent, onClose }: { person: Person;
         : <Btn kind="ghost" onClick={() => markSent(true)}>Mark as sent</Btn>)}
       {planner && !mine && uses && <Choice label="Can they change the plan?" value={p.planner ? "yes" : "no"} options={[["no", "No"], ["yes", "Yes, like you"]]} onChange={(v) => act("PATCH", `/people/${p.id}`, { planner: v === "yes" })} />}
       {planner && uses && <div className="stack tight"><Remove label={mine ? "Replace your link" : `Replace ${p.name}'s link`} sure={mine ? "Your old link will stop working, and your other phones and computers will be signed out." : `${p.name}'s old link will stop working, and they'll be signed out until you send the new one.${p.email ? " Their email comes off too, and goes back on if they're signed in when they open it." : ""}`} onRemove={() => act("POST", `/people/${p.id}/link`, {}, "The old link doesn't work anymore")} /><p className="soft">Do this if somebody else got it. The old link stops working, and {mine ? "you need" : `${p.name} needs`} the new one to get back in.</p></div>}
-      {planner && !mine && <Remove label={`Take ${p.name} off the trip`} sure={`Take ${p.name} off? Their answers go too.`} onRemove={async () => { if (await act("DELETE", `/people/${p.id}`, undefined, "Taken off")) onClose(); }} />}
+      {planner && !mine && (p.kept !== false ? <a className="btn ghost" href={`${T}/off/${p.id}`}>Take {p.name} off the trip</a> : <Remove label={`Take ${p.name} off the trip`} sure={`${p.name} hasn't opened the trip and isn't down for anything, so nothing is lost.`} onRemove={async () => { if (await act("DELETE", `/people/${p.id}`, undefined, "Taken off")) onClose(); }} />)}
     </Sheet>
   );
 }
