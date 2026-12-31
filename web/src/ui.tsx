@@ -44,7 +44,7 @@ export function Field({ label, optional, clearable = optional, hint, area, ...re
 }
 
 /** One choice out of a few, all in sight. */
-export function Choice<T extends string | number | null>({ label, value, options, onChange }: { label?: string; value: T | undefined; options: readonly (readonly [T, string])[]; onChange: (v: T) => void }) {
+export function Choice<T extends string | number | null>({ label, value, options, onChange }: { label?: string; value: T | undefined; options: readonly (readonly [T, ReactNode])[]; onChange: (v: T) => void }) {
   const id = useId();
   return (
     <div className="field" role="group" aria-labelledby={label ? id : undefined}>

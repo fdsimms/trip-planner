@@ -27,6 +27,9 @@ button { cursor: pointer; background: none; border: 0; padding: 0; text-align: i
 .icon, .face, .mark { flex: none; display: block; }
 .soft { color: var(--soft); font-weight: 400; } .grow { flex: 1; min-width: 0; } .pre { white-space: pre-line; } .block { display: block; }
 .grow > .soft { display: block; font-size: var(--small); }
+/* A name after its person's circle (Who.tsx), and several in a row. The ballot's own spans are stacked, so these say again that they aren't. */
+.who1, .ballot .who1 { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; vertical-align: middle; }
+.whos, .grow > .soft.whos, .more > .soft.whos, .ballot .whos { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
 .link { overflow-wrap: anywhere; user-select: all; }
 .code { font-size: var(--big); letter-spacing: .04em; user-select: all; }
 

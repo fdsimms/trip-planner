@@ -1,3 +1,4 @@
+import { Who } from "../Who.tsx";
 import { useState } from "react";
 import type { Person, Wants } from "../../../shared/types.ts";
 import { isAsked, usesApp } from "../../../shared/asked.ts";
@@ -44,7 +45,7 @@ export function AnswerFor({ id }: { id?: string }) {
           return <li key={s.id}><a className="line" href={`${T}/look/${s.id}/${p.id}`}><span className="grow"><b>{s.title}</b><span className="soft">{left ? `${left} ${left === 1 ? "part" : "parts"} to go through` : "Look again, or change an answer"}</span></span><Icon name="next" /></a></li>;
         })}</ul></section>}
         {things.length > 0 && <section><h2>Is {p.name} bringing any of these?</h2><ul className="rows">{things.map((x) => (
-          <li key={x.id} className="line"><span className="grow"><b>{x.title}</b>{x.broughtBy && <span className="soft">{p.name} is bringing this</span>}</span>{x.broughtBy ? <Btn kind="small ghost" onClick={() => act("PATCH", `/packing/${x.id}`, { bring: false, person: p.id })}>No</Btn> : <Btn kind="small" onClick={() => act("PATCH", `/packing/${x.id}`, { bring: true, person: p.id })}>Yes</Btn>}</li>
+          <li key={x.id} className="line"><span className="grow"><b>{x.title}</b>{x.broughtBy && <span className="soft"><Who id={p.id} /> is bringing this</span>}</span>{x.broughtBy ? <Btn kind="small ghost" onClick={() => act("PATCH", `/packing/${x.id}`, { bring: false, person: p.id })}>No</Btn> : <Btn kind="small" onClick={() => act("PATCH", `/packing/${x.id}`, { bring: true, person: p.id })}>Yes</Btn>}</li>
         ))}</ul></section>}
         <a className="btn main" href={`${T}/people`}>Done</a>
       </div>

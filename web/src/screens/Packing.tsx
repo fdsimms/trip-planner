@@ -1,6 +1,7 @@
+import { Who } from "../Who.tsx";
 import { useState } from "react";
 import type { PackItem } from "../../../shared/types.ts";
-import { nameOf, useTrip } from "../ctx.ts";
+import { useTrip } from "../ctx.ts";
 import { Btn, Choice, Field, Head, Icon } from "../ui.tsx";
 
 export function Packing() {
@@ -23,7 +24,7 @@ export function Packing() {
         ) : (
           <li key={p.id} className="line">
             {(p.mine || p.buy || p.broughtBy === me.id) && check(p)}
-            <span className="grow"><b className={p.packed ? "done" : ""}>{p.title}</b>{!p.mine && p.broughtBy && <span className="soft">{p.broughtBy === me.id ? "You're bringing it" : `${nameOf(trip, p.broughtBy)} is bringing it`}</span>}</span>
+            <span className="grow"><b className={p.packed ? "done" : ""}>{p.title}</b>{!p.mine && p.broughtBy && <span className="soft">{p.broughtBy === me.id ? "You're bringing it" : <><Who id={p.broughtBy} /> is bringing it</>}</span>}</span>
             {(p.mine || !p.broughtBy || p.broughtBy === me.id) && <span className="acts">
               {!p.mine && !p.buy && !p.broughtBy && <Btn kind="small" onClick={() => act("PATCH", `/packing/${p.id}`, { bring: true })}>I'll bring it</Btn>}
               {!p.mine && p.broughtBy === me.id && <Btn kind="small ghost" onClick={() => act("PATCH", `/packing/${p.id}`, { bring: false })}>I can't</Btn>}

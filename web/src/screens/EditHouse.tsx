@@ -1,3 +1,4 @@
+import { Who } from "../Who.tsx";
 import { likelyCurrency, offeredCurrencies, toCents } from "../../../shared/costs.ts";
 import { changed } from "../../../shared/edits.ts";
 import { useRef, useState, type ReactNode } from "react";
@@ -129,7 +130,7 @@ function Edit({ stay, added }: { stay: Stay; added: boolean }) {
         </Part>
         <Part title="Who's staying">
           <Choice value={f.some ? "some" : "all"} options={[["all", "Everyone"], ["some", "Some people"]]} onChange={(v) => setF({ ...f, some: v === "some" })} />
-          {f.some && <div className="choice wrap" role="group" aria-label="Who's staying here">{trip.people.map((p) => <button type="button" key={p.id} aria-pressed={f.who.includes(p.id)} onClick={() => setF({ ...f, who: f.who.includes(p.id) ? f.who.filter((q) => q !== p.id) : [...f.who, p.id] })}>{p.name}</button>)}</div>}
+          {f.some && <div className="choice wrap" role="group" aria-label="Who's staying here">{trip.people.map((p) => <button type="button" key={p.id} aria-pressed={f.who.includes(p.id)} onClick={() => setF({ ...f, who: f.who.includes(p.id) ? f.who.filter((q) => q !== p.id) : [...f.who, p.id] })}><Who id={p.id} /></button>)}</div>}
         </Part>
         <Part title="Rooms">
           {f.rooms.map((r, i) => (
@@ -138,7 +139,7 @@ function Edit({ stay, added }: { stay: Stay; added: boolean }) {
               <Field label="Bed" optional value={r.bed} onChange={(e) => room(i, { bed: e.target.value })} placeholder="e.g. one queen" />
               <Field label="Steps up to it" optional inputMode="numeric" value={r.steps} onChange={(e) => room(i, { steps: digits(e.target.value) })} placeholder="e.g. 13" hint="From the front door's floor. 0 if it's on the same floor." />
               <Choice label="Shower" value={r.shower} options={[["own", "Their own"], ["shared", "Shared"], ["unknown", "Don't know"]]} onChange={(shower) => room(i, { shower })} />
-              <div className="field" role="group" aria-label="Who sleeps here"><span className="label">Who sleeps here?</span><div className="choice wrap">{trip.people.filter((p) => staying(p.id)).map((p) => <button type="button" key={p.id} aria-pressed={r.people.includes(p.id)} onClick={() => setF({ ...f, rooms: f.rooms.map((x, j) => ({ ...x, people: j === i && !x.people.includes(p.id) ? [...x.people, p.id] : x.people.filter((q) => q !== p.id) })) })}>{p.name}</button>)}</div></div>
+              <div className="field" role="group" aria-label="Who sleeps here"><span className="label">Who sleeps here?</span><div className="choice wrap">{trip.people.filter((p) => staying(p.id)).map((p) => <button type="button" key={p.id} aria-pressed={r.people.includes(p.id)} onClick={() => setF({ ...f, rooms: f.rooms.map((x, j) => ({ ...x, people: j === i && !x.people.includes(p.id) ? [...x.people, p.id] : x.people.filter((q) => q !== p.id) })) })}><Who id={p.id} /></button>)}</div></div>
               {trip.people.filter((p) => r.people.includes(p.id)).flatMap((p) => roomDoubts(saved, saved.rooms[i], wantsAt(p.wants, saved, trip.stops), p.name)).map((d) => <p key={d.title} className="note off"><b>{d.title}.</b> {d.text}</p>)}
               <Field label="Note" optional value={r.note} onChange={(e) => room(i, { note: e.target.value })} placeholder="e.g. The window faces the street" />
               {r.id ? pics("room", "Pictures of this room", r.id) : <p className="soft">Save, then add pictures of it.</p>}

@@ -1,8 +1,9 @@
+import { Who } from "../Who.tsx";
 import { useState } from "react";
-import { nameOf, useTrip } from "../ctx.ts";
+import { useTrip } from "../ctx.ts";
 import { Btn, Head, Icon, Nothing } from "../ui.tsx";
 import { DaysSwitch } from "../DaysSwitch.tsx";
-import { bookText, bookerText } from "../Booking.tsx";
+import { Booker, bookText } from "../Booking.tsx";
 import { isIdea } from "../../../shared/rules.ts";
 import { Coming, ItemForm, ItemSheet } from "./Days.tsx";
 
@@ -21,10 +22,10 @@ export function Ideas() {
       <ul className="cards">
         {ideas.map((i) => (
           <li key={i.id} className="card stack tight">
-            <button type="button" className="line" onClick={() => setOpen(i.id)}><span className={`dot ${i.kind}`}><Icon name={i.kind} size={20} /></span><span className="grow"><b>{i.title}</b>{i.place && <span className="soft">{i.place}</span>}<span className="soft">{nameOf(trip, i.addedBy)}'s idea</span></span><Icon name="next" /></button>
+            <button type="button" className="line" onClick={() => setOpen(i.id)}><span className={`dot ${i.kind}`}><Icon name={i.kind} size={20} /></span><span className="grow"><b>{i.title}</b>{i.place && <span className="soft">{i.place}</span>}<span className="soft"><Who id={i.addedBy} />'s idea</span></span><Icon name="next" /></button>
             {(i.book || i.booker) && <div>
               {i.book && <p><span className="tag no">{bookText(i, today)}</span></p>}
-              {i.booker && <p className="soft">{bookerText(i, trip)}</p>}
+              {i.booker && <p className="soft"><Booker item={i} /></p>}
             </div>}
             <Coming item={i} />
           </li>
