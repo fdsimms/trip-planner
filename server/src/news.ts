@@ -13,7 +13,7 @@ import { isAsked } from "../../shared/asked.ts";
 import type { DateChoice, Part, Stay } from "../../shared/types.ts";
 
 /** What a planner hasn't seen yet, or all that still stands, without what they said for someone themselves. Nobody else is told any of it. */
-export function newsFor(db: DB, on: Me, stays: Pick<Stay, "id" | "answers" | "who" | "checkIn" | "checkOut">[], dates: { asking: boolean; choices: DateChoice[] }, which: "new" | "all" = "new"): News[] {
+export function newsFor(db: DB, on: Me, stays: Pick<Stay, "id" | "answers" | "petPeople" | "who" | "checkIn" | "checkOut">[], dates: { asking: boolean; choices: DateChoice[] }, which: "new" | "all" = "new"): News[] {
   if (!on.me.planner) return [];
   const seen = new Map((db.prepare("SELECT thing_id, at FROM news_seen WHERE person_id = ?").all(on.me.id) as { thing_id: string; at: string }[]).map((s) => [s.thing_id, s.at]));
   const isNew = (thing: string, at: string | null): at is string => !!at && (which === "all" || at > [seen.get(thing) ?? "", seen.get("all") ?? ""].sort()[1]);
@@ -53,7 +53,7 @@ export function sawNews(db: DB, on: Me, b: Body) {
 
 /**
  * The emails to send now that someone has said a part isn't right. One for each planner about each person and place, until
- * that planner has looked at the place: going through five parts is one email. `unsent` takes it back if it didn't go out.
+ * that planner has looked at the place: going through all of it is one email. `unsent` takes it back if it didn't go out.
  */
 export function problemMails(db: DB, on: Me, { person: who, by }: For, stayId: string, title: string, part: Part, url: string, at: string): { mail: Mail; unsent: () => void }[] {
   const given = db.prepare("SELECT answer, note FROM answers WHERE stay_id = ? AND person_id = ? AND part = ?").get(stayId, who.id, part) as { answer: "unsure" | "no" | "works"; note: string } | undefined;

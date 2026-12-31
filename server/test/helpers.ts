@@ -1,9 +1,12 @@
 import { openDb } from "../src/db.ts";
 import { createApp, type Config } from "../src/app.ts";
 import type { Mail } from "../src/mail.ts";
+import { partsFor } from "../../shared/rules.ts";
 import type { Part, Stay, TripView } from "../../shared/types.ts";
 
 export const HOST = "https://trips.example.com";
+/** What someone who isn't bringing a pet is asked about a place. */
+export const NO_PET = partsFor({ petPeople: [] }, "");
 export const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 
 /** The real app over a database in memory. `browser` is one phone or computer with its own cookies. */

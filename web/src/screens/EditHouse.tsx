@@ -17,6 +17,9 @@ import { PlaceField } from "../PlaceField.tsx";
 import { addressOnly } from "../../../shared/places.ts";
 import { wantsAt } from "../../../shared/wants.ts";
 import { leaveTo } from "../nav.ts";
+import { petsWith } from "../../../shared/pets.ts";
+import { PetRules, type PetsTyped } from "../PetRules.tsx";
+import { NOT_A_WEIGHT, typedWeight } from "../WeightField.tsx";
 
 const ASK_HOST = "Hi! Could you tell me roughly where the place is before we book?";
 const KIND = [["house", "House"], ["apartment", "Apartment"], ["cabin", "Cabin"], ["hotel", "Hotel"], ["campsite", "Campsite"], ["unknown", "Don't know"]] as const;
@@ -68,34 +71,34 @@ function NewHouse() {
   );
 }
 
-type Draft = { some: boolean } & Omit<StayFacts, "totalCents" | "doorSteps" | "nearby" | "partPercent"> & { percent: string; price: string; door: string; spotText: string; nearby: { what: string; minutes: string; how: "walk" | "drive" }[]; rooms: (Omit<Room, "steps"> & { steps: string })[] };
+type Draft = { some: boolean } & Omit<StayFacts, "totalCents" | "doorSteps" | "nearby" | "partPercent" | "pets" | "petFeeCents" | "petLimit"> & { petsTyped: PetsTyped; percent: string; price: string; door: string; spotText: string; nearby: { what: string; minutes: string; how: "walk" | "drive" }[]; rooms: (Omit<Room, "steps"> & { steps: string })[] };
 const num = (s: string) => (s.trim() === "" ? null : Number(s));
 const digits = (s: string) => s.replace(/\D/g, "");
-const start = (s: Stay): Draft => ({ ...s, percent: s.partPercent?.toString() ?? "", price: centsText(s.totalCents), door: s.doorSteps?.toString() ?? "", spotText: s.lat == null ? "" : `${s.lat}, ${s.lng}`, nearby: s.nearby.map((n) => ({ ...n, minutes: String(n.minutes) })), rooms: s.rooms.map((r) => ({ ...r, steps: r.steps?.toString() ?? "" })), some: s.who.length > 0 });
+const start = (s: Stay): Draft => ({ ...s, petsTyped: { said: {}, fee: centsText(s.petFeeCents ?? null), most: { amount: s.petLimit ? String(s.petLimit.amount) : "", unit: s.petLimit?.unit ?? "lb" } }, percent: s.partPercent?.toString() ?? "", price: centsText(s.totalCents), door: s.doorSteps?.toString() ?? "", spotText: s.lat == null ? "" : `${s.lat}, ${s.lng}`, nearby: s.nearby.map((n) => ({ ...n, minutes: String(n.minutes) })), rooms: s.rooms.map((r) => ({ ...r, steps: r.steps?.toString() ?? "" })), some: s.who.length > 0 });
 const spotOf = (f: Draft) => (f.spotText.trim() ? spotIn(f.spotText) : null);
 /** Who can be in a room: picked as staying there, and on the trip for one of its nights. */
 const staysIn = (f: Draft, people: Person[]) => { const here = sleepers({ ...f, who: f.some ? f.who : [] }, people); return (id: string) => here.some((p) => p.id === id); };
 /** What's on the page, as it's saved. */
 function asSaved(f: Draft, people: Person[]) {
-  const { price, door, spotText: _s, percent, nearby, rooms, some, who, ...rest } = f;
+  const { petsTyped: { said, fee, most }, price, door, spotText: _s, percent, nearby, rooms, some, who, ...rest } = f;
   // A named policy's dates are worked out by the server, from the first night.
   const refund = policySite(f.cancelPolicy) ? { cancelBy: undefined, partBy: undefined } : { partPercent: f.partBy ? num(percent) : null };
   return {
-    ...rest, ...refund, lat: spotOf(f)?.lat ?? null, lng: spotOf(f)?.lng ?? null, totalCents: price.trim() ? toCents(price) : null, doorSteps: num(door),
+    ...rest, ...refund, pets: said, petFeeCents: fee.trim() ? toCents(fee) : null, petLimit: typedWeight(most) ?? null, lat: spotOf(f)?.lat ?? null, lng: spotOf(f)?.lng ?? null, totalCents: price.trim() ? toCents(price) : null, doorSteps: num(door),
     nearby: nearby.filter((n) => n.what.trim()).map((n) => ({ ...n, minutes: num(n.minutes) ?? 0 })), who: some ? who : [],
     rooms: rooms.map((r) => ({ ...r, steps: num(r.steps), people: r.people.filter(staysIn(f, people)) })),
   };
 }
 /** What's only right along with the others in its row. */
-const TOGETHER = [["lat", "lng"], ["totalCents", "currency"], ["cancelPolicy", "cancelBy", "partBy", "partPercent"]] as const;
+const TOGETHER = [["lat", "lng"], ["totalCents", "petFeeCents", "currency"], ["cancelPolicy", "cancelBy", "partBy", "partPercent"]] as const;
 
 function Edit({ stay, added }: { stay: Stay; added: boolean }) {
   const { trip, act, say } = useTrip();
   // Someone taken off the trip since isn't picked anymore.
-  const [f, setF] = useState(() => ({ ...start(stay), currency: stay.totalCents == null ? likelyCurrency(trip) : stay.currency, who: stay.who.filter((id) => trip.people.some((p) => p.id === id)) }));
+  const [f, setF] = useState(() => ({ ...start(stay), currency: stay.totalCents == null && stay.petFeeCents == null ? likelyCurrency(trip) : stay.currency, who: stay.who.filter((id) => trip.people.some((p) => p.id === id)) }));
   useUnsaved(useOpened(f)[1]);
   const [was] = useOpened(asSaved(f, trip.people));
-  const staying = staysIn(f, trip.people);
+  const staying = staysIn(f, trip.people), here = trip.people.filter((p) => staying(p.id));
   const back = `/t/${trip.id}/house/${stay.id}`;
   const set = (k: keyof Draft) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const text = (k: keyof Draft, label: string, placeholder: string, area = false) => <Field label={label} optional area={area} value={f[k] as string} onChange={set(k)} placeholder={placeholder} />;
@@ -106,6 +109,8 @@ function Edit({ stay, added }: { stay: Stay; added: boolean }) {
   /** Saves what was changed on the page. The rooms and what's nearby go with what they were, so the server can keep what somebody else added. */
   const save = async (done?: string) => {
     if (f.price.trim() && toCents(f.price) == null) { say("The price should be a number, like 1200.", true); return false; }
+    if (f.petsTyped.fee.trim() && toCents(f.petsTyped.fee) == null) { say("The pet fee should be a number, like 75.", true); return false; }
+    if (typedWeight(f.petsTyped.most) === undefined) { say(NOT_A_WEIGHT, true); return false; }
     if (f.spotText.trim() && !spot) { say("Couldn't read that location. Paste the numbers from Google Maps, or the long Google Maps link.", true); return false; }
     if (f.some && !f.who.length) { say("Pick who's staying here, or choose Everyone.", true); return false; }
     return act("PATCH", `/stays/${stay.id}`, { ...changed(was, asSaved(f, trip.people), TOGETHER), was: { rooms: was.rooms, nearby: was.nearby } }, done);
@@ -161,6 +166,9 @@ function Edit({ stay, added }: { stay: Stay; added: boolean }) {
           {text("nearbyNote", "Note", "e.g. You'd need the car for everything", true)}
           {pics("nearby", "Pictures")}
         </Part>
+        {petsWith(trip.pets, here).length > 0 && <Part title="Pets">
+          <PetRules stay={stay} here={here} value={f.petsTyped} currency={f.currency} onChange={(petsTyped) => setF({ ...f, petsTyped })} rules={text("petRules", "Rules", "e.g. One dog, and not left alone", true)} />
+        </Part>}
         <Part title="Dates and cost">
           <div className="two"><Field label="First night" optional type="date" value={f.checkIn ?? ""} onChange={set("checkIn")} /><Field label="Day you leave" optional type="date" min={f.checkIn ?? undefined} value={f.checkOut ?? ""} onChange={set("checkOut")} /></div>
           <Field label="Price for the whole place" optional inputMode="decimal" value={f.price} onChange={set("price")} placeholder="e.g. 1200" hint="With cleaning and taxes. It's split evenly between everyone staying here." />

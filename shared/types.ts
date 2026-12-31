@@ -22,8 +22,9 @@ export const CURRENCY_NAMES: Record<Currency, string> = { CAD: "Canadian dollars
 /** The ones with nothing smaller than one of them. */
 export const WHOLE_ONLY: readonly string[] = ["JPY", "KRW", "VND", "ISK"];
 
-/** The parts of a house people look at, one at a time, in this order. What's around it is always first. */
-export const PARTS = ["around", "room", "stairs", "nearby", "cost"] as const;
+/** The parts of a house people look at, one at a time, in this order. What's around it is always first. Only whoever is bringing a pet has "pets" (`partsFor`,
+ *  shared/rules.ts). */
+export const PARTS = ["around", "room", "stairs", "nearby", "pets", "cost"] as const;
 export type Part = (typeof PARTS)[number];
 
 export type Answer = "works" | "unsure" | "no";
@@ -78,6 +79,13 @@ export interface StayFacts {
   partBy: string | null;
   partPercent: number | null;
   costNote: string;
+  /** Whether pets can stay, by what the rules are about (`petKey`, shared/pets.ts). One that isn't here isn't known. */
+  pets: Record<string, "yes" | "no">;
+  /** What the place asks for pets, on top of its price. 0 is no fee, and null isn't known. */
+  petFeeCents: number | null;
+  /** The most each pet can weigh, when the place has a limit. */
+  petLimit: Weight | null;
+  petRules: string;
   /** The code for the door or the lockbox. */
   doorCode: string;
   /** What people need once they're there: when to arrive, the Wi-Fi. */
@@ -151,8 +159,10 @@ export interface Stay extends StayFacts {
   photos: Photo[];
   /** Everyone's for the planner, and only your own for anyone else. */
   answers: GivenAnswer[];
+  /** Who's bringing a pet there, by id. A copy kept on a phone from before doesn't have it. */
+  petPeople: string[];
   /** Names what you're being shown of each part. It's sent back with an answer, so nobody answers about something else. */
-  keys: Record<Part, string>;
+  keys: Partial<Record<Part, string>>;
   /** For a planner: the same for each part they can answer for someone else, by person. What somebody answered themselves isn't there. */
   keysFor?: Record<string, Partial<Record<Part, string>>>;
 }
@@ -203,6 +213,27 @@ export interface Person extends Away {
   leaving?: string | null;
   /** For a planner: taking them off keeps them under Not coming, because they're part of something. Without anything, they're just deleted. */
   kept?: boolean;
+}
+/** A pet that's coming. Everyone on the trip sees it. */
+export const PET_KINDS = ["dog", "cat", "other"] as const;
+export type PetKind = (typeof PET_KINDS)[number];
+export const WEIGHT_UNITS = ["lb", "kg"] as const;
+/** As it was typed, since a limit abroad can be in either. */
+export interface Weight { amount: number; unit: (typeof WEIGHT_UNITS)[number] }
+export interface Pet {
+  id: string;
+  name: string;
+  kind: PetKind;
+  /** Behind its head wherever it's shown, like a person's. */
+  color: number;
+  /** Many places have a limit. Null until somebody adds it. */
+  weight: Weight | null;
+  /** What else a host should know. */
+  note: string;
+  /** What somebody said when they were asked who's a good dog. It's only for fun. */
+  good: boolean;
+  /** Who's bringing it, of everyone who's coming. There's always somebody. */
+  people: string[];
 }
 /** Someone who was coming and isn't anymore, for their name beside what they paid, said and owe. */
 export type NotComing = Pick<Person, "id" | "name" | "color" | "pay">;
@@ -284,6 +315,8 @@ export interface Item {
   out: string[];
   /** The last of the days it runs over, when it's more than one. Travel says `daysLater` instead. */
   lastDay: string | null;
+  /** Which pets can come to it, by the pet's id. One that isn't here hasn't been said, and a copy kept from before has none. */
+  pets?: Record<string, "yes" | "no">;
 }
 
 export interface Question {
@@ -353,6 +386,8 @@ export interface Cost {
   addedBy: string | null;
   /** The place to stay it pays for, all of it or a part. A copy kept from before doesn't say. */
   stayId?: string | null;
+  /** It pays that place's pet fee, and not its price. */
+  petFee?: boolean;
 }
 
 /** Something the trip is expected to cost. Nobody has paid it here, so nobody owes anything for it. */
@@ -487,6 +522,8 @@ export interface TripView {
   people: Person[];
   /** Who isn't anymore. A copy kept on a phone from before doesn't have it. */
   off?: NotComing[];
+  /** Pets that are coming, in the order they were added. A copy kept on a phone from before has none. */
+  pets?: Pet[];
   /** Only for someone who isn't coming anymore, who's sent this and nearly nothing else: how what they owe adds up, and who pays whom. */
   notComing?: { lines: OwnLine[]; owes: Owes[] };
   /** The end of your own calendar link, once you've made one. Nobody else is sent it. */

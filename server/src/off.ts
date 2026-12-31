@@ -14,7 +14,7 @@ import type { Person, TripView } from "../../shared/types.ts";
 
 /** Whether someone is part of anything on their trip, so taking them off keeps them. Somebody added by mistake isn't, and is just deleted. */
 export const isPartOfIt = (db: DB, id: string): boolean => {
-  const own = ["answers", "votes", "date_answers", "comments", "item_people", "travel", "car_people", "room_people", "sent", "tickets"].map((t) => `EXISTS (SELECT 1 FROM ${t} WHERE person_id = p.id)`);
+  const own = ["answers", "votes", "date_answers", "comments", "item_people", "travel", "car_people", "room_people", "sent", "tickets", "pet_people"].map((t) => `EXISTS (SELECT 1 FROM ${t} WHERE person_id = p.id)`);
   return !!(db.prepare(`SELECT p.joined_at IS NOT NULL OR p.wants IS NOT NULL OR p.leaving IS NOT NULL OR ${own.join(" OR ")}
     OR EXISTS (SELECT 1 FROM cars WHERE driver_id = p.id) OR EXISTS (SELECT 1 FROM packing WHERE brought_by = p.id)
     OR EXISTS (SELECT 1 FROM souvenirs WHERE get_by = p.id)

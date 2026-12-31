@@ -1,4 +1,5 @@
 import { StopHeading } from "../Stops.tsx";
+import { canComeText, petsOn } from "../../../shared/pets.ts";
 import { useState, type ReactNode } from "react";
 import type { Item, PackItem, Person, Souvenir, Travel, TripView } from "../../../shared/types.ts";
 import { addDays, daysBetween, weekdayText, zoneCity } from "../../../shared/dates.ts";
@@ -99,6 +100,7 @@ function Plan({ who, short, codes, call }: { who: Person; short: boolean; codes:
       {!short && <>
         {isTravel(i.kind) ? <FlightLines item={i} block /> : i.until && !i.lastDay && <span className="block">Until {timeText(i.until)}{endsAfter(i) ? " the next day" : ""}</span>}
         {i.place && <span className="block">{i.place}</span>}
+        {petsOn(i, trip.pets).map((x) => <span key={x.pet.id} className="block">{canComeText(x)}</span>)}
         {!!i.driveMinutes && <span className="block">{driveText(i.driveMinutes)} of driving</span>}
         {i.note && <span className="block pre">{i.note}</span>}
         {codes && i.confirmation && <span className="block">Confirmation: {i.confirmation}</span>}

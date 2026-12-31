@@ -43,8 +43,8 @@ export function Costs() {
         <TripTotal />
         {trip.costs.length > 0 && <OwesList />}
         {planned.length > 0 && <section><h2>Planned</h2><p className="soft">What you expect to spend. Nobody owes anything for these.</p><ul className="rows">{planned.map((l) => {
-          const what = <><span className="grow"><b>{l.title}</b>{l.house ? <><span className="soft">From the house's price</span>{l.paid > 0 && <span className="soft">{money(l.paid, l.currency)} is paid already</span>}</> : <span className="soft">{l.each != null ? `${money(l.each, l.currency)} each, for ${forWhom(l.people)}` : `For ${forWhom(l.people)}`}</span>}</span><span>{money(l.cents, l.currency)}</span></>;
-          return <li key={l.id}>{l.house ? <a className="line" href={`#/t/${trip.id}/house/${l.id}`}>{what}</a> : planner ? <button type="button" className="line" onClick={() => setEstimate(trip.planned.find((p) => p.id === l.id)!)}>{what}</button> : <div className="line">{what}</div>}</li>;
+          const what = <><span className="grow"><b>{l.title}</b>{l.house ? <><span className="soft">{l.petFee ? `For ${forWhom(l.people)}` : "From the house's price"}</span>{l.paid > 0 && <span className="soft">{money(l.paid, l.currency)} is paid already</span>}</> : <span className="soft">{l.each != null ? `${money(l.each, l.currency)} each, for ${forWhom(l.people)}` : `For ${forWhom(l.people)}`}</span>}</span><span>{money(l.cents, l.currency)}</span></>;
+          return <li key={l.id}>{l.house ? <a className="line" href={`#/t/${trip.id}/house/${l.stayId}`}>{what}</a> : planner ? <button type="button" className="line" onClick={() => setEstimate(trip.planned.find((p) => p.id === l.id)!)}>{what}</button> : <div className="line">{what}</div>}</li>;
         })}</ul></section>}
         {trip.costs.length > 0 && <section><h2>What was paid</h2><ul className="rows">{trip.costs.map((c) => {
           const mine = planner || c.addedBy === me.id || c.paidBy === me.id;
@@ -104,7 +104,7 @@ export function CostSheet({ cost, paying, onClose }: { cost?: Cost; paying?: Pla
     if (filled.some((id) => toCents(typed[id]) == null)) return say("Type each amount as a number, like 45.50.", true);
     const wrong = amountsProblem({ cents, split, amounts, currency });
     if (wrong) return say(wrong, true);
-    if (await act(cost ? "PATCH" : "POST", cost ? `/costs/${cost.id}` : "/costs", cost ? changed(was, body, [["cents", "currency"], ["split", "amounts"]]) : { ...body, ...(paying?.house ? { stayId: paying.id } : { planned: paying?.id, moreToPay: more && partly }) }, cost ? "Saved" : "Added")) onClose();
+    if (await act(cost ? "PATCH" : "POST", cost ? `/costs/${cost.id}` : "/costs", cost ? changed(was, body, [["cents", "currency"], ["split", "amounts"]]) : { ...body, ...(paying?.house ? { stayId: paying.stayId, petFee: paying.petFee } : { planned: paying?.id, moreToPay: more && partly }) }, cost ? "Saved" : "Added")) onClose();
   };
   const which = !cost && !paying && <Choice value={kind} options={[["paid", "Paid"], ["back", "Money back"], ...(planner ? [["planned", "Planned"] as const] : [])]} onChange={setKind} />;
   // Less than what was planned can be a deposit, or all there was to pay.

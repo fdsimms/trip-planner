@@ -1,3 +1,5 @@
+import { comingText } from "../../../shared/pets.ts";
+import { PetFace } from "../petArt.tsx";
 import { settled } from "../settled.ts";
 import type { ReactNode } from "react";
 import { addDays, dayText, daysBetween, rangeText, runs, weekdayText } from "../../../shared/dates.ts";
@@ -166,11 +168,10 @@ function Coming() {
   const slow = late.filter((p) => p.joined && usesApp(p)).map((p) => p.name);
   // They're asked in person, so there's nobody to remind.
   const toAsk = late.filter((p) => !usesApp(p));
-  const count = trip.people.length;
   return (
-    <section><h2>{count === 1 ? "1 person coming" : `${count} people coming`}</h2>
+    <section><h2>{comingText(trip.people.length, trip.pets)}</h2>
       <ul className="rows">
-        <li><a className="line" href={href} aria-label="See who's coming"><span className="grow everyone">{trip.people.map((p) => <Face key={p.id} person={p} />)}</span><Icon name="next" /></a></li>
+        <li><a className="line" href={href} aria-label="See who's coming"><span className="grow everyone">{trip.people.map((p) => <Face key={p.id} person={p} />)}{trip.pets?.map((p) => <PetFace key={p.id} pet={p} />)}</span><Icon name="next" /></a></li>
         {slow.length > 0 && <li><a className="line" href={href}><span className="grow"><b>Waiting for {names(slow)}</b><span className="soft">Send a reminder</span></span><Icon name="next" /></a></li>}
         {toAsk.length > 0 && <li><a className="line" href={toAsk.length === 1 ? `#/t/${trip.id}/answer/${toAsk[0].id}` : href}><span className="grow"><b>Answer for {names(toAsk.map((p) => p.name))}</b><span className="soft">{toAsk.length === 1 ? `${toAsk[0].name} doesn't use the app` : "They don't use the app"}</span></span><Icon name="next" /></a></li>}
         {unsent > 0 && <li><a className="line" href={href}><span className="grow"><b>{unsent === 1 ? "1 person hasn't opened the trip" : `${unsent} people haven't opened the trip`}</b><span className="soft">{allSent ? (unsent === 1 ? "Their link was sent" : "Their links were sent") : unsent === 1 ? "Send them their link" : "Send them their links"}</span></span><Icon name="next" /></a></li>}

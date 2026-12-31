@@ -515,6 +515,28 @@ export const MIGRATIONS: string[] = [
     PRIMARY KEY (trip_id, key)
   );
   `,
+  // Pets, and who's bringing each. An item's `pets` says which of them can come to it, by id, and `pet_fee` is a cost that pays a place's pet fee.
+  `
+  CREATE TABLE pets (
+    id TEXT PRIMARY KEY,
+    trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    color INTEGER NOT NULL,
+    weight REAL,
+    weight_unit TEXT NOT NULL,
+    note TEXT NOT NULL,
+    good INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX pets_trip ON pets (trip_id);
+  CREATE TABLE pet_people (
+    pet_id TEXT NOT NULL REFERENCES pets(id) ON DELETE CASCADE,
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    PRIMARY KEY (pet_id, person_id)
+  );
+  ALTER TABLE items ADD COLUMN pets TEXT NOT NULL DEFAULT '{}';
+  ALTER TABLE costs ADD COLUMN pet_fee INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 export function openDb(path: string): DB {

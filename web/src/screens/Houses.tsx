@@ -1,5 +1,5 @@
 import { Whos } from "../Who.tsx";
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { useSawNews } from "../NewNews.tsx";
 import { AddTicket, TicketRows } from "../Tickets.tsx";
 import { ticketsOn } from "../../../shared/tickets.ts";
@@ -10,10 +10,12 @@ import { refundShort } from "../../../shared/refunds.ts";
 import { dayText, rangeText, runs } from "../../../shared/dates.ts";
 import { compareCells, partTitle, bookedOn, KIND_TEXT } from "../../../shared/parts.ts";
 import { asked, isAsked, usesApp } from "../../../shared/asked.ts";
-import { ANSWERS, everyoneHappy, nightNow, noBedFrom, ownStanding, share, sleepers, standing, stayOn, staysHere, type Standing } from "../../../shared/rules.ts";
+import { money, petCell, type Cell } from "../../../shared/parts.ts";
+import { petDoubts, petGroups, petNames, petsWith } from "../../../shared/pets.ts";
+import { PetsHere } from "../PetRules.tsx";
+import { ANSWERS, everyoneHappy, nightNow, noBedFrom, ownStanding, partsFor, share, sleepers, standing, stayOn, staysHere, type Standing } from "../../../shared/rules.ts";
 import { timeText, directions, go, nameOf, names, send, site, useTrip } from "../ctx.ts";
 import { Btn, Head, Icon, Nothing, Sheet } from "../ui.tsx";
-import { money } from "../../../shared/parts.ts";
 import { plannedLines, type PlannedLine } from "../../../shared/costs.ts";
 import { CostSheet } from "./Costs.tsx";
 import { AroundArt, Face } from "../art.tsx";
@@ -85,18 +87,21 @@ function rivals(stays: Stay[]): Stay[][] {
 const ROWS = [["around", "Around it"], ["neighbors", "Nearest house"], ["spot", "Exact address"], ["steps", "Steps to your bed"], ["shower", "Shower"], ["cost", "Cost for you"], ["cancel", "Money back"]] as const;
 function Compare({ stays }: { stays: Stay[] }) {
   const { trip, me } = useTrip();
-  const cells = stays.map((s) => compareCells(s, roomOf(s, me.id), wantsAt(me.wants, s, trip.stops), share(s, trip.people, me.id)));
+  // Whether their own pet can stay, after where it is.
+  const pets = petGroups(petsWith(trip.pets, [me])), cells = stays.map((s) => compareCells(s, roomOf(s, me.id), wantsAt(me.wants, s, trip.stops), share(s, trip.people, me.id)));
   return (
     <section>
       <h2>Compared for you</h2>
       <p><mark>Yellow</mark> isn't what you asked for. <mark className="unknown">Gray</mark> means we don't know yet.</p>
       <div className="scroll" tabIndex={0} role="region" aria-label="Places compared"><table>
         <thead><tr><td />{stays.map((s) => <th key={s.id} scope="col"><a href={`#/t/${trip.id}/house/${s.id}`}>{s.title}</a></th>)}</tr></thead>
-        <tbody>{ROWS.map(([k, label]) => <tr key={k}><th scope="row">{label}</th>{cells.map((c, i) => <td key={stays[i].id} className={`pre ${c[k].flag ?? ""}`}>{c[k].text}</td>)}</tr>)}</tbody>
+        <tbody>{ROWS.map(([k, label]) => <Fragment key={k}>{k === "steps" && pets.map((g) => <Row key={g.key} label={petNames(g.pets)} stays={stays} cells={stays.map((s) => petCell(s, g))} />)}<Row label={label} stays={stays} cells={cells.map((c) => c[k])} /></Fragment>)}</tbody>
       </table></div>
     </section>
   );
 }
+
+const Row = ({ label, stays, cells }: { label: string; stays: Stay[]; cells: Cell[] }) => <tr><th scope="row">{label}</th>{cells.map((c, i) => <td key={stays[i].id} className={`pre ${c.flag ?? ""}`}>{c.text}</td>)}</tr>;
 
 /** Everything needed to get in the door, for the night it's needed, or that there's no door to get in at. */
 export function Tonight() {
@@ -144,18 +149,18 @@ function WhoSaid({ stay: s, person: p }: { stay: Stay; person: Person }) {
   const { trip, me } = useTrip();
   const given = said(s, p).filter((a) => a.by), by = [...new Set(given.map((a) => a.by!))];
   if (!by.length) return null;
-  return <><span className="soft">{by.length === 1 && by[0] === me.id ? "You" : names(by.map((x) => (x === me.id ? "you" : nameOf(trip, x))))} answered{given.length < 5 ? ` ${given.length} of the parts` : ""}</span>{s.keysFor?.[p.id] && !standing(s, p).left.length && <a href={`#/t/${trip.id}/look/${s.id}/${p.id}`}>Change the answers</a>}</>;
+  return <><span className="soft">{by.length === 1 && by[0] === me.id ? "You" : names(by.map((x) => (x === me.id ? "you" : nameOf(trip, x))))} answered{given.length < partsFor(s, p.id).length ? ` ${given.length} of the parts` : ""}</span>{s.keysFor?.[p.id] && !standing(s, p).left.length && <a href={`#/t/${trip.id}/look/${s.id}/${p.id}`}>Change the answers</a>}</>;
 }
 
 /** Somebody who has parts left, for a planner: what's wrong so far goes in the one box with what to do about it (the owner's pick, 31 December 2026, over a yellow box under it). */
 function Unfinished({ stay: s, standing: o, children }: { stay: Stay; standing: Standing<Person>; children: ReactNode }) {
-  const done = 5 - o.left.length;
+  const parts = partsFor(s, o.person.id).length, done = parts - o.left.length;
   // The line under their name already says how many, when all of them were answered by somebody else.
   const counted = said(s, o.person).filter((a) => a.by).length === done && done > 0;
   return (
     <div className="strip stacked">
-      {!counted && <span>{done} of 5 parts</span>}
-      {o.worries.map((w) => <div key={w.part} className="worry"><span>{w.part === "room" ? "Bedroom" : partTitle(w.part)}</span><b className={`tag ${w.answer}`}>{ANSWERS[w.answer]}</b>{w.note && <p>"{w.note}"</p>}</div>)}
+      {!counted && <span>{done} of {parts} parts</span>}
+      {o.worries.map((w) => <div key={w.part} className="worry"><span>{w.part === "room" ? "Bedroom" : w.part === "pets" ? "Pet" : partTitle(w.part)}</span><b className={`tag ${w.answer}`}>{ANSWERS[w.answer]}</b>{w.note && <p>"{w.note}"</p>}</div>)}
       <span className="row">{children}</span>
     </div>
   );
@@ -173,7 +178,8 @@ export function HousePage({ id, ask = false }: { id: string; ask?: boolean }) {
   const T = `#/t/${trip.id}`;
   const mine = ownStanding(s, me);
   const inIt = staysHere(s, me), part = share(s, trip.people, me.id);
-  const unpaid = plannedLines(trip).find((l) => l.id === s.id), paid = trip.costs.some((c) => c.stayId === s.id);
+  const lines = plannedLines(trip).filter((l) => l.stayId === s.id), [unpaid, petFee] = [false, true].map((fee) => lines.find((l) => l.petFee === fee));
+  const paid = trip.costs.some((c) => c.stayId === s.id && !c.petFee), doubts = petDoubts(s, sleepers(s, trip.people), trip.pets, me.id);
   const toAnswer = inIt && s.shown && isAsked(me);
   const forMe = s.answers.find((a) => a.personId === me.id && a.by && !a.stale);
   const others = asked(sleepers(s, trip.people)).map((p) => standing(s, p));
@@ -190,7 +196,8 @@ export function HousePage({ id, ask = false }: { id: string; ask?: boolean }) {
         <Cover stay={s} />
         <div>{KIND_TEXT[s.kind] && <p>{KIND_TEXT[s.kind]}</p>}<p><b>{s.booked ? "Booked" : "Not booked"}</b></p>{bookedOn(s) && <p>{s.booked ? "Booked" : "Listed"} on {bookedOn(s)}</p>}{s.checkIn && s.checkOut && <p>{rangeText(s.checkIn, s.checkOut)}</p>}{(s.who.length > 0 || !inIt) && <p><b>{stayingText(s, trip.people, me)}</b></p>}{s.totalCents != null && <p>{money(s.totalCents, s.currency)} in all</p>}{paid && <p>{unpaid ? `${money(unpaid.paid, s.currency)} is paid already` : "It's all paid"}</p>}{inIt && part && part.cents !== s.totalCents && <p>Your part is {money(part.cents, s.currency)}</p>}{refundShort(s) && <p className="soft pre">{refundShort(s)}</p>}</div>
         {planner && unpaid && <Btn onClick={() => setPaying(unpaid)}>Add what was paid</Btn>}
-        {toAnswer && mine.left.length > 0 && <div className="call"><h2>{mine.left.length === 5 ? "Look at it one part at a time" : `${mine.left.length} ${mine.left.length === 1 ? "part" : "parts"} left to look at`}</h2><p>{s.answerBy ? `Please answer by ${dayText(s.answerBy)}.` : "It takes a few minutes."}</p>{forMe && <p>{nameOf(trip, forMe.by!)} answered for you. Your own answers count instead, once you've looked.</p>}<a className="btn dark" href={`${T}/look/${s.id}`}>Look around</a></div>}
+        {toAnswer && mine.left.length > 0 && <div className="call"><h2>{mine.left.length === partsFor(s, me.id).length ? "Look at it one part at a time" : `${mine.left.length} ${mine.left.length === 1 ? "part" : "parts"} left to look at`}</h2><p>{s.answerBy ? `Please answer by ${dayText(s.answerBy)}.` : "It takes a few minutes."}</p>{forMe && <p>{nameOf(trip, forMe.by!)} answered for you. Your own answers count instead, once you've looked.</p>}<a className="btn dark" href={`${T}/look/${s.id}`}>Look around</a></div>}
+        <PetsHere stay={s} fee={petFee} onPay={setPaying} />
         {(s.booked || ticketsOn(trip, { stayId: s.id }).length > 0) && <section><h2>Getting in and out</h2><div className="stack tight">{s.booked && <Times stay={s} />}<Arriving stay={s} /><AddTicket on={{ stayId: s.id }} label="Add a PDF or picture" /></div></section>}
         {s.rooms.some((r) => r.people.length) && <section><h2>Who sleeps where</h2><ul className="rows">{s.rooms.map((r) => <li key={r.id} className="line"><span className="grow"><b>{r.name}</b>{r.bed && <span className="soft">{r.bed}</span>}{r.people.length ? <Whos ids={r.people} you="You" className="soft" /> : <span className="soft">Nobody yet</span>}</span></li>)}</ul></section>}
         {s.url && <a href={s.url} target="_blank" rel="noreferrer">See the listing on {site(s.url)}</a>}
@@ -202,7 +209,7 @@ export function HousePage({ id, ask = false }: { id: string; ask?: boolean }) {
           <ul className="rows">{others.map((o) => (
             <li key={o.person.id} className="looker"><div className="line"><Face person={o.person} />
               <span className="grow"><span className="named"><b>{o.person.name}</b>{!usesApp(o.person) && <span className="tag">Doesn't use the app</span>}</span><WhoSaid stay={s} person={o.person} /></span>
-              {(!o.left.length || o.person.id === me.id) && <span className="soft">{o.left.length ? `${5 - o.left.length} of 5 parts` : o.worries.length ? "Not happy yet" : "Works"}</span>}</div>
+              {(!o.left.length || o.person.id === me.id) && <span className="soft">{o.left.length ? `${partsFor(s, o.person.id).length - o.left.length} of ${partsFor(s, o.person.id).length} parts` : o.worries.length ? "Not happy yet" : "Works"}</span>}</div>
               {o.left.length > 0 && o.person.id !== me.id ? <Unfinished stay={s} standing={o}><a className="btn small" href={`${T}/look/${s.id}/${o.person.id}`}>Answer for {o.person.name}</a>{usesApp(o.person) && <Btn kind="small" onClick={() => remind(o)}>Remind</Btn>}</Unfinished>
                 : o.worries.map((w) => <p key={w.part} className="note off"><b>{partTitle(w.part, o.person.id === me.id ? undefined : o.person.name)}: {ANSWERS[w.answer].toLowerCase()}</b>{w.note && <><br />"{w.note}"</>}</p>)}
             </li>))}</ul>
@@ -211,12 +218,13 @@ export function HousePage({ id, ask = false }: { id: string; ask?: boolean }) {
         {planner && <section className="stack tight">
           {!s.shown && <OnlyPlanners stay={s} />}
           <Btn onClick={() => go(`/t/${trip.id}/edit/${s.id}`)}>Change the details or add pictures</Btn>
-          {!s.booked && <Btn onClick={() => (worried.length || s.cancelPolicy === "none" ? setSure(true) : book())}>I've booked it</Btn>}
+          {!s.booked && <Btn onClick={() => (worried.length || doubts.length || s.cancelPolicy === "none" ? setSure(true) : book())}>I've booked it</Btn>}
         </section>}
       </div></div>
       {paying && <CostSheet paying={paying} onClose={() => setPaying(null)} />}
       {sure && <Sheet title="Mark it as booked?" unsaved={false} onClose={() => setSure(false)}>
         {worried.length > 0 && <p className="note off">{names(worried)} {worried.length === 1 ? "isn't" : "aren't"} happy with part of it.</p>}
+        {doubts.map((d) => <p key={d} className="note off">{d}</p>)}
         {s.cancelPolicy === "none" && <p className="note off">It can't be refunded.</p>}
         <p>This tells everyone it's booked. You still book it on the listing's own site.</p>
         <Btn kind="main" onClick={book}>I've booked it</Btn>

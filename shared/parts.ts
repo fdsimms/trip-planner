@@ -1,5 +1,6 @@
 import type { Share } from "./rules.ts";
 import { refundLines, refundShort, termsKnown } from "./refunds.ts";
+import { allowedAt, allowedText, limitText, notKnownText, notUnder, paysText, weightText, petGroups, petNames, type PetGroup, type TheirPets } from "./pets.ts";
 import type { Part, Room, StayFacts, Wants } from "./types.ts";
 import { WHOLE_ONLY } from "./types.ts";
 
@@ -11,16 +12,17 @@ export const PART_TITLES: Record<Part, string> = {
   room: "Your bedroom",
   stairs: "Stairs and showers",
   nearby: "What's nearby",
+  pets: "Your pet",
   cost: "What it costs",
 };
 
 /** The same in a list of what somebody else answered, where "your bedroom" would be the reader's. */
-export const partTitle = (part: Part, name?: string): string => (part === "room" && name ? `${name}'s bedroom` : PART_TITLES[part]);
+export const partTitle = (part: Part, name?: string): string => (name && part === "room" ? `${name}'s bedroom` : name && part === "pets" ? `${name}'s pet` : PART_TITLES[part]);
 
 /** How a part speaks to the person it's for, or about them by `name` to a planner who's answering for them. */
 const voice = (name?: string) => (name
-  ? { asked: `${name} asked`, would: `${name} would`, Your: `${name}'s`, your: `${name}'s`, own: "their own", you: name, again: "We'll ask again" }
-  : { asked: "You asked", would: "You'd", Your: "Your", your: "your", own: "your own", you: "you", again: "We'll ask you to look again" });
+  ? { asked: `${name} asked`, would: `${name} would`, Your: `${name}'s`, your: `${name}'s`, own: "their own", you: name, bringing: `${name} is bringing`, again: "We'll ask again" }
+  : { asked: "You asked", would: "You'd", Your: "Your", your: "your", own: "your own", you: "you", bringing: "You're bringing", again: "We'll ask you to look again" });
 type Voice = ReturnType<typeof voice>;
 
 /** `off`: not what they asked for. `unknown`: nobody knows yet, which people are told rather than left to assume. */
@@ -61,7 +63,7 @@ export const money = (cents: number, currency: string): string => {
 export const stepsToBed = (stay: Pick<StayFacts, "doorSteps">, room: Room | null) => (stay.doorSteps == null || room?.steps == null ? null : stay.doorSteps + room.steps);
 
 /** Said of whatever a planner left empty. Nobody may be looking into it, so it doesn't say that somebody is. */
-const NOT_ADDED = "Nobody has added it yet.";
+export const NOT_ADDED = "Nobody has added it yet.";
 /** The words these flags had before. What someone answered counts for what they saw, and saying the same thing better doesn't change what they saw. */
 export const asFirstSaid = (f: Flag): Flag => ({ ...f, title: / have a room yet$/.test(f.title) ? "Nobody has picked rooms yet" : f.title, text: f.text === NOT_ADDED ? "We're finding out." : f.text });
 
@@ -95,8 +97,22 @@ const cancelling = (stay: StayFacts): Flag | null => {
 /** What about a room isn't what somebody asked for, for a planner who's picking who sleeps where. */
 export const roomDoubts = (stay: Pick<StayFacts, "doorSteps">, room: Room, wants: Wants | null, name: string): Flag[] => [climbing(stay, room, wants, voice(name)), showering(room, wants, voice(name))].filter((f): f is Flag => f?.kind === "off");
 
-/** `name` is whoever a planner is answering for. Without it, the part speaks to the person it's for. */
-export function partText(part: Part, stay: StayFacts, room: Room | null, wants: Wants | null, mine: Share | null, name?: string): PartText {
+/** What a place's rules say about some pets: whether each kind can stay, the rules as they're written, and the fee once any of them can. */
+function petRules(stay: StayFacts, { pets, payers }: TheirPets, v: Voice | null): Omit<PartText, "title"> {
+  const groups = petGroups(pets), said = groups.map((g) => ({ g, is: allowedAt(stay, g) }));
+  const flags = said.flatMap(({ g, is }): Flag[] => (is === "yes" ? [] : is ? [{ kind: "off", title: allowedText(g, false), text: v ? `${v.bringing} ${petNames(g.pets)}.` : "" }] : [{ kind: "unknown", title: notKnownText(g), text: NOT_ADDED }]));
+  const heavy = groups.flatMap((g) => notUnder(stay, g));
+  for (const { pet, over } of heavy) flags.push({ kind: over ? "off" : "unknown", title: over ? `${pet.name} is over the weight limit` : `We don't know if ${pet.name} is under the weight limit`, text: limitText(stay, pet) });
+  const none = said.every((x) => x.is === "no"), limit = !none && stay.petLimit && !heavy.length ? `Each pet can weigh up to ${weightText(stay.petLimit)}.` : "";
+  const fee = none ? "" : stay.petFeeCents === 0 ? "There's no pet fee." : stay.petFeeCents ? `The pet fee is ${money(stay.petFeeCents, stay.currency)}. ${paysText(payers)}` : "";
+  if (!fee && said.some((x) => x.is === "yes")) flags.push({ kind: "unknown", title: "We don't know if there's a pet fee", text: NOT_ADDED });
+  return { lines: [...said.filter((x) => x.is === "yes").map((x) => `${allowedText(x.g, true)}.`), limit, stay.petRules, fee], flags };
+}
+/** The same about all the pets that would be there, for anyone reading. */
+export const petFacts = (stay: StayFacts, there: TheirPets): Omit<PartText, "title"> => { const t = petRules(stay, there, null); return { lines: t.lines.filter(Boolean), flags: t.flags }; };
+
+/** `name` is whoever a planner is answering for. Without it, the part speaks to the person it's for. `theirs` is only for whoever is bringing a pet. */
+export function partText(part: Part, stay: StayFacts, room: Room | null, wants: Wants | null, mine: Share | null, theirs: TheirPets | null, name?: string): PartText {
   const v = voice(name);
   const lines: string[] = [];
   const flags: (Flag | null)[] = [];
@@ -120,6 +136,8 @@ export function partText(part: Part, stay: StayFacts, room: Room | null, wants: 
   } else if (part === "nearby") {
     lines.push(stay.nearbyNote);
     if (!stay.nearby.length && !stay.nearbyNote) flags.push({ kind: "unknown", title: "We don't know what's nearby yet", text: NOT_ADDED });
+  } else if (part === "pets") {
+    if (theirs) { const said = petRules(stay, theirs, v); lines.push(...said.lines); flags.push(...said.flags); }
   } else {
     if (!mine) flags.push({ kind: "unknown", title: "We don't know the price yet", text: NOT_ADDED });
     else {
@@ -130,7 +148,7 @@ export function partText(part: Part, stay: StayFacts, room: Room | null, wants: 
     lines.push(...refundLines(stay), stay.costNote);
     flags.push(cancelling(stay));
   }
-  return { title: partTitle(part, name), lines: lines.filter(Boolean), flags: flags.filter((f): f is Flag => !!f) };
+  return { title: part === "pets" && theirs?.pets.length ? `Can ${petNames(theirs.pets)} stay?` : partTitle(part, name), lines: lines.filter(Boolean), flags: flags.filter((f): f is Flag => !!f) };
 }
 
 export interface Cell {
@@ -138,6 +156,15 @@ export interface Cell {
   flag: Flag["kind"] | null;
 }
 const cell = (text: string, flag: Flag | null = null): Cell => ({ text: flag?.kind === "unknown" ? "Don't know yet" : text, flag: flag?.kind ?? null });
+
+/** Whether some pets can stay, in the same table. */
+export function petCell(stay: Pick<StayFacts, "pets" | "petFeeCents" | "petLimit" | "currency">, g: PetGroup): Cell {
+  const is = allowedAt(stay, g), weight = notUnder(stay, g);
+  if (weight.some((x) => x.over)) return { text: "Over the weight limit", flag: "off" };
+  if (weight.length) return { text: `Allowed up to ${weightText(stay.petLimit!)}`, flag: "unknown" };
+  if (is !== "yes") return is ? { text: "Not allowed", flag: "off" } : { text: "Don't know yet", flag: "unknown" };
+  return stay.petFeeCents == null ? { text: "Allowed, but we don't know the fee", flag: "unknown" } : { text: stay.petFeeCents ? `Allowed, for ${money(stay.petFeeCents, stay.currency)}` : "Allowed, with no fee", flag: null };
+}
 
 /** One house's column in the table that compares them, for one person. */
 export function compareCells(stay: StayFacts, room: Room | null, wants: Wants | null, mine: Share | null): Record<"around" | "neighbors" | "spot" | "steps" | "shower" | "cost" | "cancel", Cell> {

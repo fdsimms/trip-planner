@@ -1,7 +1,9 @@
 import { endsAfter, isTravel } from "./flights.ts";
 import { addDays, asDate, dayText, daysBetween, rangeText, runs, weekdayText, timeText } from "./dates.ts";
-import { PARTS, type Answer, type Away, type GivenAnswer, type Item, type Part, type Person, type Stay, type StayFacts, type UsesApp, type Wants } from "./types.ts";
+import { PARTS, type Answer, type Away, type GivenAnswer, type Item, type Part, type Person, type Pet, type Stay, type StayFacts, type UsesApp, type Wants } from "./types.ts";
 import { asked, isAsked, payers, theirOwn } from "./asked.ts";
+import { allowedAt, allowedText, limitText, notUnder, petGroups, petNames, petsWith } from "./pets.ts";
+import { NOT_ADDED } from "./parts.ts";
 
 /** How far someone has got with a house. An answer about something that has changed since doesn't count. */
 export interface Standing<P = Person> {
@@ -9,12 +11,17 @@ export interface Standing<P = Person> {
   left: Part[];
   worries: GivenAnswer[];
 }
-export function standing<P extends { id: string }>(stay: Pick<Stay, "answers">, person: P): Standing<P> {
-  const given = stay.answers.filter((a) => a.personId === person.id && !a.stale);
+/** The parts someone is asked about. Whether a pet can stay is a part of its own, only for whoever is bringing one there (the owner's choice, 31 December 2026,
+ *  over only saying it on the place's page). */
+export const partsFor = (stay: Pick<Stay, "petPeople">, person: string): Part[] => PARTS.filter((p) => p !== "pets" || !!stay.petPeople?.includes(person));
+/** What `standing` goes by. */
+export type Answered = Pick<Stay, "answers" | "petPeople">;
+export function standing<P extends { id: string }>(stay: Answered, person: P): Standing<P> {
+  const given = stay.answers.filter((a) => a.personId === person.id && !a.stale), parts = partsFor(stay, person.id);
   return {
     person,
-    left: PARTS.filter((p) => !given.some((a) => a.part === p)),
-    worries: PARTS.flatMap((p) => given.filter((a) => a.part === p && a.answer !== "works")),
+    left: parts.filter((p) => !given.some((a) => a.part === p)),
+    worries: parts.flatMap((p) => given.filter((a) => a.part === p && a.answer !== "works")),
   };
 }
 
@@ -59,12 +66,12 @@ export function share(stay: Nights & Pick<StayFacts, "totalCents">, people: Gues
 }
 
 /** A house suits everyone once every part of it works for each person who's staying there and is asked. Silence is never a yes. */
-export function everyoneHappy(stay: Pick<Stay, "answers">, people: Person[]): boolean {
+export function everyoneHappy(stay: Answered, people: Person[]): boolean {
   return asked(people).length > 0 && asked(people).every((p) => { const s = standing(stay, p); return !s.left.length && !s.worries.length; });
 }
 
 /** How far someone has got by themselves. What a planner answered for them counts for the group (`standing`), and they're still asked. */
-export const ownStanding = <P extends { id: string }>(stay: Pick<Stay, "answers">, person: P): Standing<P> => standing({ answers: theirOwn(stay.answers) }, person);
+export const ownStanding = <P extends { id: string }>(stay: Answered, person: P): Standing<P> => standing({ answers: theirOwn(stay.answers), petPeople: stay.petPeople }, person);
 
 /** Houses waiting for this person: shown to them, with parts nobody has answered, or that they haven't themselves (`own`). Soonest answer first. */
 export function waitingFor<S extends Stay>(stays: S[], person: Guest, own: boolean): S[] {
@@ -128,8 +135,8 @@ export function leftOut<P extends Guest & { name: string }>(trip: Omit<Booked, "
  *  things it's about one to a line, and the people, by id. */
 export type Problem = { text: string; title: string; facts: string[]; who: string[] };
 
-/** Booked places that don't add up: one that's hidden from everyone who'd sleep there, someone in two on the same night or in none while others have one, nights that aren't part of the trip, and people with no room. */
-export function stayProblems(trip: Omit<Booked, "stays"> & { stays: (Booking & Pick<Stay, "id" | "title" | "shown"> & { rooms: { people: string[] }[] })[] }): (Problem & { stayId: string })[] {
+/** Booked places that don't add up: one that's hidden from everyone who'd sleep there, someone in two on the same night or in none while others have one, nights that aren't part of the trip, people with no room, and pets that can't stay or that nobody has asked about. */
+export function stayProblems(trip: Omit<Booked, "stays"> & { pets?: Pet[]; stays: (Booking & Pick<Stay, "id" | "title" | "shown" | "pets" | "petLimit"> & { rooms: { people: string[] }[] })[] }): (Problem & { stayId: string })[] {
   const booked = trip.stays.filter((s) => s.booked);
   const out = booked.flatMap((s, n) => {
     const out: Problem[] = [];
@@ -152,6 +159,16 @@ export function stayProblems(trip: Omit<Booked, "stays"> & { stays: (Booking & P
     const without = here.filter((p) => !s.rooms.some((r) => r.people.includes(p.id)));
     // No one in any room means rooms haven't been picked yet, which the app says elsewhere.
     if (without.length && without.length < here.length) out.push({ text: `No room yet at ${s.title}: ${without.map((p) => p.name).join(", ")}.`, title: "No room yet", facts: [s.title], who: without.map((p) => p.id) });
+    for (const g of petGroups(petsWith(trip.pets, here))) {
+      const is = allowedAt(s, g), names = petNames(g.pets);
+      for (const { pet, over } of notUnder(s, g)) {
+        const title = over ? `${pet.name} is over the weight limit at ${s.title}` : `We don't know if ${pet.name} is under the weight limit at ${s.title}`, why = limitText(s, pet);
+        out.push({ text: `${title}. ${why}`, title, facts: [why], who: [] });
+      }
+      if (is === "yes") continue;
+      const title = is ? `${names} can't stay at ${s.title}` : `We don't know if ${names} can stay at ${s.title}`, why = is ? allowedText(g, false) : NOT_ADDED;
+      out.push({ text: `${title}. ${why.replace(/\.$/, "")}.`, title, facts: [why], who: [] });
+    }
     return out.map((p) => ({ stayId: s.id, ...p }));
   });
   // Some have a bed and some don't, which "nothing booked" alone wouldn't show.

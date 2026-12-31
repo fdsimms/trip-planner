@@ -11,11 +11,11 @@ export interface Thing { stayId?: string; itemId?: string }
 interface Row { seq: number; id: string; thing: string; person_id: string; body: string; at: string }
 
 /**
- * Whether someone may read and add to what's said about a place. Whoever stays there answers about all five parts first,
+ * Whether someone may read and add to what's said about a place. Whoever stays there answers about all of it first,
  * so nobody else's opinion is in their head while they look (the owner's choice, 29 December 2026: one conversation a
  * place, over one for each part). A place only planners see has none, since it would all show once everyone could.
  */
-export const mayTalk = (stay: Pick<Stay, "answers" | "who" | "shown" | "checkIn" | "checkOut">, person: PersonRow): boolean =>
+export const mayTalk = (stay: Pick<Stay, "answers" | "petPeople" | "who" | "shown" | "checkIn" | "checkOut">, person: PersonRow): boolean =>
   stay.shown && (!staysHere(stay, person) || !isAsked(person) || !ownStanding(stay, person).left.length);
 
 /** What one person is sent about each thing on a trip. `open` is false while they aren't to read it, and they get the count alone. */

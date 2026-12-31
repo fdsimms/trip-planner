@@ -17,7 +17,7 @@ export function Comments({ talk, about, placeholder }: { talk: Talk | undefined;
   const seen = useSeen(talk, about);
   useUnsaved(!!text.trim());
   if (!talk) return null;
-  if (!talk.comments) return talk.count ? <section><h2>Comments</h2><p className="note">{talk.count === 1 ? "1 comment. You'll see it" : `${talk.count} comments. You'll see them`} once you've answered all five parts.</p></section> : null;
+  if (!talk.comments) return talk.count ? <section><h2>Comments</h2><p className="note">{talk.count === 1 ? "1 comment. You'll see it" : `${talk.count} comments. You'll see them`} once you've answered all of its parts.</p></section> : null;
   const send = async () => { const t = text; if (t.trim() && (await act("POST", "/comments", { ...about, text: t }))) setText((now) => (now === t ? "" : now)); };
   return (
     <section className="stack tight" ref={seen}>

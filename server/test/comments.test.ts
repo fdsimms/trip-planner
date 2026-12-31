@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { PARTS } from "../../shared/types.ts";
-import { trip } from "./helpers.ts";
+import { NO_PET, trip } from "./helpers.ts";
 
 type T = Awaited<ReturnType<typeof trip>>;
-const all = async (t: T, b: T["pat"], stay: string) => { for (const p of PARTS) await t.answer(b, stay, p); };
+const all = async (t: T, b: T["pat"], stay: string) => { for (const p of NO_PET) await t.answer(b, stay, p); };
 
 describe("comments on a place", () => {
   it("are only counted for someone until they've answered all five parts", async () => {

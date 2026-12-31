@@ -13,6 +13,7 @@ import { nowUsesApp } from "./answering.ts";
 import * as S from "./stops.ts";
 import { addSouvenir, changeSouvenir, removeSouvenir } from "./souvenirs.ts";
 import * as V from "./travel.ts";
+import * as P from "./pets.ts";
 import { removePlanned, savePlanned } from "./planned.ts";
 import { accountOf, askToSignIn, emailLimit, emailOf, signIn, signOut } from "./accounts.ts";
 import type { Mail } from "./mail.ts";
@@ -269,6 +270,10 @@ export function createApp(db: DB, cfg: Config) {
   api.post("/trips/:trip/cars", change((o, b) => V.saveCar(db, o, null, b, cfg.now())));
   api.patch("/trips/:trip/cars/:id", change((o, b, c) => V.saveCar(db, o, id(c), b, cfg.now())));
   api.delete("/trips/:trip/cars/:id", change((o, _, c) => V.removeCar(db, o, id(c))));
+  api.post("/trips/:trip/pets", change((o, b) => P.savePet(db, o, null, b)));
+  api.patch("/trips/:trip/pets/:id", change((o, b, c) => P.savePet(db, o, id(c), b)));
+  api.delete("/trips/:trip/pets/:id", change((o, _, c) => P.removePet(db, o, id(c))));
+  api.put("/trips/:trip/pets/:id/good", change((o, b, c) => P.sayGood(db, o, id(c), b)));
   api.put("/trips/:trip/cars/:id/riding", change((o, b, c) => V.setRiding(db, o, id(c), b, cfg.now())));
   api.post("/trips/:trip/packing", change((o, b) => T.addPacking(db, o, b)));
   api.patch("/trips/:trip/packing/:id", change((o, b, c) => T.changePacking(db, o, id(c), b)));

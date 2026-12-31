@@ -2,6 +2,8 @@ import { shares, unitOf } from "./costs.ts";
 import { isTravel } from "./flights.ts";
 import { money } from "./parts.ts";
 import { isAsked, payers } from "./asked.ts";
+import { names as list } from "./names.ts";
+import { feePayers } from "./pets.ts";
 import { isIdea, isSkipped, namedOn, share, sleepers, staysHere } from "./rules.ts";
 import type { Car, Cost, Currency, Item, PackItem, Person, TripView } from "./types.ts";
 
@@ -71,9 +73,7 @@ export function ownSums(costs: Cost[], person: string): { currency: Currency; pa
 }
 
 /** Something that's different once someone is off the trip, in the words the page and Claude say it in. */
-export interface Change { kind: "room" | "car" | "bring" | "book" | "plan" | "ticket" | "cost" | "planned"; title: string; lines: string[] }
-
-const list = (names: string[]) => (names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+export interface Change { kind: "pet" | "room" | "car" | "bring" | "book" | "plan" | "ticket" | "cost" | "planned"; title: string; lines: string[] }
 
 /** Whoever was driving it isn't coming, and nobody has taken over. */
 export const noDriver = (car: Pick<Car, "driver" | "leftBy">): boolean => !car.driver && !!car.leftBy;
@@ -87,10 +87,11 @@ export function whoIsIn<I extends Pick<Item, "kind" | "in" | "out" | "status" | 
 }
 
 /** What else changes when a planner takes someone off, beside the costs. The trip has to be a planner's, who's sent everyone's answers. */
-export function whatElse(trip: Pick<TripView, "people" | "stays" | "cars" | "items" | "packing" | "souvenirs" | "planned" | "tickets">, p: Person): Change[] {
+export function whatElse(trip: Pick<TripView, "people" | "pets" | "stays" | "cars" | "items" | "packing" | "souvenirs" | "planned" | "tickets">, p: Person): Change[] {
   const nameOf = (id: string) => trip.people.find((x) => x.id === id)?.name ?? "Someone";
   const rest = trip.people.filter((x) => x.id !== p.id), coming = new Set(rest.map((x) => x.id));
   const out: Change[] = [];
+  for (const pet of (trip.pets ?? []).filter((x) => x.people.length === 1 && x.people[0] === p.id)) out.push({ kind: "pet", title: `${pet.name} isn't coming either`, lines: [`Only ${p.name} is bringing ${pet.name}`] });
   for (const s of trip.stays) for (const r of s.rooms.filter((x) => x.people.includes(p.id))) {
     const others = r.people.filter((x) => coming.has(x) && namedOn(s, x)).map(nameOf);
     out.push({ kind: "room", title: others.length ? `${p.name}'s place in ${r.name} is free` : `${r.name} is free`, lines: others.length ? [`${list(others)} ${others.length === 1 ? "is" : "are"} still in it`, s.title] : [`${p.name}'s room in ${s.title}`] });
@@ -114,6 +115,12 @@ export function whatElse(trip: Pick<TripView, "people" | "stays" | "cars" | "ite
     // Everyone who had said the cost works is asked again, because it isn't the cost they said it about (`partKey`, server/src/stays.ts).
     const again = s.shown && s.answers.some((a) => a.part === "cost" && !a.stale && a.personId !== p.id && rest.some((x) => x.id === a.personId && isAsked(x)));
     out.push({ kind: "cost", title: even ? `${s.title} is ${amount(is!.cents, s.currency)} each` : `${s.title} costs everyone else more`, lines: [...(even ? [`It was ${amount(was!.cents, s.currency)}`] : []), ...(again ? ["Everyone is asked about the cost again"] : [])] });
+  }
+  for (const s of trip.stays.filter((x) => x.petFeeCents)) {
+    const [was, is] = [trip.people, rest].map((people) => feePayers(trip.pets, sleepers(s, people)));
+    if (!is.length || !was.some((x) => x.id === p.id)) continue;
+    const each = (n: number) => amount(Math.round(s.petFeeCents! / n), s.currency);
+    out.push({ kind: "cost", title: is.length === 1 ? `${is[0].name} pays all of the pet fee at ${s.title}` : `The pet fee at ${s.title} is ${each(is.length)} each`, lines: [is.length === 1 ? `It's ${each(1)}` : `It was ${each(was.length)}`] });
   }
   for (const x of (trip.planned ?? []).filter((x) => x.split.length === 1 && x.split[0] === p.id)) out.push({ kind: "planned", title: `${x.title} isn't a planned cost anymore`, lines: [`It was only for ${p.name}`] });
   return out;

@@ -49,7 +49,7 @@ export function withHeld(trip: TripView, held: Held[]): TripView {
       if (body.payback && alreadyPaid(t.costs, cost as unknown as Cost, pursesOf(t.people, t.me))) return t;
       // What was planned and is now paid comes off that list, or what's left of it stays there.
       const left = (p: Planned) => { const cents = moreToPay ? leftOfPlanned(p, t.people, cost.cents as number) : 0; return cents ? [{ ...p, cents, each: false }] : []; };
-      return { ...t, costs: [...t.costs, { payback: false, amounts: {}, addedBy: t.me, stayId: null, ...cost } as unknown as Cost], ...(planned ? { planned: (t.planned ?? []).flatMap((p) => (p.id === planned ? left(p) : [p])) } : {}) };
+      return { ...t, costs: [...t.costs, { payback: false, amounts: {}, addedBy: t.me, stayId: null, petFee: false, ...cost } as unknown as Cost], ...(planned ? { planned: (t.planned ?? []).flatMap((p) => (p.id === planned ? left(p) : [p])) } : {}) };
     }
     if (what === "travel") {
       const way = body.way as Way, rest = (t.travel ?? []).filter((x) => x.personId !== id || x.way !== way);
