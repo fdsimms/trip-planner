@@ -57,9 +57,9 @@ section > h2 { margin-bottom: var(--s2); } section > h2 + p { margin-bottom: var
 /* The trip's name, which is also how you get to your other trips. The list opens under it. */
 .switcher { min-height: 44px; max-width: 100%; font: inherit; letter-spacing: inherit; }
 .switcher > span { white-space: nowrap; } .switcher .icon { display: inline; margin-left: .25em; vertical-align: calc(.35em - 10px); /* level with the middle of a capital */ }
-/* The arrow flips over to point up while the list is open. */
-.switcher[aria-expanded="true"] .icon { transform: scaleY(-1); }
-@media (prefers-reduced-motion: no-preference) { .switcher .icon { transition: transform .25s ease; } }
+/* An arrow that opens a list (this one and BookerPick's) flips over to point up while it's open. */
+:is(.switcher, .picker)[aria-expanded="true"] .icon { transform: scaleY(-1); }
+@media (prefers-reduced-motion: no-preference) { :is(.switcher, .picker) .icon { transition: transform .25s ease; } }
 /* In the bar a long name is cut short, so the arrow has its own room after it and is never cut off with it. */
 .tabs .switcher { display: block; position: relative; padding-right: calc(20px + .25em); overflow: hidden; text-overflow: ellipsis; } .tabs .switcher > span { white-space: inherit; }
 .tabs .switcher .icon { position: absolute; right: 0; top: calc(50% - 10px); margin: 0; }
