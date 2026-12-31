@@ -657,8 +657,27 @@ describe("what Claude changes", () => {
     const s = await trip();
     const c = await connect(s, s.robin);
     const { json } = await rpc(s, c.tokens.access_token, "tools/list");
-    expect(json.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(["add_comment", "add_cost", "add_dates", "add_good_to_know", "add_person", "add_picture", "add_planned_cost", "add_to_list", "answer_dates", "ask_dates_again", "ask_question", "change_cost", "change_good_to_know", "change_person", "change_planned_cost", "change_trip", "check_off", "delete_trip", "get_house", "get_lists_and_costs", "get_sent_in", "get_trip", "get_trips", "mark_changes", "pick_dates", "put_person_back", "remove_car", "remove_comment", "remove_cost", "remove_dates", "remove_from_list", "remove_house", "remove_person", "remove_picture", "remove_plan_item", "remove_planned_cost", "remove_question", "remove_sent_in", "remove_stop", "ride_in_car", "save_car", "save_house", "save_plan_item", "save_souvenir", "save_stop", "say_bringing", "say_not_coming", "set_coming", "set_day_note", "set_travel", "set_trip_photo", "set_wants", "settle_question", "share_money", "start_trip", "vote", "whats_changed", "whats_left"]);
+    expect(json.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(["add_comment", "add_cost", "add_dates", "add_good_to_know", "add_person", "add_picture", "add_planned_cost", "add_to_list", "answer_dates", "ask_dates_again", "ask_question", "change_cost", "change_good_to_know", "change_person", "change_planned_cost", "change_trip", "check_off", "delete_trip", "get_house", "get_lists_and_costs", "get_sent_in", "get_trip", "get_trips", "mark_changes", "pick_dates", "put_person_back", "remove_car", "remove_comment", "remove_cost", "remove_dates", "remove_from_list", "remove_house", "remove_person", "remove_picture", "remove_plan_item", "remove_planned_cost", "remove_question", "remove_sent_in", "remove_stop", "ride_in_car", "save_car", "save_house", "save_plan_item", "save_souvenir", "save_stop", "say_bringing", "say_fine", "say_not_coming", "set_coming", "set_day_note", "set_travel", "set_trip_photo", "set_wants", "settle_question", "share_money", "start_trip", "vote", "whats_changed", "whats_left"]);
   });
+});
+
+it("says when to leave and what looks like a mistake, and takes off what they say is fine", async () => {
+  const camp = { lat: 37.2, lng: -112.99, zone: "America/Denver", name: "Campground Road" };
+  const s = await trip({ maps: { find: async () => camp, zone: async () => camp.zone, drive: async () => 160 } }), trip_id = s.id, c = await connect(s, s.robin), today = "2027-06-01";
+  await s.house({ title: "Watchman campground", address: "Campground Road, Springdale", checkIn: "2027-07-10", checkOut: "2027-07-17", booked: true });
+  const flight = { kind: "flight", title: "Fly home", day: "2027-07-17", at: "04:05", until: "09:40", from: "Las Vegas (LAS)", to: "Chicago (ORD)" };
+  const { data } = await c.tool("save_plan_item", { trip_id, items: [flight] });
+  expect(data.items[0].leaveBy).toEqual({ day: "2027-07-17", at: "00:15", from: "Watchman campground", driving: "about 2 hours 40 minutes" });
+  expect(data.toCheck).toMatchObject([{ warning: "You'd have to leave at 12:15 AM" }]);
+  const [w] = (await c.tool("whats_left", { trip_id, today })).data.travelToCheck;
+  expect(w.why).toContain("Your flight leaves Las Vegas at 4:05 AM.");
+  // Someone who isn't planning it is told when to leave, and not what to check.
+  const pat = await connect(s, s.pat);
+  expect((await pat.tool("whats_left", { trip_id, today })).data.travelToCheck).toBeUndefined();
+  expect((await pat.tool("say_fine", { trip_id, key: w.key })).error).toBe(true);
+  expect(JSON.stringify((await pat.tool("get_trip", { trip_id })).data)).toContain('"leaveBy":{"day":"2027-07-17","at":"00:15"');
+  expect((await c.tool("say_fine", { trip_id, key: w.key })).text).toBe("Taken off the list.");
+  expect((await c.tool("whats_left", { trip_id, today })).data.travelToCheck ?? []).toEqual([]);
 });
 
 it("says when someone is in for two things at the same time, to that person", async () => {

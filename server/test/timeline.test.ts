@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { timeline } from "../../shared/timeline.ts";
+import { goneBefore } from "../../shared/leaving.ts";
 import { nowIn, tripNow, whenText } from "../../shared/dates.ts";
 import type { Item } from "../../shared/types.ts";
 import { trip } from "./helpers.ts";
@@ -8,6 +9,24 @@ const item = (title: string, at: string | null, until: string | null = null) => 
 const out = { checkInFrom: "", checkOutBy: "10:00" };
 const into = { checkInFrom: "16:00", checkOutBy: "" };
 const read = (rows: ReturnType<typeof timeline<ReturnType<typeof item>, typeof out>>) => rows.map((e) => `${e.kind === "item" ? e.item.title : e.kind}${e.done ? " done" : ""}${e.next ? " next" : ""}`);
+
+describe("when to leave, in a day", () => {
+  const leave = (at: string, stayId: string | null = "camp") => ({ itemId: "fly", day: "2027-07-17", at, to: "Las Vegas (LAS)", from: "Camp", stayId, minutes: 160, point: "", who: ["pat"] });
+  const fly = { ...item("Fly", "04:05"), id: "fly", kind: "flight" as const };
+  const of = (l: ReturnType<typeof leave>, now: string | null = null) => timeline([fly], out, undefined, now, [], [], [], [l]).map((e) => `${e.kind}${e.done ? " done" : ""}${e.next ? " next" : ""}`);
+  it("comes after checking out and before what it's for", () => {
+    expect(of(leave("00:15"))).toEqual(["out", "leave", "item"]);
+    // An hour ahead where they're leaving from, so the clock there says later than the flight's.
+    expect(of(leave("04:30"))).toEqual(["out", "leave", "item"]);
+  });
+  it("takes checking out along with it, since they're gone by then", () => {
+    expect(of(leave("00:15"), "00:05")).toEqual(["out next", "leave", "item"]);
+    expect(of(leave("00:15"), "03:00")).toEqual(["out done", "leave done", "item next"]);
+    expect(goneBefore([leave("00:15")], "10:00")).toBe("00:15");
+    expect(goneBefore([leave("11:00")], "10:00")).toBeUndefined();
+    expect(goneBefore([leave("00:15", null)], "10:00")).toBeUndefined();
+  });
+});
 
 describe("a day in time order", () => {
   const items = [item("Drive", "10:30"), item("Lunch", "12:30"), item("Tour", "14:00", "17:00"), item("Shop", null)];

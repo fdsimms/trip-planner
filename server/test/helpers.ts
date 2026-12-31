@@ -7,7 +7,7 @@ export const HOST = "https://trips.example.com";
 export const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 
 /** The real app over a database in memory. `browser` is one phone or computer with its own cookies. */
-export function setup(starters: string[] = [], send?: (m: Mail) => Promise<unknown>, more: Partial<Pick<Config, "places" | "rates" | "inbox">> = {}) {
+export function setup(starters: string[] = [], send?: (m: Mail) => Promise<unknown>, more: Partial<Pick<Config, "places" | "maps" | "rates" | "inbox">> = {}) {
   const db = openDb(":memory:");
   const clock = { now: new Date(2027, 2, 1, 12) };
   const mail: Mail[] = [];

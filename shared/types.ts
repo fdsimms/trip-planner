@@ -398,7 +398,53 @@ export interface Ticket {
 
 /** at is which part of the picture shows, from the top (0) to the bottom (100). */
 export interface TripPhoto { id: string; at: number }
+
+/** When to leave for a flight, train, bus or boat, once the drive to it is known (shared/warnings.ts). */
+export interface Leave {
+  itemId: string;
+  /** The day and time to leave by, on the clock where they're leaving from. */
+  day: string;
+  at: string;
+  /** Where to and where from, in the words on the plan. */
+  to: string;
+  from: string;
+  /** The place they slept, when that's where they're leaving from. */
+  stayId: string | null;
+  minutes: number;
+  /** What to give a maps app for directions. */
+  point: string;
+  /** Who has to, by id. */
+  who: string[];
+}
+/** Something about getting around that looks like a mistake. Only planners are sent one, and any of them can say it's fine. */
+export interface Warning {
+  /** Names everything it's about, so one that was fine is asked about again when any of that changes. */
+  key: string;
+  /** Null when it isn't about one day. */
+  day: string | null;
+  title: string;
+  /** What it's about, one to a line. */
+  facts: string[];
+  /** Who it's for, by id, when it isn't everyone. */
+  who: string[];
+  /** Why, one sentence to a line, and the one that says the most, for where there's room for one. */
+  why: string[];
+  brief: string;
+  items: string[];
+  stayId: string | null;
+  personId: string | null;
+  /** It goes by a driving time, whose source has to be named. */
+  drive: boolean;
+}
 export interface TripView {
+  /** When to leave for what's on the plan, for everyone. A copy kept on a phone from before has none. */
+  leaves?: Leave[];
+  /** For a planner: what looks like a mistake about getting around, without what they've said is fine. */
+  warnings?: Warning[];
+  /** For a planner: why it isn't known when to leave for something, by its id. */
+  unsure?: Record<string, string>;
+  /** Places or drives are still being looked up, so it's worth asking again in a moment. */
+  looking?: boolean;
   /** Only the ones this person can open (shared/tickets.ts). A copy kept on a phone from before doesn't have them. */
   tickets?: Ticket[];
   /** Typing where something is suggests places here. */

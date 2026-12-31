@@ -6,6 +6,7 @@ import { MOST_CENTS, alreadyPaid, leftOfPlanned, amountsProblem } from "../../sh
 import { pursesOf } from "../../shared/purse.ts";
 import { mergeList } from "../../shared/edits.ts";
 import { type DB, newId, newToken, sha256, tx } from "./db.ts";
+import { checksNow, fineOn } from "./drives.ts";
 import { HttpError } from "./errors.ts";
 import { type Body, clock, day, link, notPast, oneOf, text, whole, yes } from "./check.ts";
 import { sentOf } from "./inbox.ts";
@@ -429,7 +430,26 @@ export function tripView(db: DB, on: Me): TripView {
     ...(me.planner ? { token: trip.token, news: newsFor(db, on, all, dates), alerts: !on.person.no_alerts } : {}),
     mine: mineOf(db, me.id), calendar: on.person.calendar, shownIn: on.person.shown_in, tickets: ticketsOf(db, on, new Set(all.map((s) => s.id))),
   };
-  return { ...view, changes: newFor(db, on, view) };
+  // Worked out from what this person is sent, so a place only planners see isn't in anyone else's.
+  const { leaves, warnings, unsure } = checksNow(db, view, new Date()), fine = me.planner ? fineOn(db, trip.id) : null;
+  return { ...view, leaves, ...(fine ? { warnings: warnings.filter((w) => !fine.has(w.key)), unsure } : {}), changes: newFor(db, on, view) };
+}
+/** Takes something that looked like a mistake off every planner's list. */
+export function sayFine(db: DB, on: Me, b: Body) {
+  const w = tripView(db, on).warnings?.find((x) => x.key === b.key);
+  if (!w) throw new HttpError(404, "That isn't on the list anymore.");
+  db.prepare("INSERT INTO fine (trip_id, key) VALUES (?, ?)").run(on.trip.id, w.key);
+}
+/** What looks like a mistake about something that isn't saved yet: saved, looked at and put back. */
+export async function checkItem(db: DB, on: Me, id: string | null, b: Body, look: (view: TripView) => Promise<void>): Promise<Pick<TripView, "warnings" | "unsure">> {
+  const undo = {};
+  let at = "", view: TripView | null = null;
+  try {
+    tx(db, () => { at = saveItem(db, on, id, b); if (!id && Array.isArray(b.who)) for (const person of b.who) setComing(db, on, at, { person, coming: true }); view = tripView(db, on); throw undo; });
+  } catch (e) { if (e !== undo) throw e; }
+  await look(view!);
+  const { warnings, unsure } = checksNow(db, view!, new Date()), fine = fineOn(db, on.trip.id);
+  return { warnings: warnings.filter((w) => w.items.includes(at) && !fine.has(w.key)), unsure: at in unsure ? { [at]: unsure[at]! } : {} };
 }
 
 /** Anyone can add an idea and change their own. Only a planner puts something on a day, or changes what's on one. */

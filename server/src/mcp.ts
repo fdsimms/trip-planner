@@ -39,10 +39,11 @@ import type { Rates } from "../../shared/total.ts";
 import { needsRates, shownIn, totalIn } from "../../shared/total.ts";
 import { isPdf, ticketsOn } from "../../shared/tickets.ts";
 import type { Found } from "../../shared/places.ts";
+import { leavesOn, longText } from "../../shared/leaving.ts";
 import { keepFiles } from "./tickets.ts";
 import { ANSWERS, doubleBooked, isIdea, leftOut, openNights, planProblems, share, sleepers, stayProblems, hasPlan, needsBooking } from "../../shared/rules.ts";
 import { activityOf } from "../../shared/activities.ts";
-import { CURRENCIES, HOWS, WAYS, ACTIVITIES, ITEM_KINDS, STATUSES, PARTS, PHOTO_KINDS, SCENES, type Item, type Person, type Stay, type TripView, USES_APP } from "../../shared/types.ts";
+import { CURRENCIES, HOWS, WAYS, ACTIVITIES, ITEM_KINDS, STATUSES, PARTS, PHOTO_KINDS, SCENES, type Item, type Person, type Stay, type TripView, USES_APP, type Warning } from "../../shared/types.ts";
 import type { Comment } from "../../shared/types.ts";
 
 /**
@@ -104,7 +105,7 @@ const DAY = z.string().describe("YYYY-MM-DD");
 const TRIP = z.string().describe("The trip's id, from get_trips");
 
 /** Other services it can ask, once they're set up. */
-export interface Asks { rates: (now: Date) => Promise<Rates | null>; places?: (on: T.Me, b: Record<string, unknown>, now: Date) => Promise<Found[]> }
+export interface Asks { rates: (now: Date) => Promise<Rates | null>; places?: (on: T.Me, b: Record<string, unknown>, now: Date) => Promise<Found[]>; /** Looks up the drives on a trip, for up to so many milliseconds. */ look: (t: TripView, ms: number) => Promise<void> }
 
 export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url: string; mail: (m: Mail) => void } & Asks): McpServer {
   const server = new McpServer({ name: APP_NAME.toLowerCase(), version: "1.0.0" }, { instructions: INSTRUCTIONS });
@@ -171,9 +172,15 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
   const tripDays = (t: TripView) => (t.startsOn && t.endsOn ? daysBetween(t.startsOn, t.endsOn) : []);
   const said = (t: TripView, c: Comment) => ({ id: c.id, from: names(t)(c.personId), said: c.text, at: c.at });
   const ticketNames = (t: TripView, on: { itemId: string } | { stayId: string }) => ticketsOn(t, on).map((x) => `${x.title} (for ${x.personId ? names(t)(x.personId) : "everyone"})`);
+  /** What looks like a mistake about getting around, as the app says it. */
+  const checks = (t: TripView, about: (w: Warning) => boolean) => (t.warnings ?? []).filter(about).map((w) => trim({ warning: w.title, about: w.facts, why: w.why, day: w.day, who: w.who.map(names(t)), key: w.key }));
+  /** How long somebody waits for drives to be looked up before they get what's known. */
+  const PATIENCE = 5000;
+  /** When the person you act for has to leave for it. */
+  const leaveBy = (t: TripView, i: Item) => { const l = (t.leaves ?? []).find((x) => x.itemId === i.id && leavesOn([x], t.me, x.day).length); return l && { day: l.day, at: l.at, from: l.from, driving: `about ${longText(l.minutes)}` }; };
   const planItem = (t: TripView, i: Item) => {
     const n = names(t);
-    return trim({ id: i.id, kind: i.kind, icon: i.kind === "do" ? activityOf(i) : null, title: i.title, day: i.day, lastDay: i.lastDay, draftDay: i.draftDay, at: i.at, until: i.until, from: i.from, to: i.to, airline: i.airline, flightNumber: i.flightNumber, landsDaysLater: i.daysLater || null, place: i.place, note: i.note, url: i.url, confirmation: i.confirmation, driveMinutes: i.driveMinutes, status: i.status === "firm" ? null : i.status, stillToBook: needsBooking(i) || null, bookBy: i.bookBy, bookingIt: i.booker && n(i.booker), saidTheyreIn: i.in.map(n), saidNotForThem: i.out.map(n), youreAlsoInForThen: doubleBooked(t.items, t.me, i).map((o) => o.title), tickets: ticketNames(t, { itemId: i.id }), comments: i.talk.comments?.map((c) => said(t, c)) });
+    return trim({ id: i.id, kind: i.kind, icon: i.kind === "do" ? activityOf(i) : null, title: i.title, day: i.day, lastDay: i.lastDay, draftDay: i.draftDay, at: i.at, until: i.until, from: i.from, to: i.to, airline: i.airline, flightNumber: i.flightNumber, landsDaysLater: i.daysLater || null, leaveBy: leaveBy(t, i), leaveByIsntKnown: t.unsure?.[i.id], place: i.place, note: i.note, url: i.url, confirmation: i.confirmation, driveMinutes: i.driveMinutes, status: i.status === "firm" ? null : i.status, stillToBook: needsBooking(i) || null, bookBy: i.bookBy, bookingIt: i.booker && n(i.booker), saidTheyreIn: i.in.map(n), saidNotForThem: i.out.map(n), youreAlsoInForThen: doubleBooked(t.items, t.me, i).map((o) => o.title), tickets: ticketNames(t, { itemId: i.id }), comments: i.talk.comments?.map((c) => said(t, c)) });
   };
   /** What nobody knows about a house yet, in the app's own words. */
   const unknowns = (t: TripView, s: Stay) => PARTS.flatMap((p) => partText(p, s, s.rooms.find((r) => r.people.includes(t.me)) ?? null, null, share(s, t.people, t.me)).flags).filter((f) => f.kind === "unknown").map((f) => f.title);
@@ -224,8 +231,9 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     });
   });
 
-  tool("whats_left", "What's left to do", "What still has to happen before the trip: things to book, nights with nothing booked, who has nowhere to sleep on a night when others do, days to cancel a house by, houses that aren't ready to show, days with nothing planned, things on the plan during a flight, and what's waiting for you. A planner also gets who hasn't answered, with a reminder to send each of them.", read, { trip_id: TRIP, today: DAY.describe("Today's date where the person is, YYYY-MM-DD") }, ({ trip_id, today }) => {
+  tool("whats_left", "What's left to do", "What still has to happen before the trip: things to book, nights with nothing booked, who has nowhere to sleep on a night when others do, days to cancel a house by, houses that aren't ready to show, days with nothing planned, things on the plan during a flight, and what's waiting for you. A planner also gets who hasn't answered, with a reminder to send each of them, and travelToCheck: what looks like a mistake about getting around, such as having to leave for a flight in the middle of the night. If they say one is fine, say_fine takes it off. Driving times are Geoapify's, from OpenStreetMap's data, so say so if you give one.", { ...read, openWorldHint: true }, { trip_id: TRIP, today: DAY.describe("Today's date where the person is, YYYY-MM-DD") }, async ({ trip_id, today }) => {
     if (!isDay(today)) throw new HttpError(400, "Today isn't a date.");
+    await out.look(see(trip_id), PATIENCE);
     const t = see(trip_id);
     const me = t.people.find((p) => p.id === t.me)!;
     const mine = waitingOn(t, me, today);
@@ -238,6 +246,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
       housesOnlyPlannersSee: t.stays.filter((s) => !s.shown).map((s) => ({ id: s.id, title: s.title, notKnownYet: unknowns(t, s) })),
       bookingsToCheck: me.planner ? stayProblems(t).map((p) => p.text) : null,
       planToCheck: me.planner ? planProblems(t).filter((p) => !p.day || p.day >= today).map((p) => p.text) : null,
+      travelToCheck: isOver(t, today) ? null : checks(t, (w) => !w.day || w.day >= today),
       daysWithNothingPlanned: tripDays(t).filter((d) => d >= today && !hasPlan(t.items, d)),
       waitingForYou: isWaiting(mine) ? trim({ sayWhichDatesWork: mine.dates > 0 || null, housesToLookAt: mine.stays.map((s) => s.title), questionsToAnswer: myQuestions(t).map((q) => q.title), sayWhatYouWantInAHouse: mine.wants || null, how: "Looking at a house is done in the app. The rest you can save for them, once they tell you their answer." }) : null,
       waitingForOthers: me.planner ? t.people.filter((p) => p.id !== me.id).flatMap((p) => {
@@ -467,7 +476,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     return done("Removed.");
   });
 
-  tool("save_plan_item", "Add to the plan or change it", "Adds flights, trains, buses, boats, drives, meals, things to do or ideas, or changes ones already there (item_id). Send several at once: if one is refused, none are saved. With a day, or a draft_day while there are no dates, it's on the plan, which only planners can change; without one it's an idea, which anyone can add, and whoever adds an idea is put down as in for it. Send only what you know: what you leave out stays as it was, and null clears it, so marking something booked is just its item_id and still_to_book: false. A flight there and a flight back are two. Everyone on the trip sees them at once.", write, {
+  tool("save_plan_item", "Add to the plan or change it", "Adds flights, trains, buses, boats, drives, meals, things to do or ideas, or changes ones already there (item_id). Send several at once: if one is refused, none are saved. With a day, or a draft_day while there are no dates, it's on the plan, which only planners can change; without one it's an idea, which anyone can add, and whoever adds an idea is put down as in for it. Send only what you know: what you leave out stays as it was, and null clears it, so marking something booked is just its item_id and still_to_book: false. A flight there and a flight back are two. For from and to on a flight, give the airport's code too, like Las Vegas (LAS): the app works out when to leave from it. Everyone on the trip sees them at once. toCheck is what looks like a mistake about something you just saved: tell them.", { ...write, openWorldHint: true }, {
     trip_id: TRIP,
     items: z.array(PLAN_ITEM).min(1).max(50),
   }, ({ trip_id, items }) => {
@@ -483,7 +492,16 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     const t = T.tripView(db, o);
     const added = items.filter((a) => !a.item_id).length;
     const said = [added && `Added ${added}.`, items.length - added && `Changed ${items.length - added}.`].filter(Boolean).join(" ");
-    return done(said, { items: ids.map((id) => planItem(t, t.items.find((i) => i.id === id)!)) });
+    // What was saved is saved before anything is waited for.
+    return out.look(t, PATIENCE).then(() => {
+      const now = T.tripView(db, o);
+      return done(said, trim({ items: ids.map((id) => planItem(now, now.items.find((i) => i.id === id)!)), toCheck: checks(now, (w) => w.items.some((i) => ids.includes(i))) }));
+    });
+  });
+
+  tool("say_fine", "Say a warning is fine", "Takes something in whats_left's travelToCheck off the list for every planner, once the person you act for says it's fine. It comes back if the flight or the place it's about changes. Only planners can.", write, { trip_id: TRIP, key: z.string().min(1).describe("Its key, from whats_left") }, ({ trip_id, key }) => {
+    T.sayFine(db, T.planning(on(trip_id)), { key });
+    return done("Taken off the list.");
   });
 
   tool("remove_plan_item", "Take something off the plan", "Deletes something from the plan or the ideas, for everyone, with who said they were in and its comments. It can't be brought back. To keep it as an idea, use save_plan_item with day null.", destructive, { trip_id: TRIP, item_id: z.string() }, ({ trip_id, item_id }) => {

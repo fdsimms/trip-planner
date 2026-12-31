@@ -10,6 +10,7 @@ import { APP_NAME } from "../../shared/app.ts";
 import { resendInbox } from "./resendInbox.ts";
 import { claudeReader } from "./reader.ts";
 import { geoapify } from "./places.ts";
+import { geoapifyMaps } from "./drives.ts";
 import { frankfurter } from "./lookups.ts";
 
 const env = process.env;
@@ -26,7 +27,7 @@ const send = env.RESEND_API_KEY ? resend(env.RESEND_API_KEY, env.MAIL_FROM ?? ""
 const inbox = env.INBOUND_DOMAIN && env.RESEND_WEBHOOK_SECRET && env.RESEND_READ_KEY
   ? { domain: env.INBOUND_DOMAIN, secret: env.RESEND_WEBHOOK_SECRET, fetch: resendInbox(env.RESEND_READ_KEY), read: env.ANTHROPIC_API_KEY ? claudeReader(env.ANTHROPIC_API_KEY) : undefined }
   : undefined;
-const app = createApp(openDb(path), { starters, url: env.WEB_URL ?? "http://localhost:5173", send, secureCookies: online, now: () => new Date(), inbox, places: env.GEOAPIFY_KEY ? geoapify(env.GEOAPIFY_KEY) : undefined, rates: frankfurter });
+const app = createApp(openDb(path), { starters, url: env.WEB_URL ?? "http://localhost:5173", send, secureCookies: online, now: () => new Date(), inbox, places: env.GEOAPIFY_KEY ? geoapify(env.GEOAPIFY_KEY) : undefined, maps: env.GEOAPIFY_KEY ? geoapifyMaps(env.GEOAPIFY_KEY) : undefined, rates: frankfurter });
 app.use("*", async (c, next) => {
   await next();
   // The page itself is checked each time, so a new version arrives. Its files have a hash in their names.

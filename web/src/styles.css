@@ -233,7 +233,7 @@ li.line > .grow:has(+ .round:last-child) { min-width: 0; }
 .riders { display: flex; align-items: center; gap: var(--s2); margin-top: var(--s1); font-size: var(--small); color: var(--soft); }
 .day time { flex: none; font-variant-numeric: tabular-nums; }
 .day > .note { margin-bottom: var(--s2); }
-.found > .credit { display: flex; flex-wrap: wrap; gap: 0 var(--s4); padding-block: var(--s2); font-size: var(--small); } .found .credit a { color: inherit; }
+.credit { display: flex; flex-wrap: wrap; gap: 0 var(--s4); font-size: var(--small); } .credit a { color: inherit; } .found > .credit { padding-block: var(--s2); } .call > .credit { color: inherit; } .day > .rows + .credit { margin-top: var(--s2); }
 .under-row { padding: 0 0 var(--s4) calc(38px + var(--s3)); }
 /* A ticket, on white like paper whatever the screen is, so that a code on it can be read. */
 .the-ticket { display: grid; gap: var(--s2); } .the-ticket > * { display: block; width: 100%; height: auto; background: #fff; border: 1px solid var(--line); border-radius: var(--r); }

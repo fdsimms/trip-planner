@@ -507,6 +507,14 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX souvenirs_trip ON souvenirs (trip_id);
   `,
+  // What a planner said is fine, out of what looked like a mistake (shared/warnings.ts). The key names everything the warning was about.
+  `
+  CREATE TABLE fine (
+    trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    key TEXT NOT NULL,
+    PRIMARY KEY (trip_id, key)
+  );
+  `,
 ];
 
 export function openDb(path: string): DB {

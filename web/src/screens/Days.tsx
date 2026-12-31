@@ -27,6 +27,10 @@ import { iconOf } from "../../../shared/activities.ts";
 import { LegPick } from "../LegPick.tsx";
 import { isFor, legName, moves, stopLegs, type Leg } from "../../../shared/legs.ts";
 import { timeline } from "../../../shared/timeline.ts";
+import { goneBefore, leavesOn } from "../../../shared/leaving.ts";
+import { Credit } from "../Credit.tsx";
+import { LeaveBy, LeaveRow } from "../Leaving.tsx";
+import { CheckFirst } from "../Warnings.tsx";
 import { ownWay } from "../../../shared/travel.ts";
 import { FirmOnly, StatusTag, isFirm } from "../Status.tsx";
 import { Comments } from "../Comments.tsx";
@@ -106,7 +110,8 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now,
   const landed = landingsOn(trip.items, me, draft ? { draftDay: draft } : { day });
   const going = draft ? [] : continuingOn(trip.items, me, day);
   const ways = draft ? [] : WAYS.map((way) => ownWay(trip, me, way, day)).filter((w) => !!w);
-  const rows = timeline(mine, moving ? from : undefined, moving ? to : undefined, now ?? null, firm ? landed.filter(isFirm) : landed, firm ? going.filter(isFirm) : going, ways);
+  const leaving = day ? leavesOn(trip.leaves, me.id, day) : [];
+  const rows = timeline(mine, moving ? from : undefined, moving ? to : undefined, now ?? null, firm ? landed.filter(isFirm) : landed, firm ? going.filter(isFirm) : going, ways, leaving);
   const change = day ? trip.timeChanges?.find((c) => c.from === day) : undefined;
   const drive = mine.reduce((n, i) => n + (isSkipped(i) ? 0 : (i.driveMinutes ?? 0)), 0);
   const bed = (s: Stay | null | undefined) => (s ? s.address || (s.lat != null ? `${s.lat},${s.lng}` : "") : "");
@@ -145,6 +150,7 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now,
             {i.until && <time>{timeText(i.until)}</time>}
           </button>{now && !e.done && !rows.some((r) => r.kind === "item" && r.item === i && !r.done) && <OpenTicket itemId={i.id} />}</li>
           ); }
+          if (e.kind === "leave") return <LeaveRow key={`leave-${e.leave.itemId}`} leave={e.leave} state={state} next={e.next} onOpen={() => setOpen(e.leave.itemId)} />;
           if (e.kind === "way") { const w = e.own; return (
           <li key={w.way} className={state}><a className="line" href={`#/t/${trip.id}/travel`}>
             <span className="dot"><Icon name="travel" size={20} /></span>
@@ -154,7 +160,8 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now,
           ); }
           const [s, out] = [e.stay, e.kind === "out"];
           const note = out ? s.leaveNote : s.address;
-          const at = out ? s.checkOutBy : s.checkInFrom;
+          // Whoever has to leave before then isn't told the later time.
+          const at = !out ? s.checkInFrom : goneBefore(leaving, s.checkOutBy) || trip.leaves?.some((l) => l.stayId === s.id && l.day < day && l.who.includes(me.id)) ? "" : s.checkOutBy;
           return <li key={`${e.kind}-${s.id}`} className={state}><a className="line" href={`#/t/${trip.id}/house/${s.id}`}>
             <span className="dot sleep"><Icon name="bed" size={20} /></span>
             <span className="grow"><b>{out ? "Check out of " : "Arrive at "}{s.title}</b>{note && <span className="soft pre">{note}</span>}{e.next && <span className="tag next">Next</span>}</span>
@@ -174,6 +181,7 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now,
         {!sleep && !away && !items.length && !rows.length && <li className="line soft">Nothing planned. Take it slow.</li>}
         {!sleep && !away && items.length > 0 && !rows.length && !others.length && <li className="line soft">Nothing firm yet.</li>}
       </ul>
+      {leaving.length > 0 && <Credit />}
       {waiting.length > 0 && <p className="soft">{names(waiting.map((p) => p.name))} {waiting.length === 1 ? "hasn't" : "haven't"} picked yet.</p>}
       {(planner || route) && <div className="row links">
         {planner && <Btn kind="ghost" onClick={() => setAdding(true)}><Icon name="plus" size={20} />Add to this day</Btn>}
@@ -201,6 +209,7 @@ export function ItemSheet({ item, onClose }: { item: Item; onClose: () => void }
     <Sheet title={item.title} unsaved={false} onClose={onClose}>
       <div>{item.day && <p><b>{weekdayText(item.day)}</b></p>}{item.lastDay && <p>{spanText(item, item.day!)}</p>}{item.draftDay && <p><b>Day {item.draftDay}</b></p>}{isTravel(item.kind) ? <FlightLines item={item} leaves block /> : item.at && <p>{timeText(item.at)}{item.until && !item.lastDay ? ` to ${timeText(item.until)}` : ""}</p>}{item.driveMinutes ? <p>{driveText(item.driveMinutes)} of driving</p> : null}<StatusTag item={item} /></div>
       {was && <p><span className="tag no">{was}</span></p>}
+      <LeaveBy item={item} />
       {stillToBook(item, there.day) && <BookIt item={item} />}
       {tickets > 0 && <section className="stack tight"><h2>Tickets</h2><TicketRows on={{ itemId: item.id }} /><AddTicket on={{ itemId: item.id }} label="Add a ticket or PDF" /></section>}
       {item.note && <p className="pre">{item.note}</p>}
@@ -328,8 +337,8 @@ export function ItemForm({ item, day, draft, kind: first = "do", leg: asked, fro
       {drafting && <label className="field"><span className="label">Day (optional)</span><select value={f.draft} onChange={set("draft")}><option value="">No day, keep it as an idea</option>{Array.from({ length: trip.draftDays }, (_, i) => <option key={i} value={i + 1}>Day {i + 1}</option>)}</select></label>}
       {travelling && <>
         {(!leg?.from || f.from !== leg.from || !leg.to || f.to !== leg.to) && <div className="two">
-          {(!leg?.from || f.from !== leg.from) && <Field label="From" optional value={f.from} onChange={set("from")} placeholder="e.g. Halifax" />}
-          {(!leg?.to || f.to !== leg.to) && <Field label="To" optional value={f.to} onChange={set("to")} placeholder="e.g. Gull Cove" />}
+          {(!leg?.from || f.from !== leg.from) && <Field label="From" optional value={f.from} onChange={set("from")} placeholder={flying ? "e.g. Halifax (YHZ)" : "e.g. Halifax"} />}
+          {(!leg?.to || f.to !== leg.to) && <Field label="To" optional value={f.to} onChange={set("to")} placeholder={flying ? "e.g. Las Vegas (LAS)" : "e.g. Gull Cove"} />}
         </div>}
         <div className="two"><Field label={flying ? "Airline" : "Company"} optional value={f.airline} onChange={set("airline")} placeholder={flying ? "e.g. Air Canada" : "e.g. Gull Cove Lines"} /><Field label={flying ? "Flight number" : "Number"} optional value={f.flightNumber} onChange={set("flightNumber")} placeholder={flying ? "e.g. AC 123" : "e.g. 42"} /></div>
       </>}
@@ -348,6 +357,7 @@ export function ItemForm({ item, day, draft, kind: first = "do", leg: asked, fro
       {outside && <p className="note">The email says {dayText(outside)}, which isn't one of the trip's days.</p>}
       {from && <div className="field" role="group" aria-label="Who's on it?"><span className="label">Who's on it?</span><div className="choice wrap">{trip.people.map((p) => <button type="button" key={p.id} aria-pressed={who.includes(p.id)} onClick={() => setWho(who.includes(p.id) ? who.filter((x) => x !== p.id) : [...who, p.id])}><Who id={p.id} /></button>)}</div></div>}
       {from && <KeepFiles files={from.files} kept={keep} onChange={setKeep} who={who.length === 1 ? who[0] : null} />}
+      {planner && !idea && <CheckFirst id={item?.id} body={from ? { ...body, who } : body} />}
       <Btn kind="main" onClick={save}>{item ? "Save" : from ? (idea ? "Add to Ideas" : "Add to the plan") : "Add"}</Btn>
       {item && <Remove label="Delete it" sure={`Delete "${item.title}"${ticketsOn(trip, { itemId: item.id }).length ? " and its tickets" : ""} for everyone?`} onRemove={async () => { if (await act("DELETE", `/items/${item.id}`, undefined, "Deleted")) onClose(); }} />}
     </Sheet>

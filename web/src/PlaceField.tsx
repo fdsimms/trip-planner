@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { canLookFor, type Found } from "../../shared/places.ts";
 import { api } from "./api.ts";
 import { useTrip } from "./ctx.ts";
+import { Credit } from "./Credit.tsx";
 import { Field } from "./ui.tsx";
 
 /**
@@ -30,7 +31,7 @@ export function PlaceField({ day, value, onType, onPick, hint, ...rest }: { labe
       <Field {...rest} value={value} onChange={(e) => { setTyped(e.target.value); setPicked(false); onType(e); }} hint={picked && value ? "Filled in from the search. Change anything that isn't right." : found.length ? undefined : hint} />
       {found.length > 0 && <ul className="rows found" aria-label="Places that match">
         {found.map((f, i) => <li key={i}><button type="button" className="line" onClick={() => pick(f)}><span className="grow"><b>{f.name}</b>{f.address && <span className="soft">{f.address}</span>}</span></button></li>)}
-        <li className="credit soft"><span>Powered by <a href="https://www.geoapify.com/" target="_blank" rel="noreferrer">Geoapify</a></span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a></li>
+        <Credit inside="li" />
       </ul>}
     </div>
   );
