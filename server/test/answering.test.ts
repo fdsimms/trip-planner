@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { setup, trip } from "./helpers.ts";
-import { PARTS, type Part, type TripView } from "../../shared/types.ts";
+import { NO_PET, setup, trip } from "./helpers.ts";
+import { type Part, type TripView } from "../../shared/types.ts";
 import { datesLeft } from "../../shared/when.ts";
 import { toAnswer, waitingOn } from "../../shared/remind.ts";
 import { everyoneHappy, standing } from "../../shared/rules.ts";
@@ -18,7 +18,7 @@ async function asking() {
   const [q, dates] = [v.questions[0].id, v.dates.choices.map((c) => c.id)];
   const house = await t.house({ totalCents: 90000, currency: "USD" });
   /** Robin goes through some parts with somebody. */
-  const through = async (who: string, parts: readonly Part[] = PARTS, answer = "works", note = "") => {
+  const through = async (who: string, parts: readonly Part[] = NO_PET, answer = "works", note = "") => {
     for (const part of parts) {
       const key = (await t.view(t.robin)).stays[0].keysFor?.[who]?.[part];
       const r = await t.robin.call("PUT", `${t.T}/stays/${house}/answers`, { part, answer, note, key, person: who });
@@ -41,7 +41,7 @@ describe("a planner answering for someone", () => {
     expect(r.dates.choices[0].answers).toEqual([{ personId: pat, answer: "works", by: t.ids.robin }]);
     expect(r.questions[0].said).toEqual([{ personId: pat, by: t.ids.robin, option: 1 }]);
     expect(person(r, pat)).toMatchObject({ wants: WANTS, wantsBy: t.ids.robin, ready: true });
-    expect(r.stays[0].answers.map((a) => a.by)).toEqual(PARTS.map(() => t.ids.robin));
+    expect(r.stays[0].answers.map((a) => a.by)).toEqual(NO_PET.map(() => t.ids.robin));
     // The group isn't waiting for them anymore.
     expect(toAnswer(waitingOn(r, person(r, pat), "2027-03-01"))).toBe(0);
     await t.lee.ok("PUT", `${t.T}/questions/${t.q}/vote`, { option: 0 });
@@ -88,7 +88,7 @@ describe("a planner answering for someone", () => {
     expect(v.dates.choices.map((c) => c.answers.map((a) => a.answer))).toEqual([["no"], []]);
     expect(person(v, pat).wants).toEqual(WANTS);
     // The part they answered isn't offered, and the rest is.
-    expect(Object.keys(v.stays[0].keysFor![pat])).toEqual(PARTS.filter((p) => p !== "cost"));
+    expect(Object.keys(v.stays[0].keysFor![pat])).toEqual(NO_PET.filter((p) => p !== "cost"));
     expect((await t.through(pat, ["around"])).status).toBe(200);
   });
   it("can answer about what changed since they looked", async () => {
@@ -107,9 +107,9 @@ describe("a planner answering for someone", () => {
     const s = (await t.view(t.robin)).stays[0];
     expect(s.keysFor![t.ids.pat].room).not.toBe(s.keys.room);
     expect((await t.robin.call("PUT", `${t.T}/stays/${t.house}/answers`, { part: "room", answer: "works", key: s.keys.room, person: t.ids.pat })).status).toBe(409);
-    const said = partText("room", s, s.rooms[0], WANTS as never, null, "Pat");
+    const said = partText("room", s, s.rooms[0], WANTS as never, null, null, "Pat");
     expect([said.title, said.lines[0]]).toEqual(["Pat's bedroom", "Pat would be in Attic."]);
-    const stairs = partText("stairs", s, s.rooms[0], WANTS as never, null, "Pat");
+    const stairs = partText("stairs", s, s.rooms[0], WANTS as never, null, null, "Pat");
     expect(JSON.stringify(stairs)).not.toMatch(/\b[Yy]ou/);
   });
   it("is only for planners, and only for someone who's staying in a place everyone can see", async () => {
@@ -127,10 +127,10 @@ describe("a planner answering for someone", () => {
     const t = await asking();
     await t.through(t.ids.pat);
     await t.through(t.ids.lee);
-    for (const p of PARTS) await t.answer(t.robin, t.house, p);
+    for (const p of NO_PET) await t.answer(t.robin, t.house, p);
     await t.robin.ok("POST", `${t.T}/comments`, { stayId: t.house, text: "the porch is crooked" });
     expect(JSON.stringify(await t.view(t.pat))).not.toContain("crooked");
-    for (const p of PARTS) await t.answer(t.pat, t.house, p);
+    for (const p of NO_PET) await t.answer(t.pat, t.house, p);
     expect(JSON.stringify(await t.view(t.pat))).toContain("crooked");
   });
   it("isn't news to the planner who gave it, and says who gave it to the others", async () => {
@@ -185,7 +185,7 @@ describe("a child", () => {
     v = await t.view(t.robin);
     expect(v.questions[0].answered).toBe(0);
     expect(v.stays[0].keysFor![pat]).toBeUndefined();
-    for (const b of [t.robin, t.lee]) for (const p of PARTS) await t.answer(b, t.house, p);
+    for (const b of [t.robin, t.lee]) for (const p of NO_PET) await t.answer(b, t.house, p);
     v = await t.view(t.robin);
     expect(everyoneHappy(v.stays[0], v.people)).toBe(true);
   });

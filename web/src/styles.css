@@ -260,7 +260,7 @@ mark { background: var(--flag); color: inherit; padding: 0 4px; border-radius: 4
 
 /* Looking at one, a part at a time. No tabs here: there's one thing to do. */
 body:has(.looktop) .tabs, body:has(.looktop) .brand { display: none; } body:has(.looktop) { padding-top: 0; }
-.looktop { display: grid; gap: var(--s3); } .looktop > div { display: flex; justify-content: space-between; gap: var(--s4); } .looktop ol { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; } .looktop li { height: 6px; border-radius: 3px; background: var(--line); } .looktop li.on { background: var(--sun); }
+.looktop { display: grid; gap: var(--s3); } .looktop > div { display: flex; justify-content: space-between; gap: var(--s4); } .looktop ol { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; } .looktop li { height: 6px; border-radius: 3px; background: var(--line); } .looktop li.on { background: var(--sun); }
 .look { display: grid; gap: var(--s4); grid-template-columns: minmax(0, 1fr); } .lookside { display: grid; gap: var(--s4); align-content: start; }
 .frame { border-radius: 16px; overflow: hidden; background: var(--gray); } .frame > img, .frame > svg { display: block; width: 100%; aspect-ratio: 39 / 23; object-fit: contain; } .frame > svg { object-fit: cover; }
 .views { padding: var(--s2); grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr)); } .views button { font-size: var(--small); min-height: 44px; background: var(--ground); }
@@ -268,7 +268,7 @@ body:has(.looktop) .tabs, body:has(.looktop) .brand { display: none; } body:has(
 /* Under everything it asks about, never floating over it: on a small phone it hid "You asked for nature". */
 .answer { display: grid; gap: var(--s3); padding: var(--s3) 0 calc(var(--s6) + env(safe-area-inset-bottom)); } .answer .choice { grid-template-columns: repeat(3, minmax(0, 1fr)); } .answer .row { flex-wrap: nowrap; } .big button { min-height: 60px; padding-inline: 2px; font-size: .94rem; }
 .page:has(.looktop) { padding-bottom: 0; padding-top: var(--s3); gap: var(--s4); } .done-page { padding-bottom: var(--s8); }
-@media (min-width: 900px) { .look { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 40px; } }
+@media (min-width: 900px) { .look { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 40px; align-items: start; } }
 
 /* Changing a house */
 .part { border-top: 1px solid var(--line); } .part summary { display: flex; align-items: center; justify-content: space-between; min-height: 60px; cursor: pointer; list-style: none; } .part summary::-webkit-details-marker { display: none; } .part[open] summary .icon { transform: rotate(90deg); } .part > .stack { padding-bottom: var(--s6); gap: var(--s4); } .part + .part { margin-top: calc(-1 * var(--s6)); }
@@ -352,3 +352,5 @@ dl > div { display: flex; justify-content: space-between; gap: var(--s3); paddin
 
 /* A stop's name, across the days it covers. */
 .stophead { grid-column: 1 / -1; border-top: 3px solid var(--ink); padding-top: var(--s2); }
+/* "Biscuit can come", under something on the plan. */
+.grow > .petline, .petline { display: flex; align-items: center; gap: 6px; }

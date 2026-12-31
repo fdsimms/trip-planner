@@ -4,9 +4,11 @@ import { lastRefundDay } from "../../../shared/refunds.ts";
 import type { Answer, Part, Person, PhotoKind, Stay } from "../../../shared/types.ts";
 import { PARTS } from "../../../shared/types.ts";
 import { partText, partTitle } from "../../../shared/parts.ts";
+import { petsWith, theirPets } from "../../../shared/pets.ts";
+import { SittingPets } from "../petArt.tsx";
 import { isAsked } from "../../../shared/asked.ts";
 import { SaidForYou } from "../Answers.tsx";
-import { ANSWERS, share, staysHere } from "../../../shared/rules.ts";
+import { ANSWERS, share, sleepers, staysHere } from "../../../shared/rules.ts";
 import { fromAboveLink, streetViewLink } from "../../../shared/maps.ts";
 import { mapOf, useTrip } from "../ctx.ts";
 import { Btn, Field, Nothing } from "../ui.tsx";
@@ -62,7 +64,7 @@ export function Look({ id, person }: { id: string; person?: string }) {
 
   const label = (a: Answer) => (other && a === "works" ? "Works" : ANSWERS[a]);
   const room = s.rooms.find((r) => r.people.includes(who.id)) ?? null;
-  const t = partText(part, s, room, wantsAt(who.wants, s, trip.stops), share(s, trip.people, who.id), other ? who.name : undefined);
+  const t = partText(part, s, room, wantsAt(who.wants, s, trip.stops), share(s, trip.people, who.id), theirPets(trip.pets, sleepers(s, trip.people), who.id, other ? who.name : undefined), other ? who.name : undefined);
   const old = given(part), forYou = forMe(part), key = keys[part] ?? "";
   const d = draft[part]?.key === key ? draft[part] : old && !old.stale ? { answer: old.answer, note: old.note, key } : undefined;
   const set = (answer: Answer, note = d?.note ?? "") => {
@@ -77,7 +79,7 @@ export function Look({ id, person }: { id: string; person?: string }) {
     <>
       {top}
       <div className="look">
-        <Pictures key={part} stay={s} part={part} roomId={room?.id} />
+        <Pictures key={part} stay={s} part={part} person={who.id} roomId={room?.id} />
         <div className="lookside">
           {other && <p className="note"><b>You're answering for {who.name}.</b> Show {who.name} the pictures, or read this out.</p>}
           <h1>{t.title}</h1>
@@ -86,7 +88,7 @@ export function Look({ id, person }: { id: string; person?: string }) {
           {part === "around" && s.spot === "exact" && (s.lat != null || s.address) && <div className="row">{s.lat != null ? <><a className="btn small" href={streetViewLink(s.lat, s.lng!)} target="_blank" rel="noreferrer">Walk down the street</a><a className="btn small" href={fromAboveLink(s.lat, s.lng!)} target="_blank" rel="noreferrer">Fly over it</a></> : <a className="btn small" href={mapOf(s.address)} target="_blank" rel="noreferrer">See it on a map</a>}</div>}
           <div className="answer">
             {forYou && !d && <SaidForYou by={forYou.by!} answer={ANSWERS[forYou.answer]} />}
-            {d && d.answer !== "works" && <Field label={other ? `What bothers ${who.name}?` : "What bothers you?"} optional maxLength={400} value={d.note} onChange={(e) => set(d.answer, e.target.value)} placeholder={{ around: "e.g. too close to the road", room: "e.g. we need two bedside tables", stairs: "e.g. I'd rather sleep downstairs", nearby: "e.g. I want to walk to the water", cost: "e.g. more than I want to spend" }[part]} />}
+            {d && d.answer !== "works" && <Field label={other ? `What bothers ${who.name}?` : "What bothers you?"} optional maxLength={400} value={d.note} onChange={(e) => set(d.answer, e.target.value)} placeholder={{ around: "e.g. too close to the road", room: "e.g. we need two bedside tables", stairs: "e.g. I'd rather sleep downstairs", nearby: "e.g. I want to walk to the water", pets: "e.g. there's no yard", cost: "e.g. more than I want to spend" }[part]} />}
             <div className="choice big">{(["works", "unsure", "no"] as const).map((a) => <button type="button" key={a} aria-pressed={d?.answer === a} onClick={() => set(a)}>{label(a)}</button>)}</div>
             <div className="row"><Btn onClick={before} disabled={!step}>Back</Btn><Btn kind="main grow" disabled={!d} onClick={next}>{!d ? "Pick an answer first" : step === parts.length - 1 ? (other ? "See the answers" : "See my answers") : "Next"}</Btn></div>
           </div>
@@ -97,8 +99,8 @@ export function Look({ id, person }: { id: string; person?: string }) {
 }
 
 const LABELS: Record<PhotoKind, string> = { road: "From the road", above: "From above", listing: "Listing photo", room: "The room", stairs: "The stairs", nearby: "Nearby" };
-const SHOWN: Record<Part, PhotoKind[]> = { around: ["road", "above", "listing"], room: ["room"], stairs: ["stairs"], nearby: ["nearby"], cost: [] };
-function Pictures({ stay, part, roomId }: { stay: Stay; part: Part; roomId?: string }) {
+const SHOWN: Record<Part, PhotoKind[]> = { around: ["road", "above", "listing"], room: ["room"], stairs: ["stairs"], nearby: ["nearby"], pets: [], cost: [] };
+function Pictures({ stay, part, person, roomId }: { stay: Stay; part: Part; person: string; roomId?: string }) {
   const { trip } = useTrip();
   const pics = SHOWN[part].flatMap((k) => stay.photos.filter((p) => p.kind === k && (k !== "room" || p.roomId === roomId)));
   const [at, setAt] = useState(0);
@@ -111,7 +113,7 @@ function Pictures({ stay, part, roomId }: { stay: Stay; part: Part; roomId?: str
     if (part === "cost" || part === "nearby") return null;
     const room = stay.rooms.find((r) => r.id === roomId);
     // No caption saying it's a drawing (the owner's choice, 31 December 2026, over "A drawing, not the real place").
-    return <figure className="frame">{part === "around" ? <AroundArt around={stay.around} scene={trip.scene} /> : part === "room" ? <RoomArt /> : <StairsArt steps={room?.steps == null ? stay.doorSteps : room.steps + (stay.doorSteps ?? 0)} />}</figure>;
+    return <figure className="frame">{part === "around" ? <AroundArt around={stay.around} scene={trip.scene} /> : part === "pets" ? <AroundArt around={stay.around} scene={trip.scene}><SittingPets pets={petsWith(trip.pets, [{ id: person }])} /></AroundArt> : part === "room" ? <RoomArt /> : <StairsArt steps={room?.steps == null ? stay.doorSteps : room.steps + (stay.doorSteps ?? 0)} />}</figure>;
   }
   const count = (k: PhotoKind) => pics.filter((p) => p.kind === k).length;
   return (
@@ -131,7 +133,7 @@ function Done({ stay, who, parts, onOpen, back }: { stay: Stay; who: Person; par
   return (
     <div className="stack narrow done-page">
       {!worries && <span className="pop"><Face person={who} size={96} /></span>}
-      {other ? <div><h1>{worries ? "Those are the answers" : `It works for ${who.name}`}</h1><p>{worries ? `What's bothering ${who.name} is on the place's page, for planners to see.` : `You answered for ${who.name}, and everyone who's planning can see that.`}</p></div> : <div><h1>{worries ? "Thanks for looking closely" : "You'd stay here"}</h1><p>{worries ? (planners.length ? `${planners.join(" and ")} will see what's bothering you${stay.booked && lastRefundDay(stay) ? ", and there's time to change it" : ""}.` : "It's on the place's page.") : "You looked at all five parts, and they all work for you."}</p></div>}
+      {other ? <div><h1>{worries ? "Those are the answers" : `It works for ${who.name}`}</h1><p>{worries ? `What's bothering ${who.name} is on the place's page, for planners to see.` : `You answered for ${who.name}, and everyone who's planning can see that.`}</p></div> : <div><h1>{worries ? "Thanks for looking closely" : "You'd stay here"}</h1><p>{worries ? (planners.length ? `${planners.join(" and ")} will see what's bothering you${stay.booked && lastRefundDay(stay) ? ", and there's time to change it" : ""}.` : "It's on the place's page.") : "You looked at every part, and they all work for you."}</p></div>}
       <ul className="rows">{parts.map((p, i) => { const a = mine.find((x) => x.part === p); return <li key={p}><button type="button" className="line" onClick={() => onOpen(i)}><span className="grow">{partTitle(p, other ? who.name : undefined)}</span><b className={`tag ${a?.answer ?? ""}`}>{a ? (a.stale ? "Look again" : other && a.answer === "works" ? "Works" : ANSWERS[a.answer]) : "Not looked at"}</b></button></li>; })}</ul>
       <p className="soft">Tap any of these to change it.</p>
       <a className="btn main" href={back} data-back>Done</a>

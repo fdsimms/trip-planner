@@ -40,6 +40,26 @@ it("says who shares money now, once, to the people it's about and planners", asy
   expect(await t.says(t.robin)).toEqual([["You, Pat and Lee don't share money anymore", "Lee said so"]]);
 });
 
+it("says a pet is coming, or isn't anymore, once and to everyone", async () => {
+  const t = await going(), { pat, lee } = t.ids;
+  const dog = (await t.did(t.pat, "POST", "/pets", { name: "Biscuit", kind: "dog", people: [pat, lee] })).pets[0].id;
+  expect(await t.says(t.lee)).toEqual([["Biscuit is coming", "A dog", "With you and Pat", "Pat added Biscuit"]]);
+  expect(await t.says(t.robin)).toEqual([["Biscuit is coming", "A dog", "With Pat and Lee", "Pat added Biscuit"]]);
+  expect(await t.says(t.pat)).toEqual([]);
+  await t.seen();
+  // What it's called, who else is bringing it and whether it's a good dog aren't news.
+  await t.did(t.pat, "PATCH", `/pets/${dog}`, { name: "Rex", people: [pat], weight: { amount: 45, unit: "lb" } });
+  await t.did(t.pat, "PUT", `/pets/${dog}/good`, { good: true });
+  expect(await t.says(t.robin)).toEqual([]);
+  // It goes with its person, which is said about them.
+  await t.did(t.robin, "DELETE", `/people/${pat}`);
+  expect((await t.says(t.lee)).map(([title]) => title)).toEqual(["Pat isn't coming anymore"]);
+  await t.did(t.robin, "POST", `/people/${pat}/back`, {});
+  await t.seen();
+  await t.did(t.robin, "DELETE", `/pets/${dog}`);
+  expect(await t.says(t.lee)).toEqual([["Rex isn't coming anymore", "A dog", "Robin took Rex off"]]);
+});
+
 describe("what's new to someone", () => {
   it("is where a thing is now, and where it was when they last looked", async () => {
     const t = await going(), boat = await t.item({});

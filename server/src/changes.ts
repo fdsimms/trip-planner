@@ -8,6 +8,7 @@ import { roomsOf, staysOf } from "./stays.ts";
 import { carsOf } from "./travel.ts";
 import { allTickets } from "./tickets.ts";
 import { newsFor } from "./news.ts";
+import { petsOf } from "./pets.ts";
 import { type AllChanges, affects, asGuests, type Change, type ChangeTrip, changesBetween, fold, keyOf, statesOf, stillSo, type Told } from "../../shared/changes.ts";
 import type { TripView } from "../../shared/types.ts";
 
@@ -18,7 +19,7 @@ function asItIs(db: DB, tripId: string) {
   const all = db.prepare("SELECT id, name, off_at, purse FROM people WHERE trip_id = ? ORDER BY rowid").all(tripId) as { id: string; name: string; off_at: string | null; purse: string | null }[];
   return statesOf({
     startsOn: trip.starts_on || null, endsOn: trip.ends_on || null, people: all.filter((p) => !p.off_at), off: all.filter((p) => p.off_at),
-    items: itemsOf(db, tripId), stays: staysOf(db, tripId).map((s) => ({ ...s.facts, id: s.id, rooms: roomsOf(db, s.id) })), cars: carsOf(db, tripId), costs: costsOf(db, tripId), tickets: allTickets(db, tripId),
+    items: itemsOf(db, tripId), stays: staysOf(db, tripId).map((s) => ({ ...s.facts, id: s.id, rooms: roomsOf(db, s.id) })), cars: carsOf(db, tripId), costs: costsOf(db, tripId), tickets: allTickets(db, tripId), pets: petsOf(db, tripId),
   });
 }
 

@@ -45,9 +45,9 @@ describe("a room", () => {
     const t = await trip();
     const id = await t.house({ booked: true, checkIn: "2027-07-10", checkOut: "2027-07-17" });
     const s = await t.stay(t.pat, id);
-    const said = partText("room", s, null, null, null).flags;
+    const said = partText("room", s, null, null, null, null).flags;
     expect(said[0].title).toBe("You don't have a room yet");
-    expect(partText("room", s, null, null, null, "Pat").flags[0].title).toBe("Pat doesn't have a room yet");
+    expect(partText("room", s, null, null, null, null, "Pat").flags[0].title).toBe("Pat doesn't have a room yet");
     expect(asFirstSaid(said[0]).title).toBe("Nobody has picked rooms yet");
     expect(asFirstSaid({ kind: "unknown", title: "We don't know how many steps there are", text: "Nobody has added it yet." }).text).toBe("We're finding out.");
   });

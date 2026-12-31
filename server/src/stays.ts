@@ -1,7 +1,9 @@
 import { type DB, newId, sha256, tx } from "./db.ts";
 import { HttpError } from "./errors.ts";
 import { type Body, clock, day, link, notPast, oneOf, text, whole, yes } from "./check.ts";
-import { namedOn, share, staysHere } from "../../shared/rules.ts";
+import { namedOn, partsFor, share, sleepers, staysHere } from "../../shared/rules.ts";
+import { allowedAt, bringers, feePayers, notUnder, petGroups, petsWith } from "../../shared/pets.ts";
+import { cleanWeight, petsOf } from "./pets.ts";
 import { answeringFor, type For, theyAnswered } from "./answering.ts";
 import type { Me } from "./trips.ts";
 import { asFirstSaid, partText } from "../../shared/parts.ts";
@@ -9,11 +11,11 @@ import { CANCEL_POLICIES, LONG_STAY, policyDays, policySite } from "../../shared
 import { nightsBetween } from "../../shared/dates.ts";
 import { MOST_CENTS, amountProblem } from "../../shared/costs.ts";
 import { mergeList, mergeRooms } from "../../shared/edits.ts";
-import { CURRENCIES, KINDS, PARTS, PHOTO_KINDS, type Answer, type Away, type Part, type Photo, type PhotoKind, type Room, type StayFacts, type UsesApp } from "../../shared/types.ts";
+import { CURRENCIES, KINDS, PARTS, PHOTO_KINDS, type Answer, type Away, type Part, type Pet, type Photo, type PhotoKind, type Room, type StayFacts, type UsesApp } from "../../shared/types.ts";
 
 export const BLANK: StayFacts = {
   title: "", town: "", url: "", kind: "unknown", via: "", address: "", lat: null, lng: null, spot: "rough", around: "unknown", neighbors: "unknown", aroundNote: "",
-  doorSteps: null, stairsNote: "", nearby: [], nearbyNote: "", totalCents: null, currency: "CAD", cancelPolicy: "", cancelBy: null, partBy: null, partPercent: null, costNote: "",
+  doorSteps: null, stairsNote: "", nearby: [], nearbyNote: "", totalCents: null, currency: "CAD", cancelPolicy: "", cancelBy: null, partBy: null, partPercent: null, costNote: "", pets: {}, petFeeCents: null, petLimit: null, petRules: "",
   doorCode: "", arriveNote: "", checkInFrom: "", checkOutBy: "", leaveNote: "", confirmation: "", checkIn: null, checkOut: null, answerBy: null, booked: false, who: [], shown: false,
 };
 
@@ -53,7 +55,11 @@ export function cleanFacts(old: StayFacts, b: Body): StayFacts {
   }
   if (has("totalCents")) f.totalCents = whole(b.totalCents, "The price", MOST_CENTS);
   if (has("currency")) f.currency = oneOf(b.currency, CURRENCIES, "The currency");
-  const parts = f.totalCents == null ? null : amountProblem(f.totalCents, f.currency);
+  if (has("pets")) f.pets = cleanAllowed(old.pets, b.pets);
+  if (has("petFeeCents")) f.petFeeCents = whole(b.petFeeCents, "The pet fee", MOST_CENTS);
+  if (has("petLimit")) f.petLimit = cleanWeight(b.petLimit, "The weight limit");
+  if (has("petRules")) f.petRules = text(b.petRules, "The rules for pets", 600);
+  const parts = [f.totalCents, f.petFeeCents].map((n) => (n == null ? null : amountProblem(n, f.currency))).find(Boolean);
   if (parts) throw new HttpError(400, parts);
   if (has("checkIn")) f.checkIn = day(b.checkIn, "The first night");
   if (has("checkOut")) f.checkOut = day(b.checkOut, "The day you leave");
@@ -68,6 +74,18 @@ export function cleanFacts(old: StayFacts, b: Body): StayFacts {
   if (has("shown")) f.shown = yes(b.shown);
   if (!f.title) throw new HttpError(400, "Give the place a name first.");
   return f;
+}
+
+/** Whether each kind of pet can stay (`petKey`, shared/pets.ts), with what was sent over what was there. "unknown" takes back what was said. */
+function cleanAllowed(old: StayFacts["pets"], sent: unknown): StayFacts["pets"] {
+  if (!sent || typeof sent !== "object" || Array.isArray(sent) || Object.keys(sent).some((k) => k.length > 20)) throw new HttpError(400, "Say which pets are allowed.");
+  const out = { ...old };
+  for (const [key, v] of Object.entries(sent)) {
+    const said = oneOf(v, ["yes", "no", "unknown"], "Whether pets are allowed");
+    if (said === "unknown") delete out[key];
+    else out[key] = said;
+  }
+  return out;
 }
 
 /** A day with no policy named was typed in: places saved before there were policies are like this. */
@@ -129,16 +147,28 @@ export function roomsOf(db: DB, stayId: string): Room[] {
 export const photosOf = (db: DB, stayId: string): Photo[] =>
   (db.prepare("SELECT id, kind, room_id FROM photos WHERE stay_id = ? ORDER BY rowid").all(stayId) as { id: string; kind: PhotoKind; room_id: string | null }[]).map((p) => ({ id: p.id, kind: p.kind, roomId: p.room_id }));
 
-const PHOTOS_FOR: Record<Part, PhotoKind[]> = { around: ["road", "above", "listing"], room: ["room"], stairs: ["stairs"], nearby: ["nearby"], cost: [] };
+const PHOTOS_FOR: Record<Part, PhotoKind[]> = { around: ["road", "above", "listing"], room: ["room"], stairs: ["stairs"], nearby: ["nearby"], pets: [], cost: [] };
+
+type Guest = Away & { id: string; name: string; app?: UsesApp };
+/** What a place's rules for pets come to for one person, by id and not by name, so a pet or a person called something else is still what they saw. */
+function petsKey(facts: StayFacts, personId: string, people: Guest[], pets: Pet[]): unknown[] {
+  const here = sleepers(facts, people), mine = petGroups(petsWith(pets, here.filter((p) => p.id === personId)));
+  // What a pet weighs is only there where it's over the limit. Under one, it can be corrected without asking again.
+  const said = mine.map((g) => [g.key, allowedAt(facts, g), g.pets.map((p) => p.id), ...notUnder(facts, g).map((x) => [x.pet.id, x.over && x.pet.weight])]);
+  // The fee isn't there when none of them can stay, and neither is who pays it while nobody knows what it is.
+  const none = said.every(([, is]) => is === "no"), fee = none ? null : facts.petFeeCents;
+  return ["pets", said, none ? null : (facts.petLimit ?? null), facts.petRules, fee, fee ? [facts.currency, feePayers(pets, here).map((p) => p.id)] : null];
+}
 
 /**
  * One name for everything a part shows a person: its words, its pictures, the spot on the map. An answer keeps it, and
  * once it's different the answer doesn't count, so nobody's yes covers something they never saw. What they want is left out:
  * changing that doesn't change the house.
  */
-export function partKey(part: Part, facts: StayFacts, rooms: Room[], photos: Photo[], personId: string, people: (Away & { id: string; app?: UsesApp })[]): string {
+export function partKey(part: Part, facts: StayFacts, rooms: Room[], photos: Photo[], personId: string, people: Guest[], pets: Pet[]): string {
+  if (part === "pets") return sha256(JSON.stringify(petsKey(facts, personId, people, pets))).slice(0, 16);
   const room = rooms.find((r) => r.people.includes(personId)) ?? null;
-  const t = partText(part, facts, room, null, share(facts, people, personId));
+  const t = partText(part, facts, room, null, share(facts, people, personId), null);
   const pics = photos.filter((p) => PHOTOS_FOR[part].includes(p.kind) && (part !== "room" || p.roomId === room?.id)).map((p) => p.id);
   const more = part === "around" ? [facts.address, facts.lat, facts.lng] : part === "nearby" ? facts.nearby : [];
   // A grammar fix alone ("There are 1 step") mustn't undo answers, so the key still reads the old words.
@@ -196,6 +226,9 @@ function saveRooms(db: DB, stayId: string, sent: unknown, people: ReadonlySet<st
   for (const id of here) if (!kept.has(id)) db.prepare("DELETE FROM rooms WHERE id = ?").run(id);
 }
 
+/** Who's bringing a pet to a place, of those staying there. */
+export const petPeopleAt = (facts: StayFacts, people: Guest[], pets: Pet[]): string[] => bringers(pets, sleepers(facts, people)).map((p) => p.id);
+
 /** Their own, or what a planner went through with them. Either way it's about what that person would be shown. Says whose it was. */
 export function saveAnswer(db: DB, on: Me, stayId: string, b: Body, at: string): { part: Part; whose: For } {
   const { facts } = stayIn(db, on.trip.id, stayId);
@@ -204,8 +237,10 @@ export function saveAnswer(db: DB, on: Me, stayId: string, b: Body, at: string):
   const whose = answeringFor(db, on, b), who = whose.person;
   if (whose.by && !facts.shown) throw new HttpError(409, "Only planners see this place. Show it to everyone first.");
   if (!staysHere(facts, who)) throw new HttpError(409, whose.by ? `${who.name} isn't staying there, so there's nothing to answer.` : "You aren't staying there, so there's nothing to answer.");
+  const pets = petsOf(db, on.trip.id);
+  if (!partsFor({ petPeople: petPeopleAt(facts, on.people, pets) }, who.id).includes(part)) throw new HttpError(409, whose.by ? `${who.name} isn't bringing a pet there, so there's nothing to answer.` : "You aren't bringing a pet there, so there's nothing to answer.");
   const answer: Answer = oneOf(b.answer, ["works", "unsure", "no"], "Your answer");
-  const key = partKey(part, facts, roomsOf(db, stayId), photosOf(db, stayId), who.id, on.people);
+  const key = partKey(part, facts, roomsOf(db, stayId), photosOf(db, stayId), who.id, on.people, pets);
   if (b.key !== key) throw new HttpError(409, "This part just changed. Take another look, then answer again.");
   // The time only moves when something is different, so saying the same again isn't news. An answer of their own about what was there before doesn't
   // count anymore, so a planner can answer for them about what's there now.

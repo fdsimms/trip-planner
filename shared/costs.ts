@@ -1,6 +1,7 @@
 import { money } from "./parts.ts";
 import { hasLeft, share, sleepers } from "./rules.ts";
 import { payers } from "./asked.ts";
+import { feePayers } from "./pets.ts";
 import type { Purses } from "./purse.ts";
 import { CURRENCIES, CURRENCY_NAMES, WHOLE_ONLY, type Away, type Cost, type Currency, type Planned, type Stay, type TripView, type UsesApp } from "./types.ts";
 
@@ -127,7 +128,7 @@ export function alreadyPaid(costs: Cost[], { paidBy, split, cents, currency }: P
 }
 
 export interface PlannedLine {
-  /** The planned cost's id, or the house's. */
+  /** The planned cost's id, the house's, or one of its own for a house's pet fee. */
   id: string;
   title: string;
   /** What's still to be paid of it. */
@@ -139,7 +140,10 @@ export interface PlannedLine {
   people: string[];
   /** What was typed, when it's an amount for each person. */
   each: number | null;
+  /** From a house: what's left of its price, or of its pet fee. */
   house: boolean;
+  stayId: string | null;
+  petFee: boolean;
   /** A house's price as each person staying there pays it, which isn't even when someone misses a night. */
   parts: Record<string, number> | null;
 }
@@ -155,9 +159,12 @@ export function newSplit(trip: { endsOn: string | null; people: (Away & { id: st
 }
 
 /** What's left to pay of a place. One paid in another currency, as a card often is, can't be taken off its price, so then it's all paid. */
-export function leftToPay(stay: Pick<Stay, "id" | "totalCents" | "currency">, costs: Cost[]): number {
-  const paid = costs.filter((c) => c.stayId === stay.id);
-  return paid.some((c) => c.currency !== stay.currency) ? 0 : Math.max(0, (stay.totalCents ?? 0) - paid.reduce((n, c) => n + c.cents, 0));
+export const leftToPay = (stay: Pick<Stay, "id" | "totalCents" | "currency">, costs: Cost[]): number => unpaid(stay.totalCents, stay, costs, false);
+/** The same of its pet fee, which is paid and split by itself. */
+const petFeeLeft = (stay: Pick<Stay, "id" | "petFeeCents" | "currency">, costs: Cost[]): number => unpaid(stay.petFeeCents, stay, costs, true);
+function unpaid(price: number | null | undefined, stay: Pick<Stay, "id" | "currency">, costs: Cost[], petFee: boolean): number {
+  const paid = costs.filter((c) => c.stayId === stay.id && !!c.petFee === petFee);
+  return paid.some((c) => c.currency !== stay.currency) ? 0 : Math.max(0, (price ?? 0) - paid.reduce((n, c) => n + c.cents, 0));
 }
 /** An amount split the way these parts are, down to the last cent. */
 export function inParts(parts: Record<string, number>, cents: number, currency: Currency): Record<string, number> {
@@ -169,20 +176,25 @@ export function inParts(parts: Record<string, number>, cents: number, currency: 
   return Object.fromEntries(out.map((x) => [x.id, x.n * unit]));
 }
 
-/** Everything the trip is still expected to cost: what a planner put down, and what's left of the price of each booked house everyone can see. */
-export function plannedLines(trip: Partial<Pick<TripView, "planned">> & Pick<TripView, "stays" | "people" | "costs">): PlannedLine[] {
+/** Everything the trip is still expected to cost: what a planner put down, and what's left of the price of each booked house everyone can see, with its
+ *  pet fee for whoever is bringing one there. */
+export function plannedLines(trip: Partial<Pick<TripView, "planned" | "pets">> & Pick<TripView, "stays" | "people" | "costs">): PlannedLine[] {
   const all = payers(trip.people).map((p) => p.id);
   const houses = trip.stays.filter((s) => s.booked && s.shown && leftToPay(s, trip.costs)).map((s) => {
     const cents = leftToPay(s, trip.costs);
     const people = payers(sleepers(s, trip.people)).map((p) => p.id);
-    return { id: s.id, title: s.title, cents, paid: s.totalCents! - cents, currency: s.currency, people, each: null, house: true, parts: inParts(Object.fromEntries(people.map((id) => [id, share(s, trip.people, id)!.cents])), cents, s.currency) };
+    return { id: s.id, title: s.title, cents, paid: s.totalCents! - cents, currency: s.currency, people, each: null, house: true, stayId: s.id, petFee: false, parts: inParts(Object.fromEntries(people.map((id) => [id, share(s, trip.people, id)!.cents])), cents, s.currency) };
+  });
+  const fees = trip.stays.filter((s) => s.booked && s.shown && petFeeLeft(s, trip.costs)).flatMap((s): PlannedLine[] => {
+    const cents = petFeeLeft(s, trip.costs), people = feePayers(trip.pets, sleepers(s, trip.people)).map((p) => p.id);
+    return people.length ? [{ id: `${s.id}-pets`, title: `Pet fee at ${s.title}`, cents, paid: s.petFeeCents! - cents, currency: s.currency, people, each: null, house: true, stayId: s.id, petFee: true, parts: null }] : [];
   });
   // A copy kept on a phone from before has none.
   const own = (trip.planned ?? []).map((p) => {
     const people = p.split.length ? p.split : all;
-    return { id: p.id, title: p.title, cents: p.each ? p.cents * people.length : p.cents, paid: 0, currency: p.currency, people, each: p.each ? p.cents : null, house: false, parts: null };
+    return { id: p.id, title: p.title, cents: p.each ? p.cents * people.length : p.cents, paid: 0, currency: p.currency, people, each: p.each ? p.cents : null, house: false, stayId: null, petFee: false, parts: null };
   });
-  return [...houses, ...own];
+  return [...houses, ...fees, ...own];
 }
 
 /** What's left of something planned once this much of it is paid. */

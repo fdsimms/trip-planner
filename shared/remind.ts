@@ -2,6 +2,7 @@ import { dayText } from "./dates.ts";
 import { choosingPlaces, needsBooking, waitingFor } from "./rules.ts";
 import { datesLeft, isOver } from "./when.ts";
 import { isAsked, myQuestions } from "./asked.ts";
+import { names } from "./names.ts";
 import type { Item, Person, Stay, TripView } from "./types.ts";
 
 type Asking = Pick<TripView, "stays" | "items" | "startsOn" | "endsOn" | "dates" | "questions" | "people" | "me">;
@@ -34,9 +35,8 @@ export function reminder(trip: Asking, p: Person, today: string, link?: string):
     w.stays.length ? `look at ${w.stays.length === 1 ? w.stays[0].title : `${w.stays.length} places to stay`}` : "",
     w.questions ? `answer ${w.questions === 1 ? "a quick question" : `${w.questions} quick questions`}` : "",
   ].filter(Boolean);
-  const list = what.length < 3 ? what.join(" and ") : `${what.slice(0, -1).join(", ")} and ${what.at(-1)}`;
   const by = [...w.stays.map((s) => s.answerBy), w.dates ? trip.dates.answerBy : null].filter((d): d is string => !!d && d >= today).sort()[0];
-  return `Hi ${p.name}! When you get a chance, could you open our trip and ${list}?${by ? ` I'm hoping to have everyone's answers by ${dayText(by)}.` : ""}${link ? ` This is your link: ${link}` : ""}`;
+  return `Hi ${p.name}! When you get a chance, could you open our trip and ${names(what)}?${by ? ` I'm hoping to have everyone's answers by ${dayText(by)}.` : ""}${link ? ` This is your link: ${link}` : ""}`;
 }
 
 /** Whether it still has to be booked. Once its day is over, it's too late to say so. */

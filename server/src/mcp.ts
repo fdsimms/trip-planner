@@ -30,7 +30,9 @@ import type { Change } from "../../shared/changes.ts";
 import { costsFor, whatElse } from "../../shared/off.ts";
 import { pursesOf, sharing } from "../../shared/purse.ts";
 import { daysBetween, isDay, tripNow } from "../../shared/dates.ts";
-import { partText } from "../../shared/parts.ts";
+import { partText, petFacts } from "../../shared/parts.ts";
+import { feePayers, petKey, petsOn, petsThere, petsWith, weightText } from "../../shared/pets.ts";
+import { removePet, savePet, sayGood } from "./pets.ts";
 import { isWaiting, reminder, toBook, waitingLines, waitingOn } from "../../shared/remind.ts";
 import { bestFirst, isOver, MOST_CHOICES, whoSaid } from "../../shared/when.ts";
 import { addDates, answerDates, askAgain, pickDates, removeDates } from "./dates.ts";
@@ -43,7 +45,7 @@ import { leavesOn, longText } from "../../shared/leaving.ts";
 import { keepFiles } from "./tickets.ts";
 import { ANSWERS, doubleBooked, isIdea, leftOut, openNights, planProblems, share, sleepers, stayProblems, hasPlan, needsBooking } from "../../shared/rules.ts";
 import { activityOf } from "../../shared/activities.ts";
-import { CURRENCIES, HOWS, WAYS, ACTIVITIES, ITEM_KINDS, STATUSES, PARTS, PHOTO_KINDS, SCENES, type Item, type Person, type Stay, type TripView, USES_APP, type Warning } from "../../shared/types.ts";
+import { CURRENCIES, HOWS, WAYS, ACTIVITIES, ITEM_KINDS, STATUSES, PARTS, PET_KINDS, PHOTO_KINDS, SCENES, type Item, type Person, type Stay, type TripView, USES_APP, type Warning, WEIGHT_UNITS } from "../../shared/types.ts";
 import type { Comment } from "../../shared/types.ts";
 
 /**
@@ -180,10 +182,18 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
   const leaveBy = (t: TripView, i: Item) => { const l = (t.leaves ?? []).find((x) => x.itemId === i.id && leavesOn([x], t.me, x.day).length); return l && { day: l.day, at: l.at, from: l.from, driving: `about ${longText(l.minutes)}` }; };
   const planItem = (t: TripView, i: Item) => {
     const n = names(t);
-    return trim({ id: i.id, kind: i.kind, icon: i.kind === "do" ? activityOf(i) : null, title: i.title, day: i.day, lastDay: i.lastDay, draftDay: i.draftDay, at: i.at, until: i.until, from: i.from, to: i.to, airline: i.airline, flightNumber: i.flightNumber, landsDaysLater: i.daysLater || null, leaveBy: leaveBy(t, i), leaveByIsntKnown: t.unsure?.[i.id], place: i.place, note: i.note, url: i.url, confirmation: i.confirmation, driveMinutes: i.driveMinutes, status: i.status === "firm" ? null : i.status, stillToBook: needsBooking(i) || null, bookBy: i.bookBy, bookingIt: i.booker && n(i.booker), saidTheyreIn: i.in.map(n), saidNotForThem: i.out.map(n), youreAlsoInForThen: doubleBooked(t.items, t.me, i).map((o) => o.title), tickets: ticketNames(t, { itemId: i.id }), comments: i.talk.comments?.map((c) => said(t, c)) });
+    return trim({ id: i.id, kind: i.kind, icon: i.kind === "do" ? activityOf(i) : null, title: i.title, day: i.day, lastDay: i.lastDay, draftDay: i.draftDay, at: i.at, until: i.until, from: i.from, to: i.to, airline: i.airline, flightNumber: i.flightNumber, landsDaysLater: i.daysLater || null, leaveBy: leaveBy(t, i), leaveByIsntKnown: t.unsure?.[i.id], place: i.place, note: i.note, url: i.url, confirmation: i.confirmation, driveMinutes: i.driveMinutes, status: i.status === "firm" ? null : i.status, stillToBook: needsBooking(i) || null, bookBy: i.bookBy, bookingIt: i.booker && n(i.booker), saidTheyreIn: i.in.map(n), saidNotForThem: i.out.map(n), petsThatCanCome: petsOn(i, t.pets).filter((x) => x.can).map((x) => x.pet.name), petsThatCant: petsOn(i, t.pets).filter((x) => !x.can).map((x) => x.pet.name), youreAlsoInForThen: doubleBooked(t.items, t.me, i).map((o) => o.title), tickets: ticketNames(t, { itemId: i.id }), comments: i.talk.comments?.map((c) => said(t, c)) });
   };
+  /** Whether each kind of pet can stay, as `pets_allowed` takes it: "dogs", "cats", or the name of one that's neither. */
+  const petsAllowed = (t: TripView, s: Stay) => Object.fromEntries(Object.entries(s.pets).flatMap(([key, is]) => { const name = key === "dog" || key === "cat" ? `${key}s` : t.pets?.find((p) => p.id === key)?.name; return name ? [[name, is]] : []; }));
+  const petCalled = (t: TripView, name: string) => {
+    const p = t.pets?.find((x) => x.name.toLowerCase() === name.trim().toLowerCase());
+    if (!p) throw new HttpError(404, `No pet on this trip is called ${name}. Add it with save_pet first.`);
+    return p;
+  };
+  const allowedKey = (t: TripView, pets: string) => { const word = pets.trim().toLowerCase(); return word === "dogs" ? "dog" : word === "cats" ? "cat" : petKey(petCalled(t, pets)); };
   /** What nobody knows about a house yet, in the app's own words. */
-  const unknowns = (t: TripView, s: Stay) => PARTS.flatMap((p) => partText(p, s, s.rooms.find((r) => r.people.includes(t.me)) ?? null, null, share(s, t.people, t.me)).flags).filter((f) => f.kind === "unknown").map((f) => f.title);
+  const unknowns = (t: TripView, s: Stay) => [...PARTS.flatMap((p) => partText(p, s, s.rooms.find((r) => r.people.includes(t.me)) ?? null, null, share(s, t.people, t.me), null).flags), ...petFacts(s, petsThere(t.pets, sleepers(s, t.people), t.me)).flags].filter((f) => f.kind === "unknown").map((f) => f.title);
 
   tool("get_trips", "Trips", "The trips you can see, with their ids and dates, and who you are on each. Start here.", read, {}, () => json({ trips: T.tripsAs(db, keyHash).map(({ name, people, ...t }) => ({ ...t, youAre: name, people: people?.map((p) => p.name) })) }));
 
@@ -194,6 +204,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     return json({
       id: t.id, title: t.title, scene: t.scene, photoAtTop: t.photo ? { which_part: t.photo.at } : undefined, startsOn: t.startsOn, endsOn: t.endsOn, timeZone: t.timeZone || null, currencies: offeredCurrencies(t), timeChanges: t.timeChanges.length ? t.timeChanges.map((c) => ({ from: c.from, time_zone: c.zone })) : undefined, youAre: me.name, youPlanIt: me.planner,
       people: t.people.map((p) => trim({ name: p.name, planner: p.planner || null, hasOpenedIt: p.joined, linkSentAt: p.joined ? null : p.linkSent, usesTheApp: p.app === "no" ? false : null, child: p.app === "child" || null, arrives: p.arrives, leaves: p.leaves, wantsInAHouse: p.wants && (({ at: _, ...everywhere }) => everywhere)(p.wants), wantsDifferentAtAStop: differs(t, p), wantsSaidBy: p.wantsBy && n(p.wantsBy), saysTheyreNotComing: p.leaving == null ? null : p.leaving || true })),
+      pets: t.pets?.length ? t.pets.map((p) => trim({ id: p.id, name: p.name, kind: p.kind, bringing: p.people.map(n), weight: p.weight && weightText(p.weight), aHostShouldKnow: p.note, saidToBeGood: p.good || null })) : undefined,
       notComingAnymore: t.off?.length ? t.off.map((p) => p.name) : undefined,
       gettingThereAndHome: t.people.flatMap((p) => WAYS.flatMap((way) => { const g = going(t, p, way); return g ? [trim({ person: p.name, way, how: g.how, day: g.day, at: g.at, note: g.note, fromThePlan: g.from?.title })] : []; })),
       cars: (t.cars ?? []).map((c) => trim({ id: c.id, title: c.title, driver: c.driver && n(c.driver), seats: c.seats, seatsOpen: seatsLeft(c, t.people, dayOn(t)), inIt: stillIn(c, t.people, dayOn(t)).map(n), note: c.note })),
@@ -218,15 +229,15 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     const s = t.stays.find((x) => x.id === house_id);
     if (!s) throw new HttpError(404, "That place isn't here anymore.");
     const n = names(t);
-    const { rooms, photos, answers, keys: _keys, keysFor: _theirs, totalCents, shown, lat, lng, who: staying, talk, ...facts } = s;
+    const { rooms, photos, answers, keys: _keys, keysFor: _theirs, pets: _pets, petPeople: _bringing, petFeeCents, petLimit, totalCents, shown, lat, lng, who: staying, talk, ...facts } = s;
     return json({
-      ...trim(facts), total: dollars(totalCents), who: sleepers(s, t.people).length < t.people.length ? sleepers(s, t.people).map((p) => p.name) : "everyone", everyoneCanSeeIt: shown, mapSpot: lat != null && lng != null ? { lat, lng } : null,
+      ...trim(facts), total: dollars(totalCents), petsAllowed: Object.keys(petsAllowed(t, s)).length ? petsAllowed(t, s) : undefined, petFee: dollars(petFeeCents) ?? undefined, petWeightLimit: petLimit ? weightText(petLimit) : undefined, petsStayingThere: petsWith(t.pets, sleepers(s, t.people)).map((p) => p.name), who: sleepers(s, t.people).length < t.people.length ? sleepers(s, t.people).map((p) => p.name) : "everyone", everyoneCanSeeIt: shown, mapSpot: lat != null && lng != null ? { lat, lng } : null,
       pictures: photos.map((p) => trim({ id: p.id, shows: p.kind, room: rooms.find((r) => r.id === p.roomId)?.name })),
       rooms: rooms.map((r) => trim({ name: r.name, bed: r.bed, stepsUp: r.steps, shower: r.shower, note: r.note, people: r.people.filter((id) => sleepers(s, t.people).some((p) => p.id === id)).map(n) })),
       notKnownYet: unknowns(t, s),
       tickets: ticketNames(t, { stayId: s.id }),
       comments: talk.comments?.map((c) => said(t, c)),
-      commentsHidden: talk.comments ? undefined : shown && talk.count ? `${talk.count}, shown once they've answered all five parts of this house in the app.` : undefined,
+      commentsHidden: talk.comments ? undefined : shown && talk.count ? `${talk.count}, shown once they've answered every part of this house in the app.` : undefined,
       answers: answers.map((a) => trim({ person: n(a.personId), about: a.part, answer: ANSWERS[a.answer], note: a.note, answeredForThemBy: a.by && n(a.by), changedSinceTheyAnswered: a.stale || null })),
     });
   });
@@ -297,9 +308,9 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
       toBring: list((p) => !p.mine && !p.buy), toBuy: list((p) => p.buy), justYours: list((p) => p.mine),
       yourSouvenirs: souvenirs(t, true), souvenirsForEveryone: souvenirs(t, false),
       yourToDos: (t.mine?.todos ?? []).map((x) => trim({ id: x.id, title: x.title, due: x.due, done: x.done })),
-      costs: t.costs.map((c) => trim({ id: c.id, title: c.title, amount: Math.abs(c.cents) / 100, moneyBack: c.cents < 0 || null, currency: c.currency, [c.cents < 0 ? "wentTo" : "paidBy"]: n(c.paidBy), paysForHouse: c.stayId && t.stays.find((s) => s.id === c.stayId)?.title, for: c.split.map(n), amounts: Object.keys(c.amounts).length ? Object.fromEntries([...shares(c)].map(([p, cents]) => [n(p), Math.abs(cents) / 100])) : null, paidBack: c.payback || null })),
+      costs: t.costs.map((c) => trim({ id: c.id, title: c.title, amount: Math.abs(c.cents) / 100, moneyBack: c.cents < 0 || null, currency: c.currency, [c.cents < 0 ? "wentTo" : "paidBy"]: n(c.paidBy), paysForHouse: c.stayId && t.stays.find((s) => s.id === c.stayId)?.title, paysThePetFeeThere: c.petFee || null, for: c.split.map(n), amounts: Object.keys(c.amounts).length ? Object.fromEntries([...shares(c)].map(([p, cents]) => [n(p), Math.abs(cents) / 100])) : null, paidBack: c.payback || null })),
       toBeEven: settleUp(t.costs, purses).map((o) => ({ from: together(o.from), to: together(o.to), amount: o.cents / 100, currency: o.currency })),
-      planned: plannedLines(t).map((p) => trim({ id: p.house ? null : p.id, title: p.title, amount: p.cents / 100, each: dollars(p.each), currency: p.currency, for: p.people.map(n), fromAHousesPrice: p.house || null, houseId: p.house ? p.id : null, paidAlready: p.paid ? p.paid / 100 : null })),
+      planned: plannedLines(t).map((p) => trim({ id: p.house ? null : p.id, title: p.title, amount: p.cents / 100, each: dollars(p.each), currency: p.currency, for: p.people.map(n), fromAHousesPrice: (p.house && !p.petFee) || null, petFee: p.petFee || null, houseId: p.stayId, paidAlready: p.paid ? p.paid / 100 : null })),
       yourShareOfPlanned: plannedShare(plannedLines(t), t.me).map((p) => ({ amount: p.cents / 100, currency: p.currency })),
       roughTotal: total && usedCurrencies(t).length ? trim({ for: together(t.me), currency: to, partSoFar: total.soFar / 100, partStillToCome: total.toCome / 100, inAll: (total.soFar + total.toCome) / 100, forEveryone: total.everyone / 100, ratesFrom: rates?.day }) : undefined,
     });
@@ -327,6 +338,8 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     return done("Removed.");
   });
 
+  const WEIGHT = z.object({ amount: z.number().positive(), unit: z.enum(WEIGHT_UNITS) }).strict();
+
   tool("save_house", "Add or fill in a place to stay", "Adds a house to think about, or changes one (house_id). Only planners can. A new one is seen only by planners unless it has shown: true. Send only what you know, from the listing, the booking email or the person: what you leave out stays as it was, and null clears it. If people have already answered about something you change, they're asked to look again. shown: true shows it to everyone, only when they've said to.", write, {
     trip_id: TRIP,
     house_id: z.string().optional().describe("Leave out to add a new house"),
@@ -351,6 +364,10 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     part_back_by: DAY.nullable().optional().describe("With a custom policy: the last day to get part of it back"),
     part_back_percent: z.number().int().nullable().optional().describe("How much comes back by part_back_by, 1 to 99"),
     cost_note: z.string().optional(),
+    pets_allowed: z.array(z.object({ pets: z.string().describe('"dogs", "cats", or the name of a pet on the trip that\'s neither'), allowed: z.enum(["yes", "no", "unknown"]) }).strict()).optional().describe("Only what the listing or the host says. Kinds you leave out stay as they were"),
+    pet_fee: z.number().nullable().optional().describe("What the place asks for pets on top of its price, for the whole stay. Whoever is bringing one pays it. 0: there isn't one. null: nobody knows"),
+    pet_weight_limit: WEIGHT.nullable().optional().describe("The most each pet can weigh, only when the listing or the host says so. null: no limit, or nobody knows of one"),
+    pet_rules: z.string().optional().describe('e.g. "One dog, up to 60 pounds"'),
     check_in: DAY.nullable().optional(),
     check_out: DAY.nullable().optional(),
     answer_by: DAY.nullable().optional().describe("The day people should have answered by"),
@@ -371,6 +388,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     const before = a.house_id ? T.tripView(db, o).stays.find((s) => s.id === a.house_id) : undefined;
     if (a.house_id && !before) throw new HttpError(404, "That place isn't here anymore.");
     if (!before && !a.title) throw new HttpError(400, "Give the place a name first.");
+    if (a.pet_fee && !a.currency && !before) throw new HttpError(400, "Say which currency the pet fee is in.");
     if (a.total != null && !a.currency) throw new HttpError(400, "Say which currency the price is in.");
     const b: Body = {};
     const set = (k: string, v: unknown) => { if (v !== undefined) b[k] = v; };
@@ -378,7 +396,9 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     set("who", a.who?.map((n) => who(o, n)));
     set("around", a.around); set("neighbors", a.neighbors); set("aroundNote", a.around_note);
     set("doorSteps", a.door_steps); set("stairsNote", a.stairs_note); set("nearby", a.nearby); set("nearbyNote", a.nearby_note); set("totalCents", toCents(a.total)); set("currency", a.currency);
-    set("cancelPolicy", a.refund_policy); set("cancelBy", a.cancel_by); set("partBy", a.part_back_by); set("partPercent", a.part_back_percent); set("costNote", a.cost_note); set("checkIn", a.check_in); set("checkOut", a.check_out); set("answerBy", a.answer_by);
+    set("cancelPolicy", a.refund_policy); set("cancelBy", a.cancel_by); set("partBy", a.part_back_by); set("partPercent", a.part_back_percent); set("costNote", a.cost_note); set("petFeeCents", toCents(a.pet_fee)); set("petRules", a.pet_rules); set("petLimit", a.pet_weight_limit);
+    if (a.pets_allowed?.length) { const t = T.tripView(db, o); b.pets = Object.fromEntries(a.pets_allowed.map((x) => [allowedKey(t, x.pets), x.allowed])); }
+    set("checkIn", a.check_in); set("checkOut", a.check_out); set("answerBy", a.answer_by);
     set("booked", a.booked); set("confirmation", a.confirmation); set("doorCode", a.door_code); set("arriveNote", a.arrive_note); set("checkInFrom", a.check_in_from); set("checkOutBy", a.check_out_by); set("leaveNote", a.before_you_leave); set("shown", a.shown);
     if (a.map_spot !== undefined) { b.lat = a.map_spot?.lat ?? null; b.lng = a.map_spot?.lng ?? null; }
     if (a.rooms || a.remove_rooms) {
@@ -438,6 +458,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     drive_minutes: z.number().int().nullable().optional().describe("How long the driving is"),
     still_to_book: z.boolean().optional().describe("true: it has to be booked and isn't. Set it to false once it is"),
     book_by: DAY.nullable().optional().describe("With still_to_book: the day to book it by"),
+    pets_can_come: z.array(z.object({ pet: z.string().describe("Its name"), can: z.enum(["yes", "no", "unknown"]) }).strict()).optional().describe("Whether each pet on the trip can come to it, only once somebody has said or checked. Pets you leave out stay as they were"),
     booked_by: z.string().nullable().optional().describe('With still_to_book: which planner is going to book it, by name or "me". Only planners can say. null: nobody yet'),
   }).strict();
   const saveOne = (o: T.Me, a: z.infer<typeof PLAN_ITEM>) => {
@@ -447,6 +468,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     set("confirmation", a.confirmation); set("driveMinutes", a.drive_minutes); set("book", a.still_to_book); set("bookBy", a.book_by); set("draftDay", a.draft_day);
     set("from", a.from); set("to", a.to); set("airline", a.airline); set("flightNumber", a.flight_number); set("daysLater", a.lands_days_later); set("lastDay", a.last_day);
     if (a.day === null && a.draft_day === undefined) b.draftDay = null;
+    if (a.pets_can_come?.length) { const t = T.tripView(db, o); b.pets = Object.fromEntries(a.pets_can_come.map((x) => [petCalled(t, x.pet).id, x.can])); }
     // Said rather than dropped: these only mean something along with another one.
     const old = a.item_id ? T.tripView(db, o).items.find((i) => i.id === a.item_id) : undefined;
     const placed = (a.day === undefined ? old?.day : a.day) || (a.draft_day === undefined ? old?.draftDay : a.draft_day);
@@ -698,6 +720,26 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     return done("Saved.");
   });
 
+  tool("save_pet", "Add a pet or change one", "A pet that's coming, and who's bringing it. Leave pet_id out to add one. They're asked whether it can stay at each place, and they pay any pet fee. It isn't counted in costs or in the seats of a car. Anyone can add a pet that they're bringing, and a planner any pet; only the people bringing it and planners can change it. Everyone on the trip sees it.", write, {
+    trip_id: TRIP, pet_id: z.string().optional().describe("From get_trip"), name: z.string().optional(), kind: z.enum(PET_KINDS).optional().describe("The default is dog"),
+    bringing: z.array(z.string()).optional().describe('Who\'s bringing it, by name or "me". Needed for a new one. It replaces who\'s there'), weight: WEIGHT.nullable().optional().describe("Only what they've said. The app checks it against each place's limit"), host_should_know: z.string().optional().describe('e.g. "House-trained"'),
+    good: z.boolean().optional().describe("Only for fun: who's a good dog? true: it is"),
+  }, ({ trip_id, pet_id, name, kind, bringing, weight, host_should_know, good }) => {
+    const o = on(trip_id), facts = { name, kind, weight, people: bringing?.map((n) => who(o, n)), note: host_should_know };
+    const sent = Object.fromEntries(Object.entries(facts).filter(([, v]) => v !== undefined));
+    const id = tx(db, () => {
+      const saved = pet_id && !Object.keys(sent).length ? pet_id : savePet(db, o, pet_id ?? null, sent);
+      if (good !== undefined) sayGood(db, o, saved, { good });
+      return saved;
+    });
+    return done("Saved.", { pet_id: id });
+  });
+
+  tool("remove_pet", "Take a pet off the trip", "For a pet that isn't coming anymore. Its people aren't, unless you take them off too. Only the people bringing it and planners can.", destructive, { trip_id: TRIP, pet_id: z.string().describe("From get_trip") }, ({ trip_id, pet_id }) => {
+    removePet(db, on(trip_id), pet_id);
+    return done("Removed.");
+  });
+
   tool("save_car", "Add a car or change one", "A car people are in on the trip, rented or their own. Leave car_id out to add one. Anyone can add one; the driver, whoever added it and planners can change it. Only a planner can make someone else the driver.", write, { trip_id: TRIP, car_id: z.string().optional(), title: z.string().optional().describe('e.g. "The van"'), driver: z.string().nullable().optional().describe('Their name, or "me". null: nobody yet'), seats: z.number().int().min(1).max(60).optional().describe("Counting the driver's. Needed for a new car. Don't guess it"), note: z.string().optional().describe("e.g. where and when it's picked up") }, ({ trip_id, car_id, driver, ...facts }) => {
     const o = on(trip_id);
     const id = saveCar(db, o, car_id ?? null, { ...facts, ...(driver === undefined ? {} : { driver: driver === null ? null : who(o, driver) }) }, new Date(at()));
@@ -770,7 +812,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     return done("Deleted.");
   });
 
-  tool("add_comment", "Add a comment", "Adds a comment from the person you act for, which everyone on the trip can read, to a place to stay (house_id) or to something on the plan or in Ideas (item_id). Only their own words, or words they've agreed to. Someone staying at a house can comment once they've answered all five parts of it in the app.", write, { trip_id: TRIP, house_id: z.string().optional(), item_id: z.string().optional(), text: z.string().describe("Up to 600 characters") }, ({ trip_id, house_id, item_id, text }) => {
+  tool("add_comment", "Add a comment", "Adds a comment from the person you act for, which everyone on the trip can read, to a place to stay (house_id) or to something on the plan or in Ideas (item_id). Only their own words, or words they've agreed to. Someone staying at a house can comment once they've answered every part of it in the app.", write, { trip_id: TRIP, house_id: z.string().optional(), item_id: z.string().optional(), text: z.string().describe("Up to 600 characters") }, ({ trip_id, house_id, item_id, text }) => {
     if (!house_id === !item_id) throw new HttpError(400, "Send house_id or item_id, one of the two.");
     const id = T.comment(db, on(trip_id), { stayId: house_id, itemId: item_id, text }, at());
     return done("Added.", { comment_id: id });
@@ -859,14 +901,16 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     return done("Saved.");
   });
 
-  tool("add_cost", "Add a cost", "Adds something that was paid for, split between the people it was for (evenly, unless amounts says otherwise), money that came back (refund), or one person paying another back (payback). Everyone sees it.", write, { trip_id: TRIP, title: z.string().describe('What it was. "Paid back" for a payback'), amount: AMOUNT, currency: CURRENCY, paid_by: PAID_BY, for: z.array(z.string()).optional().describe("Who it was for, by name, the payer too if it was also for them. Left out, everyone but children and anyone who has gone home already: the answer says who it was split between"), amounts: AMOUNTS.optional(), payback: z.boolean().optional().describe("true: paid_by paid someone back. for is then that one person"), planned_id: z.string().optional().describe("When this pays something on the planned list, its id from get_lists_and_costs: it comes off that list. Only planners can"), more_to_pay: z.boolean().optional().describe("With planned_id. true: this was only part of it, such as a deposit, so what's left stays planned"), house_id: z.string().optional().describe("When this pays for a booked house, all or part of it. What's left of its price stays planned"), refund: z.boolean().optional().describe("true: this money came back, such as a cancelled ferry. paid_by is then who got it, and for is who it's shared between") }, (a) => {
+  tool("add_cost", "Add a cost", "Adds something that was paid for, split between the people it was for (evenly, unless amounts says otherwise), money that came back (refund), or one person paying another back (payback). Everyone sees it.", write, { trip_id: TRIP, title: z.string().describe('What it was. "Paid back" for a payback'), amount: AMOUNT, currency: CURRENCY, paid_by: PAID_BY, for: z.array(z.string()).optional().describe("Who it was for, by name, the payer too if it was also for them. Left out, everyone but children and anyone who has gone home already: the answer says who it was split between"), amounts: AMOUNTS.optional(), payback: z.boolean().optional().describe("true: paid_by paid someone back. for is then that one person"), planned_id: z.string().optional().describe("When this pays something on the planned list, its id from get_lists_and_costs: it comes off that list. Only planners can"), more_to_pay: z.boolean().optional().describe("With planned_id. true: this was only part of it, such as a deposit, so what's left stays planned"), house_id: z.string().optional().describe("When this pays for a booked house, all or part of it. What's left of its price stays planned"), pet_fee: z.boolean().optional().describe("With house_id: this pays the pet fee there, and not its price. for, left out, is then whoever is bringing the pet"), refund: z.boolean().optional().describe("true: this money came back, such as a cancelled ferry. paid_by is then who got it, and for is who it's shared between") }, (a) => {
     const o = on(a.trip_id);
     const t = T.tripView(db, o);
-    const split = a.for ? a.for.map((n) => whoPaid(o, n)) : newSplit(t, o.me.id, dayOn(t)).split;
+    if (a.pet_fee && !a.house_id) throw new HttpError(400, "Say which place the pet fee is for, with house_id.");
+    const bringing = a.pet_fee ? feePayers(t.pets, sleepers(stayOn(t, a.house_id!), t.people)).map((p) => p.id) : [];
+    const split = a.for ? a.for.map((n) => whoPaid(o, n)) : bringing.length ? bringing : newSplit(t, o.me.id, dayOn(t)).split;
     const sign = a.refund ? -1 : 1;
     const id = T.saveCost(db, o, null, {
       title: a.title, cents: sign * toCents(a.amount)!, currency: a.currency, paidBy: whoPaid(o, a.paid_by), split, amounts: signed(typed(o, a.amounts ?? [], split), sign),
-      payback: !!a.payback, planned: a.planned_id, moreToPay: !!a.more_to_pay, stayId: a.house_id,
+      payback: !!a.payback, planned: a.planned_id, moreToPay: !!a.more_to_pay, stayId: a.house_id, petFee: !!a.pet_fee,
     });
     if (!id) return done("That's already marked as paid, so nothing was added.");
     return done("Added.", { cost_id: id, ...(a.payback ? {} : { split_between: split.map(names(t)) }) });

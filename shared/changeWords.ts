@@ -3,11 +3,13 @@ import { usedCurrencies, shares } from "./costs.ts";
 import { addDays, dayKey, dayText, daysBetween, rangeText, timeText, weekdayName, weekdayText } from "./dates.ts";
 import { arrivesWord, isTravel } from "./flights.ts";
 import { amount } from "./off.ts";
+import { names } from "./names.ts";
 import { money } from "./parts.ts";
+import { petCount } from "./pets.ts";
 import { thereOn, yourDay } from "./rules.ts";
 import type { TripView } from "./types.ts";
 import { seatsLeft } from "./travel.ts";
-import { asGuests, asItem, type CarWas, type Change, type ChangeTrip as Trip, type CostWas, dayMoved, fold, type ItemWas, movedPlace, type PurseWas, type RideWas, type StayWas, statesOf, stillSo, type TicketWas, type Told, type What } from "./changes.ts";
+import { asGuests, asItem, type CarWas, type Change, type ChangeTrip as Trip, type CostWas, dayMoved, fold, type ItemWas, movedPlace, type PetWas, type PurseWas, type RideWas, type StayWas, statesOf, stillSo, type TicketWas, type Told, type What } from "./changes.ts";
 
 type One<W extends What> = Extract<Change, { what: W }>;
 
@@ -126,12 +128,20 @@ function ticketWords(c: One<"ticket">, trip: Trip): Words {
 function purseWords(c: One<"purse">, trip: Trip): Words {
   const said = (s: PurseWas) => {
     const all = [...s.people].sort((a, b) => Number(b === trip.me) - Number(a === trip.me)).map((id) => (id === trip.me ? "You" : (nameOf(trip, id) ?? "Someone")));
-    return `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`;
+    return names(all);
   };
   const { before: b, after: a } = c;
   if (!a) return { title: `${said(b!)} don't share money anymore`, lines: [], did: "said so" };
   return { title: `${said(a)} share money now`, lines: b ? [`Before: ${said(b)}`] : [`What ${a.people.includes(trip.me) ? "you" : "they"} owe is added together`], did: "said so" };
 }
+
+function petWords(c: One<"pet">, trip: Trip): Words {
+  const { before: b, after: a } = c, s = (a ?? b)!, name = trip.pets?.find((p) => p.id === c.id)?.name ?? s.name;
+  if (!a) return { title: `${name} isn't coming anymore`, lines: [petLine(b!)], did: `took ${name} off` };
+  const with_ = names([...s.people].sort((x, y) => Number(y === trip.me) - Number(x === trip.me)).map((id) => (id === trip.me ? "you" : (nameOf(trip, id) ?? "someone"))));
+  return { title: `${name} is coming`, lines: [petLine(a), `With ${with_}`], did: `added ${name}` };
+}
+const petLine = ({ kind }: PetWas) => { const what = petCount([{ kind }]); return what[0].toUpperCase() + what.slice(1); };
 
 /** What to call a change, or null for one about somebody who's been deleted. `today` is for who's still in a car. */
 export function wordsOf(c: Change, trip: Trip, today: string): Words | null {
@@ -146,6 +156,7 @@ export function wordsOf(c: Change, trip: Trip, today: string): Words | null {
     case "purse": return purseWords(c, trip);
     case "dates": return datesWords(c);
     case "person": return personWords(c, trip);
+    case "pet": return petWords(c, trip);
   }
 }
 

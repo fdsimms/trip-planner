@@ -54,12 +54,15 @@ const pond = ((await robin("GET", T)) as TripView).stops!.find((x) => x.name ===
 await lee("PATCH", `${T}/people/${l}`, { wants: { ...nature, at: { [pond]: { stairs: "fine" } } } });
 await sam("PATCH", `${T}/people/${s}`, { wants: { ...nature, stairs: "fine", more: "" } });
 
+// Sam and Robin have a dog. The harbor house takes dogs, and nobody has asked the cabin yet.
+await robin("POST", `${T}/pets`, { name: "Biscuit", kind: "dog", people: [r, s], weight: { amount: 45, unit: "lb" }, note: "House-trained, and good with kids" });
+
 const room = (name: string, bed: string, steps: number, shower: string, people: string[], note = "") => ({ name, bed, steps, shower, note, people });
 const stay = async (body: object) => (await robin("POST", `${T}/stays`, body)).made as string;
 const h1 = await stay({
   title: "The harbor house", town: "Gull Cove", booked: true, shown: true, spot: "exact", address: "12 Water Street, Gull Cove", lat: 47.5706, lng: -52.6819, around: "town", neighbors: "next",
   aroundNote: "It's on the main road, with a store across from it. You can see the water from the upstairs windows.", doorSteps: 4, stairsNote: "The stairs inside have a railing on one side.",
-  nearby: [{ what: "Groceries", minutes: 3, how: "walk" }, { what: "The lighthouse", minutes: 12, how: "drive" }, { what: "Whale boats", minutes: 25, how: "drive" }], totalCents: 128000, via: "Airbnb", cancelPolicy: "airbnb-limited", answerBy: from > today ? d(-20) : undefined,
+  nearby: [{ what: "Groceries", minutes: 3, how: "walk" }, { what: "The lighthouse", minutes: 12, how: "drive" }, { what: "Whale boats", minutes: 25, how: "drive" }], totalCents: 128000, via: "Airbnb", cancelPolicy: "airbnb-limited", answerBy: from > today ? d(-20) : undefined, pets: { dog: "yes" }, petFeeCents: 7500, petLimit: { amount: 60, unit: "lb" }, petRules: "One dog, and not left alone in the house.",
   checkIn: d(0), checkOut: d(3), doorCode: "1234", checkInFrom: "16:00", checkOutBy: "10:00", leaveNote: "Leave the keys on the kitchen table.", arriveNote: "Arrive after 4 PM.\nThe Wi-Fi is Harbor, and the password is whale-tail.", confirmation: "HX42K",
   rooms: [room("the front bedroom", "a queen", 13, "shared", [p, l], "The window faces the street."), room("the back bedroom", "a queen", 13, "shared", [r, s]), room("the den", "a sofa bed", 0, "shared", [a, j])],
 });
@@ -73,6 +76,7 @@ await stay({ title: "The red cottage", checkInFrom: "16:00", checkOutBy: "11:00"
 const answers = async (b: typeof robin, h: string, over: Partial<Record<(typeof PARTS)[number], [string, string]>> = {}) => {
   for (const part of PARTS) {
     const key = ((await b("GET", T)) as TripView).stays.find((x) => x.id === h)!.keys[part];
+    if (!key) continue;
     await b("PUT", `${T}/stays/${h}/answers`, { part, key, answer: over[part]?.[0] ?? "works", note: over[part]?.[1] ?? "" });
   }
 };
@@ -107,8 +111,8 @@ await ticket("Fly to Gull Cove", "Seat 14C", pdf("Boarding pass", "Robin", "Seat
 await ticket("Fly to Gull Cove", "Seat 14D", pdf("Boarding pass", "Pat", "Seat 14D", "QX7T2L"), p);
 // An evening where people split up.
 await item(robin, { kind: "do", title: "Hockey game", day: d(1), at: "19:00", until: "21:30", place: "Gull Cove Arena" });
-await item(robin, { kind: "do", title: "Stay home with the dog", day: d(1), at: "19:00", until: "21:30" });
-for (const [title, who] of [["Hockey game", [r, p, l]], ["Stay home with the dog", [s]]] as const) for (const person of who) await robin("PUT", `${T}/items/${await planned(title)}/coming`, { coming: true, person });
+await item(robin, { kind: "do", title: "Stay home with Biscuit", day: d(1), at: "19:00", until: "21:30" });
+for (const [title, who] of [["Hockey game", [r, p, l]], ["Stay home with Biscuit", [s]]] as const) for (const person of who) await robin("PUT", `${T}/items/${await planned(title)}/coming`, { coming: true, person });
 await item(lee, { title: "Hike to the falls", place: "Birch Pond", note: "An easy hour each way." });
 await item(sam, { title: "Kayak on the pond" });
 await item(pat, { kind: "eat", title: "The bakery with the blue door", place: "Gull Cove" });

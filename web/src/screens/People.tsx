@@ -1,4 +1,5 @@
 import { settled } from "../settled.ts";
+import { Pets } from "./Pets.tsx";
 import { useState } from "react";
 import { dayKey, dayText } from "../../../shared/dates.ts";
 import type { Person, Wants } from "../../../shared/types.ts";
@@ -22,7 +23,7 @@ const wantsLines = (w: Wants) => [["Around the place", WANTS_TEXT.around[w.aroun
 
 export function People() {
   const { trip, me, planner, act, say, today } = useTrip();
-  useSawNews(newAbout(trip, "person"));
+  useSawNews(newAbout(trip, "person", "pet"));
   const [reminding, setReminding] = useState<Person | null>(null);
   const [name, setName] = useState("");
   const [open, setOpen] = useState<string | null>(null);
@@ -49,10 +50,9 @@ export function People() {
           );
         })}</ul>
         <Off />
-        {planner && <>
-          <form className="addrow" onSubmit={async (e) => { e.preventDefault(); if (await act("POST", "/people", { name })) setName(""); }}><Field label="Add someone" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Sam" /><Btn type="submit" kind="dark">Add</Btn></form>
-          <section className="stack tight"><h2>One link for a group text</h2><p>Whoever opens it picks their name. Their own link is easier for anyone who isn't used to apps.</p><Btn onClick={() => send(`Here's our ${trip.title} trip. Open this and pick your name: ${location.origin}/#/g/${trip.token}`, say)}>Send the group link</Btn></section>
-        </>}
+        {planner && <form className="addrow" onSubmit={async (e) => { e.preventDefault(); if (await act("POST", "/people", { name })) setName(""); }}><Field label="Add someone" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Sam" /><Btn type="submit" kind="dark">Add</Btn></form>}
+        <Pets />
+        {planner && <section className="stack tight"><h2>One link for a group text</h2><p>Whoever opens it picks their name. Their own link is easier for anyone who isn't used to apps.</p><Btn onClick={() => send(`Here's our ${trip.title} trip. Open this and pick your name: ${location.origin}/#/g/${trip.token}`, say)}>Send the group link</Btn></section>}
       </div>
       {reminding && <RemindSheet person={reminding} link={linkFor(reminding.token!)} onClose={() => setReminding(null)} />}
       {shown && <PersonSheet person={shown} invite={() => invite(shown)} markSent={(sent) => markSent(shown, sent)} onClose={() => setOpen(null)} />}

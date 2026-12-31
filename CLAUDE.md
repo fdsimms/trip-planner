@@ -70,6 +70,10 @@ without asking the owner:
   What isn't known never makes a warning, and nobody waits for a drive: the page asks again (`looking`). A warning's `key` holds everything it was about, so one a planner said is fine
   (`fine`) comes back when that changes: put a new input in its key. Airports come from a list (`server/src/airports.txt`, made by `scripts/airports.mjs`), because Geoapify doesn't
   know their codes. `server/test/warnings.test.ts`.
+- **A pet belongs to the people bringing it, and their days and places are its own** (`shared/pets.ts`): it's never counted as a person, in a cost, a car or a room. Whether it can stay is a part
+  of its own that only they are asked about (`partsFor`), so never write how many parts there are, and the pet fee goes to them alone (`feePayers`; a cost for one has `petFee`). Pets have their own list
+  under the people, and something on the plan can say if one can come, which is only a note and never a warning (the owner's choices, 31 December 2026, over a line in "What it costs", a
+  line under whoever is bringing one, and leaving pets off the plan). A missing answer or weight is said, never guessed. `server/test/pets.test.ts`.
 - **What can be changed with no signal is `canHold`** (`shared/held.ts`), and `withHeld` shows it until it's sent. Add only what can't be wrong by the
   time it arrives, never an answer about a house, and make sending it twice harmless. Getting into a car is held though the seat can go first: the refusal says so (the owner's choice, 29 December 2026). `server/test/held.test.ts` checks both against the server.
 - **A form sends only what was changed on it** (`useOpened`, `web/src/unsaved.ts`, and `changed`, `shared/edits.ts`), because somebody else may have changed the rest since

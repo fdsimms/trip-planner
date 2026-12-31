@@ -235,7 +235,7 @@ export function Banner({ scene = "harbor", children }: { scene?: Scene; /** What
 export const Thumb = ({ scene }: { scene: Scene }) => <svg viewBox="300 40 400 210" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><Land scene={scene} time="day" /></svg>;
 
 /** What a house's surroundings are like, drawn from what the planner said. Shown until there are real pictures, and it says so. */
-export function AroundArt({ around, scene = "harbor" }: { around: StayFacts["around"]; scene?: Scene }) {
+export function AroundArt({ around, scene = "harbor", children }: { around: StayFacts["around"]; scene?: Scene; /** What's in front of the house. */ children?: ReactNode }) {
   const label = { town: "a house in a row on a street", edge: "a house at the edge of a town", alone: "a house on its own", unknown: "a house in fog" }[around];
   const kind = LANDS[scene] ? scene : "harbor";
   const [far, near, open] = ({
@@ -254,6 +254,7 @@ export function AroundArt({ around, scene = "harbor" }: { around: StayFacts["aro
       {around === "alone" && [[24, 90], [58, 66], [92, 78], [296, 74], [332, 98], [368, 70]].map(([x, h]) => <Plant key={x} scene={kind} x={x} y={180} h={h} />)}
       {house(152, 76, around === "town" ? 76 : 70, 3, around === "town" ? 180 : 176)}
       {around === "unknown" && <rect width="390" height="230" fill="#dfe9ec" opacity=".82" />}
+      {children}
     </svg>
   );
 }

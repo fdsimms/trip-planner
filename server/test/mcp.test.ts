@@ -657,7 +657,7 @@ describe("what Claude changes", () => {
     const s = await trip();
     const c = await connect(s, s.robin);
     const { json } = await rpc(s, c.tokens.access_token, "tools/list");
-    expect(json.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(["add_comment", "add_cost", "add_dates", "add_good_to_know", "add_person", "add_picture", "add_planned_cost", "add_to_list", "answer_dates", "ask_dates_again", "ask_question", "change_cost", "change_good_to_know", "change_person", "change_planned_cost", "change_trip", "check_off", "delete_trip", "get_house", "get_lists_and_costs", "get_sent_in", "get_trip", "get_trips", "mark_changes", "pick_dates", "put_person_back", "remove_car", "remove_comment", "remove_cost", "remove_dates", "remove_from_list", "remove_house", "remove_person", "remove_picture", "remove_plan_item", "remove_planned_cost", "remove_question", "remove_sent_in", "remove_stop", "ride_in_car", "save_car", "save_house", "save_plan_item", "save_souvenir", "save_stop", "say_bringing", "say_fine", "say_not_coming", "set_coming", "set_day_note", "set_travel", "set_trip_photo", "set_wants", "settle_question", "share_money", "start_trip", "vote", "whats_changed", "whats_left"]);
+    expect(json.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(["add_comment", "add_cost", "add_dates", "add_good_to_know", "add_person", "add_picture", "add_planned_cost", "add_to_list", "answer_dates", "ask_dates_again", "ask_question", "change_cost", "change_good_to_know", "change_person", "change_planned_cost", "change_trip", "check_off", "delete_trip", "get_house", "get_lists_and_costs", "get_sent_in", "get_trip", "get_trips", "mark_changes", "pick_dates", "put_person_back", "remove_car", "remove_comment", "remove_cost", "remove_dates", "remove_from_list", "remove_house", "remove_person", "remove_pet", "remove_picture", "remove_plan_item", "remove_planned_cost", "remove_question", "remove_sent_in", "remove_stop", "ride_in_car", "save_car", "save_house", "save_pet", "save_plan_item", "save_souvenir", "save_stop", "say_bringing", "say_fine", "say_not_coming", "set_coming", "set_day_note", "set_travel", "set_trip_photo", "set_wants", "settle_question", "share_money", "start_trip", "vote", "whats_changed", "whats_left"]);
   });
 });
 
@@ -812,4 +812,25 @@ describe("tickets, stops, a rough total and places from Claude", () => {
     const s = await trip({ places: async () => [{ name: "Gull Bakery", named: true, address: "5 Main Street", whole: "Gull Bakery, 5 Main Street", town: "Gull Cove", lat: 45, lng: -63 }] }), c = await connect(s, s.pat);
     expect(JSON.parse((await c.tool("find_places", { trip_id: s.id, text: "gull bakery" })).text)).toEqual([{ name: "Gull Bakery", address: "Gull Bakery, 5 Main Street", town: "Gull Cove", mapSpot: { lat: 45, lng: -63 } }]);
   });
+});
+
+it("adds a pet, says where it can stay and takes a pet fee", async () => {
+  const s = await trip(), c = await connect(s, s.robin), { pat, lee } = s.ids;
+  const pet = (await c.tool("save_pet", { trip_id: s.id, name: "Biscuit", bringing: ["Pat", "Lee"], weight: { amount: 45, unit: "lb" }, good: true })).data.pet_id;
+  expect((await c.tool("get_trip", { trip_id: s.id })).data.pets).toEqual([{ id: pet, name: "Biscuit", kind: "dog", bringing: ["Pat", "Lee"], weight: "45 pounds", saidToBeGood: true }]);
+  const rabbit = (await c.tool("save_pet", { trip_id: s.id, name: "Clover", kind: "other", bringing: ["me"] })).data.pet_id;
+  const h = (await c.tool("save_house", { trip_id: s.id, title: "Harbor cottage", shown: true, booked: true, currency: "USD", pet_fee: 75, pet_weight_limit: { amount: 60, unit: "lb" }, pet_rules: "One dog", pets_allowed: [{ pets: "dogs", allowed: "yes" }] })).data;
+  expect(h.notKnownYet).toContain("We don't know if Clover is allowed");
+  await c.tool("save_house", { trip_id: s.id, house_id: h.id, pets_allowed: [{ pets: "Clover", allowed: "no" }] });
+  expect((await c.tool("get_house", { trip_id: s.id, house_id: h.id })).data).toMatchObject({ petsAllowed: { dogs: "yes", Clover: "no" }, petFee: 75, petWeightLimit: "60 pounds", petRules: "One dog", petsStayingThere: ["Biscuit", "Clover"] });
+  expect((await c.tool("save_house", { trip_id: s.id, house_id: h.id, pets_allowed: [{ pets: "Rex", allowed: "no" }] })).text).toContain("No pet on this trip is called Rex");
+  expect((await c.tool("whats_left", { trip_id: s.id, today: "2027-06-01" })).data.bookingsToCheck).toContain("Clover can't stay at Harbor cottage. Clover isn't allowed.");
+  await c.tool("remove_pet", { trip_id: s.id, pet_id: rabbit });
+  expect((await c.tool("get_lists_and_costs", { trip_id: s.id })).data.planned).toEqual([{ title: "Pet fee at Harbor cottage", amount: 75, currency: "USD", for: ["Pat", "Lee"], petFee: true, houseId: h.id }]);
+  expect((await c.tool("add_cost", { trip_id: s.id, title: "Pet fee", amount: 75, currency: "USD", paid_by: "Pat", pet_fee: true })).error).toBe(true);
+  await c.tool("add_cost", { trip_id: s.id, title: "Pet fee", amount: 75, currency: "USD", paid_by: "Pat", pet_fee: true, house_id: h.id });
+  expect((await s.view(s.robin)).costs[0]).toMatchObject({ split: [pat, lee], petFee: true, stayId: h.id });
+  const saved = await c.tool("save_plan_item", { trip_id: s.id, items: [{ title: "Whale boat", day: "2027-07-11", pets_can_come: [{ pet: "Biscuit", can: "no" }] }] });
+  expect(saved.error).toBe(false);
+  expect((await s.view(s.robin)).items[0].pets).toEqual({ [pet]: "no" });
 });
