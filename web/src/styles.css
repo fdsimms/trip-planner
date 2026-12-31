@@ -3,7 +3,7 @@
 :root {
   color-scheme: light dark;
   --ground: #fff; --ink: #13262d; --soft: #48606a; --line: #d5dee1; --gray: #eef3f4; --sea: #0d5566; --on-sea: #fff; --sun: #f5bd1f; --on-sun: #13262d;
-  --flag: #fdf0c8; --flag-line: #e3b93a; --good: #e2f0f2; --bad: #b02f20; --on-bad: #fff;
+  --flag: #fdf0c8; --flag-line: #e3b93a; --good: #e2f0f2; --bad: #b02f20; --on-bad: #fff; --dot: #c23b2a;
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s6: 24px; --s8: 32px;
   --small: .9rem; --big: 1.25rem; --title: 1.75rem; --r: 12px; --box: 18px; --head: "Bricolage Grotesque", "Atkinson Hyperlegible", system-ui, sans-serif; --navy: #13262d; --pill: 99px;
 }
@@ -78,7 +78,7 @@ section > h2 { margin-bottom: var(--s2); } section > h2 + p { margin-bottom: var
 .tabs strong { display: none; }
 .tabs a { flex: 1; min-width: 0; min-height: 56px; display: grid; justify-items: center; align-content: center; gap: 2px; font-size: min(.8rem, 17px); color: var(--soft); text-decoration: none; }
 .tabs a[aria-current] { color: var(--ink); font-weight: 700; }
-.tabicon { position: relative; padding: 3px var(--s4); border-radius: var(--pill); } .tabs a[aria-current] .tabicon { background: var(--sun); color: var(--on-sun); } .tabicon i { position: absolute; top: -2px; right: -5px; width: 12px; height: 12px; border-radius: 50%; background: #c23b2a; border: 2px solid var(--ground); }
+.tabicon { position: relative; padding: 3px var(--s4); border-radius: var(--pill); } .tabs a[aria-current] .tabicon { background: var(--sun); color: var(--on-sun); } .tabicon i { position: absolute; top: -2px; right: -5px; width: 12px; height: 12px; border-radius: 50%; background: var(--dot); border: 2px solid var(--ground); }
 @media (min-width: 760px) {
   .page { padding-bottom: 80px; }
   body:has(.tabs) { padding-top: 64px; }
@@ -198,6 +198,8 @@ li.line > .grow:has(+ .round:last-child) { min-width: 0; }
 .call.calm { background: var(--good); color: var(--ink); } .call.calm .btn.dark { background: var(--ink); color: var(--ground); }
 .nothing { display: grid; gap: var(--s3); justify-items: start; max-width: 480px; }
 .tag { flex: none; font-size: var(--small); font-weight: 700; padding: 2px 10px; border-radius: 99px; background: var(--gray); justify-self: start; } .tag.works { background: var(--good); } .tag.next { display: inline-block; background: var(--sun); color: var(--on-sun); } .tag.unsure, .tag.no, .tag.you { background: var(--flag); }
+/* The tab's dot again, so the two are seen as one thing (the owner's choice, 31 December 2026, over the words alone). */
+.tag.you::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; background: var(--dot); }
 
 /* Days */
 .days { display: grid; gap: var(--s8) var(--s8); grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr)); }
