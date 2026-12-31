@@ -40,7 +40,7 @@ import { needsRates, shownIn, totalIn } from "../../shared/total.ts";
 import { isPdf, ticketsOn } from "../../shared/tickets.ts";
 import type { Found } from "../../shared/places.ts";
 import { keepFiles } from "./tickets.ts";
-import { ANSWERS, isIdea, leftOut, openNights, planProblems, share, sleepers, stayProblems, hasPlan, needsBooking } from "../../shared/rules.ts";
+import { ANSWERS, doubleBooked, isIdea, leftOut, openNights, planProblems, share, sleepers, stayProblems, hasPlan, needsBooking } from "../../shared/rules.ts";
 import { activityOf } from "../../shared/activities.ts";
 import { CURRENCIES, HOWS, WAYS, ACTIVITIES, ITEM_KINDS, STATUSES, PARTS, PHOTO_KINDS, SCENES, type Item, type Person, type Stay, type TripView, USES_APP } from "../../shared/types.ts";
 import type { Comment } from "../../shared/types.ts";
@@ -173,14 +173,14 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
   const ticketNames = (t: TripView, on: { itemId: string } | { stayId: string }) => ticketsOn(t, on).map((x) => `${x.title} (for ${x.personId ? names(t)(x.personId) : "everyone"})`);
   const planItem = (t: TripView, i: Item) => {
     const n = names(t);
-    return trim({ id: i.id, kind: i.kind, icon: i.kind === "do" ? activityOf(i) : null, title: i.title, day: i.day, lastDay: i.lastDay, draftDay: i.draftDay, at: i.at, until: i.until, from: i.from, to: i.to, airline: i.airline, flightNumber: i.flightNumber, landsDaysLater: i.daysLater || null, place: i.place, note: i.note, url: i.url, confirmation: i.confirmation, driveMinutes: i.driveMinutes, status: i.status === "firm" ? null : i.status, stillToBook: needsBooking(i) || null, bookBy: i.bookBy, bookingIt: i.booker && n(i.booker), saidTheyreIn: i.in.map(n), saidNotForThem: i.out.map(n), tickets: ticketNames(t, { itemId: i.id }), comments: i.talk.comments?.map((c) => said(t, c)) });
+    return trim({ id: i.id, kind: i.kind, icon: i.kind === "do" ? activityOf(i) : null, title: i.title, day: i.day, lastDay: i.lastDay, draftDay: i.draftDay, at: i.at, until: i.until, from: i.from, to: i.to, airline: i.airline, flightNumber: i.flightNumber, landsDaysLater: i.daysLater || null, place: i.place, note: i.note, url: i.url, confirmation: i.confirmation, driveMinutes: i.driveMinutes, status: i.status === "firm" ? null : i.status, stillToBook: needsBooking(i) || null, bookBy: i.bookBy, bookingIt: i.booker && n(i.booker), saidTheyreIn: i.in.map(n), saidNotForThem: i.out.map(n), youreAlsoInForThen: doubleBooked(t.items, t.me, i).map((o) => o.title), tickets: ticketNames(t, { itemId: i.id }), comments: i.talk.comments?.map((c) => said(t, c)) });
   };
   /** What nobody knows about a house yet, in the app's own words. */
   const unknowns = (t: TripView, s: Stay) => PARTS.flatMap((p) => partText(p, s, s.rooms.find((r) => r.people.includes(t.me)) ?? null, null, share(s, t.people, t.me)).flags).filter((f) => f.kind === "unknown").map((f) => f.title);
 
   tool("get_trips", "Trips", "The trips you can see, with their ids and dates, and who you are on each. Start here.", read, {}, () => json({ trips: T.tripsAs(db, keyHash).map(({ name, people, ...t }) => ({ ...t, youAre: name, people: people?.map((p) => p.name) })) }));
 
-  tool("get_trip", "Read a trip", "The dates, who's coming, the houses, the plan day by day, ideas nobody has put on a day, how people are getting there and home, the legs between the stops with what is on the plan for each (an empty one has nothing added yet), the cars, open questions and the good-to-know notes. get_house has everything about one house, and get_lists_and_costs the lists and money. Everyone on the trip sees the plan and the ideas. saidTheyreIn and saidNotForThem are who has answered about each (set_coming). Anyone in neither hasn't said, and can still see it. hasOpenedIt: false means they haven't seen the trip yet. A trip with no dates can have a draft, by day number: Day 1 becomes the first day of whatever dates are picked.", read, { trip_id: TRIP }, ({ trip_id }) => {
+  tool("get_trip", "Read a trip", "The dates, who's coming, the houses, the plan day by day, ideas nobody has put on a day, how people are getting there and home, the legs between the stops with what is on the plan for each (an empty one has nothing added yet), the cars, open questions and the good-to-know notes. get_house has everything about one house, and get_lists_and_costs the lists and money. Everyone on the trip sees the plan and the ideas. saidTheyreIn and saidNotForThem are who has answered about each (set_coming). youreAlsoInForThen is what else the person you act for is in for at the same time. Anyone in neither hasn't said, and can still see it. hasOpenedIt: false means they haven't seen the trip yet. A trip with no dates can have a draft, by day number: Day 1 becomes the first day of whatever dates are picked.", read, { trip_id: TRIP }, ({ trip_id }) => {
     const t = see(trip_id);
     const n = names(t);
     const me = t.people.find((p) => p.id === t.me)!;
@@ -494,7 +494,10 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
   tool("set_coming", "Say who's in", "Says whether someone is in for something on the plan or in the ideas. Things at the same time with different people in them are how a group splits up. For the person you act for, or, if they're a planner, for someone else who has told them. Never guess it.", write, { trip_id: TRIP, item_id: z.string(), coming: z.boolean().nullable().describe("true: in. false: not for them. null: hasn't said"), person: z.string().optional().describe('Their name. Left out, the person you act for') }, ({ trip_id, item_id, coming, person }) => {
     const o = on(trip_id);
     T.setComing(db, o, item_id, { coming, ...(person === undefined ? {} : { person: who(o, person) }) });
-    return done("Saved.");
+    // Only their own: a planner saying it for somebody else isn't told about that person's day.
+    const t = T.tripView(db, o), item = t.items.find((i) => i.id === item_id)!;
+    const clash = person === undefined && coming ? doubleBooked(t.items, t.me, item).map((i) => i.title) : [];
+    return done("Saved.", clash.length ? { youreAlsoInForThen: clash } : undefined);
   });
 
   tool("ask_question", "Ask everyone a question", "Asks everyone to pick one of two to six choices. Only planners can. The person you act for can answer with vote.", write, { trip_id: TRIP, title: z.string().describe("The question"), options: z.array(z.string()).min(2).max(6), answer_by: DAY.optional() }, ({ trip_id, title, options, answer_by }) => {

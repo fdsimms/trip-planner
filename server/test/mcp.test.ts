@@ -661,6 +661,16 @@ describe("what Claude changes", () => {
   });
 });
 
+it("says when someone is in for two things at the same time, to that person", async () => {
+  const s = await trip(), trip_id = s.id, c = await connect(s, s.robin);
+  const added = await c.tool("save_plan_item", { trip_id, items: [{ title: "Walk", day: "2027-07-11", at: "14:00" }, { title: "Kayak", day: "2027-07-11", at: "14:30" }] });
+  const [walk, kayak] = (await s.view(s.robin)).items;
+  expect(added.error).toBe(false);
+  expect((await c.tool("set_coming", { trip_id, item_id: walk.id, coming: true })).text).toBe("Saved.");
+  expect((await c.tool("set_coming", { trip_id, item_id: kayak.id, coming: true })).text).toContain('"youreAlsoInForThen":["Walk"]');
+  expect((await c.tool("get_trip", { trip_id })).text).toContain('"youreAlsoInForThen":["Kayak"]');
+});
+
 it("says what others changed, and what it changes itself is written down too", async () => {
   const s = await trip(), trip_id = s.id, later = () => { s.clock.now = new Date(s.clock.now.getTime() + 60_000); };
   const [c, pats] = [await connect(s, s.robin), await connect(s, s.pat)];

@@ -312,6 +312,8 @@ dl > div { display: flex; justify-content: space-between; gap: var(--s3); paddin
   .paper { border: 0; padding: 0; max-width: none; display: block; } .paper > * + * { margin-top: var(--s4); }
 }
 .rows .tag { display: inline-block; margin-top: var(--s1); } .message textarea { min-height: 13rem; }
+/* A label with a name in it can run to several lines, where a pill turns into a blob. */
+.tag.long { border-radius: var(--r); }
 .plain { padding-left: 1.4em; display: grid; gap: var(--s2); } ul.plain { list-style: disc; } ol.plain { list-style: decimal; } .address { overflow-wrap: anywhere; font-weight: 700; }
 
 /* Something sent in by email: who sent it, each thing read from it, then what was sent. */

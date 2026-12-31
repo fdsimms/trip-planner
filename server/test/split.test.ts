@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aboardDuring, notPicked, planProblems, sameTime, yourDay } from "../../shared/rules.ts";
+import { aboardDuring, doubleBooked, notPicked, planProblems, sameTime, yourDay } from "../../shared/rules.ts";
 import { withHeld } from "../../shared/held.ts";
 import type { Away, Item } from "../../shared/types.ts";
 import { trip, guest } from "./helpers.ts";
@@ -24,6 +24,14 @@ describe("splitting up", () => {
     // Lee hasn't said, so both are still theirs to choose from.
     expect(titles(yourDay(day, guest("lee"), people).mine)).toEqual(["Breakfast", "Hockey", "Dog"]);
     expect(titles(yourDay([item("Museum", null, [], ["lee"])], guest("lee"), people).others)).toEqual(["Museum"]);
+  });
+  it("says what someone is in for twice at one time", () => {
+    const day = [item("Walk", "14:00", ["robin"]), item("Kayak", "14:30", ["robin", "pat"]), item("Fish", "18:30", ["robin"]), { ...item("Fly", "14:00", ["robin"]), kind: "flight" as const }];
+    expect(titles(doubleBooked(day, "robin", day[0]))).toEqual(["Kayak"]);
+    expect(titles(doubleBooked(day, "robin", day[1]))).toEqual(["Walk"]);
+    expect(doubleBooked(day, "pat", day[1])).toEqual([]);
+    expect(doubleBooked(day, "lee", day[0])).toEqual([]);
+    expect(doubleBooked(day, "robin", day[3])).toEqual([]);
   });
   it("says who hasn't picked, only where there's a choice", () => {
     expect(notPicked([item("Breakfast", "09:00")], people)).toEqual([]);

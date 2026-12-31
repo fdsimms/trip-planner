@@ -14,7 +14,7 @@ import { STATUSES, STATUS_NAMES, WAYS, type Item, type ItemKind, type Status, ty
 import { dayRoute, isMapLink, placeFrom, pointOf } from "../../../shared/maps.ts";
 import { MoveDay } from "../MoveDay.tsx";
 import { addDays, daysBetween, weekdayText, dayText, zoneCity } from "../../../shared/dates.ts";
-import { aboardDuring, awayFor, isIdea, isSkipped, needsBooking, notPicked, stayOn, yourDay, sleepsOn, thereOn, sleepers, landingsOn, continuingOn, nowhereToSleep, spanText } from "../../../shared/rules.ts";
+import { aboardDuring, awayFor, doubleBooked, isIdea, isSkipped, needsBooking, notPicked, stayOn, yourDay, sleepsOn, thereOn, sleepers, landingsOn, continuingOn, nowhereToSleep, spanText } from "../../../shared/rules.ts";
 import { arrivesWord, duringText, endsAfter, isTravel } from "../../../shared/flights.ts";
 import { FlightLines } from "../Flight.tsx";
 import { directions, driveText, mapOf, names, nameOf, site, timeText, useTrip } from "../ctx.ts";
@@ -125,10 +125,10 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now,
         {away && <li className="line soft">{away}</li>}
         {rows.map((e) => {
           const state = e.next ? "next" : e.done ? "gone" : "";
-          if (e.kind === "item") { const i = e.item, aboard = aboardDuring(items, me, trip.people, i); return (
+          if (e.kind === "item") { const i = e.item, aboard = aboardDuring(items, me, trip.people, i), clash = doubleBooked(items, me.id, i); return (
           <li key={i.id} className={state}><button type="button" className={`line ${i.status}`} onClick={() => setOpen(i.id)}>
             <span className={`dot ${i.kind}`}><Icon name={iconOf(i)} size={20} /></span>
-            <span className="grow"><b>{i.title}</b><FlightLines item={i} />{i.lastDay && <span className="soft">{spanText(i, day)}</span>}{i.place && <span className="soft">{i.place}</span>}{onNow && wasText(trip.changes, i.id) && <span className="tag no">{wasText(trip.changes, i.id)}</span>}<StatusTag item={i} />{aboard && <span className="tag no">{duringText(aboard.kind)}</span>}{e.next && <span className="tag next">Next</span>}{needsBooking(i) && <span className="tag no">{bookText(i, today)}</span>}{needsBooking(i) && i.booker && <span className="soft"><Booker item={i} /></span>}</span>
+            <span className="grow"><b>{i.title}</b><FlightLines item={i} />{i.lastDay && <span className="soft">{spanText(i, day)}</span>}{i.place && <span className="soft">{i.place}</span>}{onNow && wasText(trip.changes, i.id) && <span className="tag no">{wasText(trip.changes, i.id)}</span>}<StatusTag item={i} />{aboard && <span className="tag no">{duringText(aboard.kind)}</span>}{clash.length > 0 && <span className="tag no long">Same time as {names(clash.map((o) => o.title))}</span>}{e.next && <span className="tag next">Next</span>}{needsBooking(i) && <span className="tag no">{bookText(i, today)}</span>}{needsBooking(i) && i.booker && <span className="soft"><Booker item={i} /></span>}</span>
             {i.at && <time>{timeText(i.at)}</time>}
           </button>{now && !e.done && <OpenTicket itemId={i.id} />}</li>
           ); }
@@ -224,6 +224,7 @@ export function Coming({ item }: { item: Item }) {
   return (
     <div className="stack tight">
       <div className="choice"><button type="button" aria-pressed={mine === true} onClick={() => say(true)}>I'm in</button><button type="button" aria-pressed={mine === false} onClick={() => say(false)}>Not for me</button></div>
+      {doubleBooked(trip.items, me.id, item).map((o) => <div key={o.id} className="note off"><p>You're also in for <b>{o.title}</b>, which starts at {timeText(o.at!)}.</p><Btn kind="small" onClick={() => act("PUT", `/items/${o.id}/coming`, { coming: false })}>Take me off {o.title}</Btn></div>)}
       {item.in.length > 0 && (item.in.length === trip.people.length ? <p className="soft">In: everyone</p> : <div className="soft whos"><span>In:</span>{item.in.map((p) => <Who key={p} id={p} />)}</div>)}
     </div>
   );

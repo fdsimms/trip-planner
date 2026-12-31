@@ -47,7 +47,8 @@ Everyone else opens a link: no password, nothing to install, and an email addres
 - **Travel** is its own tab, in the order it happens: getting there, each move between stops, going home, then the cars and drives. Each flight, train, bus, boat and car (with company, number, from, to and the day it arrives) is there once, with who's on it and who hasn't said. You say your own, and a planner can say anyone's. Until someone says, a flight, train, bus or boat on the plan that arrives on their first day, or leaves on their last, fills it in. Cars and arrivals are on the printed plan, and your own are in your calendar file.
 - **Ideas**, under Days, come from anyone, and people say which ones they're in for. A link pasted from Google or Apple Maps fills in the name and the place when it has them. A planner puts them on a day.
 - **Splitting up** is two things on the plan at the same time with different people in them. Each person's day shows their own in full and the others' as one
-  line, and so does their calendar file. A planner can pick for someone else, and sees who hasn't picked.
+  line, and so does their calendar file. A planner can pick for someone else, and sees who hasn't picked. Someone who's in for two things
+  at the same time can still be, and their own day says so.
 - **Deleting a trip** is at the bottom of the sheet where a planner changes its name and dates. It takes everything on it, for everyone, and there is no
   getting it back.
 - **Still to book**, on a planner's Home, is whatever on the plan or in Ideas isn't booked yet, soonest first. Each one has a name button: a planner picks who among the planners is booking it, or "Nobody yet".
