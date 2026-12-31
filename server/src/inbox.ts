@@ -8,6 +8,7 @@ import { type DB, newId, tx } from "./db.ts";
 import { HttpError } from "./errors.ts";
 import type { Me } from "./trips.ts";
 import { isDay } from "../../shared/dates.ts";
+import { mapNumber } from "../../shared/calling.ts";
 import { CURRENCIES, ITEM_KINDS } from "../../shared/types.ts";
 import { isTravel, MOST_DAYS_LATER } from "../../shared/flights.ts";
 import type { Draft, SentIn } from "../../shared/sent.ts";
@@ -33,8 +34,8 @@ export interface About { title: string; startsOn: string | null; endsOn: string 
 
 /** What a reader makes of an email, before it's checked. `people` are names. */
 export interface Read {
-  plan: { kind: string; title: string; day: string | null; starts: string | null; ends: string | null; from?: string | null; to?: string | null; airline?: string | null; flightNumber?: string | null; landsDaysLater?: number | null; lastDay?: string | null; where: string | null; note: string | null; link: string | null; confirmation: string | null; people: string[] }[];
-  places: { title: string; town: string | null; address: string | null; link: string | null; bookedOn: string | null; firstNight: string | null; leaveDay: string | null; total: number | null; currency: string | null; confirmation: string | null; lastFreeCancel: string | null; arrival: string | null; doorCode: string | null; isBooked: boolean }[];
+  plan: { kind: string; title: string; day: string | null; starts: string | null; ends: string | null; from?: string | null; to?: string | null; airline?: string | null; flightNumber?: string | null; landsDaysLater?: number | null; lastDay?: string | null; where: string | null; note: string | null; link: string | null; confirmation: string | null; phone?: string | null; people: string[] }[];
+  places: { title: string; town: string | null; address: string | null; link: string | null; bookedOn: string | null; firstNight: string | null; leaveDay: string | null; total: number | null; currency: string | null; confirmation: string | null; phone?: string | null; lastFreeCancel: string | null; arrival: string | null; doorCode: string | null; isBooked: boolean }[];
 }
 
 export interface Inbox {
@@ -95,7 +96,7 @@ export function draftsFrom(read: Read, people: { id: string; name: string }[]): 
     const day = dayOr(p.day), last = dayOr(p.lastDay);
     const lastDay = !isTravel(kind) && day && last && last > day ? last : null;
     return [{ id: newId(), what: "plan", ...flight, ...(lastDay ? { lastDay } : {}), kind, title, day, at, until: at ? timeOr(p.ends) : null,
-      place: words(p.where, 200), note: words(p.note, 600), url: webOr(p.link), confirmation: words(p.confirmation, 60),
+      place: words(p.where, 200), note: words(p.note, 600), url: webOr(p.link), confirmation: words(p.confirmation, 60), phone: mapNumber(p.phone),
       people: people.filter((x) => p.people.some((n) => n.trim().toLowerCase() === x.name.toLowerCase())).map((x) => x.id) }];
   });
   const places = read.places.slice(0, 4).map((s): Draft => {
@@ -104,7 +105,7 @@ export function draftsFrom(read: Read, people: { id: string; name: string }[]): 
       checkIn, checkOut: out && (!checkIn || out > checkIn) ? out : null,
       totalCents: typeof s.total === "number" && s.total > 0 && s.total <= 1_000_000 ? Math.round(s.total * 100) : null,
       currency: CURRENCIES.find((c) => c === s.currency) ?? null,
-      confirmation: words(s.confirmation, 60), cancelBy: dayOr(s.lastFreeCancel), arriveNote: words(s.arrival, 600), doorCode: words(s.doorCode, 40), booked: s.isBooked === true };
+      confirmation: words(s.confirmation, 60), phone: mapNumber(s.phone), cancelBy: dayOr(s.lastFreeCancel), arriveNote: words(s.arrival, 600), doorCode: words(s.doorCode, 40), booked: s.isBooked === true };
   });
   return [...places, ...plan];
 }

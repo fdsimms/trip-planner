@@ -96,6 +96,8 @@ export interface StayFacts {
   /** What to do on the way out: where the keys go, the trash. */
   leaveNote: string;
   confirmation: string;
+  /** The hotel's number or the host's, or "". A copy kept on a phone from before doesn't have it. */
+  phone?: string;
   checkIn: string | null;
   checkOut: string | null;
   answerBy: string | null;
@@ -199,6 +201,10 @@ export interface Person extends Away {
   purse?: string | null;
   /** How to pay them back, for everyone on the trip. A copy kept on a phone from before doesn't have it. */
   pay?: PayWays;
+  /** Their phone number, for everyone on the trip, or "" without one. A copy kept on a phone from before doesn't have it. */
+  phone?: string;
+  /** The planner who put it in for them, and when. Null once it's their own. Only they and the planners are sent it. */
+  phoneBy?: PhoneBy | null;
   /** Only the planner is sent anyone else's. */
   wants: Wants | null;
   /** The planner who said it for them. Null when they did it themselves. */
@@ -296,6 +302,8 @@ export interface Item {
   note: string;
   url: string;
   confirmation: string;
+  /** Its phone number, or "". A copy kept on a phone from before doesn't have it. */
+  phone?: string;
   driveMinutes: number | null;
   /** Only a flight has these four: where it's from and to, and who flies it. A taxi or rideshare has where it goes in `to`, such as "the airport", and which one it is in
    *  `airline`, such as "Uber". */
@@ -326,6 +334,8 @@ export interface Item {
   /** Only for a taxi or rideshare, once it's known: the exact spot it goes to, and what that's called, for an app that can be told. */
   drop?: Drop;
 }
+/** `by` is null once that planner isn't on the trip at all. */
+export interface PhoneBy { by: string | null; at: string }
 export interface Drop { lat: number; lng: number; name: string }
 
 /** A taxi company, a driver or an app that somebody on the trip added for everyone. */

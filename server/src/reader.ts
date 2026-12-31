@@ -24,6 +24,7 @@ const SCHEMA = z.object({
     note: text.describe("Anything else someone needs on the day, such as the terminal or what to bring"),
     link: text,
     confirmation: text,
+    phone: text.describe("The phone number of the place itself, to call on the day. Never a booking site's, or the number of someone on the trip"),
     people: z.array(z.string()).describe("Which people on the trip are named as going"),
   })).describe("Flights, trains, buses, boats, car rentals, drives, meals and things to do. Each leg of a journey is its own"),
   places: z.array(z.object({
@@ -37,6 +38,7 @@ const SCHEMA = z.object({
     total: z.number().nullable().describe("The whole price, in the currency's main unit"),
     currency: z.enum(CURRENCIES).nullable(),
     confirmation: text,
+    phone: text.describe("The phone number of the hotel or the host. Never a booking site's, or the number of someone on the trip"),
     lastFreeCancel: text.describe("YYYY-MM-DD, the last day to cancel and get everything back"),
     arrival: text.describe("Check-in time, Wi-Fi and the like"),
     doorCode: text,

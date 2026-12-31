@@ -15,6 +15,8 @@ export interface PlanDraft {
   note: string;
   url: string;
   confirmation: string;
+  /** What was read before there were phone numbers has none. */
+  phone?: string;
   /** A flight's own details. What was read before flights had them has none. */
   from?: string;
   to?: string;
@@ -40,6 +42,7 @@ export interface StayDraft {
   totalCents: number | null;
   currency: Currency | null;
   confirmation: string;
+  phone?: string;
   cancelBy: string | null;
   arriveNote: string;
   doorCode: string;

@@ -9,7 +9,7 @@ import { type Mail, resend } from "./mail.ts";
 import { APP_NAME } from "../../shared/app.ts";
 import { resendInbox } from "./resendInbox.ts";
 import { claudeReader } from "./reader.ts";
-import { geoapify } from "./places.ts";
+import { geoapify, geoapifyNumber } from "./places.ts";
 import { geoapifyMaps, looker } from "./drives.ts";
 import { frankfurter } from "./lookups.ts";
 import { Apple } from "./apple.ts";
@@ -36,7 +36,7 @@ const apple = env.APPLE_KEY && env.APPLE_KEY_ID ? new Apple(env.APPLE_KEY, env.A
 // Apple doesn't take any from a site that isn't https, which only one on a computer of your own isn't.
 const push = pushSender(ownKeys(db), url.startsWith("https:") ? url : "mailto:nobody@example.com", apple);
 const maps = env.GEOAPIFY_KEY ? geoapifyMaps(env.GEOAPIFY_KEY) : undefined;
-const app = createApp(db, { starters, url, send, secureCookies: online, now, inbox, places: env.GEOAPIFY_KEY ? geoapify(env.GEOAPIFY_KEY) : undefined, maps, rates: frankfurter, push });
+const app = createApp(db, { starters, url, send, secureCookies: online, now, inbox, places: env.GEOAPIFY_KEY ? geoapify(env.GEOAPIFY_KEY) : undefined, numbers: env.GEOAPIFY_KEY ? geoapifyNumber(env.GEOAPIFY_KEY) : undefined, maps, rates: frankfurter, push });
 app.use("*", async (c, next) => {
   await next();
   // The page itself is checked each time, so a new version arrives. Its files have a hash in their names.

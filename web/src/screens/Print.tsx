@@ -34,6 +34,8 @@ export function Print({ what }: { what?: string }) {
   const [short, setShort] = useState(false);
   // The owner's choice, 29 December 2026: asked for each time and off until ticked, over always or never printing them.
   const [codes, setCodes] = useState(false);
+  // People's own numbers, the same way (the owner's choice, 31 December 2026). A hotel's and a restaurant's are always printed.
+  const [people, setPeople] = useState(false), withNumber = trip.people.filter((p) => p.phone && p !== who);
   // Without dates it's the draft that gets printed, by day number.
   const draft = !lists && !trip.startsOn;
   const back = `#/t/${trip.id}/${lists ? "packing" : who !== me ? "people" : draft ? "draft" : "days"}`;
@@ -46,11 +48,12 @@ export function Print({ what }: { what?: string }) {
         {!lists && planner && trip.people.length > 1 && <label className="field"><span className="label">Whose plan?</span><select value={who.id} onChange={(e) => leaveTo(`#/t/${trip.id}/print/${e.target.value}`)}>{trip.people.map((p) => <option key={p.id} value={p.id}>{p.id === me.id ? "Mine" : p.name}</option>)}</select></label>}
         {!lists && <Choice value={short ? "short" : "full"} options={[["full", "Full"], ["short", "Short"]]} onChange={(v) => setShort(v === "short")} />}
         {!lists && !short && <label className="tick"><input type="checkbox" checked={codes} onChange={(e) => setCodes(e.target.checked)} /><span>{draft ? "Include confirmation numbers" : <>Include door codes, arrival notes and confirmation numbers<span className="soft block">Arrival notes can have Wi-Fi passwords.</span></>}</span></label>}
+        {!lists && !short && withNumber.length > 0 && <label className="tick"><input type="checkbox" checked={people} onChange={(e) => setPeople(e.target.checked)} /><span>Include people's phone numbers</span></label>}
         <Choice label="Text size" value={large ? "large" : "regular"} options={[["regular", "Regular"], ["large", "Large"]]} onChange={(v) => setLarge(v === "large")} />
         {!lists && who !== me && <Field label="Who can they call?" optional maxLength={80} value={call} onChange={(e) => { setCall(e.target.value); keepCall(trip.id, e.target.value); }} placeholder="e.g. Sam, 555-0100" hint="Printed at the top. It's only kept on this device." />}
         <Btn kind="main" onClick={print}>Print</Btn>
       </div>
-      <article className={`paper narrow ${large ? "large" : ""}`}>{lists ? <Lists /> : <Plan who={who} short={short} codes={codes && !short} call={who !== me ? call.trim() : ""} />}</article>
+      <article className={`paper narrow ${large ? "large" : ""}`}>{lists ? <Lists /> : <Plan who={who} short={short} codes={codes && !short} numbers={people && !short ? withNumber : []} call={who !== me ? call.trim() : ""} />}</article>
     </>
   );
 }
@@ -86,7 +89,7 @@ function theirWay(trip: TripView, who: Person, way: Travel["way"], day: string) 
   return w && { at: w.at, row: <Row key={way} time={w.at ? timeText(w.at) : ""} icon="travel" name={w.title}><span className="block">{w.how}</span>{w.note && <span className="block">{w.note}</span>}</Row> };
 }
 
-function Plan({ who, short, codes, call }: { who: Person; short: boolean; codes: boolean; call: string }) {
+function Plan({ who, short, codes, numbers, call }: { who: Person; short: boolean; codes: boolean; numbers: Person[]; call: string }) {
   const { trip: all, me: reader, there } = useTrip();
   // Somebody else's says what they'd see in the app, so a place only planners see isn't on it.
   const trip = who === reader ? all : { ...all, stays: all.stays.filter((s) => s.shown) }, me = who;
@@ -101,6 +104,7 @@ function Plan({ who, short, codes, call }: { who: Person; short: boolean; codes:
       {!short && <>
         {isTravel(i.kind) ? <FlightLines item={i} block /> : i.until && !i.lastDay && <span className="block">Until {timeText(i.until)}{endsAfter(i) ? " the next day" : ""}</span>}
         {i.place && <span className="block">{i.place}</span>}
+        {i.phone && <span className="block">Phone: {i.phone}</span>}
         {petsOn(i, trip.pets).map((x) => <span key={x.pet.id} className="block">{canComeText(x)}</span>)}
         {!!i.driveMinutes && <span className="block">{driveText(i.driveMinutes)} of driving</span>}
         {i.note && <span className="block pre">{i.note}</span>}
@@ -156,6 +160,7 @@ function Plan({ who, short, codes, call }: { who: Person; short: boolean; codes:
             {arriving && room && <span className="block"><b>Your room: {room.name}</b></span>}
             {!short && arriving && <>
               {(tonight.address || tonight.town) && <span className="block">{tonight.address || tonight.town}</span>}
+              {tonight.phone && <span className="block">Phone: {tonight.phone}</span>}
               {tonight.checkInFrom && <span className="block">Check in from {timeText(tonight.checkInFrom)}</span>}
               {codes && tonight.doorCode && <span className="block">Door code: {tonight.doorCode}</span>}
               {codes && tonight.arriveNote && <span className="block pre">{tonight.arriveNote}</span>}
@@ -176,6 +181,7 @@ function Plan({ who, short, codes, call }: { who: Person; short: boolean; codes:
         );
       })}
       <GettingThere short={short} />
+      {numbers.length > 0 && <Part title="Phone numbers" short={short} rows={numbers.map((p) => <Row key={p.id} icon="call" name={p.name}><span className="block">{p.phone}</span></Row>)} />}
       {trip.leaves?.some((l) => l.who.includes(me.id)) && <Credit />}
     </>
   );

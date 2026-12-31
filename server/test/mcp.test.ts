@@ -909,3 +909,27 @@ it("turns someone's own daily email off, and nobody else's", async () => {
   expect((await robin.tool("change_person", { trip_id: s.id, person: "Lee", email_me_when_needed: true })).error).toBe(true);
   expect(await daily()).toBe(false);
 });
+
+it("saves a place's phone number, and is never given a person's", async () => {
+  const s = await trip(), c = await connect(s, s.robin), pats = await connect(s, s.pat), trip_id = s.id;
+  const saved = await c.tool("save_house", { trip_id, title: "Harbor hotel", booked: true, shown: true, phone: "+1 902-555-0118" });
+  expect(saved.error).toBe(false);
+  expect((await c.tool("save_plan_item", { trip_id, items: [{ kind: "eat", title: "Dinner at the pier", day: "2027-07-11", phone: "902-555-0167" }] })).error).toBe(false);
+  const v = await s.view(s.robin), house_id = v.stays[0].id;
+  expect([v.stays[0].phone, v.items[0].phone]).toEqual(["+1 902-555-0118", "902-555-0167"]);
+  expect((await c.tool("get_house", { trip_id, house_id })).data.phone).toBe("+1 902-555-0118");
+  expect((await c.tool("get_trip", { trip_id })).text).toContain("902-555-0167");
+  expect((await c.tool("save_house", { trip_id, house_id, phone: "ask Sal" })).text).toContain("only have numbers");
+  // Everyone has one, Pat's put in by Robin, which Pat is told and Claude can say.
+  for (const [b, who, phone] of [[s.robin, s.ids.robin, "902-555-0901"], [s.robin, s.ids.pat, "902-555-0902"], [s.lee, s.ids.lee, "902-555-0903"]] as const) await b.ok("PATCH", `${s.T}/people/${who}`, { phone });
+  await c.tool("add_comment", { trip_id, house_id, text: "Nice porch" });
+  const answers = [];
+  for (const one of [c, pats]) for (const [name, args] of [["get_trips", {}], ["get_trip", { trip_id }], ["get_house", { trip_id, house_id }], ["whats_left", { trip_id, today: "2027-06-01" }], ["tomorrow", { trip_id, today: "2027-07-10" }], ["whats_changed", { trip_id, everything: true }], ["get_lists_and_costs", { trip_id }], ["get_sent_in", { trip_id }]] as const) {
+    const { text, error } = await one.tool(name, args);
+    // What's sent in is only for whoever set that up.
+    expect([name, error]).toEqual([name, name === "get_sent_in" && error]);
+    answers.push(`${name}: ${text}`);
+  }
+  for (const said of answers) expect(said).not.toContain("555-09");
+  expect(answers.filter((a) => a.startsWith("whats_changed")).map((a) => a.includes("Robin added your phone number"))).toEqual([false, true]);
+});

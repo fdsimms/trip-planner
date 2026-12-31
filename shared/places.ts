@@ -10,6 +10,8 @@ export interface Found extends Spot {
   /** All of it in one line, which is what's filled in. */
   whole: string;
   town: string;
+  /** What to ask for its phone number with. Only a place with a name of its own has one. */
+  id?: string;
 }
 /** The address of a place somebody picked, for a field with only the address in it. */
 export const addressOnly = (f: Found): string => (f.named && f.address ? f.address : f.whole);

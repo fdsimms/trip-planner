@@ -9,7 +9,7 @@ import { mergeList } from "../../shared/edits.ts";
 import { type DB, newId, newToken, sha256, tx } from "./db.ts";
 import { checksNow, fineOn } from "./drives.ts";
 import { HttpError } from "./errors.ts";
-import { type Body, clock, day, link, notPast, oneOf, text, whole, yes } from "./check.ts";
+import { type Body, clock, day, link, notPast, number, oneOf, text, whole, yes } from "./check.ts";
 import { sentOf } from "./inbox.ts";
 import { partKey, petPeopleAt, photosOf, roomsOf, staysOf } from "./stays.ts";
 import { cleanPets, petsOf } from "./pets.ts";
@@ -18,7 +18,7 @@ import { airportIn } from "./airports.ts";
 import { addDays, daysBetween } from "../../shared/dates.ts";
 import { dayNotesOf, stopsOf } from "./stops.ts";
 import { souvenirsOf } from "./souvenirs.ts";
-import { type Stop, type StopWants, type TimeChange, ACTIVITIES, ITEM_KINDS, SCENES, STATUSES, USES_APP, type Answer, type Cost, type Item, type Part, type Person, type Scene, type TripCard, type TripView, type UsesApp, type Wants } from "../../shared/types.ts";
+import { type Stop, type StopWants, type TimeChange, ACTIVITIES, ITEM_KINDS, SCENES, STATUSES, USES_APP, type Answer, type Cost, type Item, type Part, type Person, type PhoneBy, type Scene, type TripCard, type TripView, type UsesApp, type Wants } from "../../shared/types.ts";
 import { datesOf, setDates, span } from "./dates.ts";
 import { datesLeft } from "../../shared/when.ts";
 import { type Account, accountOf, keep } from "./accounts.ts";
@@ -38,7 +38,7 @@ import { jobsFor } from "./jobs.ts";
 import { addComment, mayTalk, removeComment, sawComments, talkOf, type Thing } from "./comments.ts";
 
 export interface TripRow { id: string; title: string; /** '' for both until the dates are picked. */ starts_on: string; ends_on: string; asking: number; dates_by: string | null; token: string; notes: string; scene: Scene; draft_days: number; time_zone: string; time_changes: string; currencies: string; /** When the group was last sent what changed (changes.ts). */ told: string | null }
-export interface PersonRow { id: string; purse: string | null; shown_in: Currency | null; calendar: string | null; trip_id: string; name: string; color: number; planner: number; token: string; app: UsesApp; wants: string | null; wants_by: string | null; joined_at: string | null; dates_note: string; account_id: string | null; link_sent_at: string | null; email: string | null; arrives: string | null; leaves: string | null; pay: string | null; no_alerts: number; no_daily: number; /** When they were taken off the trip (off.ts). */ off_at: string | null; leaving: string | null }
+export interface PersonRow { id: string; phone: string; phone_by: string | null; phone_at: string | null; purse: string | null; shown_in: Currency | null; calendar: string | null; trip_id: string; name: string; color: number; planner: number; token: string; app: UsesApp; wants: string | null; wants_by: string | null; joined_at: string | null; dates_note: string; account_id: string | null; link_sent_at: string | null; email: string | null; arrives: string | null; leaves: string | null; pay: string | null; no_alerts: number; no_daily: number; /** When they were taken off the trip (off.ts). */ off_at: string | null; leaving: string | null }
 export interface Me { trip: TripRow; me: { id: string; name: string; planner: boolean }; person: PersonRow; /** Everyone who's coming. */ people: PersonRow[]; /** Who isn't anymore (off.ts). */ off: PersonRow[]; /** Who this browser is signed in as, if anyone. */ account?: Account; /** Which browser, app or connected app is asking. */ keyHash?: string }
 
 const NOT_ON_IT = "You can't open this trip here. Your link may have been replaced, so ask whoever is planning it for the new one.";
@@ -288,7 +288,7 @@ function wantsAtStops(sent: unknown, everywhere: Wants, stops: Stop[]): NonNulla
   }));
 }
 
-export function changePerson(db: DB, on: Me, id: string, b: Body) {
+export function changePerson(db: DB, on: Me, id: string, b: Body, at: string) {
   const p = personIn(on, id);
   if (p.id !== on.me.id) planning(on);
   if ("app" in b) {
@@ -300,6 +300,7 @@ export function changePerson(db: DB, on: Me, id: string, b: Body) {
   }
   if ("name" in b) db.prepare("UPDATE people SET name = ? WHERE id = ?").run(nameOf(b.name, [...on.people, ...on.off], id), id);
   if ("color" in b) db.prepare("UPDATE people SET color = ? WHERE id = ?").run(whole(b.color, "The color", 7) ?? 0, id);
+  if ("phone" in b) setNumber(db, on, p, number(b.phone), at);
   if ("alerts" in b) {
     if (p.id !== on.me.id) throw new HttpError(403, "Only they can change which emails they get.");
     db.prepare("UPDATE people SET no_alerts = ? WHERE id = ?").run(yes(b.alerts) ? 0 : 1, id);
@@ -332,6 +333,17 @@ export function changePerson(db: DB, on: Me, id: string, b: Body) {
     // Planning is done in the app.
     db.prepare("UPDATE people SET planner = ?, app = CASE WHEN ? THEN 'yes' ELSE app END WHERE id = ?").run(yes(b.planner) ? 1 : 0, yes(b.planner) ? 1 : 0, id);
   }
+}
+/**
+ * Everyone can see it once it's there (the owner's choice, 31 December 2026, over only planners seeing everyone's). A planner can put in somebody
+ * else's, who's told and can change it or take it off (over only people adding their own), but not over one that person gave themselves.
+ */
+function setNumber(db: DB, on: Me, p: PersonRow, phone: string, at: string) {
+  const mine = p.id === on.me.id;
+  if (phone === p.phone) return;
+  if (!mine && p.phone && !p.phone_at) throw new HttpError(409, `${p.name} added their own number, so only ${p.name} can change it.`);
+  const put = !mine && phone;
+  db.prepare("UPDATE people SET phone = ?, phone_by = ?, phone_at = ? WHERE id = ?").run(phone, put ? on.me.id : null, put ? at : null, p.id);
 }
 /** Only your own, planners too: whoever changes it says where other people's money goes. */
 export function setPay(db: DB, on: Me, b: Body) {
@@ -371,7 +383,7 @@ export function itemsOf(db: DB, tripId: string): Omit<Item, "talk">[] {
   const who = db.prepare("SELECT ip.* FROM item_people ip JOIN items i ON i.id = ip.item_id WHERE i.trip_id = ? ORDER BY ip.rowid").all(tripId) as { item_id: string; person_id: string; coming: number }[];
   const rows = db.prepare("SELECT * FROM items WHERE trip_id = ? ORDER BY day IS NULL, day, draft_day, at IS NULL, at, rowid").all(tripId) as unknown as (Omit<Item, "talk" | "draftDay" | "driveMinutes" | "addedBy" | "in" | "out" | "book" | "bookBy" | "bookerSeen" | "cant" | "from" | "to" | "flightNumber" | "daysLater" | "lastDay" | "pets" | "drop"> & { pets: string; lat: number | null; lng: number | null; last_day: string | null; from_place: string; to_place: string; flight_number: string; days_later: number; draft_day: number | null; drive_minutes: number | null; added_by: string | null; book: number; book_by: string | null; booker_seen: number; cant: string | null })[];
   return rows.map((r) => ({
-    id: r.id, kind: r.kind, activity: r.activity, title: r.title, day: r.day, draftDay: r.draft_day, at: r.at, until: r.until, place: r.place, note: r.note, url: r.url, confirmation: r.confirmation,
+    id: r.id, kind: r.kind, activity: r.activity, title: r.title, day: r.day, draftDay: r.draft_day, at: r.at, until: r.until, place: r.place, note: r.note, url: r.url, confirmation: r.confirmation, phone: r.phone,
     lastDay: r.last_day, pets: JSON.parse(r.pets), from: r.from_place, to: r.to_place, airline: r.airline, flightNumber: r.flight_number, daysLater: r.days_later,
     // What was said about it on a day doesn't follow it back to the ideas.
     status: isIdea({ day: r.day, draftDay: r.draft_day }) ? "firm" : r.status, driveMinutes: r.drive_minutes, addedBy: r.added_by, book: !!r.book, bookBy: r.book_by, booker: r.booker, bookerSeen: !!r.booker_seen, cant: r.cant ? JSON.parse(r.cant) : null,
@@ -381,6 +393,9 @@ export function itemsOf(db: DB, tripId: string): Omit<Item, "talk">[] {
   }));
 }
 
+/** Who put somebody's number in for them, or null when it's their own. */
+export const phoneBy = (p: Pick<PersonRow, "phone_by" | "phone_at">): PhoneBy | null => (p.phone_at ? { by: p.phone_by, at: p.phone_at } : null);
+
 /**
  * Everything one person may see of a trip. THE RULES, each with a case in server/test/visibility.test.ts: what someone
  * wants and what they answered go to them and the planners, so they can be honest; a house still being filled in goes
@@ -388,6 +403,7 @@ export function itemsOf(db: DB, tripId: string): Omit<Item, "talk">[] {
  * question waits until you have, and what's said about a place until you've answered all of it (comments.ts). An answer a
  * planner gave for someone says so to everyone who's sent it, and isn't that person's own: it opens neither of those for them.
  * Everyone sees who has which job, and only that person and the planners whether they've seen it. Why somebody can't do one goes to the planners.
+ * People's phone numbers and a place's go to everyone who's coming, and to nobody who isn't anymore. Which planner put somebody's in goes to that person and the planners.
  * A ticket for one person goes to them, whoever added it and the planners (`mayOpen`, shared/tickets.ts), and which currency someone sees goes to them.
  * Someone who isn't coming anymore only gets what they owe (`offView`), and nothing they said or were down for counts for anyone else.
  */
@@ -435,7 +451,7 @@ export function tripView(db: DB, on: Me): TripView {
     id: p.id, title: p.title, mine: !!p.owner_id, buy: !!p.buy, broughtBy: p.brought_by, leftBy: p.left_by, packed: !!p.packed }));
   const view: TripView = {
     id: trip.id, title: trip.title, scene: trip.scene, photo: tripPhotoOf(db, trip.id), startsOn: trip.starts_on || null, endsOn: trip.ends_on || null, dates, timeZone: trip.time_zone, currencies: JSON.parse(trip.currencies), timeChanges: JSON.parse(trip.time_changes) as TimeChange[], notes: trip.notes, stops: stopsOf(db, trip.id), dayNotes: dayNotesOf(db, trip.id), me: me.id, signedIn: !!on.person.account_id && on.account?.id === on.person.account_id,
-    people: people.map((p): Person => ({ id: p.id, name: p.name, purse: p.purse, color: p.color, planner: !!p.planner, joined: !!p.joined_at, app: p.app, pay: p.pay ? JSON.parse(p.pay) : {}, arrives: p.arrives, leaves: p.leaves, email: sees(p.id) ? p.email : null, ready: isReady(p, all, unanswered(p.id), datesLeft({ dates, me: "" }, p).length, choosing), wants: sees(p.id) && p.wants ? JSON.parse(p.wants) : null, wantsBy: sees(p.id) ? p.wants_by : null, ...(sees(p.id) ? { leaving: p.leaving } : {}), ...(me.planner ? { unanswered: unanswered(p.id), token: p.token, linkSent: p.link_sent_at, kept: isPartOfIt(db, p.id) } : {}) })),
+    people: people.map((p): Person => ({ id: p.id, name: p.name, purse: p.purse, color: p.color, planner: !!p.planner, joined: !!p.joined_at, app: p.app, pay: p.pay ? JSON.parse(p.pay) : {}, phone: p.phone, ...(sees(p.id) ? { phoneBy: phoneBy(p) } : {}), arrives: p.arrives, leaves: p.leaves, email: sees(p.id) ? p.email : null, ready: isReady(p, all, unanswered(p.id), datesLeft({ dates, me: "" }, p).length, choosing), wants: sees(p.id) && p.wants ? JSON.parse(p.wants) : null, wantsBy: sees(p.id) ? p.wants_by : null, ...(sees(p.id) ? { leaving: p.leaving } : {}), ...(me.planner ? { unanswered: unanswered(p.id), token: p.token, linkSent: p.link_sent_at, kept: isPartOfIt(db, p.id) } : {}) })),
     off: on.off.map((p) => ({ id: p.id, name: p.name, color: p.color, pay: p.pay ? JSON.parse(p.pay) : {} })), pets,
     stays: all.map((s) => ({ ...s, answers: s.answers.filter((a) => sees(a.personId)) })), items, questions, travel: travelOf(db, trip.id), cars: carsOf(db, trip.id), taxis: taxisOf(db, trip.id), packing, jobs: jobsFor(db, on), souvenirs: souvenirsOf(db, trip.id, me.id), costs: costsOf(db, trip.id), planned: plannedOf(db, on), sent: sentOf(db, on),
     draftDays: trip.starts_on ? 0 : Math.max(trip.draft_days, ...items.map((i) => i.draftDay ?? 0)),
@@ -517,10 +533,10 @@ export function saveItem(db: DB, on: Me, id: string | null, b: Body): string {
     if (lastDay > on.trip.ends_on) lastDay = on.trip.ends_on;
   }
   if (lastDay && lastDay === on_) lastDay = null;
-  const row = [kind, text(v("title"), "What it is", 100, true), on_, timed ? at : null, timed ? until : null, text(v("place"), "Where it is", 200), text(v("note"), "The note", 600), link(v("url")), text(v("confirmation"), "The confirmation number", 60), whole(v("driveMinutes"), "The driving time", 1440), book ? 1 : 0, bookBy, draft, placed ? status : "firm", flight("from", "Where it's from", 60), flight("to", "Where it's to", 60), flight("airline", "The company", 60), flight("flightNumber", "The number", 20), later, lastDay, activity, JSON.stringify(cleanPets(db, on.trip.id, old?.pets, b.pets))] as const;
+  const row = [kind, text(v("title"), "What it is", 100, true), on_, timed ? at : null, timed ? until : null, text(v("place"), "Where it is", 200), text(v("note"), "The note", 600), link(v("url")), text(v("confirmation"), "The confirmation number", 60), number(v("phone")), whole(v("driveMinutes"), "The driving time", 1440), book ? 1 : 0, bookBy, draft, placed ? status : "firm", flight("from", "Where it's from", 60), flight("to", "Where it's to", 60), flight("airline", "The company", 60), flight("flightNumber", "The number", 20), later, lastDay, activity, JSON.stringify(cleanPets(db, on.trip.id, old?.pets, b.pets))] as const;
   if (id) {
     tx(db, () => {
-      db.prepare("UPDATE items SET kind = ?, title = ?, day = ?, at = ?, until = ?, place = ?, note = ?, url = ?, confirmation = ?, drive_minutes = ?, book = ?, book_by = ?, draft_day = ?, status = ?, from_place = ?, to_place = ?, airline = ?, flight_number = ?, days_later = ?, last_day = ?, activity = ?, pets = ? WHERE id = ?").run(...row, id);
+      db.prepare("UPDATE items SET kind = ?, title = ?, day = ?, at = ?, until = ?, place = ?, note = ?, url = ?, confirmation = ?, phone = ?, drive_minutes = ?, book = ?, book_by = ?, draft_day = ?, status = ?, from_place = ?, to_place = ?, airline = ?, flight_number = ?, days_later = ?, last_day = ?, activity = ?, pets = ? WHERE id = ?").run(...row, id);
       // Once it's booked, nobody is still booking it.
       if (!book) db.prepare("UPDATE items SET booker = NULL, cant = NULL WHERE id = ?").run(id);
     });
@@ -528,7 +544,7 @@ export function saveItem(db: DB, on: Me, id: string | null, b: Body): string {
   }
   const made = newId();
   tx(db, () => {
-    db.prepare("INSERT INTO items (kind, title, day, at, until, place, note, url, confirmation, drive_minutes, book, book_by, draft_day, status, from_place, to_place, airline, flight_number, days_later, last_day, activity, pets, id, trip_id, added_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(...row, made, on.trip.id, on.me.id);
+    db.prepare("INSERT INTO items (kind, title, day, at, until, place, note, url, confirmation, phone, drive_minutes, book, book_by, draft_day, status, from_place, to_place, airline, flight_number, days_later, last_day, activity, pets, id, trip_id, added_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(...row, made, on.trip.id, on.me.id);
     // Whoever suggests something wants to do it.
     if (!placed) db.prepare("INSERT INTO item_people (item_id, person_id, coming) VALUES (?, ?, 1)").run(made, on.me.id);
   });

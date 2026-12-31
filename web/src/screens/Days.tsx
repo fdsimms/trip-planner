@@ -43,6 +43,7 @@ import { RideForm, RideLines, RideSheet, RidesFor } from "../RideSheet.tsx";
 import { Btn, Choice, Field, Head, Icon, Remove, Sheet } from "../ui.tsx";
 import { changed } from "../../../shared/edits.ts";
 import { useOpened } from "../unsaved.ts";
+import { CallLink, NumberField, PlaceNumber, useMapNumber } from "../Calling.tsx";
 
 export function Days() {
   const { trip, planner, there } = useTrip();
@@ -216,6 +217,8 @@ function PlanSheet({ item, onClose }: { item: Item; onClose: () => void }) {
   if (moving) return <MoveDay item={item} onClose={() => setMoving(false)} />;
   if (cant) return <CantBook item={item} onClose={() => setCant(false)} />;
   const mine = planner || (isIdea(item) && item.addedBy === me.id), at = pointOf(item);
+  // Whoever is booking it has the number in the card about that.
+  const phone = stillToBook(item, there.day) && (planner || item.booker === me.id) ? "" : item.phone;
   return (
     <Sheet title={item.title} unsaved={false} onClose={onClose}>
       <div>{item.day && <p><b>{weekdayText(item.day)}</b></p>}{item.lastDay && <p>{spanText(item, item.day!)}</p>}{item.draftDay && <p><b>Day {item.draftDay}</b></p>}{isTravel(item.kind) ? <FlightLines item={item} leaves block /> : item.at && <p>{timeText(item.at)}{item.until && !item.lastDay ? ` to ${timeText(item.until)}` : ""}</p>}{item.driveMinutes ? <p>{driveText(item.driveMinutes)} of driving</p> : null}<CanCome item={item} /><StatusTag item={item} /></div>
@@ -226,7 +229,7 @@ function PlanSheet({ item, onClose }: { item: Item; onClose: () => void }) {
       {tickets > 0 && <section className="stack tight"><h2>Tickets</h2><TicketRows on={{ itemId: item.id }} /><AddTicket on={{ itemId: item.id }} label="Add a ticket or PDF" /></section>}
       {item.note && <p className="pre">{item.note}</p>}
       {item.confirmation && <p>Confirmation number<br /><b className="code">{item.confirmation}</b></p>}
-      {at && <div className="stack tight">{item.place && <p>{item.place}</p>}<div className="row"><a className="btn" href={isMapLink(item.url) ? item.url : mapOf(item.place)} target="_blank" rel="noreferrer">See it on a map</a><a className="btn" href={directions(at)} target="_blank" rel="noreferrer">Directions</a></div></div>}
+      {(at || phone) && <div className="stack tight">{item.place && <p>{item.place}</p>}{phone && <PlaceNumber phone={phone} />}<div className="row">{at && <><a className="btn" href={isMapLink(item.url) ? item.url : mapOf(item.place)} target="_blank" rel="noreferrer">See it on a map</a><a className="btn" href={directions(at)} target="_blank" rel="noreferrer">Directions</a></>}{phone && <CallLink phone={phone} name={item.title} />}</div></div>}
       {item.url && !(at && isMapLink(item.url)) && <a href={item.url} target="_blank" rel="noreferrer">Open {site(item.url)}</a>}
       <Coming item={item} />
       {!tickets && !isIdea(item) && <AddTicket on={{ itemId: item.id }} label="Add a ticket or PDF" kind="ghost" />}
@@ -280,7 +283,7 @@ export function ItemForm({ item, day, draft, kind: first = "do", leg: asked, fro
   const [legKey, setLegKey] = useState(() => asked?.key ?? (from || (item && !item.day) ? "" : (legs.find((l) => isFor(l, { kind: was && moves(was.kind) ? was.kind : "drive", day: day ?? "", from: was?.from ?? "", to: was?.to ?? "", at: was?.at ?? null, until: was?.until ?? null, daysLater: item?.daysLater ?? 0 }))?.key ?? "")));
   // A new one for a leg starts between its places.
   const [starts] = useState(() => (item || from ? undefined : legs.find((l) => l.key === legKey)));
-  const [typed, setF] = useState({ status: item?.status ?? ("firm" as Status), kind: was?.kind ?? first, activity: item?.activity ?? null, title: was?.title ?? "", day: day ?? "", draft: draft ? String(draft) : "", at: was?.at ?? "", until: was?.until ?? "", place: was?.place ?? "", note: was?.note ?? "", url: was?.url ?? "", confirmation: was?.confirmation ?? "", book: item?.book ?? false, bookBy: item?.bookBy ?? "", drive: item?.driveMinutes == null ? "" : String(item.driveMinutes), from: was?.from ?? starts?.from ?? "", to: was?.to ?? starts?.to ?? "", airline: was?.airline ?? "", flightNumber: was?.flightNumber ?? "", lastDay: was?.lastDay ?? "" });
+  const [typed, setF] = useState({ status: item?.status ?? ("firm" as Status), kind: was?.kind ?? first, activity: item?.activity ?? null, title: was?.title ?? "", day: day ?? "", draft: draft ? String(draft) : "", at: was?.at ?? "", until: was?.until ?? "", place: was?.place ?? "", note: was?.note ?? "", url: was?.url ?? "", confirmation: was?.confirmation ?? "", phone: was?.phone ?? "", book: item?.book ?? false, bookBy: item?.bookBy ?? "", drive: item?.driveMinutes == null ? "" : String(item.driveMinutes), from: was?.from ?? starts?.from ?? "", to: was?.to ?? starts?.to ?? "", airline: was?.airline ?? "", flightNumber: was?.flightNumber ?? "", lastDay: was?.lastDay ?? "" });
   const leg = planner && moves(typed.kind) && (typed.day || !item) ? legs.find((l) => l.key === legKey) : undefined;
   // Its name follows the leg until someone types one.
   const auto = leg ? legName(typed.kind, typed.from || leg.from, typed.to || leg.to) : "";
@@ -311,9 +314,11 @@ export function ItemForm({ item, day, draft, kind: first = "do", leg: asked, fro
     if (!f.title || k === "title") setNamed(true);
     setF({ ...f, url: found.url, title: (k === "title" ? "" : f.title) || found.name, place: (k === "place" ? "" : f.place) || found.address });
   };
+  const map = useMapNumber((next) => setF((now) => ({ ...now, phone: next(now.phone) })));
   const found = (at: Found) => {
     if (!f.title && at.named) setNamed(true);
     setF({ ...f, place: at.whole, title: f.title || (at.named ? at.name : "") });
+    map.ask(at);
   };
   const idea = !f.day && !f.draft;
   // Without dates a planner places things by the draft's day instead.
@@ -365,6 +370,7 @@ export function ItemForm({ item, day, draft, kind: first = "do", leg: asked, fro
       {planner && f.kind !== "drive" && <Choice label="Does it need booking?" value={f.book ? "yes" : "no"} options={[["no", "No, or it's booked"], ["yes", "Still to book"]]} onChange={(v) => setF({ ...f, book: v === "yes" })} />}
       {planner && f.book && f.kind !== "drive" && <Field label="Book it by" type="date" optional value={f.bookBy} onChange={set("bookBy")} />}
       <PlaceField label="Where" optional day={f.day} value={f.place} onType={paste("place")} onPick={found} placeholder="e.g. Blue Door Bakery, Gull Cove" hint={isMapLink(f.url) && !f.place ? "The map link is saved. It doesn't say the name, so type it here too." : "A name and a town, or an address. You can paste a link from a maps app too."} />
+      {(f.kind !== "drive" || f.phone) && <NumberField optional value={f.phone} from={map.from} onChange={set("phone")} />}
       <CanComeFields pets={pets} value={canCome} onChange={(id, v) => setPetsSaid({ ...petsSaid, [id]: v })} />
       <Field label="Note" area optional value={f.note} onChange={set("note")} placeholder="e.g. Bring a warm coat" />
       {more || booked ? <>

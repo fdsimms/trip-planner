@@ -23,7 +23,7 @@ export function fakePush(app = true) {
 export const device = (name: string, zone = "America/New_York") => ({ endpoint: `https://push.example.com/${name}`, keys: { p256dh: "p", auth: "a" }, zone });
 
 /** The real app over a database in memory. `browser` is one phone or computer with its own cookies. */
-export function setup(starters: string[] = [], send?: (m: Mail) => Promise<unknown>, more: Partial<Pick<Config, "places" | "maps" | "rates" | "inbox" | "push">> = {}) {
+export function setup(starters: string[] = [], send?: (m: Mail) => Promise<unknown>, more: Partial<Pick<Config, "places" | "numbers" | "maps" | "rates" | "inbox" | "push">> = {}) {
   const db = openDb(":memory:");
   const clock = { now: new Date(2027, 2, 1, 12) };
   const mail: Mail[] = [];

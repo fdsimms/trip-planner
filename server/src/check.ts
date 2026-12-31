@@ -1,4 +1,5 @@
 import { HttpError } from "./errors.ts";
+import { isNumber, MOST_NUMBER } from "../../shared/calling.ts";
 import { addDays, dayKey, isDay } from "../../shared/dates.ts";
 
 // Checks what a browser sends. Each refuses with words the person can act on, or gives back a clean value.
@@ -48,5 +49,11 @@ export function link(v: unknown): string {
     // Said below.
   }
   throw bad("That isn't a web link. It should start with https://");
+}
+/** A phone number that can be called, or nothing. */
+export function number(v: unknown): string {
+  const s = text(v, "The phone number", MOST_NUMBER);
+  if (s && !isNumber(s)) throw bad("The phone number can only have numbers in it, such as 902-555-0142.");
+  return s;
 }
 export const yes = (v: unknown) => v === true;

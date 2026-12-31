@@ -197,7 +197,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
   const leaveBy = (t: TripView, i: Item) => { const l = (t.leaves ?? []).find((x) => x.itemId === i.id && leavesOn([x], t.me, x.day).length); return l && { day: l.day, at: l.at, from: l.from, driving: `about ${longText(l.minutes)}` }; };
   const planItem = (t: TripView, i: Item) => {
     const n = names(t);
-    return trim({ id: i.id, kind: i.kind, icon: i.kind === "do" ? activityOf(i) : null, title: i.title, day: i.day, lastDay: i.lastDay, draftDay: i.draftDay, at: i.at, until: i.until, from: i.from, to: i.to, ...(isTaxi(i.kind) ? { rideWith: i.airline } : { airline: i.airline }), flightNumber: i.flightNumber, landsDaysLater: i.daysLater || null, leaveBy: leaveBy(t, i), leaveByIsntKnown: t.unsure?.[i.id], place: i.place, note: i.note, url: i.url, confirmation: i.confirmation, driveMinutes: i.driveMinutes, status: i.status === "firm" ? null : i.status, stillToBook: needsBooking(i) || null, bookBy: i.bookBy, bookingIt: i.booker && n(i.booker), saidTheyreIn: i.in.map(n), saidNotForThem: i.out.map(n), petsThatCanCome: petsOn(i, t.pets).filter((x) => x.can).map((x) => x.pet.name), petsThatCant: petsOn(i, t.pets).filter((x) => !x.can).map((x) => x.pet.name), youreAlsoInForThen: doubleBooked(t.items, t.me, i).map((o) => o.title), tickets: ticketNames(t, { itemId: i.id }), comments: i.talk.comments?.map((c) => said(t, c)) });
+    return trim({ id: i.id, kind: i.kind, icon: i.kind === "do" ? activityOf(i) : null, title: i.title, day: i.day, lastDay: i.lastDay, draftDay: i.draftDay, at: i.at, until: i.until, from: i.from, to: i.to, ...(isTaxi(i.kind) ? { rideWith: i.airline } : { airline: i.airline }), flightNumber: i.flightNumber, landsDaysLater: i.daysLater || null, leaveBy: leaveBy(t, i), leaveByIsntKnown: t.unsure?.[i.id], place: i.place, note: i.note, url: i.url, confirmation: i.confirmation, phone: i.phone, driveMinutes: i.driveMinutes, status: i.status === "firm" ? null : i.status, stillToBook: needsBooking(i) || null, bookBy: i.bookBy, bookingIt: i.booker && n(i.booker), saidTheyreIn: i.in.map(n), saidNotForThem: i.out.map(n), petsThatCanCome: petsOn(i, t.pets).filter((x) => x.can).map((x) => x.pet.name), petsThatCant: petsOn(i, t.pets).filter((x) => !x.can).map((x) => x.pet.name), youreAlsoInForThen: doubleBooked(t.items, t.me, i).map((o) => o.title), tickets: ticketNames(t, { itemId: i.id }), comments: i.talk.comments?.map((c) => said(t, c)) });
   };
   /** Whether each kind of pet can stay, as `pets_allowed` takes it: "dogs", "cats", or the name of one that's neither. */
   const petsAllowed = (t: TripView, s: Stay) => Object.fromEntries(Object.entries(s.pets).flatMap(([key, is]) => { const name = key === "dog" || key === "cat" ? `${key}s` : t.pets?.find((p) => p.id === key)?.name; return name ? [[name, is]] : []; }));
@@ -218,6 +218,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     const me = t.people.find((p) => p.id === t.me)!;
     return json({
       id: t.id, title: t.title, scene: t.scene, photoAtTop: t.photo ? { which_part: t.photo.at } : undefined, startsOn: t.startsOn, endsOn: t.endsOn, timeZone: t.timeZone || null, currencies: offeredCurrencies(t), timeChanges: t.timeChanges.length ? t.timeChanges.map((c) => ({ from: c.from, time_zone: c.zone })) : undefined, youAre: me.name, youPlanIt: me.planner,
+      // Not their phone numbers (the owner's choice, 31 December 2026): those are in the app alone. test/mcp.test.ts looks for one in every answer.
       people: t.people.map((p) => trim({ name: p.name, planner: p.planner || null, hasOpenedIt: p.joined, linkSentAt: p.joined ? null : p.linkSent, usesTheApp: p.app === "no" ? false : null, child: p.app === "child" || null, arrives: p.arrives, leaves: p.leaves, wantsInAHouse: p.wants && (({ at: _, ...everywhere }) => everywhere)(p.wants), wantsDifferentAtAStop: differs(t, p), wantsSaidBy: p.wantsBy && n(p.wantsBy), saysTheyreNotComing: p.leaving == null ? null : p.leaving || true })),
       pets: t.pets?.length ? t.pets.map((p) => trim({ id: p.id, name: p.name, kind: p.kind, bringing: p.people.map(n), weight: p.weight && weightText(p.weight), aHostShouldKnow: p.note, saidToBeGood: p.good || null })) : undefined,
       notComingAnymore: t.off?.length ? t.off.map((p) => p.name) : undefined,
@@ -408,6 +409,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     booked: z.boolean().optional(),
     confirmation: z.string().optional(),
     door_code: z.string().optional().describe("The code for the door or the lockbox. Everyone who can see the place can see it"),
+    phone: z.string().optional().describe("The hotel's phone number, or the host's, only from its site, the booking or the person. With the country code if the trip goes to more than one country. Everyone who can see the place can see it"),
     arrive_note: z.string().optional().describe("What else people need when they get there: when to arrive, the Wi-Fi. The door code goes in door_code"),
     check_in_from: z.string().optional().describe('The earliest they can check in, 24-hour, like 16:00. "" takes it off'),
     check_out_by: z.string().optional().describe('When they have to be out, 24-hour, like 10:00. "" takes it off'),
@@ -433,7 +435,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     set("cancelPolicy", a.refund_policy); set("cancelBy", a.cancel_by); set("partBy", a.part_back_by); set("partPercent", a.part_back_percent); set("costNote", a.cost_note); set("petFeeCents", toCents(a.pet_fee)); set("petRules", a.pet_rules); set("petLimit", a.pet_weight_limit);
     if (a.pets_allowed?.length) { const t = T.tripView(db, o); b.pets = Object.fromEntries(a.pets_allowed.map((x) => [allowedKey(t, x.pets), x.allowed])); }
     set("checkIn", a.check_in); set("checkOut", a.check_out); set("answerBy", a.answer_by);
-    set("booked", a.booked); set("confirmation", a.confirmation); set("doorCode", a.door_code); set("arriveNote", a.arrive_note); set("checkInFrom", a.check_in_from); set("checkOutBy", a.check_out_by); set("leaveNote", a.before_you_leave); set("shown", a.shown);
+    set("booked", a.booked); set("confirmation", a.confirmation); set("phone", a.phone); set("doorCode", a.door_code); set("arriveNote", a.arrive_note); set("checkInFrom", a.check_in_from); set("checkOutBy", a.check_out_by); set("leaveNote", a.before_you_leave); set("shown", a.shown);
     if (a.map_spot !== undefined) { b.lat = a.map_spot?.lat ?? null; b.lng = a.map_spot?.lng ?? null; }
     if (a.rooms || a.remove_rooms) {
       let rooms = (before?.rooms ?? []).map((r) => ({ ...r }) as Body & { people?: string[] });
@@ -489,6 +491,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     note: z.string().optional(),
     url: z.string().optional(),
     confirmation: z.string().optional().describe("The confirmation number. Everyone on the trip can see it"),
+    phone: z.string().optional().describe("The phone number of the restaurant or whoever runs it, only from its site, the booking or the person. With the country code if the trip goes to more than one country. Never somebody on the trip's"),
     drive_minutes: z.number().int().nullable().optional().describe("How long the driving is"),
     still_to_book: z.boolean().optional().describe("true: it has to be booked and isn't. Set it to false once it is"),
     book_by: DAY.nullable().optional().describe("With still_to_book: the day to book it by"),
@@ -499,7 +502,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     const b: Body = {};
     const set = (k: string, v: unknown) => { if (v !== undefined) b[k] = v; };
     set("kind", a.kind); set("activity", a.icon); set("status", a.status); set("title", a.title); set("day", a.day); set("at", a.at); set("until", a.until); set("place", a.place); set("note", a.note); set("url", a.url);
-    set("confirmation", a.confirmation); set("driveMinutes", a.drive_minutes); set("book", a.still_to_book); set("bookBy", a.book_by); set("draftDay", a.draft_day);
+    set("confirmation", a.confirmation); set("phone", a.phone); set("driveMinutes", a.drive_minutes); set("book", a.still_to_book); set("bookBy", a.book_by); set("draftDay", a.draft_day);
     set("from", a.from); set("to", a.to); set("airline", a.airline); set("flightNumber", a.flight_number); set("daysLater", a.lands_days_later); set("lastDay", a.last_day);
     if (a.day === null && a.draft_day === undefined) b.draftDay = null;
     if (a.pets_can_come?.length) { const t = T.tripView(db, o); b.pets = Object.fromEntries(a.pets_can_come.map((x) => [petCalled(t, x.pet).id, x.can])); }
@@ -683,13 +686,13 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
       if (!old.wants || (id === o.me.id && old.wantsBy)) throw new HttpError(400, "Save what they want everywhere first. Then this can be what's different here.");
       const { more, ...rest } = said;
       if (more !== undefined) throw new HttpError(400, "What else they want is for the whole trip. Send more without stop.");
-      T.changePerson(db, o, id, { wants: { ...old.wants, at: { ...old.wants.at, [there.id]: { ...old.wants.at?.[there.id], ...rest } } } });
+      T.changePerson(db, o, id, { wants: { ...old.wants, at: { ...old.wants.at, [there.id]: { ...old.wants.at?.[there.id], ...rest } } } }, at());
       return done("Saved.");
     }
     const wants = { more: "", ...(id === o.me.id && old.wantsBy ? null : old.wants), ...said };
     const missing = (["around", "neighbors", "stairs", "shower"] as const).filter((k) => !wants[k]);
     if (missing.length) throw new HttpError(400, `Ask them about ${missing.join(", ")} too. Don't guess.`);
-    T.changePerson(db, o, id, { wants });
+    T.changePerson(db, o, id, { wants }, at());
     return done("Saved.");
   });
 
@@ -766,7 +769,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
   tool("change_person", "Change someone's name, days or planning", "Anyone can change their own name, the days they're there if they arrive late or leave early, and whether they're emailed. Only planners can change someone else's, who's planning, whether someone uses the app, or whether their link is marked as sent.", write, { trip_id: TRIP, person: z.string().describe('Their name, or "me"'), name: z.string().optional(), planner: z.boolean().optional(), uses_the_app: z.enum(USES_APP).optional().describe('"no": a planner answers for them, and they\'re not sent links or reminders. "child": they aren\'t asked anything, and aren\'t in new costs'), link_sent: z.boolean().optional().describe("true: a planner has sent them their link. Only when the person says it was sent. false takes that back"), arrives: DAY.nullable().optional().describe("Their first day. null: the trip's first day"), leaves: DAY.nullable().optional().describe("Their last day, the one they go home on. null: the trip's last day"), email_me_about_problems: z.boolean().optional().describe("Their own only, for a planner: an email when part of a place doesn't work for someone, or someone isn't coming anymore"), email_me_when_needed: z.boolean().optional().describe("Their own only: one email a day at most, when something needs them. It isn't sent while they have notifications on, which are turned on in the app") }, ({ trip_id, person, name, planner, uses_the_app: app, arrives, leaves, email_me_about_problems: alerts, email_me_when_needed: daily, link_sent: sent }) => {
     const o = on(trip_id);
     if (sent !== undefined) T.markLinkSent(db, o, who(o, person), { sent }, at());
-    T.changePerson(db, o, who(o, person), { ...(name === undefined ? {} : { name }), ...(planner === undefined ? {} : { planner }), ...(app === undefined ? {} : { app }), ...(arrives === undefined ? {} : { arrives }), ...(leaves === undefined ? {} : { leaves }), ...(alerts === undefined ? {} : { alerts }), ...(daily === undefined ? {} : { daily }) });
+    T.changePerson(db, o, who(o, person), { ...(name === undefined ? {} : { name }), ...(planner === undefined ? {} : { planner }), ...(app === undefined ? {} : { app }), ...(arrives === undefined ? {} : { arrives }), ...(leaves === undefined ? {} : { leaves }), ...(alerts === undefined ? {} : { alerts }), ...(daily === undefined ? {} : { daily }) }, at());
     return done("Saved.");
   });
 

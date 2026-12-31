@@ -6,12 +6,17 @@ import { Btn, Field, Head, Sheet } from "../ui.tsx";
 import { Face } from "../art.tsx";
 import { LineButton, LineLink } from "../Lines.tsx";
 import { pushState, thisOne } from "../push.ts";
+import { MyNumberSheet } from "../Calling.tsx";
+import { newAbout, useSawNews } from "../NewNews.tsx";
+import { leaveTo } from "../nav.ts";
 
-/** Under More, behind your initial: what's about you and nobody else. */
-export function You() {
+/** Under More, behind your initial: what's about you and nobody else. `first` is what opens with it: "phone" from what's new on Home. */
+export function You({ first }: { first?: string }) {
   const { trip, me, planner, act, today } = useTrip();
   const [switching, setSwitching] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [numbering, setNumbering] = useState(first === "phone");
+  useSawNews(newAbout(trip, "phone"));
   const planners = plannersFor(trip);
   const T = `#/t/${trip.id}`;
   const others = trip.people.filter((p) => p.id !== me.id && !p.planner);
@@ -24,11 +29,13 @@ export function You() {
         <ul className="rows">
           <li><LineLink href={`${T}/wants`} name="What you want in a place to stay" note={me.wants ? "" : "Say what you want"} /></li>
           {pushState(trip) !== "none" && <li><LineLink href={`${T}/notifications`} name="Notifications" note={`${pushState(trip) === "on" ? "On for" : "Off on"} this ${thisOne()}`} /></li>}
+          {me.phone !== undefined && <li><LineButton onClick={() => setNumbering(true)} name="Your phone number" note={me.phone || "Add it so the others can reach you"} /></li>}
           <li><LineLink href={`${T}/email`} name="Your email" note={me.email ?? "Add it to get back in from any phone"} /></li>
           <li><LineLink href={`${T}/claude`} name="Use it from Claude" /></li>
           {me.leaving == null && planners && !isOver(trip, today) && <li><LineButton onClick={() => setLeaving(true)} name="Not coming anymore?" /></li>}
         </ul>
       </div>
+      {numbering && <MyNumberSheet onClose={() => { setNumbering(false); if (first) leaveTo(`${T}/you`); }} />}
       {leaving && <Leaving planners={planners} onClose={() => setLeaving(false)} />}
       {switching && <Sheet title="Who's using this?" unsaved={false} onClose={() => setSwitching(false)}><div className="who">{others.map((p) => <Btn key={p.id} onClick={async () => { if (await act("POST", "/switch", { personId: p.id })) { setSwitching(false); location.hash = T; } }}><Face person={p} size={44} />{p.name}</Btn>)}</div></Sheet>}
     </>

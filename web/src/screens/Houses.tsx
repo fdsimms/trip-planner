@@ -23,6 +23,7 @@ import { linkFor } from "./People.tsx";
 import { answeredFor } from "../Answers.tsx";
 import { Comments } from "../Comments.tsx";
 import { leaveTo } from "../nav.ts";
+import { CallLink, PlaceNumber } from "../Calling.tsx";
 
 export const photoUrl = (trip: string, id: string) => `/api/trips/${trip}/photos/${id}`;
 export function Cover({ stay }: { stay: Stay }) {
@@ -135,9 +136,10 @@ function Arriving({ stay: s }: { stay: Stay }) {
       {s.address && <p>{s.address}</p>}
       {s.doorCode && <p>Door or lockbox code<br /><b className="code">{s.doorCode}</b></p>}
       {s.arriveNote && <p className="pre">{s.arriveNote}</p>}
+      {s.phone && <PlaceNumber phone={s.phone} />}
       {s.confirmation && <p>Confirmation number<br /><b className="code">{s.confirmation}</b></p>}
       <TicketRows on={{ stayId: s.id }} />
-      {place && <a className="btn dark" href={directions(place)} target="_blank" rel="noreferrer">Directions</a>}
+      {(place || s.phone) && <div className="row">{place && <a className="btn dark" href={directions(place)} target="_blank" rel="noreferrer">Directions</a>}{s.phone && <CallLink phone={s.phone} name={s.title} kind="lined" />}</div>}
     </div>
   );
 }
@@ -200,6 +202,7 @@ export function HousePage({ id, ask = false }: { id: string; ask?: boolean }) {
         <PetsHere stay={s} fee={petFee} onPay={setPaying} />
         {(s.booked || ticketsOn(trip, { stayId: s.id }).length > 0) && <section><h2>Getting in and out</h2><div className="stack tight">{s.booked && <Times stay={s} />}<Arriving stay={s} /><AddTicket on={{ stayId: s.id }} label="Add a PDF or picture" /></div></section>}
         {s.rooms.some((r) => r.people.length) && <section><h2>Who sleeps where</h2><ul className="rows">{s.rooms.map((r) => <li key={r.id} className="line"><span className="grow"><b>{r.name}</b>{r.bed && <span className="soft">{r.bed}</span>}{r.people.length ? <Whos ids={r.people} you="You" className="soft" /> : <span className="soft">Nobody yet</span>}</span></li>)}</ul></section>}
+        {s.phone && !s.booked && !ticketsOn(trip, { stayId: s.id }).length && <div className="stack tight"><PlaceNumber phone={s.phone} /><div className="row"><CallLink phone={s.phone} name={s.title} /></div></div>}
         {s.url && <a href={s.url} target="_blank" rel="noreferrer">See the listing on {site(s.url)}</a>}
       </div><div className="stack">
         {toAnswer && !mine.left.length && (<section><h2>What you said</h2><ul className="rows">{s.answers.filter((a) => a.personId === me.id).map((a) => <li key={a.part} className="line"><span className="grow">{partTitle(a.part)}</span><b className={`tag ${a.answer}`}>{ANSWERS[a.answer]}</b></li>)}</ul><a className="btn" href={`${T}/look/${s.id}`}>Look again, or change an answer</a></section>)}

@@ -46,6 +46,10 @@ const [pat, lee, sam] = [browser(), browser(), browser()];
 for (const [b, i] of [[pat, 1], [lee, 2], [sam, 3]] as const) await b("POST", "/enter", { token: v.people[i].token });
 
 const nature = { around: "nature", neighbors: "far", stairs: "few", shower: "own", more: "Somewhere quiet, with a view of the water" };
+// Pat hasn't added one, and Lee's was put in by Robin.
+await robin("PATCH", `${T}/people/${r}`, { phone: "416-555-0120" });
+await robin("PATCH", `${T}/people/${l}`, { phone: "416-555-0143" });
+await sam("PATCH", `${T}/people/${s}`, { phone: "416-555-0155" });
 await robin("PATCH", `${T}/people/${r}`, { wants: { around: "either", neighbors: "fine", stairs: "fine", shower: "fine", more: "" } });
 // Two places a few hours apart, and Lee doesn't want the same in both.
 await robin("POST", `${T}/stops`, { name: "Gull Cove", firstDay: d(0), lastDay: d(2) });
@@ -63,7 +67,7 @@ const h1 = await stay({
   title: "The harbor house", town: "Gull Cove", booked: true, shown: true, spot: "exact", address: "12 Water Street, Gull Cove", lat: 47.5706, lng: -52.6819, around: "town", neighbors: "next",
   aroundNote: "It's on the main road, with a store across from it. You can see the water from the upstairs windows.", doorSteps: 4, stairsNote: "The stairs inside have a railing on one side.",
   nearby: [{ what: "Groceries", minutes: 3, how: "walk" }, { what: "The lighthouse", minutes: 12, how: "drive" }, { what: "Whale boats", minutes: 25, how: "drive" }], totalCents: 128000, via: "Airbnb", cancelPolicy: "airbnb-limited", answerBy: from > today ? d(-20) : undefined, pets: { dog: "yes" }, petFeeCents: 7500, petLimit: { amount: 60, unit: "lb" }, petRules: "One dog, and not left alone in the house.",
-  checkIn: d(0), checkOut: d(3), doorCode: "1234", checkInFrom: "16:00", checkOutBy: "10:00", leaveNote: "Leave the keys on the kitchen table.", arriveNote: "Arrive after 4 PM.\nThe Wi-Fi is Harbor, and the password is whale-tail.", confirmation: "HX42K",
+  checkIn: d(0), checkOut: d(3), doorCode: "1234", checkInFrom: "16:00", checkOutBy: "10:00", leaveNote: "Leave the keys on the kitchen table.", arriveNote: "Arrive after 4 PM.\nThe Wi-Fi is Harbor, and the password is whale-tail.", confirmation: "HX42K", phone: "709-555-0112",
   rooms: [room("the front bedroom", "a queen", 13, "shared", [p, l], "The window faces the street."), room("the back bedroom", "a queen", 13, "shared", [r, s]), room("the den", "a sofa bed", 0, "shared", [a, j])],
 });
 const h2 = await stay({
@@ -90,8 +94,8 @@ const item = async (b: typeof robin, body: object) => b("POST", `${T}/items`, bo
 await item(robin, { kind: "flight", title: "Fly to Gull Cove", day: d(0), at: "09:15", until: "12:40", confirmation: "QX7T2L", note: "Be at the airport by 7:15." });
 await item(robin, { kind: "car", title: "Pick up the van", day: d(0), at: "13:15", place: "Gull Cove Airport", confirmation: "88213" });
 await item(robin, { kind: "do", title: "Lighthouse walk", day: d(1), at: "10:00", place: "Gull Cove Lighthouse", note: "Bring a warm coat. It's windy even in July.", driveMinutes: 12, status: "optional" });
-await item(robin, { kind: "do", title: "Whale boat", day: d(2), at: "09:30", until: "12:00", place: "Gull Cove Wharf", confirmation: "WB-331", driveMinutes: 25 });
-await item(robin, { kind: "eat", title: "Fish and chips on the wharf", day: d(2), at: "18:00", place: "Gull Cove Wharf" });
+await item(robin, { kind: "do", title: "Whale boat", day: d(2), at: "09:30", until: "12:00", place: "Gull Cove Wharf", confirmation: "WB-331", phone: "709-555-0131", driveMinutes: 25 });
+await item(robin, { kind: "eat", title: "Fish and chips on the wharf", day: d(2), at: "18:00", place: "Gull Cove Wharf", phone: "709-555-0164" });
 await item(robin, { kind: "drive", title: "Drive to the cabin", day: d(3), at: "11:00", driveMinutes: 190, note: "Get gas and groceries before leaving. There's nothing for the last hour." });
 if (from > today) {
   await item(robin, { kind: "flight", title: "Fly home", day: d(7), at: "16:20", until: "19:45", book: true, bookBy: d(-30) });

@@ -7,6 +7,7 @@ import { TheirDays, daysText } from "../TheirDays.tsx";
 import { nameOf, send, useTrip } from "../ctx.ts";
 import { Btn, Choice, Field, Head, Icon, Remove, Sheet } from "../ui.tsx";
 import { Face, PAINT_NAMES, PAINTS } from "../art.tsx";
+import { CallOrText, EVERYONE_SEES, NumberField, PlaceNumber } from "../Calling.tsx";
 import { RemindSheet } from "../Remind.tsx";
 import { toAnswer, waitingOn, workCount, workLeft } from "../../../shared/remind.ts";
 import { usesApp } from "../../../shared/asked.ts";
@@ -23,7 +24,7 @@ const wantsLines = (w: Wants) => [["Around the place", WANTS_TEXT.around[w.aroun
 
 export function People() {
   const { trip, me, planner, act, say, today } = useTrip();
-  useSawNews(newAbout(trip, "person", "pet"));
+  useSawNews(newAbout(trip, "person", "phone", "pet"));
   const [reminding, setReminding] = useState<Person | null>(null);
   const [name, setName] = useState("");
   const [open, setOpen] = useState<string | null>(null);
@@ -36,12 +37,15 @@ export function People() {
       <div className="stack narrow">
         <ul className="rows">{trip.people.map((p) => {
           const tag = p.planner ? "Planner" : p.app === "no" ? "Doesn't use the app" : p.app === "child" ? "Child" : "";
-          const what = <><Face person={p} size={44} /><span className="grow"><span className="named"><b>{p.name}{p.id === me.id ? " (you)" : ""}</b>{tag && <span className="tag">{tag}</span>}</span>{daysText(trip, p) && <span className="soft">{daysText(trip, p)}</span>}</span></>;
+          // A copy kept from before there were numbers doesn't say that anyone hasn't added one, and nothing says it about a child.
+          const number = p.phone || (p.phone === "" && p.app !== "child" ? (p.id === me.id ? "You haven't added a number" : "Hasn't added a number") : ""), opens = planner || p.id === me.id;
+          const what = <><Face person={p} size={44} /><span className="grow"><span className="named"><b>{p.name}{p.id === me.id ? " (you)" : ""}</b>{tag && <span className="tag">{tag}</span>}</span>{daysText(trip, p) && <span className="soft">{daysText(trip, p)}</span>}{number && <span className="soft">{number}</span>}</span></>;
           const left = planner && p.id !== me.id ? toAnswer(waitingOn(trip, p, today)) : 0;
           const jobs = planner && p.id !== me.id && usesApp(p) ? workCount(workLeft(trip, p.id, today)) : 0, jobsText = `${jobs} ${jobs === 1 ? "job" : "jobs"} left`;
           return (
             <li key={p.id} className="someone">
-              {planner || p.id === me.id ? <button type="button" className="line" onClick={() => setOpen(p.id)}>{what}<Icon name="next" /></button> : <div className="line">{what}</div>}
+              {p.phone && p.id !== me.id ? <div className="line per">{opens ? <button type="button" className="open" onClick={() => setOpen(p.id)}>{what}</button> : <div className="open">{what}</div>}<span className="acts"><CallOrText person={p} />{opens && <Icon name="next" />}</span></div>
+                : opens ? <button type="button" className="line" onClick={() => setOpen(p.id)}>{what}<Icon name="next" /></button> : <div className="line">{what}</div>}
               {planner && p.id !== me.id && p.leaving != null ? <div className="strip"><span>Isn't coming</span><a className="btn small" href={`#/t/${trip.id}/off/${p.id}`}>Take {p.name} off</a></div>
                 : planner && usesApp(p) && !p.joined ? <div className="strip">{p.linkSent
                 ? <><span className="grow">Link sent {sentOn(p.linkSent)}<span className="soft">Hasn't opened the trip</span></span><Btn kind="ghost small" onClick={() => invite(p)}>Send again</Btn></>
@@ -81,15 +85,20 @@ function Off() {
 
 function PersonSheet({ person: p, invite, markSent, onClose }: { person: Person; invite: () => unknown; markSent: (sent: boolean) => unknown; onClose: () => void }) {
   const { trip, me, planner, act, say } = useTrip();
-  const [name, setName] = useState(p.name);
+  const [name, setName] = useState(p.name), [phone, setPhone] = useState(p.phone ?? "");
   const mine = p.id === me.id, T = `#/t/${trip.id}`;
+  const edited = { ...(name.trim() === p.name ? {} : { name }), ...(phone.trim() === (p.phone ?? "") ? {} : { phone }) }, unsaved = Object.keys(edited).length > 0;
+  // One they gave themselves is only theirs to change.
+  const theirs = !mine && !!p.phone && p.phoneBy === null;
   // Whoever plans the trip uses the app.
   const uses = usesApp(p);
   return (
-    <Sheet title={mine ? "You" : p.name} unsaved={name.trim() !== p.name} onClose={onClose}>
+    <Sheet title={mine ? "You" : p.name} unsaved={unsaved} onClose={onClose}>
       <div className="paints" role="group" aria-label="Color">{PAINTS.map((_, i) => <button type="button" key={i} aria-label={PAINT_NAMES[i]} aria-pressed={p.color === i} onClick={() => act("PATCH", `/people/${p.id}`, { color: i })}><Face person={{ color: i, name }} size={44} /></button>)}</div>
       <Field label="Name" value={name} onChange={(e) => setName(e.target.value)} />
-      <Btn kind="main" disabled={name.trim() === p.name} onClick={() => act("PATCH", `/people/${p.id}`, { name }, "Saved")}>Save the name</Btn>
+      {theirs ? <div><PlaceNumber phone={p.phone!} /><p className="hint">{p.name} added it, so only {p.name} can change it.</p></div>
+        : p.phone !== undefined && <NumberField optional value={phone} onChange={(e) => setPhone(e.target.value)} hint={`${EVERYONE_SEES}${mine || !uses ? "" : ` ${p.name} is told you ${p.phone ? "changed" : "added"} it.`}`} />}
+      <Btn kind="main" disabled={!unsaved} onClick={() => act("PATCH", `/people/${p.id}`, edited, "Saved")}>Save</Btn>
       {planner && !mine && !p.planner && <Ballot label={`How ${p.name} answers`} picked={USES_APP.indexOf(p.app ?? "yes")} onPick={(i) => act("PATCH", `/people/${p.id}`, { app: USES_APP[i] })}
         options={[{ text: `${p.name} uses the app`, more: "Gets their own link" }, { text: `${p.name} doesn't use the app`, more: `You answer for ${p.name}` }, { text: `${p.name} is a child`, more: "Isn't asked anything, and isn't in new costs" }]} />}
       {planner && !mine && p.app !== "child" && <a className={`btn ${uses ? "" : "dark"}`} href={`${T}/answer/${p.id}`}>Answer for {p.name}</a>}

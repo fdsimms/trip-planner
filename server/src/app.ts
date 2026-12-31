@@ -30,7 +30,7 @@ import { allChanges, toldGroup, tracked } from "./changes.ts";
 import { adding, addressOf, fileOf, type Inbox, receive, removeSent } from "./inbox.ts";
 import { signed } from "./resendInbox.ts";
 import { addTicket, changeTicket, removeTicket, ticketFile, TOO_BIG } from "./tickets.ts";
-import { type FindPlaces, placeFinder } from "./places.ts";
+import { type FindNumber, type FindPlaces, numberFinder, placeFinder } from "./places.ts";
 import { type GetRates, ratesOn } from "./lookups.ts";
 import { checksNow, looker, type Maps } from "./drives.ts";
 import { MAX_TICKET } from "../../shared/tickets.ts";
@@ -54,6 +54,8 @@ export interface Config {
   inbox?: Inbox;
   /** Suggests places while somebody types (places.ts). Left out until it's set up, and then nothing offers it. */
   places?: FindPlaces;
+  /** The phone number of a place that was picked from those. */
+  numbers?: FindNumber;
   /** Where things are and how long the drives take (drives.ts). Left out until it's set up, and then nothing that needs a drive is said. */
   maps?: Maps;
   /** Today's exchange rates, for the rough total on Costs. Without any, each currency is added up by itself. */
@@ -136,7 +138,7 @@ export function createApp(db: DB, cfg: Config) {
     c.body(new Uint8Array(f.bytes), 200, { "Content-Type": f.type, "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(f.name)}`, "X-Content-Type-Options": "nosniff", ...headers });
   /** Who something that was sent in is for, when it's one person: then what came with it is only theirs. */
   const onlyOne = (who: unknown) => (Array.isArray(who) && who.length === 1 ? String(who[0]) : null);
-  const findPlaces = cfg.places && placeFinder(db, cfg.places), rates = ratesOn(db, cfg.rates);
+  const findPlaces = cfg.places && placeFinder(db, cfg.places), findNumber = cfg.numbers && numberFinder(cfg.numbers), rates = ratesOn(db, cfg.rates);
 
   api.get("/trips", (c) => { const k = key(c); return c.json({ trips: T.tripsFor(db, k), email: (k && accountOf(db, sha256(k))?.email) || null, asks: cfg.starters.length > 0 } satisfies Front); });
   api.post("/trips", async (c) => {
@@ -187,7 +189,7 @@ export function createApp(db: DB, cfg: Config) {
   api.delete("/trips/:trip/dates/:id", change((o, _, c) => removeDates(db, T.planning(o), id(c))));
 
   api.post("/trips/:trip/people", change((o, b) => T.addPerson(db, T.planning(o), b)));
-  api.patch("/trips/:trip/people/:id", change((o, b, c) => T.changePerson(db, o, id(c), b)));
+  api.patch("/trips/:trip/people/:id", change((o, b, c) => T.changePerson(db, o, id(c), b, at())));
   // A page from before they could be kept sends this, and nothing about the costs, so they still pay for all of them.
   api.delete("/trips/:trip/people/:id", change((o, _, c) => takeOff(db, o, id(c), {}, at())));
   api.post("/trips/:trip/people/:id/off", change((o, b, c) => takeOff(db, o, id(c), b, at())));
@@ -262,6 +264,11 @@ export function createApp(db: DB, cfg: Config) {
     const o = on(c), b = await body(c);
     if (!findPlaces) throw new HttpError(404, "Looking for places isn't set up here.");
     return c.json({ places: await findPlaces(o, b, cfg.now()) });
+  });
+  api.post("/trips/:trip/places/number", async (c) => {
+    on(c);
+    const b = await body(c);
+    return c.json({ phone: findNumber ? await findNumber(b) : "" });
   });
   api.get("/rates", async (c) => c.json({ rates: await rates(cfg.now()) }));
 
