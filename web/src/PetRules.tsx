@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { Item, Person, Pet, Stay, StayFacts } from "../../shared/types.ts";
-import { money, petFacts } from "../../shared/parts.ts";
+import { petRows } from "../../shared/facts.ts";
+import { Notes, Rows } from "./Facts.tsx";
 import { askAllowed, askHost, canComeText, feePayers, petGroups, petsOn, petsThere, petsWith } from "../../shared/pets.ts";
 import { sleepers } from "../../shared/rules.ts";
 import type { PlannedLine } from "../../shared/costs.ts";
@@ -40,12 +41,12 @@ export function PetsHere({ stay: s, fee, onPay }: { stay: Stay; fee?: PlannedLin
   const { trip, me, planner } = useTrip();
   const there = petsThere(trip.pets, sleepers(s, trip.people), me.id);
   if (!there.pets.length) return null;
-  const { lines, flags } = petFacts(s, there), paid = s.booked && trip.costs.some((c) => c.stayId === s.id && c.petFee);
+  const paid = s.booked && trip.costs.some((c) => c.stayId === s.id && c.petFee);
   return (
     <section><h2>Pets</h2>
       <div className="stack tight">
-        {flags.map((f) => <p key={f.title} className={`note ${f.kind}`}><b>{f.title}</b>{f.text && <><br />{f.text}</>}</p>)}
-        {(lines.length > 0 || paid) && <div>{lines.map((l) => <p key={l} className="pre">{l}</p>)}{paid && <p>{fee ? `${money(fee.paid, fee.currency)} of the pet fee is paid already.` : "The pet fee is paid."}</p>}</div>}
+        <Rows rows={petRows(s, there, paid ? (fee ? fee.paid : "all") : null)} />
+        <Notes notes={s.petRules ? [s.petRules] : []} />
         {fee && (planner || fee.people.includes(me.id)) && <Btn onClick={() => onPay(fee)}>Add the pet fee as paid</Btn>}
       </div>
     </section>

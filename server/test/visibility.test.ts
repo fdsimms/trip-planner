@@ -75,6 +75,18 @@ describe("what each person is sent", () => {
     expect(robin.stays[0].answers[0]).toMatchObject({ personId: t.ids.pat, note: "too close to the road", stale: false });
     expect((await t.view(t.pat)).stays[0].answers).toHaveLength(1);
   });
+  it("tells only planners how somebody answered about a hotel, and what others are being shown", async () => {
+    const t = await trip(), h = await t.house({ kind: "hotel", totalCents: 54000, currency: "EUR" });
+    await t.pat.ok("PUT", `${t.T}/stays/${h}/answers`, { whole: true, answer: "no", bothers: ["cost"], note: "more than I can spend", key: (await t.stay(t.pat, h)).whole });
+    const lee = await t.stay(t.lee, h);
+    expect(lee).toMatchObject({ whole: expect.any(String), answers: [] });
+    expect(lee.wholeFor).toBeUndefined();
+    expect(JSON.stringify(await t.view(t.lee))).not.toContain("more than I can spend");
+    const robin = await t.stay(t.robin, h);
+    // There's nothing for a planner to answer for whoever has answered.
+    expect(Object.keys(robin.wholeFor!)).toEqual([t.ids.lee]);
+    expect(robin.answers.find((a) => a.answer === "no")).toMatchObject({ personId: t.ids.pat, part: "cost", note: "more than I can spend" });
+  });
   it("gives one person's ticket to them, whoever added it and the planners, and nobody else a word of it", async () => {
     const t = await trip();
     const item = (await t.robin.ok("POST", `${t.T}/items`, { title: "Boat to the island", day: "2027-07-11" })).items[0].id;

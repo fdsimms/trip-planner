@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { asFirstSaid, partText, roomDoubts } from "../../shared/parts.ts";
+import { partFacts } from "../../shared/facts.ts";
+import { roomDoubts } from "../../shared/parts.ts";
+import { partKey } from "../src/seen.ts";
 import { stillToBook, toBook, waitingOn } from "../../shared/remind.ts";
 import { spanText } from "../../shared/rules.ts";
 import { legs } from "../../shared/travel.ts";
@@ -45,11 +47,11 @@ describe("a room", () => {
     const t = await trip();
     const id = await t.house({ booked: true, checkIn: "2027-07-10", checkOut: "2027-07-17" });
     const s = await t.stay(t.pat, id);
-    const said = partText("room", s, null, null, null, null).flags;
-    expect(said[0].title).toBe("You don't have a room yet");
-    expect(partText("room", s, null, null, null, null, "Pat").flags[0].title).toBe("Pat doesn't have a room yet");
-    expect(asFirstSaid(said[0]).title).toBe("Nobody has picked rooms yet");
-    expect(asFirstSaid({ kind: "unknown", title: "We don't know how many steps there are", text: "Nobody has added it yet." }).text).toBe("We're finding out.");
+    const about = { room: null, wants: null, mine: null, pets: null, today: "2027-03-01" };
+    expect(partFacts("room", s, about).rows).toEqual([{ label: "Your room", value: "Don't know yet", is: "unknown" }]);
+    expect(partFacts("room", s, { ...about, name: "Pat" }).rows[0].label).toBe("Pat's room");
+    // What this came to while it said "Nobody has picked rooms yet", in a sentence.
+    expect(partKey("room", { facts: s, rooms: [], photos: [], people: [], pets: [] }, t.ids.pat)).toBe("fa7f041a4b66e036");
   });
   it("tells a planner what about it somebody asked not to have", () => {
     const room = { id: "r", name: "The loft", bed: "Queen", steps: 13, shower: "shared", note: "", people: [] } as const;

@@ -1,17 +1,18 @@
-import { type DB, newId, sha256, tx } from "./db.ts";
+import { type DB, newId, tx } from "./db.ts";
 import { HttpError } from "./errors.ts";
 import { type Body, clock, day, link, notPast, number, oneOf, text, whole, yes } from "./check.ts";
-import { namedOn, partsFor, share, sleepers, staysHere } from "../../shared/rules.ts";
-import { allowedAt, bringers, feePayers, notUnder, petGroups, petsWith } from "../../shared/pets.ts";
+import { namedOn, partsFor, sleepers, staysHere } from "../../shared/rules.ts";
+import { bringers } from "../../shared/pets.ts";
+import { bothersOf, isHotel } from "../../shared/hotel.ts";
+import { type Guest, hotelKey, pageKey, partKey, stillTrue, type There } from "./seen.ts";
 import { cleanWeight, petsOf } from "./pets.ts";
 import { answeringFor, type For, theyAnswered } from "./answering.ts";
 import type { Me } from "./trips.ts";
-import { asFirstSaid, partText } from "../../shared/parts.ts";
 import { CANCEL_POLICIES, LONG_STAY, policyDays, policySite } from "../../shared/refunds.ts";
 import { nightsBetween } from "../../shared/dates.ts";
 import { MOST_CENTS, amountProblem } from "../../shared/costs.ts";
 import { mergeList, mergeRooms } from "../../shared/edits.ts";
-import { CURRENCIES, KINDS, PARTS, PHOTO_KINDS, type Answer, type Away, type Part, type Pet, type Photo, type PhotoKind, type Room, type StayFacts, type UsesApp } from "../../shared/types.ts";
+import { CURRENCIES, KINDS, PARTS, PHOTO_KINDS, type Answer, type Part, type Pet, type Photo, type PhotoKind, type Room, type StayFacts } from "../../shared/types.ts";
 
 export const BLANK: StayFacts = {
   title: "", town: "", url: "", kind: "unknown", via: "", address: "", lat: null, lng: null, spot: "rough", around: "unknown", neighbors: "unknown", aroundNote: "",
@@ -148,35 +149,6 @@ export function roomsOf(db: DB, stayId: string): Room[] {
 export const photosOf = (db: DB, stayId: string): Photo[] =>
   (db.prepare("SELECT id, kind, room_id FROM photos WHERE stay_id = ? ORDER BY rowid").all(stayId) as { id: string; kind: PhotoKind; room_id: string | null }[]).map((p) => ({ id: p.id, kind: p.kind, roomId: p.room_id }));
 
-const PHOTOS_FOR: Record<Part, PhotoKind[]> = { around: ["road", "above", "listing"], room: ["room"], stairs: ["stairs"], nearby: ["nearby"], pets: [], cost: [] };
-
-type Guest = Away & { id: string; name: string; app?: UsesApp };
-/** What a place's rules for pets come to for one person, by id and not by name, so a pet or a person called something else is still what they saw. */
-function petsKey(facts: StayFacts, personId: string, people: Guest[], pets: Pet[]): unknown[] {
-  const here = sleepers(facts, people), mine = petGroups(petsWith(pets, here.filter((p) => p.id === personId)));
-  // What a pet weighs is only there where it's over the limit. Under one, it can be corrected without asking again.
-  const said = mine.map((g) => [g.key, allowedAt(facts, g), g.pets.map((p) => p.id), ...notUnder(facts, g).map((x) => [x.pet.id, x.over && x.pet.weight])]);
-  // The fee isn't there when none of them can stay, and neither is who pays it while nobody knows what it is.
-  const none = said.every(([, is]) => is === "no"), fee = none ? null : facts.petFeeCents;
-  return ["pets", said, none ? null : (facts.petLimit ?? null), facts.petRules, fee, fee ? [facts.currency, feePayers(pets, here).map((p) => p.id)] : null];
-}
-
-/**
- * One name for everything a part shows a person: its words, its pictures, the spot on the map. An answer keeps it, and
- * once it's different the answer doesn't count, so nobody's yes covers something they never saw. What they want is left out:
- * changing that doesn't change the house.
- */
-export function partKey(part: Part, facts: StayFacts, rooms: Room[], photos: Photo[], personId: string, people: Guest[], pets: Pet[]): string {
-  if (part === "pets") return sha256(JSON.stringify(petsKey(facts, personId, people, pets))).slice(0, 16);
-  const room = rooms.find((r) => r.people.includes(personId)) ?? null;
-  const t = partText(part, facts, room, null, share(facts, people, personId), null);
-  const pics = photos.filter((p) => PHOTOS_FOR[part].includes(p.kind) && (part !== "room" || p.roomId === room?.id)).map((p) => p.id);
-  const more = part === "around" ? [facts.address, facts.lat, facts.lng] : part === "nearby" ? facts.nearby : [];
-  // A grammar fix alone ("There are 1 step") mustn't undo answers, so the key still reads the old words.
-  const lines = t.lines.map((l) => l.replace("There is 1 step at", "There are 1 step at"));
-  return sha256(JSON.stringify([lines, t.flags.map(asFirstSaid), pics, more])).slice(0, 16);
-}
-
 const things = (v: unknown) => (Array.isArray(v) ? v.filter((x) => x && typeof x === "object") : null) as Body[] | null;
 /** The rooms and what's nearby, with what somebody else changed since the page was opened. `was` is what it opened with, and only the page sends it. */
 function withOthers(db: DB, id: string, old: StayFacts, b: Body): Body {
@@ -230,25 +202,58 @@ function saveRooms(db: DB, stayId: string, sent: unknown, people: ReadonlySet<st
 /** Who's bringing a pet to a place, of those staying there. */
 export const petPeopleAt = (facts: StayFacts, people: Guest[], pets: Pet[]): string[] => bringers(pets, sleepers(facts, people)).map((p) => p.id);
 
-/** Their own, or what a planner went through with them. Either way it's about what that person would be shown. Says whose it was. */
-export function saveAnswer(db: DB, on: Me, stayId: string, b: Body, at: string): { part: Part; whose: For } {
+const isAnswer = (v: unknown): Answer => oneOf(v, ["works", "unsure", "no"], "Your answer");
+/** Whose answer it is, once it's sure there's something for them to answer. What's there is what that person would be shown. */
+function answerer(db: DB, on: Me, stayId: string, b: Body): { whose: For; there: There; parts: Part[] } {
   const { facts } = stayIn(db, on.trip.id, stayId);
   if (!facts.shown && !on.me.planner) throw new HttpError(404, "That place isn't here anymore.");
-  const part = oneOf(b.part, PARTS, "That part");
   const whose = answeringFor(db, on, b), who = whose.person;
   if (whose.by && !facts.shown) throw new HttpError(409, "Only planners see this place. Show it to everyone first.");
   if (!staysHere(facts, who)) throw new HttpError(409, whose.by ? `${who.name} isn't staying there, so there's nothing to answer.` : "You aren't staying there, so there's nothing to answer.");
   const pets = petsOf(db, on.trip.id);
-  if (!partsFor({ petPeople: petPeopleAt(facts, on.people, pets) }, who.id).includes(part)) throw new HttpError(409, whose.by ? `${who.name} isn't bringing a pet there, so there's nothing to answer.` : "You aren't bringing a pet there, so there's nothing to answer.");
-  const answer: Answer = oneOf(b.answer, ["works", "unsure", "no"], "Your answer");
-  const key = partKey(part, facts, roomsOf(db, stayId), photosOf(db, stayId), who.id, on.people, pets);
-  if (b.key !== key) throw new HttpError(409, "This part just changed. Take another look, then answer again.");
+  return { whose, there: { facts, rooms: roomsOf(db, stayId), photos: photosOf(db, stayId), people: on.people, pets }, parts: partsFor({ petPeople: petPeopleAt(facts, on.people, pets) }, who.id) };
+}
+/** Saves one part's answer. False when it's a planner's, and that person has answered it themselves. */
+function keepAnswer(db: DB, stayId: string, { person, by }: For, part: Part, answer: Answer, note: string, key: string, at: string): boolean {
   // The time only moves when something is different, so saying the same again isn't news. An answer of their own about what was there before doesn't
   // count anymore, so a planner can answer for them about what's there now.
-  const saved = db.prepare("INSERT INTO answers (stay_id, person_id, part, answer, note, seen_key, at, by) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET at = CASE WHEN answer = excluded.answer AND note = excluded.note AND seen_key = excluded.seen_key AND by IS excluded.by THEN at ELSE excluded.at END, answer = excluded.answer, note = excluded.note, seen_key = excluded.seen_key, by = excluded.by WHERE excluded.by IS NULL OR answers.by IS NOT NULL OR answers.seen_key != excluded.seen_key").run(
-    stayId, who.id, part, answer, answer === "works" ? "" : text(b.note, "Your note", 400), key, at, whose.by);
-  if (!saved.changes) throw theyAnswered(whose);
-  return { part, whose };
+  return !!db.prepare("INSERT INTO answers (stay_id, person_id, part, answer, note, seen_key, at, by) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET at = CASE WHEN answer = excluded.answer AND note = excluded.note AND seen_key = excluded.seen_key AND by IS excluded.by THEN at ELSE excluded.at END, answer = excluded.answer, note = excluded.note, seen_key = excluded.seen_key, by = excluded.by WHERE excluded.by IS NULL OR answers.by IS NOT NULL OR answers.seen_key != excluded.seen_key").run(stayId, person.id, part, answer, answer === "works" ? "" : note, key, at, by).changes;
+}
+/** Which parts to tell whoever is planning about, and whose answer it was. */
+export interface Answered { parts: Part[]; whose: For }
+
+/** Their own, or what a planner went through with them. Either way it's about what that person would be shown. Says whose it was. */
+export function saveAnswer(db: DB, on: Me, stayId: string, b: Body, at: string): Answered {
+  if (b.whole === true) return saveHotelAnswer(db, on, stayId, b, at);
+  const part = oneOf(b.part, PARTS, "That part");
+  const { whose, there, parts } = answerer(db, on, stayId, b), who = whose.person;
+  if (!parts.includes(part)) throw new HttpError(409, whose.by ? `${who.name} isn't bringing a pet there, so there's nothing to answer.` : "You aren't bringing a pet there, so there's nothing to answer.");
+  const answer = isAnswer(b.answer), key = partKey(part, there, who.id);
+  if (b.key !== key) throw new HttpError(409, "This part just changed. Take another look, then answer again.");
+  if (whose.by && !openTo(db, stayId, there, [part], who.id).length) throw theyAnswered(whose);
+  if (!keepAnswer(db, stayId, whose, part, answer, text(b.note, "Your note", 400), key, at)) throw theyAnswered(whose);
+  return { parts: [part], whose };
+}
+
+/** What a planner can answer for somebody: every part they haven't answered themselves. */
+export const openParts = (parts: Part[], theirs: { part: Part; by: string | null; stale: boolean }[]): Part[] => parts.filter((part) => !theirs.some((a) => a.part === part && !a.stale && !a.by));
+const openTo = (db: DB, stayId: string, there: There, parts: Part[], person: string): Part[] =>
+  openParts(parts, (db.prepare("SELECT part, seen_key, by FROM answers WHERE stay_id = ? AND person_id = ?").all(stayId, person) as { part: Part; seen_key: string; by: string | null }[]).map((a) => ({ ...a, stale: !stillTrue(a.seen_key, a.part, there, person) })));
+
+/** One answer to a hotel's whole page. It works, or they say which of what's on it doesn't (`BOTHERS`, shared/hotel.ts), and everything else on it does. */
+function saveHotelAnswer(db: DB, on: Me, stayId: string, b: Body, at: string): Answered {
+  const { whose, there, parts: all } = answerer(db, on, stayId, b), who = whose.person;
+  if (!isHotel(there.facts)) throw new HttpError(409, "This isn't down as a hotel anymore. Open its page again, then answer.");
+  const answer = isAnswer(b.answer), parts = whose.by ? openTo(db, stayId, there, all, who.id) : all;
+  if (!parts.length) throw theyAnswered(whose);
+  if (b.key !== pageKey(parts, there, who.id)) throw new HttpError(409, "This hotel just changed. Take another look, then answer again.");
+  const picked = Array.isArray(b.bothers) ? b.bothers : [], not = answer === "works" ? [] : bothersOf(parts).filter((x) => picked.includes(x.key)).map((x) => x.part);
+  if (answer !== "works" && !not.length) throw new HttpError(400, "Pick at least one thing that bothers you, so whoever is planning knows what to change.");
+  const note = text(b.note, "Your note", 400);
+  tx(db, () => {
+    for (const part of parts) if (!keepAnswer(db, stayId, whose, part, not.includes(part) ? answer : "works", part === not[0] ? note : "", hotelKey(part, there, who.id), at)) throw theyAnswered(whose);
+  });
+  return { parts: not.length ? not : parts, whose };
 }
 
 export const MAX_PHOTO = 2_500_000;

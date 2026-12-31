@@ -66,7 +66,7 @@ describe("a ride on the plan", () => {
   });
   it("stays with whoever is off the trip when nobody else is in it", () => {
     const view = { people: [kit, noor], stays: [], cars: [], items: [{ ...uber, in: ["kit"] }], packing: [], souvenirs: [], planned: [], tickets: [] } as unknown as TripView;
-    expect(whatElse(view, { ...kit, name: "Kit" })).toEqual([{ kind: "plan", title: "Nobody else is on Uber to the airport", lines: ["It stays on the plan until you take it off"] }]);
+    expect(whatElse(view, { ...kit, name: "Kit" }, "2027-03-01")).toEqual([{ kind: "plan", title: "Nobody else is on Uber to the airport", lines: ["It stays on the plan until you take it off"] }]);
   });
 });
 

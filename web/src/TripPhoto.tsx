@@ -5,7 +5,7 @@ import type { TripView } from "../../shared/types.ts";
 import { Banner } from "./art.tsx";
 import { shrink } from "./api.ts";
 import { useTrip } from "./ctx.ts";
-import { photoUrl } from "./screens/Houses.tsx";
+import { photoUrl } from "./Pictures.tsx";
 
 const Cut = ({ src, at, alt }: { src: string; at: number; alt: string }) => <img src={src} alt={alt} style={{ objectPosition: `center ${at}%` }} />;
 

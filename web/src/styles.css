@@ -40,7 +40,7 @@ button { cursor: pointer; background: none; border: 0; padding: 0; text-align: i
 main.narrow { max-width: 632px; }
 section > h2 { margin-bottom: var(--s2); } section > h2 + p { margin-bottom: var(--s2); } section > .rows + :is(.note, .soft, .btn) { margin-top: var(--s2); }
 .row { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; } .row.links { column-gap: var(--s6); } .row.links > .btn { text-align: left; }
-.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: var(--s4); }
+.two { display: grid; align-items: end; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: var(--s4); }
 .head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s3); }
 .front { padding-top: 0; } .front > .stack { max-width: 600px; width: 100%; margin: 0 auto; }
 /* A page with one column of things to read sits in the middle, under the tabs. */
@@ -149,7 +149,7 @@ section > h2 { margin-bottom: var(--s2); } section > h2 + p { margin-bottom: var
 /* Three choices share a line evenly, and take another line before splitting a word. */
 .choice:not(.wrap, .list):has(> :nth-child(3):last-child) { display: flex; flex-wrap: wrap; } .choice:not(.wrap, .list):has(> :nth-child(3):last-child) > button { flex: 1 1 0; min-width: min-content; }
 .choice.wrap { display: flex; flex-wrap: wrap; }
-.choice.list { grid-template-columns: 1fr; } .choice.list button { display: grid; text-align: left; } .choice.list span { font-weight: 400; font-size: var(--small); }
+.choice.list { grid-template-columns: 1fr; } .choice.list button { display: grid; align-content: center; text-align: left; } .choice.list span { font-weight: 400; font-size: var(--small); }
 .choice button { min-height: 48px; padding: var(--s2) var(--s3); border-radius: var(--r); box-shadow: inset 0 0 0 1.5px var(--line); text-align: center; }
 .choice button[aria-pressed="true"] { background: var(--sea); color: var(--on-sea); box-shadow: none; font-weight: 700; }
 .kinds { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; } .kinds:has(> :nth-child(6)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -291,6 +291,10 @@ body:has(.looktop) .tabs, body:has(.looktop) .brand { display: none; } body:has(
 .who { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: var(--s3); } .who .btn { flex-direction: column; padding: var(--s3); }
 .paints { display: grid; grid-template-columns: repeat(auto-fit, minmax(56px, 1fr)); gap: var(--s1); } .paints button { display: grid; place-items: center; padding: var(--s1); border-radius: var(--r); } .paints button[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--ink); }
 /* What adds up to what, with what it comes to under a line. */
+/* What's known about something, a label and a value to a line (Facts.tsx). */
+.facts > div { align-items: baseline; } .facts > div:has(.whos) { align-items: center; } .facts dt { flex: 1 1 0; min-width: min-content; } .facts .code { letter-spacing: 0; } .facts dd { min-width: 0; font-weight: 700; overflow-wrap: anywhere; } .facts .unknown dd { font-weight: 400; } .facts .big dd { font-size: var(--big); } .facts .whos { justify-content: flex-end; }
+.note > .facts dt, .call .facts dt { color: inherit; } .note > .facts mark { background: none; padding: 0; } .factset { display: grid; gap: var(--s1); } .facthead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s1) var(--s3); }
+.call .facts { width: 100%; } .call > .stack { width: 100%; }
 .sums > div { gap: var(--s4); } .sums dt { color: var(--ink); } .sums dd { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .sums > .last { font-weight: 700; } .sums > :not(.last) + .last { border-top: 1px solid var(--line); margin-top: var(--s1); padding-top: var(--s2); }
 dl > div { display: flex; justify-content: space-between; gap: var(--s3); padding: var(--s1) 0; } dt { color: var(--soft); } dd { text-align: right; }

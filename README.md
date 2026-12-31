@@ -10,11 +10,14 @@ Everyone else opens a link: no password, nothing to install, and an email addres
   marked and what's passed fades. It shows who's coming,
   and tells a planner in words who hasn't done their part. The drawing across the top is the kind of place you're going: harbor,
   mountains, beach, city, lake and woods, or desert. A planner can put a photo there instead.
-- **Stays** are looked at one part at a time: what's around it, your bedroom, stairs and showers, what's nearby, what it costs, and for anyone bringing a pet, whether it can stay. Each part
-  gets its own answer. What you said you want is checked against every house, and what nobody knows is said out loud.
-  If a part changes after you answered, you're asked again. What you want can be different at one stop: a place is checked against what you said for the stop it's at.
+- **Stays** are looked at one part at a time, unless it's a hotel: what's around it, your bedroom, stairs and showers, what's nearby, what it costs, and for anyone bringing a pet, whether it can stay. Each part
+  gets its own answer. What you said you want is checked against every place, and what nobody knows is said out loud.
+  If a part changes after you answered, you're asked again. Everything known about a place is a list of labels and values. What you want can be different at one stop: a place is checked against what you said for the stop it's at.
+- **Hotels** are one page and one answer. Everything is on the page: where it is, your room, whether a pet can stay, what it costs and how long you can still cancel. If it doesn't work for you, you pick what
+  bothers you. Adding one takes a short form, and its price starts in the currency used there. Once a booked hotel can't be refunded nobody is asked about it anymore, though they can still say. Once
+  the trip has started, that goes for every place.
 - **People who don't use the app.** A planner marks someone as not using it (More, Who's coming), asks them, and answers for them on one page: which dates work, the open
-  questions, what they want in a place, and each place one part at a time. A planner can do this for anyone who hasn't answered. Everyone sees who gave the answer,
+  questions, what they want in a place, and each place, a house one part at a time. A planner can do this for anyone who hasn't answered. Everyone sees who gave the answer,
   and someone's own answer always replaces it. A child isn't asked anything, and is only in a cost that somebody adds them to.
 - **Pets** have a list under Who's coming, with who's bringing each one and what a host would ask (its weight, if it's house-trained). Only the people bringing a pet are asked whether
   it can stay at a place, and they pay its fee, which is kept out of everyone else's part. A planner says whether it's allowed, the fee, the weight limit and the rules, or copies a message
@@ -55,7 +58,7 @@ Everyone else opens a link: no password, nothing to install, and an email addres
   night, too little time to change planes or to get from one thing to the next, a room booked for a night on the plane, and someone in the costs who can't come. Each says why, and
   "This is fine" takes it off until what it's about changes.
 - **Comments** go on a place to stay, and on anything on the plan or in Ideas. Whoever is staying somewhere sees what was said about it once they've
-  answered every part. Home lists the ones you haven't seen.
+  answered everything about it. Home lists the ones you haven't seen.
 - **Icons** say what everything on the plan is. An activity's follows its name ("Lighthouse walk" is a hike) until somebody picks another with Change.
 - **Printing** (on Days, its draft included, and on Lists, in a browser) puts your own plan on paper, in full or as a short list of times and names, with an icon beside each thing, and your lists, jobs
   included, with boxes to check. Arrival notes and confirmation numbers are left off unless you tick them.

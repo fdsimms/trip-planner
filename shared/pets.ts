@@ -45,9 +45,11 @@ export function underLimit(stay: Pick<StayFacts, "petLimit">, p: Pick<Pet, "weig
   if (!stay.petLimit) return true;
   return p.weight ? inUnit(p.weight, stay.petLimit.unit) <= stay.petLimit.amount : null;
 }
+/** What it weighs, in the unit the limit is in: "about 20.4 kilograms" for one that was weighed in pounds. */
+export const weighs = (w: Weight, unit: Weight["unit"]): string => (w.unit === unit ? weightText(w) : `about ${weightText({ amount: Math.round(inUnit(w, unit) * 10) / 10, unit })}`);
 /** What the limit comes to for a pet that's over it, or whose weight nobody has added. */
 export function limitText(stay: Pick<StayFacts, "petLimit">, p: Pick<Pet, "name" | "weight">): string {
-  const limit = stay.petLimit!, over = p.weight && (p.weight.unit === limit.unit ? weightText(p.weight) : `about ${weightText({ amount: Math.round(inUnit(p.weight, limit.unit) * 10) / 10, unit: limit.unit })}`);
+  const limit = stay.petLimit!, over = p.weight && weighs(p.weight, limit.unit);
   return `The limit is ${weightText(limit)}, and ${over ? `${p.name} is ${over}` : `nobody has added how much ${p.name} weighs`}.`;
 }
 /** The pets of a group that are over a place's limit, or that it takes and nobody has weighed. While nobody knows if it takes them at all, that's what to find out first. */
@@ -65,7 +67,6 @@ export function petsThere(pets: Pet[] | undefined, here: (One & { name: string }
   const pay = feePayers(pets, here);
   return { pets: petsWith(pets, here), payers: [...pay.filter((p) => p.id === me).map(() => name), ...pay.filter((p) => p.id !== me).map((p) => p.name)] };
 }
-export const paysText = (who: string[]): string => `${capital(names(who))} ${who.length === 1 && who[0] !== "you" ? "pays" : "pay"} it.`;
 
 /** What's worth knowing before a place is booked: pets that can't stay there, that nobody has asked about, or that may be too heavy. `me` is who's reading. */
 export function petDoubts(stay: Pick<StayFacts, "pets" | "petLimit">, here: { id: string; name: string }[], pets: Pet[] | undefined, me: string): string[] {

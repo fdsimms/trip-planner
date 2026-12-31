@@ -75,7 +75,7 @@ const who = (v: TripView) => v.people.map((p) => p.name);
 describe("taking someone off", () => {
   it("keeps what they owe, without the costs they don't pay for, and frees the rest", async () => {
     const t = await full();
-    expect(whatElse(t.v, t.v.people[1]).map((c) => [c.title, ...c.lines])).toEqual([
+    expect(whatElse(t.v, t.v.people[1], "2027-03-01").map((c) => [c.title, ...c.lines])).toEqual([
       ["The loft is free", "Pat's room in Blue house"], ["Pat's car has no driver", "Lee was riding in it"], ["Nobody is bringing the big cooler", "Pat was"], ["Blue house is $1,050 each", "It was $700"],
     ]);
     // A cost that's gone, or that they have no part in, is nothing to refuse it for.
@@ -160,7 +160,7 @@ describe("taking someone off", () => {
     for (const b of [t.pat, t.lee]) await b.ok("PUT", `${t.T}/items/${boat.id}/coming`, { coming: true });
     await t.robin.ok("POST", `${t.T}/planned`, { title: "Pat's bike", cents: 5000, currency: "CAD", each: false, split: [t.ids.pat] });
     await t.robin.ok("POST", `${t.T}/planned`, { title: "Canoe", cents: 5000, currency: "CAD", each: false, split: [t.ids.pat, t.ids.lee] });
-    expect(whatElse(await t.view(t.robin), (await t.view(t.robin)).people[1]).map((c) => c.title)).toEqual(["Nobody else is on Pat's flight", "Pat's bike isn't a planned cost anymore"]);
+    expect(whatElse(await t.view(t.robin), (await t.view(t.robin)).people[1], "2027-03-01").map((c) => c.title)).toEqual(["Nobody else is on Pat's flight", "Pat's bike isn't a planned cost anymore"]);
     await t.robin.ok("POST", `${t.T}/people/${t.ids.pat}/off`, {});
     const v = await t.view(t.lee);
     expect([v.items.map((i) => i.in), v.planned.map((p) => [p.title, p.split])]).toEqual([[[t.ids.pat], [t.ids.lee]], [["Canoe", [t.ids.lee]]]]);

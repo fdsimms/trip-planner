@@ -167,6 +167,9 @@ export interface Stay extends StayFacts {
   keys: Partial<Record<Part, string>>;
   /** For a planner: the same for each part they can answer for someone else, by person. What somebody answered themselves isn't there. */
   keysFor?: Record<string, Partial<Record<Part, string>>>;
+  /** The same for a hotel's one page (shared/hotel.ts): yours, and for a planner, that of everyone they can answer for. */
+  whole?: string;
+  wholeFor?: Record<string, string>;
 }
 
 /** What the drawing at the top of a trip shows (web/src/art.tsx). A planner picks it. */

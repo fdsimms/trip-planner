@@ -17,7 +17,7 @@ describe("splitting between places", () => {
     await t.robin.ok("PATCH", `${t.T}/stays/${house}`, { who: [robin] });
     let now = await view();
     // Pat no longer stays there: nothing waits for them, and they can't answer.
-    expect(waitingFor(now.stays, guest(pat), false)).toEqual([]);
+    expect(waitingFor(now.stays, guest(pat), false, { startsOn: now.startsOn, today: "2027-03-01" })).toEqual([]);
     expect((await t.pat.call("PUT", `${t.T}/stays/${house}/answers`, { part: "cost", answer: "works", key: before.keys.cost })).status).toBe(409);
     expect(stayOn(now.stays, "2027-07-10", guest(pat))).toBeUndefined();
     // The night is booked, and it says who it isn't booked for.

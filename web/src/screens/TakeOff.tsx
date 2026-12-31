@@ -14,7 +14,7 @@ const ICON: Record<Change["kind"], IconName> = { pet: "pet", room: "houses", car
  * 30 December 2026, over one answer for all of them), and starts as one they still pay for, so nothing changes that nobody tapped.
  */
 export function TakeOff({ id }: { id?: string }) {
-  const { trip, me, planner, act } = useTrip();
+  const { trip, me, planner, today, act } = useTrip();
   const [out, setOut] = useState<string[]>([]);
   useUnsaved(out.length > 0);
   const T = `/t/${trip.id}`;
@@ -23,7 +23,7 @@ export function TakeOff({ id }: { id?: string }) {
   // Oldest first, as what they owe is added up for them.
   const costs = costsFor(trip.costs, p.id).reverse();
   const sums = ownSums(trip.costs.map((c) => (out.includes(c.id) ? without(c, p.id) : c)), p.id);
-  const changes = whatElse(trip, p);
+  const changes = whatElse(trip, p, today);
   return (
     <>
       <Head title={`Take ${p.name} off the trip`} back={`#${T}/people`} />

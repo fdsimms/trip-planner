@@ -21,13 +21,15 @@ npm run verify       # tsc, vitest (also in UTC+14), vite build, removed decisio
 A group can agree on a place to stay without everyone having looked at what they're agreeing to. These are what prevent that, so don't weaken one
 without asking the owner:
 
-- **There's no way to say yes to a whole place.** Each part is shown and answered by itself (`web/src/screens/Look.tsx`).
-- **What isn't known is said**, never left out or guessed (`shared/parts.ts`).
+- **There's no way to say yes to a whole house.** Each part is shown and answered by itself (`web/src/screens/Look.tsx`). A hotel is the one exception (`shared/hotel.ts`,
+  `web/src/screens/HotelLook.tsx`; the owner's choice, 31 December 2026, over a page and an answer for each part): everything about it is on one page, with one answer after it, and anyone it doesn't
+  work for says what bothers them. Only `kind: "hotel"`, so an apartment, a cabin and a place nobody has said the kind of are still one part at a time. It's kept by part all the same.
+- **What isn't known is said**, never left out or guessed (`shared/facts.ts`).
 - **What's around a place is one fact like any other** (the owner's choice, 29 December 2026, over requiring it before a place is shown to
   everyone, and requiring road and aerial pictures to be viewed before answering). Don't add either back, or copy that stresses it.
-- **An answer only counts for what that person saw.** `partKey` (`server/src/stays.ts`) names everything a part shows them, so anything new
-  shown in a part goes in it, or a changed fact would keep an old yes. Better words for the same thing are put back to the old ones there
-  (`asFirstSaid`, `shared/parts.ts`), or everyone would be asked again. `server/test/looking.test.ts`.
+- **An answer only counts for what that person saw.** `partKey` (`server/src/seen.ts`) names everything a part shows them, and `hotelKey` a hotel's page, so anything new
+  that's shown goes in there, or a changed fact would keep an old yes. What's named is the sentences each part was first shown in (`firstSaid`), which nobody reads now:
+  change a word of them and everyone is asked again. `server/test/looking.test.ts`, `hotel.test.ts`.
 - **Nothing floats over a warning.** The answer buttons come after everything they're about.
 
 ## Rules
@@ -37,7 +39,7 @@ without asking the owner:
 - **A planner can answer for anyone who hasn't** (the owner's choice, 30 December 2026, over only for people marked as not using the app), about houses too. It counts, and
   says who gave it (`by`). Someone who uses the app is still asked, and their own answer replaces it, never the other way round. Every answer starts at `answeringFor`
   (`server/src/answering.ts`), and what's still asked of whoever is looking is their own answers only (`theirOwn`, `shared/asked.ts`). It's done on one page for each
-  person (`web/src/screens/Answer.tsx`, the owner's pick, the same day, over a switch on every screen), and a house still one part at a time.
+  person (`web/src/screens/Answer.tsx`, the owner's pick, the same day, over a switch on every screen), and a house still one part at a time, a hotel on its one page.
 - **A child isn't asked anything, isn't waited for and isn't in a new cost** (`asked`, `payers`, `shared/asked.ts`). Anything that counts people or splits money starts from those.
 - **Someone who has gone home early** (`hasLeft`, `shared/rules.ts`) isn't in a new cost unless they're picked (`newSplit`, `shared/costs.ts`), and their seat in a car is free (`seatsLeft`, `shared/travel.ts`).
   Which day it is comes from `there` in the app. The server doesn't know the phone's day, so it's lenient, and never refuses a seat the page offered.
@@ -88,7 +90,10 @@ without asking the owner:
   everything, so the server fills in what's missing and takes the rest as it comes. `server/test/edits.test.ts`.
 - **Nothing somebody typed is thrown away without asking**: a `Sheet` says whether it has something `unsaved`, and a page calls `useUnsaved`. What has no Save button of its
   own to press, like an answer about a house, is sent when they leave (`useLeaving`).
-- **What someone still has to answer is `waitingOn`** (`shared/remind.ts`), for the list, the text and Home.
+- **What someone still has to answer is `waitingOn`** (`shared/remind.ts`), for the list, the text and Home. Nobody is asked about a place once the trip has started, or about a booked hotel once
+  cancelling it gets nothing back (`stillAsked`, `shared/rules.ts`; the owner's choice, 31 December 2026, over asking until everyone has answered). They can still answer on its page. While nobody knows
+  whether the money comes back, they're asked.
+- **A place's price starts in what's used where it is** (`priceStarts`, `shared/countries.ts`; the owner's choice, the same day), with the reason under it, and whoever types the price can change it.
 - **A person's phone number goes to everyone who's coming** (`shared/calling.ts`; the owner's choice, 31 December 2026, over only planners seeing them all), and is in the app and on paper alone: never in a notification, an
   email, a calendar, the group's text or an answer to Claude. A planner can put one in for somebody (the owner's choice, the same day, over each person only their own), who alone is told (`phoneBy`), and nobody replaces one that its person gave
   (`setNumber`). `changes` says that it happened, never the number. Someone who isn't coming sees nobody's, and nobody sees theirs. A place's own number goes wherever the place does. `server/test/calling.test.ts`, `mcp.test.ts`.
@@ -127,6 +132,10 @@ without asking the owner:
 
 - White, ink, one gray, and paint for people and buildings. Yellow means "for you" or "not what you asked for". Colors and sizes come from the top of
   `web/src/styles.css`, never a literal in a screen.
+- **Show facts as labels and values, not sentences** (the owner's choice, 31 December 2026): "Full refund until" and "May 7", never "You can cancel for free until May 7". `Rows` and `FactSet` (`web/src/Facts.tsx`)
+  draw them, and `shared/facts.ts` works out what a place's are. What nobody knows is a row that says "Don't know yet". Only what somebody typed stays in their own words, under the rows.
+- Adding a place starts with what kind it is, and a hotel's form is short (`web/src/screens/NewPlace.tsx`; the owner's choice, the same day, over a page that asks "A hotel" or "A house or somewhere else"
+  first). What's typed is kept when the kind changes, and sent even when its field isn't there anymore.
 - A screen has one main action. Something new goes under More or in a sheet before it gets a tab.
 - People are a circle with their initial in their own color (`Face`, `web/src/art.tsx`). Who's waiting is said in words.
 - A name that labels something (a row, a list, a button that picks them) has that circle before it: `Who` and `Whos` (`web/src/Who.tsx`). A name inside a sentence, a heading or a button that does something is the

@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { plannedLines } from "../../shared/costs.ts";
 import { ownLines, whatElse } from "../../shared/off.ts";
-import { compareCells, partText, petCell, petFacts } from "../../shared/parts.ts";
+import { type Looker, partFacts, petRows, petTitle } from "../../shared/facts.ts";
+import { compareCells, petCell } from "../../shared/parts.ts";
 import { askHost, comingText, petDoubts, petGroups, petsOn, petsThere, theirPets } from "../../shared/pets.ts";
 import { partsFor, standing, stayProblems } from "../../shared/rules.ts";
 import type { Pet, Photo, Room, StayFacts } from "../../shared/types.ts";
-import { BLANK, partKey } from "../src/stays.ts";
+import { partKey } from "../src/seen.ts";
+import { BLANK } from "../src/stays.ts";
 import { type Browser, NO_PET, guest, trip } from "./helpers.ts";
 
 const biscuit: Pet = { id: "biscuit", name: "Biscuit", kind: "dog", color: 4, weight: { amount: 45, unit: "lb" }, note: "House-trained", good: false, people: ["kit", "lou"] };
@@ -13,27 +15,29 @@ const pet = (name: string, kind: Pet["kind"], people: string[], note = ""): Pet 
 const [kit, lou, noor] = ["Kit", "Lou", "Noor"].map((name) => ({ ...guest(name.toLowerCase()), name }));
 const place = (facts: Partial<StayFacts> = {}): StayFacts => ({ ...BLANK, title: "Harbor cottage", currency: "USD", ...facts });
 const people = [noor, kit, lou];
-const says = (facts: Partial<StayFacts>, pets = [biscuit], who = "kit", name?: string) => partText("pets", place(facts), null, null, null, theirPets(pets, people, who, name), name);
+const says = (facts: Partial<StayFacts>, pets = [biscuit], who = "kit", name?: string) => {
+  const theirs = theirPets(pets, people, who, name), about: Looker = { room: null, wants: null, mine: null, pets: theirs, today: "2027-03-01", name }, { rows, notes } = partFacts("pets", place(facts), about);
+  return { title: petTitle(theirs), rows: rows.map((r) => [r.label, r.value]), notes, off: rows.filter((r) => r.is === "off").map((r) => r.label), unknown: rows.filter((r) => r.is === "unknown").map((r) => r.label) };
+};
 
 describe("whether a pet can stay", () => {
   it("says the rules and who pays the fee", () => {
-    expect(says({ pets: { dog: "yes" }, petRules: "One dog, up to 60 pounds.", petFeeCents: 7500 })).toEqual({ title: "Can Biscuit stay?", lines: ["Dogs are allowed.", "One dog, up to 60 pounds.", "The pet fee is $75 USD. You and Lou pay it."], flags: [] });
-    expect(says({ pets: { dog: "yes" }, petFeeCents: 0 }).lines).toEqual(["Dogs are allowed.", "There's no pet fee."]);
-    expect(says({ pets: { dog: "yes" }, petFeeCents: 7500 }, [{ ...biscuit, people: ["kit"] }]).lines[1]).toBe("The pet fee is $75 USD. You pay it.");
+    expect(says({ pets: { dog: "yes" }, petRules: "One dog, up to 60 pounds.", petFeeCents: 7500 })).toEqual({ title: "Can Biscuit stay?", rows: [["Dogs allowed", "Yes"], ["Pet fee", "$75 USD"], ["Who pays it", "You and Lou"]], notes: ["One dog, up to 60 pounds."], off: [], unknown: [] });
+    expect(says({ pets: { dog: "yes" }, petFeeCents: 0 }).rows).toEqual([["Dogs allowed", "Yes"], ["Pet fee", "None"]]);
+    expect(says({ pets: { dog: "yes" }, petFeeCents: 7500 }, [{ ...biscuit, people: ["kit"] }]).rows[2]).toEqual(["Who pays it", "You"]);
   });
   it("says what isn't known, and never guesses it", () => {
-    expect(says({})).toMatchObject({ lines: [], flags: [{ kind: "unknown", title: "We don't know if dogs are allowed", text: "Nobody has added it yet." }] });
-    expect(says({ pets: { dog: "yes" } }).flags).toEqual([{ kind: "unknown", title: "We don't know if there's a pet fee", text: "Nobody has added it yet." }]);
+    expect(says({})).toMatchObject({ rows: [["Dogs allowed", "Don't know yet"]], unknown: ["Dogs allowed"] });
+    expect(says({ pets: { dog: "yes" } }).unknown).toEqual(["Pet fee"]);
     // A yes for dogs says nothing about a cat, and one rabbit's yes nothing about another pet.
     const three = [biscuit, pet("Miso", "cat", ["kit"]), pet("Clover", "other", ["kit"])];
-    expect(says({ pets: { dog: "yes", clover: "no" }, petFeeCents: 0 }, three)).toMatchObject({ title: "Can Biscuit, Miso and Clover stay?", flags: [{ title: "We don't know if cats are allowed" }, { title: "Clover isn't allowed" }] });
+    expect(says({ pets: { dog: "yes", clover: "no" }, petFeeCents: 0 }, three)).toMatchObject({ title: "Can Biscuit, Miso and Clover stay?", unknown: ["Cats allowed"], off: ["Clover allowed"] });
   });
-  it("flags a no, and leaves out a fee nobody would pay", () => {
-    expect(says({ pets: { dog: "no" }, petFeeCents: 7500 })).toMatchObject({ lines: [], flags: [{ kind: "off", title: "Dogs aren't allowed", text: "You're bringing Biscuit." }] });
+  it("marks a no, and leaves out a fee nobody would pay", () => {
+    expect(says({ pets: { dog: "no" }, petFeeCents: 7500 })).toMatchObject({ rows: [["Dogs allowed", "No"]], off: ["Dogs allowed"] });
   });
   it("says it about somebody a planner is answering for", () => {
-    expect(says({ pets: { dog: "no" } }, [biscuit], "kit", "Kit").flags[0].text).toBe("Kit is bringing Biscuit.");
-    expect(says({ pets: { dog: "yes" }, petFeeCents: 7500 }, [biscuit], "kit", "Kit").lines[1]).toBe("The pet fee is $75 USD. Kit and Lou pay it.");
+    expect(says({ pets: { dog: "yes" }, petFeeCents: 7500 }, [biscuit], "kit", "Kit").rows[2]).toEqual(["Who pays it", "Kit and Lou"]);
     expect(JSON.stringify(says({ pets: { dog: "yes" } }, [{ ...biscuit, people: ["kit"] }], "kit", "Kit"))).not.toMatch(/\b[Yy]ou/);
   });
   it("is the same in the table that compares places", () => {
@@ -46,30 +50,30 @@ describe("whether a pet can stay", () => {
     expect(Object.keys(compareCells(place(), null, null, null))).not.toContain("pets");
   });
   it("gives everyone who's reading the place's page the same facts", () => {
-    expect(petFacts(place({ pets: { dog: "yes" }, petFeeCents: 7500 }), petsThere([biscuit], people, "noor")).lines[1]).toBe("The pet fee is $75 USD. Kit and Lou pay it.");
+    expect(petRows(place({ pets: { dog: "yes" }, petFeeCents: 7500 }), petsThere([biscuit], people, "noor"), 2500).map((r) => r.value)).toEqual(["Yes", "$75 USD", "Kit and Lou", "$25 USD"]);
   });
 });
 
 describe("a weight limit", () => {
   const limit = (amount: number, unit: "lb" | "kg" = "lb") => ({ pets: { dog: "yes" as const }, petFeeCents: 0, petLimit: { amount, unit } });
-  it("flags a pet that's over it, and only that", () => {
-    expect(says(limit(60))).toMatchObject({ lines: ["Dogs are allowed.", "Each pet can weigh up to 60 pounds.", "There's no pet fee."], flags: [] });
-    expect(says(limit(45)).flags).toEqual([]);
-    expect(says(limit(40)).flags).toEqual([{ kind: "off", title: "Biscuit is over the weight limit", text: "The limit is 40 pounds, and Biscuit is 45 pounds." }]);
+  it("marks a pet that's over it, and only that", () => {
+    expect(says(limit(60))).toMatchObject({ rows: [["Dogs allowed", "Yes"], ["Weight limit for each", "60 pounds"], ["Pet fee", "None"]], off: [], unknown: [] });
+    expect(says(limit(45)).off).toEqual([]);
+    expect(says(limit(40))).toMatchObject({ rows: [["Dogs allowed", "Yes"], ["Weight limit for each", "40 pounds"], ["Biscuit's weight", "45 pounds, over the limit"], ["Pet fee", "None"]], off: ["Biscuit's weight"] });
     // Where dogs can't stay, how heavy it is doesn't come into it.
-    expect(says({ ...limit(40), pets: { dog: "no" } })).toMatchObject({ lines: [], flags: [{ title: "Dogs aren't allowed" }] });
+    expect(says({ ...limit(40), pets: { dog: "no" } }).rows).toEqual([["Dogs allowed", "No"]]);
   });
   it("compares pounds with kilograms", () => {
-    expect(says(limit(21, "kg")).flags).toEqual([]);
-    expect(says(limit(20, "kg")).flags[0].text).toBe("The limit is 20 kilograms, and Biscuit is about 20.4 kilograms.");
+    expect(says(limit(21, "kg")).off).toEqual([]);
+    expect(says(limit(20, "kg")).rows[2]).toEqual(["Biscuit's weight", "About 20.4 kilograms, over the limit"]);
   });
   it("says when nobody has added what a pet weighs", () => {
     const light = { ...biscuit, weight: null };
-    expect(says(limit(60), [light]).flags).toEqual([{ kind: "unknown", title: "We don't know if Biscuit is under the weight limit", text: "The limit is 60 pounds, and nobody has added how much Biscuit weighs." }]);
-    expect(says({ pets: { dog: "yes" }, petFeeCents: 0 }, [light]).flags).toEqual([]);
+    expect(says(limit(60), [light]).unknown).toEqual(["Biscuit's weight"]);
+    expect(says({ pets: { dog: "yes" }, petFeeCents: 0 }, [light]).unknown).toEqual([]);
     // Whether dogs are allowed comes first. One that's over the limit can't stay either way.
-    expect(says({ petLimit: { amount: 60, unit: "lb" } }, [light]).flags.map((f) => f.title)).toEqual(["We don't know if dogs are allowed"]);
-    expect(says({ petLimit: { amount: 40, unit: "lb" } }).flags.map((f) => f.title)).toEqual(["We don't know if dogs are allowed", "Biscuit is over the weight limit"]);
+    expect(says({ petLimit: { amount: 60, unit: "lb" } }, [light]).unknown).toEqual(["Dogs allowed"]);
+    expect(says({ petLimit: { amount: 40, unit: "lb" } })).toMatchObject({ unknown: ["Dogs allowed"], off: ["Biscuit's weight"] });
     expect(petCell(place(limit(60)), petGroups([light])[0])).toEqual({ text: "Allowed up to 60 pounds", flag: "unknown" });
     expect(petCell(place(limit(40)), petGroups([biscuit])[0])).toEqual({ text: "Over the weight limit", flag: "off" });
     expect(petDoubts(place(limit(40)), people, [biscuit], "noor")).toEqual(["The limit is 40 pounds, and Biscuit is 45 pounds."]);
@@ -131,7 +135,7 @@ describe("what an answer about a pet counts for", () => {
   it("leaves every answer given before there were pets as it was", () => {
     // What these came to before. A different one would ask everyone again about places they've been through.
     const was = { around: "5e552e4ac33c17a9", room: "0e3844ed2d2e208d", stairs: "7d720afbb10089da", nearby: "d1cce7dd9d084381", cost: "e349f682a3634da1" };
-    const keys = (f: StayFacts, pets: Pet[]) => Object.fromEntries(NO_PET.map((p) => [p, partKey(p, f, rooms, photos, "a", three, pets)]));
+    const keys = (f: StayFacts, pets: Pet[]) => Object.fromEntries(NO_PET.map((p) => [p, partKey(p, { facts: f, rooms, photos, people: three, pets }, "a")]));
     expect(keys(facts, [])).toEqual(was);
     expect(keys({ ...facts, pets: { dog: "yes" }, petFeeCents: 7500, petRules: "One dog" }, [{ ...biscuit, people: ["a"] }])).toEqual(was);
     // A place saved before has none of it.
@@ -139,7 +143,7 @@ describe("what an answer about a pet counts for", () => {
     expect(keys(old as StayFacts, [])).toEqual(was);
   });
   it("is what was shown, and not what anybody is called", () => {
-    const key = (over: Partial<StayFacts> = {}, pets = [biscuit], all = people, who = "kit") => partKey("pets", place({ pets: { dog: "yes" }, petFeeCents: 7500, ...over }), [], [], who, all, pets);
+    const key = (over: Partial<StayFacts> = {}, pets = [biscuit], all = people, who = "kit") => partKey("pets", { facts: place({ pets: { dog: "yes" }, petFeeCents: 7500, ...over }), rooms: [], photos: [], people: all, pets }, who);
     const was = key();
     expect(key({}, [{ ...biscuit, name: "Rex", color: 1, note: "", good: true }])).toBe(was);
     expect(key({}, [biscuit], people.map((p) => ({ ...p, name: `${p.name} B` })))).toBe(was);
@@ -282,7 +286,7 @@ describe("a pet whose person isn't coming", () => {
   it("isn't coming either when they were the only one, and is back once they are", async () => {
     const t = await withDog(), { pat, lee } = t.ids;
     await t.robin.ok("PATCH", `${t.T}/pets/${t.dog}`, { people: [pat] });
-    expect(whatElse(await t.view(t.robin), t.people[1]).filter((c) => c.kind === "pet")).toEqual([{ kind: "pet", title: "Biscuit isn't coming either", lines: ["Only Pat is bringing Biscuit"] }]);
+    expect(whatElse(await t.view(t.robin), t.people[1], "2027-03-01").filter((c) => c.kind === "pet")).toEqual([{ kind: "pet", title: "Biscuit isn't coming either", lines: ["Only Pat is bringing Biscuit"] }]);
     await t.robin.ok("DELETE", `${t.T}/people/${pat}`);
     expect(await t.pets()).toEqual([]);
     await t.robin.ok("POST", `${t.T}/people/${pat}/back`, {});
@@ -290,7 +294,7 @@ describe("a pet whose person isn't coming", () => {
     // With two, the other still brings it, and pays the fee.
     await t.robin.ok("PATCH", `${t.T}/pets/${t.dog}`, { people: [pat, lee] });
     await t.house({ booked: true, checkIn: "2027-07-10", checkOut: "2027-07-17", currency: "USD", pets: { dog: "yes" }, petFeeCents: 7500 });
-    expect(whatElse(await t.view(t.robin), t.people[1]).filter((c) => c.kind === "pet" || c.kind === "cost")).toEqual([{ kind: "cost", title: "Lee pays all of the pet fee at Blue house", lines: ["It's $75"] }]);
+    expect(whatElse(await t.view(t.robin), t.people[1], "2027-03-01").filter((c) => c.kind === "pet" || c.kind === "cost")).toEqual([{ kind: "cost", title: "Lee pays all of the pet fee at Blue house", lines: ["It's $75"] }]);
     await t.robin.ok("DELETE", `${t.T}/people/${pat}`);
     expect((await t.pets()).map((p) => p.people)).toEqual([[lee]]);
     // Changed while Pat was off, and Pat is still down for it when they're back.

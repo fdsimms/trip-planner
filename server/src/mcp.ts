@@ -31,7 +31,9 @@ import type { Change } from "../../shared/changes.ts";
 import { costsFor, whatElse } from "../../shared/off.ts";
 import { pursesOf, sharing } from "../../shared/purse.ts";
 import { addDays, daysBetween, isDay, tripNow } from "../../shared/dates.ts";
-import { partText, petFacts } from "../../shared/parts.ts";
+import { hotelPage, partFacts } from "../../shared/facts.ts";
+import { BOTHERS, hotelAnswer, isHotel } from "../../shared/hotel.ts";
+import { currencyIn } from "../../shared/countries.ts";
 import { feePayers, petKey, petsOn, petsThere, petsWith, weightText } from "../../shared/pets.ts";
 import { removePet, savePet, sayGood } from "./pets.ts";
 import { isWaiting, reminder, toBook, waitingLines, waitingOn, workLeft } from "../../shared/remind.ts";
@@ -46,13 +48,13 @@ import { EVENING, leavesOn, longText } from "../../shared/leaving.ts";
 import { isLate, jobsLeft, jobsOn, nobodyDoes } from "../../shared/jobs.ts";
 import { aheadCard, bookFor, dayAhead, groupMessage, notKnown, toPack } from "../../shared/tomorrow.ts";
 import { keepFiles } from "./tickets.ts";
-import { ANSWERS, doubleBooked, isIdea, leftOut, openNights, planProblems, share, sleepers, stayProblems, stayOn as bedOn, hasPlan, needsBooking, yourDay } from "../../shared/rules.ts";
+import { ANSWERS, doubleBooked, isIdea, leftOut, openNights, partsFor, planProblems, share, sleepers, stayProblems, stayOn as bedOn, hasPlan, needsBooking, yourDay } from "../../shared/rules.ts";
 import { activityOf } from "../../shared/activities.ts";
 import { isTaxi } from "../../shared/flights.ts";
 import { CHECKED } from "../../shared/rideApps.ts";
 import { countriesOn } from "../../shared/taxis.ts";
 import { removeTaxi, saveTaxi } from "./taxis.ts";
-import { CURRENCIES, HOWS, WAYS, ACTIVITIES, ITEM_KINDS, STATUSES, PARTS, PET_KINDS, PHOTO_KINDS, SCENES, type Item, type Person, type Stay, type Cant, type Job, type TripView, USES_APP, type Warning, WEIGHT_UNITS } from "../../shared/types.ts";
+import { CURRENCIES, HOWS, KINDS, WAYS, ACTIVITIES, ITEM_KINDS, STATUSES, PARTS, PET_KINDS, PHOTO_KINDS, SCENES, type Item, type Person, type Stay, type Cant, type Job, type TripView, USES_APP, type Warning, WEIGHT_UNITS } from "../../shared/types.ts";
 import type { Comment } from "../../shared/types.ts";
 
 /**
@@ -75,7 +77,7 @@ export const INSTRUCTIONS = `${APP_NAME} is where a family or a group of friends
 - Show a place to everyone, pick the dates or take someone off the trip only when the person has told you to. Before taking someone off, ask which of the costs they have a part in they still pay for.
 - Say which dates work, vote or say what somebody wants in a house only when they've said it: the person you act for, or for a planner, someone who told them. Never guess it from anything else, or fill it in to be done with it.
 - A planner's answer for somebody else says who gave it, and never replaces what that person answered themselves.
-- You can't answer about a house for anyone. Send people to the app for that. For someone who doesn't use it, a planner goes through the house with them: More, Who's coming, their name, Answer for them.
+- You can't answer about a house or a hotel for anyone. Send people to the app for that. For someone who doesn't use it, a planner goes through it with them: More, Who's coming, their name, Answer for them.
 - What people want in a house, what they answered and why somebody can't do a job was told to the planners alone. Don't put it in notes, on the plan, in a comment or in a message to somebody else.
 - Days are YYYY-MM-DD, and times are 24-hour (16:20) on the clock where it happens. Amounts are whole units of their currency (60 is 60 dollars, or 60 baht), and nothing is converted except roughTotal in get_lists_and_costs, which is only for a sense of what the trip comes to. What people owe each other is never converted.
 - Tickets, passes and confirmations are PDFs and pictures you can't open or add. You see what each is called and who it's for. Send people to the app for them.`;
@@ -208,7 +210,11 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
   };
   const allowedKey = (t: TripView, pets: string) => { const word = pets.trim().toLowerCase(); return word === "dogs" ? "dog" : word === "cats" ? "cat" : petKey(petCalled(t, pets)); };
   /** What nobody knows about a house yet, in the app's own words. */
-  const unknowns = (t: TripView, s: Stay) => [...PARTS.flatMap((p) => partText(p, s, s.rooms.find((r) => r.people.includes(t.me)) ?? null, null, share(s, t.people, t.me), null).flags), ...petFacts(s, petsThere(t.pets, sleepers(s, t.people), t.me)).flags].filter((f) => f.kind === "unknown").map((f) => f.title);
+  /** What the app would tell this person isn't known, by the name of its line there. */
+  const unknowns = (t: TripView, s: Stay): string[] => {
+    const looker = { room: s.rooms.find((r) => r.people.includes(t.me)) ?? null, wants: null, mine: share(s, t.people, t.me), pets: petsThere(t.pets, sleepers(s, t.people), t.me), today: dayOn(t) };
+    return (isHotel(s) ? hotelPage(s, looker, t.me).sections : PARTS.map((p) => partFacts(p, s, looker))).flatMap((x) => x.rows).filter((r) => r.is === "unknown").map((r) => r.label);
+  };
 
   tool("get_trips", "Trips", "The trips you can see, with their ids and dates, and who you are on each. Start here.", read, {}, () => json({ trips: T.tripsAs(db, keyHash).map(({ name, people, ...t }) => ({ ...t, youAre: name, people: people?.map((p) => p.name) })) }));
 
@@ -235,7 +241,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
       draft: t.draftDays ? Array.from({ length: t.draftDays }, (_, i) => ({ draftDay: i + 1, plan: t.items.filter((x) => x.draftDay === i + 1).map((x) => planItem(t, x)) })) : undefined,
       ideas: t.items.filter(isIdea).map((i) => planItem(t, i)),
       questions: t.questions.map((q) => trim({ id: q.id, title: q.title, options: q.options, answerBy: q.answerBy, decided: q.settled == null ? null : q.options[q.settled], yourAnswer: q.mine == null ? null : q.options[q.mine], answeredForYou: q.forYou && `${n(q.forYou.by)}: ${q.options[q.forYou.option]}`, answered: q.answered, answeredByAPlanner: byPlanner(n, q.votes ?? q.said ?? []), votes: q.votes?.map((v) => `${n(v.personId)}: ${q.options[v.option]}`) })),
-      newSinceTheyLooked: t.news?.map((x) => (x.kind === "dates" ? `${n(x.personId)} answered about the dates: ${x.works} of ${x.total} work${x.by ? ` (${n(x.by)} answered for them)` : ""}` : trim({ what: problemLine(n(x.personId), x.part, x.answer), house_id: x.stayId, note: x.note, answeredFor: x.by && `${n(x.by)} answered for them` }))),
+      newSinceTheyLooked: t.news?.map((x) => (x.kind === "dates" ? `${n(x.personId)} answered about the dates: ${x.works} of ${x.total} work${x.by ? ` (${n(x.by)} answered for them)` : ""}` : trim({ what: problemLine(n(x.personId), x.part, x.answer, t.stays.find((s) => s.id === x.stayId)?.kind ?? "unknown"), house_id: x.stayId, note: x.note, answeredFor: x.by && `${n(x.by)} answered for them` }))),
       goodToKnow: t.notes,
       sentInByEmailWaiting: t.sent?.length || undefined,
     });
@@ -246,7 +252,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     const s = t.stays.find((x) => x.id === house_id);
     if (!s) throw new HttpError(404, "That place isn't here anymore.");
     const n = names(t);
-    const { rooms, photos, answers, keys: _keys, keysFor: _theirs, pets: _pets, petPeople: _bringing, petFeeCents, petLimit, totalCents, shown, lat, lng, who: staying, talk, ...facts } = s;
+    const { rooms, photos, answers, keys: _keys, keysFor: _theirs, whole: _whole, wholeFor: _wholeTheirs, pets: _pets, petPeople: _bringing, petFeeCents, petLimit, totalCents, shown, lat, lng, who: staying, talk, ...facts } = s;
     return json({
       ...trim(facts), total: dollars(totalCents), petsAllowed: Object.keys(petsAllowed(t, s)).length ? petsAllowed(t, s) : undefined, petFee: dollars(petFeeCents) ?? undefined, petWeightLimit: petLimit ? weightText(petLimit) : undefined, petsStayingThere: petsWith(t.pets, sleepers(s, t.people)).map((p) => p.name), who: sleepers(s, t.people).length < t.people.length ? sleepers(s, t.people).map((p) => p.name) : "everyone", everyoneCanSeeIt: shown, mapSpot: lat != null && lng != null ? { lat, lng } : null,
       pictures: photos.map((p) => trim({ id: p.id, shows: p.kind, room: rooms.find((r) => r.id === p.roomId)?.name })),
@@ -254,8 +260,12 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
       notKnownYet: unknowns(t, s),
       tickets: ticketNames(t, { stayId: s.id }),
       comments: talk.comments?.map((c) => said(t, c)),
-      commentsHidden: talk.comments ? undefined : shown && talk.count ? `${talk.count}, shown once they've answered every part of this house in the app.` : undefined,
-      answers: answers.map((a) => trim({ person: n(a.personId), about: a.part, answer: ANSWERS[a.answer], note: a.note, answeredForThemBy: a.by && n(a.by), changedSinceTheyAnswered: a.stale || null })),
+      commentsHidden: talk.comments ? undefined : shown && talk.count ? `${talk.count}, shown once they've answered ${isHotel(s) ? "about this hotel" : "every part of this house"} in the app.` : undefined,
+      // A hotel is answered all at once, so it's one answer for each person.
+      answers: isHotel(s) ? [...new Set(answers.map((a) => a.personId))].map((id) => {
+        const theirs = answers.filter((a) => a.personId === id), one = hotelAnswer(partsFor(s, id), theirs), by = theirs.find((a) => a.by)?.by;
+        return trim({ person: n(id), answer: one && ANSWERS[one.answer], bothersThem: one?.bothers.length ? one.bothers.map((b) => BOTHERS.find((x) => x.key === b)!.label) : null, note: one?.note, answeredForThemBy: by && n(by), changedSinceTheyAnswered: one ? null : true });
+      }) : answers.map((a) => trim({ person: n(a.personId), about: a.part, answer: ANSWERS[a.answer], note: a.note, answeredForThemBy: a.by && n(a.by), changedSinceTheyAnswered: a.stale || null })),
     });
   });
 
@@ -277,7 +287,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
       planToCheck: me.planner ? planProblems(t).filter((p) => !p.day || p.day >= today).map((p) => p.text) : null,
       travelToCheck: isOver(t, today) ? null : checks(t, (w) => !w.day || w.day >= today),
       daysWithNothingPlanned: tripDays(t).filter((d) => d >= today && !hasPlan(t.items, d)),
-      waitingForYou: isWaiting(mine) ? trim({ sayWhichDatesWork: mine.dates > 0 || null, housesToLookAt: mine.stays.map((s) => s.title), questionsToAnswer: myQuestions(t).map((q) => q.title), sayWhatYouWantInAHouse: mine.wants || null, how: "Looking at a house is done in the app. The rest you can save for them, once they tell you their answer." }) : null,
+      waitingForYou: isWaiting(mine) ? trim({ sayWhichDatesWork: mine.dates > 0 || null, housesToLookAt: mine.stays.map((s) => s.title), questionsToAnswer: myQuestions(t).map((q) => q.title), sayWhatYouWantInAHouse: mine.wants || null, how: "Looking at a place to stay is done in the app. The rest you can save for them, once they tell you their answer." }) : null,
       waitingForOthers: me.planner ? t.people.filter((p) => p.id !== me.id).flatMap((p) => {
         if (!isAsked(p)) return [];
         if (!p.joined && usesApp(p)) return isOver(t, today) ? [] : [{ person: p.name, left: ["Hasn't opened the trip"], how: p.linkSent ? "Their link is marked as sent. To send it again: More, Who's coming, Send again." : "The planner sends them their link: More, Who's coming, Send link." }];
@@ -381,7 +391,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     title: z.string().optional().describe('A short name people will know it by, e.g. "The red cottage"'),
     town: z.string().optional(),
     url: z.string().optional().describe("The listing"),
-    kind: z.enum(["house", "apartment", "cabin", "hotel", "campsite", "unknown"]).optional().describe("What kind of place it is"),
+    kind: z.enum(KINDS).optional().describe("What kind of place it is. A hotel is one page with one answer in the app, and everything else is answered one part at a time"),
     booked_on: z.string().optional().describe('Where it\'s booked or listed, e.g. "Airbnb" or "the hotel\'s own site". Not needed when url is on Airbnb, Vrbo or Booking.com'),
     address: z.string().optional(),
     address_is_exact: z.boolean().optional().describe("true only when it's the real address, from the booking or the host. Airbnb shows a rough area until it's booked"),
@@ -393,7 +403,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     nearby: z.array(z.object({ what: z.string(), minutes: z.number().int(), how: z.enum(["walk", "drive"]) }).strict()).optional().describe("Up to 8. It replaces the list that's there"),
     nearby_note: z.string().optional(),
     total: z.number().nullable().optional().describe("The whole price, fees and taxes included"),
-    currency: z.enum(CURRENCIES).optional().describe("Send it with total"),
+    currency: z.enum(CURRENCIES).optional().describe("Send it with total: the one the price is in, which is usually the one used where the place is"),
     refund_policy: z.enum(CANCEL_POLICIES).optional().describe('Only what the listing or booking says. An airbnb- or vrbo- one is that site\'s standard policy, and works out the dates from check_in. "none": nothing back. "custom": send cancel_by, part_back_by and part_back_percent. "": nobody knows'),
     cancel_by: DAY.nullable().optional().describe("With a custom policy: the last day to cancel and get everything back, YYYY-MM-DD"),
     part_back_by: DAY.nullable().optional().describe("With a custom policy: the last day to get part of it back"),
@@ -463,7 +473,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     const id = saveStay(db, o.trip.id, a.house_id ?? null, b, new Set(o.people.map((p) => p.id)), at());
     const t = T.tripView(db, o);
     const s = t.stays.find((x) => x.id === id)!;
-    const again = s.answers.filter((x) => x.stale && !before?.answers.find((y) => y.personId === x.personId && y.part === x.part)?.stale).length;
+    const lost = s.answers.filter((x) => x.stale && !before?.answers.find((y) => y.personId === x.personId && y.part === x.part)?.stale), again = isHotel(s) ? new Set(lost.map((x) => x.personId)).size : lost.length;
     return done(before ? "Saved." : s.shown ? "Added. Everyone can see it." : "Added. Only planners can see it.", trim({
       id, notKnownYet: unknowns(t, s), answersThatNoLongerCount: again || null,
       next: s.shown ? null : s.booked ? "It's booked, but only planners can see it, so everyone else still sees nowhere to sleep on those nights. Ask whether to show it to everyone, and send shown: true once they've said to." : "To show it to everyone, send shown: true, once they've said to.",
@@ -821,7 +831,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     const id = who(o, person), t = T.tripView(db, o), p = t.people.find((x) => x.id === id)!;
     const asked = costsFor(t.costs, id), wrong = doesnt_pay_for.filter((c) => !asked.some((x) => x.id === c));
     if (wrong.length) throw new HttpError(400, `${p.name} doesn't have a part in ${wrong.join(", ")}. What they have a part in: ${asked.map((c) => `${c.title} (${c.id})`).join(", ") || "nothing"}.`);
-    const changes = whatElse(t, p);
+    const changes = whatElse(t, p, dayOn(t));
     takeOff(db, o, id, { out: doesnt_pay_for }, at());
     if (!p.kept) return done(`${p.name} wasn't part of anything, so they're deleted.`);
     const now = T.costsOf(db, o.trip.id), n = names(t);
@@ -871,7 +881,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     return done("Deleted.");
   });
 
-  tool("add_comment", "Add a comment", "Adds a comment from the person you act for, which everyone on the trip can read, to a place to stay (house_id) or to something on the plan or in Ideas (item_id). Only their own words, or words they've agreed to. Someone staying at a house can comment once they've answered every part of it in the app.", write, { trip_id: TRIP, house_id: z.string().optional(), item_id: z.string().optional(), text: z.string().describe("Up to 600 characters") }, ({ trip_id, house_id, item_id, text }) => {
+  tool("add_comment", "Add a comment", "Adds a comment from the person you act for, which everyone on the trip can read, to a place to stay (house_id) or to something on the plan or in Ideas (item_id). Only their own words, or words they've agreed to. Someone staying at a place can comment once they've answered everything about it in the app.", write, { trip_id: TRIP, house_id: z.string().optional(), item_id: z.string().optional(), text: z.string().describe("Up to 600 characters") }, ({ trip_id, house_id, item_id, text }) => {
     if (!house_id === !item_id) throw new HttpError(400, "Send house_id or item_id, one of the two.");
     const id = T.comment(db, on(trip_id), { stayId: house_id, itemId: item_id, text }, at());
     return done("Added.", { comment_id: id });
@@ -1061,7 +1071,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
   const { places } = out;
   if (places) tool("find_places", "Look up a place", "Finds a place or an address by its name, near where the trip is on that day first, for the place on save_plan_item or the address and map_spot on save_house. Say which one you found before saving it. It's OpenStreetMap's data, by way of Geoapify, so say so if you list what it found.", { ...read, openWorldHint: true }, { trip_id: TRIP, text: z.string().min(3).describe("A name and a town, or an address"), day: DAY.optional().describe("The day it's for, so it looks near there") }, async ({ trip_id, text, day }) => {
     const found = await places(on(trip_id), { text, day }, new Date(at()));
-    return found.length ? json(found.map((f) => trim({ name: f.named ? f.name : null, address: f.whole, town: f.town, mapSpot: { lat: f.lat, lng: f.lng } }))) : done("Nothing was found. Try the name and the town.");
+    return found.length ? json(found.map((f) => trim({ name: f.named ? f.name : null, address: f.whole, town: f.town, mapSpot: { lat: f.lat, lng: f.lng }, currencyThere: currencyIn(f.country) }))) : done("Nothing was found. Try the name and the town.");
   });
 
   return server;

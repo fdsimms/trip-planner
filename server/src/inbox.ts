@@ -9,7 +9,7 @@ import { HttpError } from "./errors.ts";
 import type { Me } from "./trips.ts";
 import { isDay } from "../../shared/dates.ts";
 import { mapNumber } from "../../shared/calling.ts";
-import { CURRENCIES, ITEM_KINDS } from "../../shared/types.ts";
+import { CURRENCIES, ITEM_KINDS, KINDS, type StayFacts } from "../../shared/types.ts";
 import { isTravel, MOST_DAYS_LATER } from "../../shared/flights.ts";
 import type { Draft, SentIn } from "../../shared/sent.ts";
 import type { Mail } from "./mail.ts";
@@ -35,7 +35,7 @@ export interface About { title: string; startsOn: string | null; endsOn: string 
 /** What a reader makes of an email, before it's checked. `people` are names. */
 export interface Read {
   plan: { kind: string; title: string; day: string | null; starts: string | null; ends: string | null; from?: string | null; to?: string | null; airline?: string | null; flightNumber?: string | null; landsDaysLater?: number | null; lastDay?: string | null; where: string | null; note: string | null; link: string | null; confirmation: string | null; phone?: string | null; people: string[] }[];
-  places: { title: string; town: string | null; address: string | null; link: string | null; bookedOn: string | null; firstNight: string | null; leaveDay: string | null; total: number | null; currency: string | null; confirmation: string | null; phone?: string | null; lastFreeCancel: string | null; arrival: string | null; doorCode: string | null; isBooked: boolean }[];
+  places: { title: string; kind?: StayFacts["kind"] | null; town: string | null; address: string | null; link: string | null; bookedOn: string | null; firstNight: string | null; leaveDay: string | null; total: number | null; currency: string | null; confirmation: string | null; phone?: string | null; lastFreeCancel: string | null; arrival: string | null; doorCode: string | null; isBooked: boolean }[];
 }
 
 export interface Inbox {
@@ -101,7 +101,7 @@ export function draftsFrom(read: Read, people: { id: string; name: string }[]): 
   });
   const places = read.places.slice(0, 4).map((s): Draft => {
     const checkIn = dayOr(s.firstNight), out = dayOr(s.leaveDay);
-    return { id: newId(), what: "stay", title: words(s.title, 80), town: words(s.town, 80), address: words(s.address, 200), url: webOr(s.link), via: words(s.bookedOn, 40),
+    return { id: newId(), what: "stay", title: words(s.title, 80), ...(s.kind && s.kind !== "unknown" && KINDS.includes(s.kind) ? { kind: s.kind } : {}), town: words(s.town, 80), address: words(s.address, 200), url: webOr(s.link), via: words(s.bookedOn, 40),
       checkIn, checkOut: out && (!checkIn || out > checkIn) ? out : null,
       totalCents: typeof s.total === "number" && s.total > 0 && s.total <= 1_000_000 ? Math.round(s.total * 100) : null,
       currency: CURRENCIES.find((c) => c === s.currency) ?? null,

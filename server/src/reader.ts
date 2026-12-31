@@ -4,7 +4,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import type { About, Email, Read } from "./inbox.ts";
-import { CURRENCIES, ITEM_KINDS } from "../../shared/types.ts";
+import { CURRENCIES, ITEM_KINDS, KINDS } from "../../shared/types.ts";
 
 const text = z.string().nullable();
 const SCHEMA = z.object({
@@ -29,6 +29,7 @@ const SCHEMA = z.object({
   })).describe("Flights, trains, buses, boats, car rentals, drives, meals and things to do. Each leg of a journey is its own"),
   places: z.array(z.object({
     title: z.string().describe('A short name for the place, e.g. "The red cottage"'),
+    kind: z.enum(KINDS).describe("hotel is for hotels, motels, hostels, inns and bed and breakfasts. unknown when it doesn't say"),
     town: text,
     address: text,
     link: text,

@@ -4,6 +4,7 @@ import { PARTS, type Answer, type Away, type GivenAnswer, type Item, type Part, 
 import { asked, isAsked, payers, theirOwn } from "./asked.ts";
 import { allowedAt, allowedText, limitText, notUnder, petGroups, petNames, petsWith } from "./pets.ts";
 import { NOT_ADDED } from "./parts.ts";
+import { comesBack } from "./refunds.ts";
 
 /** How far someone has got with a house. An answer about something that has changed since doesn't count. */
 export interface Standing<P = Person> {
@@ -73,11 +74,18 @@ export function everyoneHappy(stay: Answered, people: Person[]): boolean {
 /** How far someone has got by themselves. What a planner answered for them counts for the group (`standing`), and they're still asked. */
 export const ownStanding = <P extends { id: string }>(stay: Answered, person: P): Standing<P> => standing({ answers: theirOwn(stay.answers), petPeople: stay.petPeople }, person);
 
-/** Houses waiting for this person: shown to them, with parts nobody has answered, or that they haven't themselves (`own`). Soonest answer first. */
-export function waitingFor<S extends Stay>(stays: S[], person: Guest, own: boolean): S[] {
+/** The trip's first day, and today. */
+export interface AsOf { startsOn: string | null; today: string }
+/** Whether people are still asked about a place. Not once the trip has started, and not about a booked hotel once cancelling it gets nothing back (the owner's
+ *  choice, 31 December 2026, over asking until everyone has answered). They can still say, on its page. While nobody knows if the money comes back, they're asked. */
+export const stillAsked = (stay: StayFacts, { startsOn, today }: AsOf): boolean =>
+  !(startsOn && startsOn <= today) && !(stay.checkIn && stay.checkIn <= today) && !(stay.kind === "hotel" && stay.booked && !comesBack(stay, today));
+
+/** Places waiting for this person: shown to them, still asked about, with parts nobody has answered, or that they haven't themselves (`own`). Soonest answer first. */
+export function waitingFor<S extends Stay>(stays: S[], person: Guest, own: boolean, asOf: AsOf): S[] {
   if (!isAsked(person)) return [];
   return stays
-    .filter((s) => s.shown && staysHere(s, person) && (own ? ownStanding : standing)(s, person).left.length)
+    .filter((s) => s.shown && stillAsked(s, asOf) && staysHere(s, person) && (own ? ownStanding : standing)(s, person).left.length)
     .sort((a, b) => (a.answerBy ?? "9999").localeCompare(b.answerBy ?? "9999"));
 }
 
@@ -185,7 +193,7 @@ export const ANSWERS: Record<Answer, string> = { works: "Works for me", unsure: 
 export const choosingPlaces = (trip: Booked): boolean => !trip.startsOn || !trip.endsOn || openNights(trip).length > 0;
 
 /** Whether nothing is waiting for someone: they've said what they want, if it still matters, looked at every house, and answered every open question and set of dates. */
-export const isReady = (person: Guest & { wants: Wants | string | null }, stays: Stay[], openQuestions: number, dates: number, choosing: boolean): boolean => !isAsked(person) || ((!choosing || !!person.wants) && !waitingFor(stays, person, false).length && !openQuestions && !dates);
+export const isReady = (person: Guest & { wants: Wants | string | null }, stays: Stay[], openQuestions: number, dates: number, choosing: boolean, asOf: AsOf): boolean => !isAsked(person) || ((!choosing || !!person.wants) && !waitingFor(stays, person, false, asOf).length && !openQuestions && !dates);
 
 // Splitting up. A split is only two things on the plan at the same time with different people in them.
 

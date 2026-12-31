@@ -194,7 +194,7 @@ describe("what Claude changes", () => {
     const made = await c.tool("save_house", { trip_id: s.id, title: "Red cottage", url: "https://stays.example/1", total: 812.5, currency: "CAD", rooms: [{ name: "Loft", bed: "Queen" }] });
     const id = made.data.id;
     expect(made.data.next).toContain("send shown: true");
-    expect(made.data.notKnownYet).toContain("We don't know what's around it yet");
+    expect(made.data.notKnownYet).toEqual(["What's around it", "Nearest house", "Exact address", "Your room", "Steps at the front door", "Steps up to your room", "Shower", "What's nearby", "Refund"]);
     expect(await s.stay(s.robin, id)).toMatchObject({ around: "unknown", neighbors: "unknown", spot: "rough", shown: false, booked: false, totalCents: 81250, rooms: [{ name: "Loft", bed: "Queen", shower: "unknown", steps: null }] });
     await c.tool("save_house", { trip_id: s.id, house_id: id, around: "alone", neighbors: "far", around_note: "Trees on three sides." });
     expect(await s.stay(s.robin, id)).toMatchObject({ around: "alone", neighbors: "far", aroundNote: "Trees on three sides.", shown: false });
@@ -501,6 +501,20 @@ describe("what Claude changes", () => {
     const key = (await s.view(s.robin)).stays[0].keysFor![s.ids.lee].cost;
     await s.robin.ok("PUT", `${s.T}/stays/${house}/answers`, { part: "cost", answer: "works", key, person: s.ids.lee });
     expect((await ok("get_house", { house_id: house })).answers).toMatchObject([{ person: "Lee", answeredForThemBy: "Robin" }]);
+  });
+  it("gives a hotel's one answer for each person, to planners alone", async () => {
+    const s = await trip(), id = await s.house({ kind: "hotel", totalCents: 54000, currency: "EUR" });
+    const c = await connect(s, s.robin), pats = await connect(s, s.pat);
+    const get = async (who: typeof c) => JSON.parse((await who.tool("get_house", { trip_id: s.id, house_id: id })).text);
+    const say = async (b: typeof s.pat, body: object) => b.ok("PUT", `${s.T}/stays/${id}/answers`, { whole: true, key: (await s.stay(b, id)).whole, ...body });
+    await say(s.pat, { answer: "no", bothers: ["where", "cost"], note: "Too far out" });
+    await say(s.lee, { answer: "works" });
+    const now = await get(c);
+    expect(now.answers).toEqual([{ person: "Pat", answer: "Doesn't work", bothersThem: ["Where it is", "What it costs"], note: "Too far out" }, { person: "Lee", answer: "Works for me" }]);
+    expect(JSON.stringify(now)).not.toMatch(/wholeFor|"whole"/);
+    expect((await get(pats)).answers).toEqual([{ person: "Pat", answer: "Doesn't work", bothersThem: ["Where it is", "What it costs"], note: "Too far out" }]);
+    await s.robin.ok("PATCH", `${s.T}/stays/${id}`, { totalCents: 60000 });
+    expect((await get(c)).answers).toEqual([{ person: "Pat", changedSinceTheyAnswered: true }, { person: "Lee", changedSinceTheyAnswered: true }]);
   });
   it("saves their own dates, vote and wants, and a planner's calls", async () => {
     const s = await trip();
@@ -852,7 +866,7 @@ it("adds a pet, says where it can stay and takes a pet fee", async () => {
   expect((await c.tool("get_trip", { trip_id: s.id })).data.pets).toEqual([{ id: pet, name: "Biscuit", kind: "dog", bringing: ["Pat", "Lee"], weight: "45 pounds", saidToBeGood: true }]);
   const rabbit = (await c.tool("save_pet", { trip_id: s.id, name: "Clover", kind: "other", bringing: ["me"] })).data.pet_id;
   const h = (await c.tool("save_house", { trip_id: s.id, title: "Harbor cottage", shown: true, booked: true, currency: "USD", pet_fee: 75, pet_weight_limit: { amount: 60, unit: "lb" }, pet_rules: "One dog", pets_allowed: [{ pets: "dogs", allowed: "yes" }] })).data;
-  expect(h.notKnownYet).toContain("We don't know if Clover is allowed");
+  expect(h.notKnownYet).toContain("Clover allowed");
   await c.tool("save_house", { trip_id: s.id, house_id: h.id, pets_allowed: [{ pets: "Clover", allowed: "no" }] });
   expect((await c.tool("get_house", { trip_id: s.id, house_id: h.id })).data).toMatchObject({ petsAllowed: { dogs: "yes", Clover: "no" }, petFee: 75, petWeightLimit: "60 pounds", petRules: "One dog", petsStayingThere: ["Biscuit", "Clover"] });
   expect((await c.tool("save_house", { trip_id: s.id, house_id: h.id, pets_allowed: [{ pets: "Rex", allowed: "no" }] })).text).toContain("No pet on this trip is called Rex");
