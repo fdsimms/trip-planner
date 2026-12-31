@@ -184,6 +184,15 @@ li.line > .grow:has(+ .round:last-child) { min-width: 0; }
 .line:has(> time) { flex-wrap: wrap; } .line:has(> time) > .grow { min-width: min(6rem, 60%); } .line > time { margin-left: auto; }
 .head > .grow { min-width: min(8rem, 100%); }
 .line b { font-weight: 700; }
+/* A flight, train, bus or boat: its name, then when it leaves and arrives side by side (one under the other when the text is large), then the rest. */
+.ride { display: block; width: 100%; color: var(--ink); }
+.ride > span { display: block; } .ride > .line { display: flex; }
+.ride > .times { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr)); gap: 1px; margin-inline: calc(-1 * var(--s4)); border-block: 1px solid var(--line); background: var(--line); }
+.time { display: block; padding: var(--s2) var(--s4); background: var(--ground); font-variant-numeric: tabular-nums; }
+.time > span, .time > strong { display: block; font-size: var(--small); } .time > strong { font-size: var(--big); }
+.ride > .more { padding-block: var(--s2) var(--s3); } .more:empty { padding: 0; }
+.more > .soft { display: block; font-size: var(--small); }
+.pair { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--s3); } .pair > b { overflow-wrap: anywhere; }
 /* Something on the plan that probably isn't happening (STATUSES, shared/types.ts). The row's words stay readable. */
 .line.probably_skipping b, .line.skipped b { font-weight: 400; color: var(--soft); } .line.skipped b { text-decoration: line-through; }
 .line.probably_skipping time, .line.skipped time { color: var(--soft); } .line.probably_skipping .dot, .line.skipped .dot { opacity: .5; }
