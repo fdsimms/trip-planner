@@ -178,12 +178,15 @@ export function sameTime(a: Timed, b: Timed): boolean {
 const thereFor = (p: Away, i: Timed): boolean => !i.day || thereOn(p, i.day) || (isTravel(i.kind) && !!p.arrives && i.day < p.arrives && addDays(i.day, endsAfter(i)) >= p.arrives);
 /** Whether someone is doing something, going by what they've said. */
 const doing = (items: Item[], person: Guest, i: Item): boolean =>
-  thereFor(person, i) && (isSkipped(i) || i.in.includes(person.id) || (!i.out.includes(person.id) && !items.some((o) => o !== i && o.in.includes(person.id) && sameTime(i, o))));
+  i.in.includes(person.id) || (thereFor(person, i) && (isSkipped(i) || (!i.out.includes(person.id) && !items.some((o) => o !== i && o.in.includes(person.id) && sameTime(i, o)))));
+/** Why something is left off someone's day when it's only the date: it's before they get there or after they leave, and they haven't said either way. */
+export const awayFor = (person: Guest, i: Item): "before" | "after" | null =>
+  thereFor(person, i) || i.in.includes(person.id) || i.out.includes(person.id) ? null : hasLeft(person, i.day!) ? "after" : "before";
 /** What someone is traveling on during something else that's theirs to do, as when a flight is late and picking up the car isn't moved. Being on a
  *  flight isn't choosing it over the car: it's only others' to do if somebody who's there is free. A flight nobody has said they're in for is everyone's.
  *  Someone who's in for a train and for lunch during it is having lunch on the train. */
 export function aboardDuring<I extends Item>(items: I[], person: Guest, people: Guest[], i: I): I | undefined {
-  if (isTravel(i.kind) || isSkipped(i) || i.out.includes(person.id) || !thereFor(person, i)) return;
+  if (isTravel(i.kind) || isSkipped(i) || i.out.includes(person.id) || (!thereFor(person, i) && !i.in.includes(person.id))) return;
   const during = items.filter((o) => isTravel(o.kind) && sameTime(i, o));
   if (!during.length) return;
   const on = (p: Guest) => during.find((o) => (o.kind === "flight" ? o.in.includes(p.id) || (!o.in.length && !o.out.includes(p.id)) : o.in.includes(p.id) && !i.in.includes(p.id)));
@@ -199,7 +202,7 @@ export function planProblems(trip: { items: Item[]; people: Guest[] }): { itemId
 }
 /** The plan as it is for one person: what they're doing, and what's left to others. Something they said isn't for them is
  *  others', and so is something they haven't answered that's at the same time as something they're in for, or on a day
- *  they aren't there. A skipped one is nobody's to pick, so it stays where everyone sees that it's off. Something with nobody
+ *  they aren't there. Saying they're in makes it theirs on any day. A skipped one is nobody's to pick, so it stays where everyone sees that it's off. Something with nobody
  *  left to do it stays on everyone's day too (`aboardDuring`). */
 export function yourDay<I extends Item>(items: I[], person: Guest, people: Guest[]): { mine: I[]; others: I[] } {
   const isMine = (i: I) => doing(items, person, i) || !!aboardDuring(items, person, people, i);
@@ -244,10 +247,10 @@ export function landingsOn<I extends Item>(items: I[], person: Guest, on: { day:
   });
 }
 
-/** What began on an earlier day and is still going on this one, as it is for one person: what they're on, and here for. */
+/** What began on an earlier day and is still going on this one, as it is for one person: what they're on, and here for or said they're in for. */
 export function continuingOn<I extends Item>(items: I[], person: Guest, day: string): I[] {
   const anytime = { ...person, arrives: null, leaves: null };
-  return items.filter((i) => !!i.day && !!i.lastDay && i.day < day && day <= i.lastDay && !isSkipped(i) && thereOn(person, day)
+  return items.filter((i) => !!i.day && !!i.lastDay && i.day < day && day <= i.lastDay && !isSkipped(i) && (thereOn(person, day) || i.in.includes(person.id))
     && doing(items.filter((o) => o.day === i.day), anytime, i));
 }
 /** Where one of its days falls, for a thing that runs several, with the time it ends. "" for anything else. */

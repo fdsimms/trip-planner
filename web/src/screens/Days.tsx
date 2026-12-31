@@ -13,7 +13,7 @@ import { STATUSES, STATUS_NAMES, WAYS, type Item, type ItemKind, type Status, ty
 import { dayRoute, isMapLink, placeFrom, pointOf } from "../../../shared/maps.ts";
 import { MoveDay } from "../MoveDay.tsx";
 import { addDays, daysBetween, weekdayText, dayText, zoneCity } from "../../../shared/dates.ts";
-import { aboardDuring, isIdea, isSkipped, needsBooking, notPicked, stayOn, yourDay, sleepsOn, thereOn, sleepers, landingsOn, continuingOn, nowhereToSleep, spanText } from "../../../shared/rules.ts";
+import { aboardDuring, awayFor, isIdea, isSkipped, needsBooking, notPicked, stayOn, yourDay, sleepsOn, thereOn, sleepers, landingsOn, continuingOn, nowhereToSleep, spanText } from "../../../shared/rules.ts";
 import { arrivesWord, duringText, endsAfter, isTravel } from "../../../shared/flights.ts";
 import { FlightLines } from "../Flight.tsx";
 import { directions, driveText, mapOf, names, nameOf, site, timeText, useTrip } from "../ctx.ts";
@@ -161,8 +161,9 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now,
         {others.map((i) => {
           const going = i.in.map((p) => nameOf(trip, p));
           const at = i.at ? timeText(i.at) : "";
+          const why = { before: "Before you get there", after: "After you leave", here: "Not for you" }[awayFor(me, i) ?? "here"];
           return <li key={i.id} className="others"><button type="button" className={`line ${i.status}`} onClick={() => setOpen(i.id)}>
-            <span className="grow"><b>{going.length ? names(going) : i.title}</b><span className="soft">{going.length ? [i.title, at].filter(Boolean).join(", ") : at ? `Not for you, ${at}` : "Not for you"}</span><StatusTag item={i} /></span>
+            <span className="grow"><b>{going.length ? names(going) : i.title}</b><span className="soft">{going.length ? [i.title, at].filter(Boolean).join(", ") : [why, at].filter(Boolean).join(", ")}</span><StatusTag item={i} /></span>
             <span className="see">See it</span>
           </button></li>;
         })}

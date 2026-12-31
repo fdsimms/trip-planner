@@ -14,6 +14,7 @@ export function ItemDays({ first, last, day, lastDay, runs, onChange }: { first:
       <TripDays first={first} last={last} from={day} to={to} onTap={(d) => { setEnding(false); if (picking && d > day) onChange(day, d); else onChange(d, ""); }} />
       {day && <div className="row">
         {runs && !picking && day < last && <Btn kind="ghost" onClick={() => setEnding(true)}>{to ? "Change the last day" : "Runs more than one day"}</Btn>}
+        {to && <Btn kind="ghost" onClick={() => { setEnding(false); onChange(day, ""); }}>One day only</Btn>}
         <Btn kind="ghost" onClick={() => { setEnding(false); onChange("", ""); }}>No day</Btn>
       </div>}
     </div>
