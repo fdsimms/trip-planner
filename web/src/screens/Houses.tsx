@@ -1,5 +1,5 @@
 import { Whos } from "../Who.tsx";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useSawNews } from "../NewNews.tsx";
 import { AddTicket, TicketRows } from "../Tickets.tsx";
 import { ticketsOn } from "../../../shared/tickets.ts";
@@ -10,7 +10,7 @@ import { refundShort } from "../../../shared/refunds.ts";
 import { dayText, rangeText, runs } from "../../../shared/dates.ts";
 import { compareCells, partTitle, bookedOn, KIND_TEXT } from "../../../shared/parts.ts";
 import { asked, isAsked, usesApp } from "../../../shared/asked.ts";
-import { ANSWERS, everyoneHappy, nightNow, noBedFrom, ownStanding, share, sleepers, standing, stayOn, staysHere } from "../../../shared/rules.ts";
+import { ANSWERS, everyoneHappy, nightNow, noBedFrom, ownStanding, share, sleepers, standing, stayOn, staysHere, type Standing } from "../../../shared/rules.ts";
 import { timeText, directions, go, nameOf, names, send, site, useTrip } from "../ctx.ts";
 import { Btn, Head, Icon, Nothing, Sheet } from "../ui.tsx";
 import { money } from "../../../shared/parts.ts";
@@ -147,6 +147,20 @@ function WhoSaid({ stay: s, person: p }: { stay: Stay; person: Person }) {
   return <><span className="soft">{by.length === 1 && by[0] === me.id ? "You" : names(by.map((x) => (x === me.id ? "you" : nameOf(trip, x))))} answered{given.length < 5 ? ` ${given.length} of the parts` : ""}</span>{s.keysFor?.[p.id] && !standing(s, p).left.length && <a href={`#/t/${trip.id}/look/${s.id}/${p.id}`}>Change the answers</a>}</>;
 }
 
+/** Somebody who has parts left, for a planner: what's wrong so far goes in the one box with what to do about it (the owner's pick, 31 December 2026, over a yellow box under it). */
+function Unfinished({ stay: s, standing: o, children }: { stay: Stay; standing: Standing<Person>; children: ReactNode }) {
+  const done = 5 - o.left.length;
+  // The line under their name already says how many, when all of them were answered by somebody else.
+  const counted = said(s, o.person).filter((a) => a.by).length === done && done > 0;
+  return (
+    <div className="strip stacked">
+      {!counted && <span>{done} of 5 parts</span>}
+      {o.worries.map((w) => <div key={w.part} className="worry"><span>{w.part === "room" ? "Bedroom" : partTitle(w.part)}</span><b className={`tag ${w.answer}`}>{ANSWERS[w.answer]}</b>{w.note && <p>"{w.note}"</p>}</div>)}
+      <span className="row">{children}</span>
+    </div>
+  );
+}
+
 /** `ask` is for coming here right after it was marked as booked. */
 export function HousePage({ id, ask = false }: { id: string; ask?: boolean }) {
   const { trip, me, planner, act, say } = useTrip();
@@ -189,8 +203,8 @@ export function HousePage({ id, ask = false }: { id: string; ask?: boolean }) {
             <li key={o.person.id} className="looker"><div className="line"><Face person={o.person} />
               <span className="grow"><span className="named"><b>{o.person.name}</b>{!usesApp(o.person) && <span className="tag">Doesn't use the app</span>}</span><WhoSaid stay={s} person={o.person} /></span>
               {(!o.left.length || o.person.id === me.id) && <span className="soft">{o.left.length ? `${5 - o.left.length} of 5 parts` : o.worries.length ? "Not happy yet" : "Works"}</span>}</div>
-              {o.left.length > 0 && o.person.id !== me.id && <div className="strip"><span>{5 - o.left.length} of 5 parts</span><span className="row"><a className="btn small" href={`${T}/look/${s.id}/${o.person.id}`}>Answer for {o.person.name}</a>{usesApp(o.person) && <Btn kind="small" onClick={() => remind(o)}>Remind</Btn>}</span></div>}
-              {o.worries.map((w) => <p key={w.part} className="note off"><b>{partTitle(w.part, o.person.id === me.id ? undefined : o.person.name)}: {ANSWERS[w.answer].toLowerCase()}</b>{w.note && <><br />"{w.note}"</>}</p>)}
+              {o.left.length > 0 && o.person.id !== me.id ? <Unfinished stay={s} standing={o}><a className="btn small" href={`${T}/look/${s.id}/${o.person.id}`}>Answer for {o.person.name}</a>{usesApp(o.person) && <Btn kind="small" onClick={() => remind(o)}>Remind</Btn>}</Unfinished>
+                : o.worries.map((w) => <p key={w.part} className="note off"><b>{partTitle(w.part, o.person.id === me.id ? undefined : o.person.name)}: {ANSWERS[w.answer].toLowerCase()}</b>{w.note && <><br />"{w.note}"</>}</p>)}
             </li>))}</ul>
           <p className={`note ${happy ? "good" : ""}`}>{happy ? <><b>{forThem.length ? "It works for everyone." : "Everyone looked at all of it, and it works for everyone."}</b> {[...forThem, ""].join(" ")}{s.booked ? "Keep it." : "You can book it."}</> : <>{unfinished.length > 0 && <>Waiting for {names(unfinished)}. </>}{worried.length > 0 && <>{names(worried)} {worried.length === 1 ? "isn't" : "aren't"} happy with it yet.</>}</>}</p>
         </section>}
