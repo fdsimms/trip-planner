@@ -574,6 +574,35 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE items ADD COLUMN booker_seen INTEGER NOT NULL DEFAULT 1;
   ALTER TABLE items ADD COLUMN cant TEXT;
   `,
+  // Notifications (push.ts, notify.ts). A browser is on them once, whoever it's open as, and the iPhone app has Apple's address for that phone in endpoint and
+  // no keys. off is the kinds it doesn't want. told is what each person has been told and what's waiting to be, by notification or by email.
+  `
+  CREATE TABLE push_devices (
+    key_hash TEXT PRIMARY KEY,
+    endpoint TEXT NOT NULL UNIQUE,
+    p256dh TEXT,
+    auth TEXT,
+    test INTEGER NOT NULL DEFAULT 0,
+    zone TEXT NOT NULL,
+    off TEXT NOT NULL DEFAULT '[]',
+    at TEXT NOT NULL
+  );
+  CREATE TABLE told (
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    how TEXT NOT NULL,
+    key TEXT NOT NULL,
+    at TEXT NOT NULL,
+    sent INTEGER NOT NULL DEFAULT 0,
+    once INTEGER NOT NULL DEFAULT 0,
+    tries INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (person_id, how, key)
+  ) WITHOUT ROWID;
+  ALTER TABLE people ADD COLUMN no_daily INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE accounts ADD COLUMN zone TEXT;
+  ALTER TABLE accounts ADD COLUMN mail_day TEXT;
+  -- What this server made for itself once and has to keep: the pair of keys that browsers know its notifications by.
+  CREATE TABLE own_keys (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+  `,
 ];
 
 export function openDb(path: string): DB {

@@ -38,8 +38,8 @@ import { jobsFor } from "./jobs.ts";
 import { addComment, mayTalk, removeComment, sawComments, talkOf, type Thing } from "./comments.ts";
 
 export interface TripRow { id: string; title: string; /** '' for both until the dates are picked. */ starts_on: string; ends_on: string; asking: number; dates_by: string | null; token: string; notes: string; scene: Scene; draft_days: number; time_zone: string; time_changes: string; currencies: string; /** When the group was last sent what changed (changes.ts). */ told: string | null }
-export interface PersonRow { id: string; purse: string | null; shown_in: Currency | null; calendar: string | null; trip_id: string; name: string; color: number; planner: number; token: string; app: UsesApp; wants: string | null; wants_by: string | null; joined_at: string | null; dates_note: string; account_id: string | null; link_sent_at: string | null; email: string | null; arrives: string | null; leaves: string | null; pay: string | null; no_alerts: number; /** When they were taken off the trip (off.ts). */ off_at: string | null; leaving: string | null }
-export interface Me { trip: TripRow; me: { id: string; name: string; planner: boolean }; person: PersonRow; /** Everyone who's coming. */ people: PersonRow[]; /** Who isn't anymore (off.ts). */ off: PersonRow[]; /** Who this browser is signed in as, if anyone. */ account?: Account }
+export interface PersonRow { id: string; purse: string | null; shown_in: Currency | null; calendar: string | null; trip_id: string; name: string; color: number; planner: number; token: string; app: UsesApp; wants: string | null; wants_by: string | null; joined_at: string | null; dates_note: string; account_id: string | null; link_sent_at: string | null; email: string | null; arrives: string | null; leaves: string | null; pay: string | null; no_alerts: number; no_daily: number; /** When they were taken off the trip (off.ts). */ off_at: string | null; leaving: string | null }
+export interface Me { trip: TripRow; me: { id: string; name: string; planner: boolean }; person: PersonRow; /** Everyone who's coming. */ people: PersonRow[]; /** Who isn't anymore (off.ts). */ off: PersonRow[]; /** Who this browser is signed in as, if anyone. */ account?: Account; /** Which browser, app or connected app is asking. */ keyHash?: string }
 
 const NOT_ON_IT = "You can't open this trip here. Your link may have been replaced, so ask whoever is planning it for the new one.";
 /** Everyone there has been, who isn't coming anymore too. */
@@ -52,7 +52,7 @@ export const onTrip = (db: DB, key: string | undefined, tripId: string, off: "re
 export function onTripAs(db: DB, keyHash: string | undefined, tripId: string, off: "refuse" | "allow" = "refuse"): Me {
   const place = keyHash ? (db.prepare("SELECT person_id FROM places WHERE key_hash = ? AND trip_id = ?").get(keyHash, tripId) as { person_id: string } | undefined) : undefined;
   if (!place) throw new HttpError(401, NOT_ON_IT);
-  return standFor(db, tripId, place.person_id, off, accountOf(db, keyHash!));
+  return { ...standFor(db, tripId, place.person_id, off, accountOf(db, keyHash!)), keyHash };
 }
 /** Everything a trip is asked for starts from this: the trip, and who's looking at it. */
 function standFor(db: DB, tripId: string, personId: string, off: "refuse" | "allow", account?: Account): Me {
@@ -62,6 +62,8 @@ function standFor(db: DB, tripId: string, personId: string, off: "refuse" | "all
   if (p.off_at && off === "refuse") throw new HttpError(403, "You're not coming on this trip anymore. Ask whoever is planning it to put you back.");
   return { trip, me: { id: p.id, name: p.name, planner: !!p.planner }, person: p, people: all.filter((x) => !x.off_at), off: all.filter((x) => x.off_at), account };
 }
+/** For telling somebody something when nobody is asking (notify.ts). */
+export const onTripFor = (db: DB, tripId: string, personId: string): Me => standFor(db, tripId, personId, "refuse");
 /** For a calendar that reads somebody's days by itself. The link is only for that (calendarFile), and stops when they turn it off, aren't coming, or get a new link. */
 export function onTripByCalendar(db: DB, token: string): Me {
   const p = token ? (db.prepare("SELECT id, trip_id FROM people WHERE calendar = ?").get(token) as { id: string; trip_id: string } | undefined) : undefined;
@@ -302,6 +304,10 @@ export function changePerson(db: DB, on: Me, id: string, b: Body) {
     if (p.id !== on.me.id) throw new HttpError(403, "Only they can change which emails they get.");
     db.prepare("UPDATE people SET no_alerts = ? WHERE id = ?").run(yes(b.alerts) ? 0 : 1, id);
   }
+  if ("daily" in b) {
+    if (p.id !== on.me.id) throw new HttpError(403, "Only they can change which emails they get.");
+    db.prepare("UPDATE people SET no_daily = ? WHERE id = ?").run(yes(b.daily) ? 0 : 1, id);
+  }
   if ("arrives" in b || "leaves" in b) setDays(db, on, p, b);
   if ("wants" in b) {
     const w = (b.wants ?? {}) as Body;
@@ -434,7 +440,7 @@ export function tripView(db: DB, on: Me): TripView {
     stays: all.map((s) => ({ ...s, answers: s.answers.filter((a) => sees(a.personId)) })), items, questions, travel: travelOf(db, trip.id), cars: carsOf(db, trip.id), taxis: taxisOf(db, trip.id), packing, jobs: jobsFor(db, on), souvenirs: souvenirsOf(db, trip.id, me.id), costs: costsOf(db, trip.id), planned: plannedOf(db, on), sent: sentOf(db, on),
     draftDays: trip.starts_on ? 0 : Math.max(trip.draft_days, ...items.map((i) => i.draftDay ?? 0)),
     ...(me.planner ? { token: trip.token, news: newsFor(db, on, all, dates), alerts: !on.person.no_alerts } : {}),
-    mine: mineOf(db, me.id), calendar: on.person.calendar, shownIn: on.person.shown_in, tickets: ticketsOf(db, on, new Set(all.map((s) => s.id))),
+    daily: !on.person.no_daily, mine: mineOf(db, me.id), calendar: on.person.calendar, shownIn: on.person.shown_in, tickets: ticketsOf(db, on, new Set(all.map((s) => s.id))),
   };
   // Worked out from what this person is sent, so a place only planners see isn't in anyone else's.
   const { leaves, warnings, unsure, zones } = checksNow(db, view, new Date()), fine = me.planner ? fineOn(db, trip.id) : null;

@@ -446,6 +446,9 @@ export interface Ticket {
 /** at is which part of the picture shows, from the top (0) to the bottom (100). */
 export interface TripPhoto { id: string; at: number }
 
+/** `key` is what a browser needs to turn them on, and `app` whether the iPhone app can have them. `off` is the kinds that aren't wanted here. */
+export interface PushHere { key: string; app: boolean; on: boolean; off: string[] }
+
 /** When to leave for a flight, train, bus or boat, once the drive to it is known (shared/warnings.ts). */
 export interface Leave {
   itemId: string;
@@ -462,6 +465,8 @@ export interface Leave {
   point: string;
   /** Who has to, by id. */
   who: string[];
+  /** The time zone they're leaving from, whose clock `at` is on. */
+  zone?: string;
 }
 /** Something about getting around that looks like a mistake. Only planners are sent one, and any of them can say it's fine. */
 export interface Warning {
@@ -512,6 +517,10 @@ export interface TripView {
   changes?: Change[];
   /** For a planner: whether they're emailed when someone isn't coming anymore, or something doesn't work for someone. */
   alerts?: boolean;
+  /** Whether you're emailed when something needs you. Nobody else is sent it. */
+  daily?: boolean;
+  /** Notifications in this browser or app (shared/notify.ts). A copy kept on a phone from before has none, and neither does a server that can't send them. */
+  push?: PushHere;
   id: string;
   title: string;
   scene: Scene;

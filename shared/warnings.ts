@@ -153,7 +153,7 @@ export function travelChecks(trip: Trip, look: Lookups): { leaves: Leave[]; warn
     const minutes = toFive(drive), early = EARLY[i.kind]!, leave = nowIn(origin.zone, new Date(quarter(y.start - (minutes + early) * MINUTE, Math.floor)));
     const key = [i.id, from, leave.day, leave.time].join("|"), have = leaves.get(key);
     if (have) have.who.push(...who.map((p) => p.id));
-    else leaves.set(key, { itemId: i.id, day: leave.day, at: leave.time, to: words, from, stayId: stay?.id ?? null, minutes, point: y.from.name, who: who.map((p) => p.id) });
+    else leaves.set(key, { itemId: i.id, day: leave.day, at: leave.time, to: words, from, stayId: stay?.id ?? null, minutes, point: y.from.name, who: who.map((p) => p.id), zone: origin.zone });
     if (!stay || minutes <= FAR || (leave.day === i.day && leave.time >= BEFORE_DAWN)) return;
     const s = stay, [start, there, here] = [y.start, y.from.zone, origin.zone];
     add(["early", ...times(i), ...what(s)], who, ({ you, one }) => ({

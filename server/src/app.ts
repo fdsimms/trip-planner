@@ -36,6 +36,8 @@ import { checksNow, looker, type Maps } from "./drives.ts";
 import { MAX_TICKET } from "../../shared/tickets.ts";
 import { addTodo, checkTodo, connectedTrip, forgetConnected, removeTodo, saveConnected } from "./todos.ts";
 import { putBack, sayLeaving, takeOff } from "./off.ts";
+import { deviceHere, isPushed, pushHere, type Sender, setKind, turnOff, turnOn } from "./push.ts";
+import { heedZone, startHere, tryOne } from "./notify.ts";
 import { dayKey } from "../../shared/dates.ts";
 import { keyForAccessToken } from "./oauth.ts";
 
@@ -56,6 +58,8 @@ export interface Config {
   maps?: Maps;
   /** Today's exchange rates, for the rough total on Costs. Without any, each currency is added up by itself. */
   rates?: GetRates;
+  /** Sends notifications (push.ts). Without it nothing offers them. */
+  push?: Sender;
 }
 const COOKIE = "trip_key";
 
@@ -87,6 +91,12 @@ export function createApp(db: DB, cfg: Config) {
   api.use("*", (c, next) => (/\/trips\/[^/]+\/tickets$/.test(c.req.path) ? forTickets : small)(c, next));
 
   const key = (c: Context) => getCookie(c, COOKIE);
+  // Every page says which time zone it's in, so notifications and the morning's email go by the clock where that phone is now.
+  api.use(async (c, next) => {
+    const k = key(c), zone = c.req.header("X-Zone");
+    if (k && zone) heedZone(db, sha256(k), zone, cfg.now());
+    await next();
+  });
   const newKey = (c: Context) => {
     const k = key(c) ?? newToken();
     setCookie(c, COOKIE, k, { httpOnly: true, sameSite: "Lax", secure: cfg.secureCookies, path: "/", maxAge: 60 * 60 * 24 * 400 });
@@ -103,10 +113,12 @@ export function createApp(db: DB, cfg: Config) {
   /** Someone who isn't coming anymore too. Only for seeing and settling what they owe. */
   const onOrOff = (c: Context) => T.onTrip(db, key(c), c.req.param("trip")!, "allow");
   /** Sends an email without making anyone wait for it. */
+  /** Whether a planner is told with a notification, and so not by email too. */
+  const pushed = (person: string) => isPushed(db, cfg.push, person, "planner");
   const mailLater = (m: Mail) => void cfg.send(m).catch((e) => console.error(e));
   const drives = looker(db, cfg.maps, cfg.now);
   const view = (o: T.Me) => {
-    const v = { ...T.tripView(db, o), sendsIn: !!cfg.inbox, findsPlaces: !!cfg.places };
+    const v = { ...T.tripView(db, o), sendsIn: !!cfg.inbox, findsPlaces: !!cfg.places, push: pushHere(db, cfg.push, o) };
     // Nobody waits for a drive to be looked up. The page asks again in a moment (`looking`).
     const looking = !o.person.off_at && drives.ready() && checksNow(db, v, cfg.now()).missing.length > 0;
     if (looking) void drives.look(v);
@@ -180,9 +192,20 @@ export function createApp(db: DB, cfg: Config) {
   api.delete("/trips/:trip/people/:id", change((o, _, c) => takeOff(db, o, id(c), {}, at())));
   api.post("/trips/:trip/people/:id/off", change((o, b, c) => takeOff(db, o, id(c), b, at())));
   api.post("/trips/:trip/people/:id/back", change((o, _, c) => putBack(db, o, id(c))));
-  api.put("/trips/:trip/leaving", change((o, b) => sayLeaving(db, o, b, cfg.url).forEach(mailLater)));
+  api.put("/trips/:trip/leaving", change((o, b) => sayLeaving(db, o, b, cfg.url, pushed).forEach(mailLater)));
   api.put("/trips/:trip/people/:id/link-sent", change((o, b, c) => T.markLinkSent(db, o, id(c), b, at())));
   api.post("/trips/:trip/people/:id/link", change((o, _, c) => T.freshLink(db, key(c)!, o, id(c))));
+
+  // Notifications, on the phone or computer that's asking. It's on for every trip that opens there.
+  api.put("/trips/:trip/push", change((o, b) => { turnOn(db, cfg.push, o, b, at()); startHere(db, deviceHere(db, o.keyHash!)!, cfg.now()); }));
+  api.patch("/trips/:trip/push", change((o, b) => setKind(db, o, b)));
+  api.delete("/trips/:trip/push", change((o) => turnOff(db, o.keyHash!)));
+  api.post("/trips/:trip/push/try", async (c) => {
+    const o = on(c);
+    if (!cfg.push) throw new HttpError(404, "Notifications aren't set up here.");
+    await tryOne(db, cfg.push, o, deviceHere(db, o.keyHash!), cfg.url);
+    return c.json(view(on(c)));
+  });
 
   const ids = (o: T.Me) => new Set(o.people.map((p) => p.id));
   api.post("/trips/:trip/stays", async (c) => { const o = T.planning(on(c)); const b = await body(c); const made = tracked(db, o, at(), () => adding(db, o, b.sent, "stay", null, () => saveStay(db, o.trip.id, null, b, ids(o), at()))); return c.json({ made, trip: view(on(c)) }); });
@@ -191,7 +214,7 @@ export function createApp(db: DB, cfg: Config) {
   api.put("/trips/:trip/stays/:id/answers", change((o, b, c) => {
     const when = at(), { part, whose } = saveAnswer(db, o, id(c), b, when);
     // Not waited for: their answer is saved whether or not anyone can be told.
-    for (const { mail, unsent } of problemMails(db, o, whose, id(c), stayIn(db, o.trip.id, id(c)).facts.title, part, cfg.url, when)) void cfg.send(mail).catch((e) => { console.error(e); unsent(); });
+    for (const { mail, unsent } of problemMails(db, o, whose, id(c), stayIn(db, o.trip.id, id(c)).facts.title, part, cfg.url, when, pushed)) void cfg.send(mail).catch((e) => { console.error(e); unsent(); });
   }));
   api.put("/trips/:trip/news/seen", change((o, b) => sawNews(db, o, b)));
   api.get("/trips/:trip/changes", (c) => c.json(allChanges(db, on(c))));
@@ -360,7 +383,7 @@ export function createApp(db: DB, cfg: Config) {
     void reading.catch((e) => console.error(e));
     return c.text("ok");
   });
-  mountConnect(app, db, { https: cfg.secureCookies, now: cfg.now, url: cfg.url, mail: mailLater, rates, places: findPlaces, look: drives.lookFor });
+  mountConnect(app, db, { https: cfg.secureCookies, now: cfg.now, url: cfg.url, mail: mailLater, rates, places: findPlaces, look: drives.lookFor, pushed });
   app.get("/health", (c) => c.text("ok"));
   app.get("/.well-known/apple-app-site-association", (c) => c.json(appLinks));
   return app;

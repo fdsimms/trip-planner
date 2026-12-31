@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { type Browser, trip } from "./helpers.ts";
+import { type Browser, device, fakePush, trip } from "./helpers.ts";
 import { airportIn } from "../src/airports.ts";
-import { type Maps, minutesIn, placeIn } from "../src/drives.ts";
+import { looker, type Maps, minutesIn, placeIn } from "../src/drives.ts";
+import { teller } from "../src/notify.ts";
+import type { Sender } from "../src/push.ts";
+import { momentIn } from "../../shared/dates.ts";
 import { leaveTitle, leavingTonight, longText } from "../../shared/leaving.ts";
 import type { Spot } from "../../shared/places.ts";
 import type { Place } from "../../shared/warnings.ts";
@@ -28,8 +31,8 @@ function fakeMaps() {
 }
 const HOME = { kind: "flight", title: "Fly home", day: "2027-07-17", at: "04:05", until: "09:40", from: "Las Vegas (LAS)", to: "Chicago (ORD)" };
 const CAMP = { title: "Watchman campground", address: "Campground Road, Springdale", checkIn: "2027-07-10", checkOut: "2027-07-17", checkOutBy: "11:00", booked: true };
-async function utah() {
-  const fake = fakeMaps(), t = await trip({ maps: fake.maps });
+async function utah(push?: Sender) {
+  const fake = fakeMaps(), t = await trip({ maps: fake.maps, push });
   /** What someone's page has once everything has been looked up. */
   const settled = async (b: Browser): Promise<TripView> => {
     for (let n = 0; n < 10; n++) { const v = await t.view(b); if (!v.looking) return v; await new Promise((r) => setTimeout(r, 0)); }
@@ -41,12 +44,27 @@ async function utah() {
 }
 
 describe("when to leave", () => {
+  it("is told on a phone, though nobody has opened the trip since the flight was added", async () => {
+    const phone = fakePush(), t = await utah(phone.push), now = () => t.clock.now;
+    const tell = teller(t.db, { push: phone.push, send: async () => {}, url: "https://trips.example.com", now, look: looker(t.db, t.maps, now).look });
+    const at = async (day: string, time: string) => { t.clock.now = momentIn("America/Denver", day, time); await tell(); await new Promise((r) => setTimeout(r, 0)); return phone.got().map((p) => [p.title, p.body]); };
+    await t.pat.ok("PUT", `${t.T}/push`, device("pat", "America/Denver"));
+    // Straight into the database, as nothing here would be looked up from a page.
+    await t.house(CAMP);
+    const { items: [{ id }] } = await t.add({ ...HOME, from: "", to: "" });
+    t.db.prepare("UPDATE items SET from_place = ?, to_place = ? WHERE id = ?").run(HOME.from, HOME.to, id);
+    await at("2027-07-16", "16:50"); await at("2027-07-16", "16:55");
+    expect(await at("2027-07-16", "17:00")).toEqual([["Leave tonight by 12:15 AM for your flight", "It's about 2 hours 40 minutes of driving."]]);
+    expect(await at("2027-07-16", "23:44")).toEqual([]);
+    expect(await at("2027-07-16", "23:46")).toEqual([["Leave by 12:15 AM for your flight", "It's about 2 hours 40 minutes of driving."]]);
+    expect(await at("2027-07-16", "23:47")).toEqual([]);
+  });
   it("counts back from a flight on the clock where they slept, for everyone", async () => {
     const t = await utah();
     await t.house(CAMP);
     await t.add(HOME);
     // 4:05 in Las Vegas is 5:05 at the campground. Two hours at the airport and 2 hours 40 of driving before that is 12:25.
-    for (const b of [t.robin, t.pat]) expect((await t.settled(b)).leaves).toEqual([{ itemId: expect.any(String), day: "2027-07-17", at: "00:15", to: "Las Vegas (LAS)", from: "Watchman campground", stayId: expect.any(String), minutes: 160, point: "Harry Reid International Airport (LAS)", who: [t.ids.robin, t.ids.pat, t.ids.lee] }]);
+    for (const b of [t.robin, t.pat]) expect((await t.settled(b)).leaves).toEqual([{ itemId: expect.any(String), day: "2027-07-17", at: "00:15", to: "Las Vegas (LAS)", from: "Watchman campground", stayId: expect.any(String), minutes: 160, point: "Harry Reid International Airport (LAS)", who: [t.ids.robin, t.ids.pat, t.ids.lee], zone: "America/Denver" }]);
   });
   it("asks about each place and drive once, however many people look", async () => {
     const t = await utah();

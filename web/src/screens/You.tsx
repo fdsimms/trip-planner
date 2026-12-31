@@ -5,6 +5,7 @@ import { names, useTrip } from "../ctx.ts";
 import { Btn, Field, Head, Sheet } from "../ui.tsx";
 import { Face } from "../art.tsx";
 import { LineButton, LineLink } from "../Lines.tsx";
+import { pushState, thisOne } from "../push.ts";
 
 /** Under More, behind your initial: what's about you and nobody else. */
 export function You() {
@@ -22,6 +23,7 @@ export function You() {
         {me.leaving != null && <div className="note"><b>You told {planners} you're not coming anymore.</b>{me.leaving && <p className="quote pre">{me.leaving}</p>}<p>You're still on the trip until you're taken off.</p><Btn kind="small dark" onClick={() => act("PUT", "/leaving", { leaving: null }, `Saved. ${planners[0].toUpperCase()}${planners.slice(1)} can see you're coming`)}>I'm coming after all</Btn></div>}
         <ul className="rows">
           <li><LineLink href={`${T}/wants`} name="What you want in a place to stay" note={me.wants ? "" : "Say what you want"} /></li>
+          {pushState(trip) !== "none" && <li><LineLink href={`${T}/notifications`} name="Notifications" note={`${pushState(trip) === "on" ? "On for" : "Off on"} this ${thisOne()}`} /></li>}
           <li><LineLink href={`${T}/email`} name="Your email" note={me.email ?? "Add it to get back in from any phone"} /></li>
           <li><LineLink href={`${T}/claude`} name="Use it from Claude" /></li>
           {me.leaving == null && planners && !isOver(trip, today) && <li><LineButton onClick={() => setLeaving(true)} name="Not coming anymore?" /></li>}

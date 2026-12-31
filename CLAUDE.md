@@ -93,6 +93,11 @@ without asking the owner:
   It's theirs right away and they can say they can't, over being asked first, and they're on Home as a list to check off, over the yellow card (the owner's choices, the same day). Everyone sees who does what, but whether
   they've seen it goes to them and the planners, and why they can't to planners alone, Claude included. Planners give them out, and anyone can take one nobody is doing. What somebody has left is `workLeft`
   (`shared/remind.ts`), apart from `waitingOn`: nobody is waited for because of a job. A planner's own bookings stay in "Still to book". `server/test/jobs.test.ts`, `booker.test.ts`.
+- **What someone is notified about is `noticesFor`** (`shared/notify.ts`), worked out from their own `tripView`, so it can't say what they can't see, and sent by one loop a minute (`server/src/notify.ts`). A route never
+  sends one. A notice's `key` is what's kept for each phone, so put in it only what should be said again when it changes. It never has a door code, a confirmation number, what someone wants or why something doesn't work
+  for them, and comments, costs, lists and your own changes don't send one. Everyone is asked once, on Home, and picks which kinds they get. Whoever has an email and no notifications gets one email a day at most, about
+  what needs them and never about changes (the owner's choices, 31 December 2026, over asking after they've answered or been given a job, over only on or off, and over no email). Safari takes notifications away from a
+  site that gets one and shows nothing, so `web/public/sw.js` always shows one. `server/test/notify.test.ts`.
 - **A trip may have no dates yet** (`startsOn` and `endsOn` are null), so anything about days has to work without them. Which dates to ask about, how
   they're ranked and what a pick disturbs is `shared/when.ts`. Silence is never a yes, and a planner sees who can't come before picking.
 - **Claude acts as the person who connected it** (`server/src/mcp.ts`): every tool goes through `onTripAs`, `tripView` and the functions the app's

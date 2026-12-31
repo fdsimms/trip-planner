@@ -197,7 +197,8 @@ li.line > .grow:has(+ .round:last-child) { min-width: 0; }
 .acts { display: flex; align-items: center; gap: var(--s3); margin-left: auto; } li.line > .grow:has(+ .acts) { min-width: min(6rem, 60%); }
 /* A time goes under the words before it splits one of them. */
 .line:has(> time) { flex-wrap: wrap; } .line:has(> time) > .grow { min-width: min(6rem, 60%); } .line > time { margin-left: auto; }
-.head > .grow { min-width: min(8rem, 100%); }
+/* A long word still fits beside the back button on a small phone with large text. */
+.head > .grow { min-width: min(8rem, 100%); } .head h1 { font-size: min(var(--title), 9.4vw); }
 .line b { font-weight: 700; }
 /* A flight, train, bus or boat: its name, then when it leaves and arrives side by side (one under the other when the text is large), then the rest. */
 .ride { display: block; width: 100%; color: var(--ink); }
@@ -320,6 +321,8 @@ dl > div { display: flex; justify-content: space-between; gap: var(--s3); paddin
 .rows .tag { display: inline-block; margin-top: var(--s1); } .rows .grow > :is(b, .tag):has(+ .tag) { margin-right: var(--s2); } .message textarea { min-height: 13rem; max-height: 60dvh; field-sizing: content; }
 /* A label with a name in it can run to several lines, where a pill turns into a blob. */
 .tag.long { border-radius: var(--r); }
+/* What to do in order, each with its number in a circle. */
+.steps { display: grid; gap: var(--s3); counter-reset: step; } .steps > li { display: flex; gap: var(--s3); align-items: flex-start; counter-increment: step; } .steps > li::before { content: counter(step); flex: none; width: 1.75em; height: 1.75em; border-radius: 50%; background: var(--gray); display: grid; place-items: center; font-weight: 800; } .steps .soft { display: block; } .steps .icon { flex: none; }
 .plain { padding-left: 1.4em; display: grid; gap: var(--s2); } ul.plain { list-style: disc; } ol.plain { list-style: decimal; } .address { overflow-wrap: anywhere; font-weight: 700; }
 
 /* Something sent in by email: who sent it, each thing read from it, then what was sent. */

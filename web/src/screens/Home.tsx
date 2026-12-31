@@ -27,7 +27,7 @@ import { CantLine } from "../Cant.tsx";
 import { fellThrough, jobDue } from "../../../shared/jobs.ts";
 import { isWaiting, waitingOn } from "../../../shared/remind.ts";
 import { isAsked, myQuestions, usesApp } from "../../../shared/asked.ts";
-import { EmailOffer } from "./Email.tsx";
+import { Offers } from "./Notifications.tsx";
 import { Tonight } from "./Houses.tsx";
 import { LeavingTonight } from "../Leaving.tsx";
 import { dayAhead } from "../../../shared/tomorrow.ts";
@@ -63,7 +63,7 @@ export function Home() {
           <NewNews />
           <NewComments />
           <Problems />
-          <EmailOffer />
+          <Offers />
         </div>
         <div className="stack"><Coming /></div>
         <div className="stack">

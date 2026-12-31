@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api } from "./api.ts";
 import { forgetLinks } from "./links.ts";
 import { lastTrip } from "./phone.ts";
+import { forgetPush } from "./push.ts";
 import { Btn, Field } from "./ui.tsx";
 
 /** An email address, then the code sent to it. `trip` is the trip it's being added from, by someone who's on it already. */
@@ -42,4 +43,4 @@ export function SignInSteps({ trip, start = "", done }: { trip?: string; start?:
   );
 }
 /** What's kept for when there's no signal goes too (sw.js), so the next person at this computer can't open it. */
-export const signOut = () => api("POST", "/sign-out", {}).then(async () => { if ("caches" in window) await caches.delete("data-v1").catch(() => false); forgetLinks(); lastTrip(null); location.hash = "#/"; location.reload(); });
+export const signOut = () => api("POST", "/sign-out", {}).then(async () => { await forgetPush().catch(() => {}); if ("caches" in window) await caches.delete("data-v1").catch(() => false); forgetLinks(); lastTrip(null); location.hash = "#/"; location.reload(); });

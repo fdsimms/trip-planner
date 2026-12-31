@@ -3,14 +3,27 @@ import { createApp, type Config } from "../src/app.ts";
 import type { Mail } from "../src/mail.ts";
 import { partsFor } from "../../shared/rules.ts";
 import type { Part, Stay, TripView } from "../../shared/types.ts";
+import type { How, Push, Sender } from "../src/push.ts";
 
 export const HOST = "https://trips.example.com";
 /** What someone who isn't bringing a pet is asked about a place. */
 export const NO_PET = partsFor({ petPeople: [] }, "");
 export const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 
+/** Stands in for the services that carry notifications. `gone` is the phones that don't take any anymore, and `down` is all of them failing. */
+export function fakePush(app = true) {
+  const sent: (Push & { to: string; how: How })[] = [], state = { gone: new Set<string>(), down: false };
+  const take = (to: string, push: Push, how: How) => { if (state.down) throw new Error("Down"); if (state.gone.has(to)) return false; sent.push({ ...push, to, how }); return true; };
+  const push: Sender = { key: "the-key", web: async (to, p, how) => take(to.endpoint, p, how), ...(app ? { app: async (to, p, how) => (take(to.token, p, how) ? { ...to, test: true } : null) } : {}) };
+  /** What has come since the last time this was asked. */
+  const got = () => sent.splice(0);
+  return { push, got, state };
+}
+/** What a browser says when it turns them on. */
+export const device = (name: string, zone = "America/New_York") => ({ endpoint: `https://push.example.com/${name}`, keys: { p256dh: "p", auth: "a" }, zone });
+
 /** The real app over a database in memory. `browser` is one phone or computer with its own cookies. */
-export function setup(starters: string[] = [], send?: (m: Mail) => Promise<unknown>, more: Partial<Pick<Config, "places" | "maps" | "rates" | "inbox">> = {}) {
+export function setup(starters: string[] = [], send?: (m: Mail) => Promise<unknown>, more: Partial<Pick<Config, "places" | "maps" | "rates" | "inbox" | "push">> = {}) {
   const db = openDb(":memory:");
   const clock = { now: new Date(2027, 2, 1, 12) };
   const mail: Mail[] = [];

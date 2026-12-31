@@ -30,7 +30,8 @@ export function isPublicAddress(ip: string): boolean {
   return (first & 0xfe00) !== 0xfc00 && (first & 0xffc0) !== 0xfe80 && (first & 0xff00) !== 0xff00;
 }
 
-const publicLookup: LookupFunction = (hostname, options, callback) => {
+/** For a connection of its own, so a name is looked up once: what's checked is what's connected to. */
+export const publicLookup: LookupFunction = (hostname, options, callback) => {
   lookup(hostname, { ...options, all: true }, (err, list) => {
     if (err) return callback(err, "");
     if (!list.length || list.some((a) => !isPublicAddress(a.address))) return callback(new Error("private address"), "");

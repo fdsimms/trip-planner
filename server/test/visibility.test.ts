@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { PNG, setup, trip } from "./helpers.ts";
+import { device, fakePush, HOST, PNG, setup, trip } from "./helpers.ts";
+import { teller } from "../src/notify.ts";
 
 const NATURE = { around: "nature", neighbors: "far", stairs: "few", shower: "own", more: "no hot tub, please" };
 
@@ -420,5 +421,31 @@ describe("taxis and rideshares", () => {
     expect(ride(robin).drop).toMatchObject(spot);
     expect(pat.zones).toEqual({});
     expect(ride(pat).drop).toBeUndefined();
+  });
+});
+
+describe("notifications", () => {
+  it("say only what their person can see, and whether they're on is told to that phone alone", async () => {
+    const phone = fakePush(), t = await trip({ push: phone.push }), tell = teller(t.db, { push: phone.push, send: async () => {}, url: HOST, now: () => t.clock.now });
+    const later = async () => { for (let n = 0; n < 4; n++) { t.clock.now = new Date(t.clock.now.getTime() + 60_000); await tell(); } return phone.got(); };
+    // The middle of the day on their phones, wherever this runs: nothing is sent at night.
+    t.clock.now = new Date("2027-03-01T15:00:00Z");
+    for (const [b, name] of [[t.pat, "pat"], [t.lee, "lee"]] as const) await b.ok("PUT", `${t.T}/push`, device(name, "Etc/UTC"));
+    // A place only planners see, somebody else's job, what someone wants and an answer aren't for either of them.
+    const id = await t.house({ title: "Secret cottage", shown: false });
+    await t.robin.ok("POST", `${t.T}/jobs`, { title: "Buy Lee a present", who: t.ids.robin });
+    await t.lee.ok("PATCH", `${t.T}/people/${t.ids.lee}`, { wants: NATURE });
+    expect(await later()).toEqual([]);
+    await t.robin.ok("PATCH", `${t.T}/stays/${id}`, { shown: true });
+    expect((await later()).map((p) => p.to).sort()).toEqual(["https://push.example.com/lee", "https://push.example.com/pat"]);
+    await t.answer(t.pat, id, "room", "no", "I snore");
+    expect(await later()).toEqual([]);
+    const [pat, robin] = [await t.view(t.pat), await t.view(t.robin)];
+    expect([pat.push!.on, robin.push!.on]).toEqual([true, false]);
+    expect(JSON.stringify(robin)).not.toContain("push.example.com");
+    // A second browser of the same person's has its own.
+    const other = t.browser();
+    await other.ok("POST", "/enter", { token: t.people[1].token });
+    expect((await t.view(other)).push!.on).toBe(false);
   });
 });
