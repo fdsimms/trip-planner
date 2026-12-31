@@ -68,7 +68,7 @@ jobs:
     needs: build
     runs-on: macos-26
     # Counts time spent waiting for a Mac.
-    timeout-minutes: 40
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:

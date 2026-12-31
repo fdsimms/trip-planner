@@ -14,7 +14,9 @@ appId: com.fdsimms.wanderment
 - takeScreenshot: 11-sharing
 - tapOn: "Copy"
 - tapOn: "Save it to your contacts"
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: "(Done|Save|done|checkmark)"
+    timeout: 90000
 - takeScreenshot: 12-a-new-contact
 - tapOn: "(Done|Save|done|checkmark)"
 - waitForAnimationToEnd
