@@ -174,6 +174,10 @@ export function sameTime(a: Timed, b: Timed): boolean {
   const [[from, to], [start, end]] = [span(a, a.at), span(b, b.at)];
   return from < end && start < to;
 }
+/** What else someone has said they're in for at the same time as something they're in for. What they travel on and what's on the ground
+ *  aren't a double booking: someone who's in for a train and for lunch during it is having lunch on the train (`aboardDuring`). */
+export const doubleBooked = <I extends Item>(items: I[], personId: string, i: I): I[] =>
+  i.in.includes(personId) ? items.filter((o) => o.id !== i.id && o.in.includes(personId) && isTravel(o.kind) === isTravel(i.kind) && sameTime(i, o)) : [];
 /** Whether someone is on the trip for something on the plan. What gets them there can leave on a day before their first. */
 const thereFor = (p: Away, i: Timed): boolean => !i.day || thereOn(p, i.day) || (isTravel(i.kind) && !!p.arrives && i.day < p.arrives && addDays(i.day, endsAfter(i)) >= p.arrives);
 /** Whether someone is doing something, going by what they've said. */
