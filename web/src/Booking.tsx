@@ -7,6 +7,7 @@ import { BookerPick } from "./BookerPick.tsx";
 import { Btn, Field, Icon } from "./ui.tsx";
 import { ItemSheet } from "./screens/Days.tsx";
 import { InDundundun } from "./Todos.tsx";
+import { iconOf } from "../../shared/activities.ts";
 
 export const bookText = (i: Item, today: string) => (!i.bookBy ? "Still to book" : i.bookBy < today ? `Should have been booked by ${dayText(i.bookBy)}` : i.bookBy === today ? "Book it today" : `Book by ${dayText(i.bookBy)}`);
 
@@ -23,7 +24,7 @@ export function StillToBook() {
   return (
     <section><h2>Still to book</h2>
       <ul className="rows">{list.map((i) => (
-        <li key={i.id} className="line"><button type="button" className="line grow" onClick={() => setOpen(i.id)}><span className={`dot ${i.kind}`}><Icon name={i.kind} size={20} /></span>
+        <li key={i.id} className="line"><button type="button" className="line grow" onClick={() => setOpen(i.id)}><span className={`dot ${i.kind}`}><Icon name={iconOf(i)} size={20} /></span>
           <span className="grow"><b>{i.title}</b><span className={i.bookBy && i.bookBy < today ? "tag no" : "soft"}>{bookText(i, today)}</span></span></button><BookerPick item={i} /></li>
       ))}</ul>
       {shown && <ItemSheet item={shown} onClose={() => setOpen(null)} />}

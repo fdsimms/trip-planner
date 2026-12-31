@@ -477,6 +477,8 @@ export const MIGRATIONS: string[] = [
     PRIMARY KEY (what, key)
   );
   `,
+  // The icon somebody picked for an activity. Without one it follows the name (shared/activities.ts).
+  `ALTER TABLE items ADD COLUMN activity TEXT;`,
 ];
 
 export function openDb(path: string): DB {

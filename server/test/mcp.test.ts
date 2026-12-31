@@ -215,7 +215,17 @@ describe("what Claude changes", () => {
     const made = await c.tool("save_plan_item", { trip_id: s.id, items: [{ title: "Boat tour", day: "2027-07-11", at: "10:00", note: "Bring hats", still_to_book: true, book_by: "2027-02-20" }] });
     const item_id = made.data.items[0].id;
     const r = await c.tool("save_plan_item", { trip_id: s.id, items: [{ item_id, still_to_book: false }] });
-    expect(r.data.items[0]).toEqual({ id: item_id, kind: "do", title: "Boat tour", day: "2027-07-11", at: "10:00", note: "Bring hats", saidTheyreIn: undefined, saidNotForThem: undefined });
+    expect(r.data.items[0]).toEqual({ id: item_id, kind: "do", icon: "sail", title: "Boat tour", day: "2027-07-11", at: "10:00", note: "Bring hats", saidTheyreIn: undefined, saidNotForThem: undefined });
+  });
+
+  it("says which icon an activity has, and picks another", async () => {
+    const s = await trip();
+    const c = await connect(s, s.robin);
+    const made = await c.tool("save_plan_item", { trip_id: s.id, items: [{ title: "Lighthouse walk", day: "2027-07-11" }, { kind: "eat", title: "Lunch at the museum", day: "2027-07-11" }] });
+    expect(made.data.items.map((i: { icon?: string }) => i.icon)).toEqual(["hike", undefined]);
+    const save = async (icon: string | null) => (await c.tool("save_plan_item", { trip_id: s.id, items: [{ item_id: made.data.items[0].id, icon }] })).data.items[0].icon;
+    expect(await save("sights")).toBe("sights");
+    expect(await save(null)).toBe("hike");
   });
 
   it("reads a list sent as a string, and says what it wants when it gets something else", async () => {

@@ -10,6 +10,7 @@ import { bookText, bookerText } from "./Booking.tsx";
 import { driveText, nameOf, names, timeText, useTrip } from "./ctx.ts";
 import { FlightLines } from "./Flight.tsx";
 import { Btn, Icon } from "./ui.tsx";
+import { iconOf } from "../../shared/activities.ts";
 
 /** Who's in or on something, with you first. */
 export function Riders({ people }: { people: Person[] }) {
@@ -31,7 +32,7 @@ export function RideRow({ ride: r, day, under, way, onOpen, onSay }: { ride: Rid
   const when = i?.draftDay ? `Day ${i.draftDay}` : r.day && r.day !== day ? weekdayText(r.day) : "";
   if (i) return (
     <li><button type="button" className={`line wraps ${i.status}`} onClick={() => onOpen(i.id)}>
-      <span className={`dot ${i.kind}`}><Icon name={i.kind} size={20} /></span>
+      <span className={`dot ${i.kind}`}><Icon name={iconOf(i)} size={20} /></span>
       <span className="grow"><b>{i.title}</b>
         {when && <span className="soft">{when}</span>}
         {isTravel(i.kind) ? <FlightLines item={i} leaves under={under} /> : i.at && <span className="soft">{timeText(i.at)}{i.until && !i.lastDay ? ` to ${timeText(i.until)}` : ""}</span>}

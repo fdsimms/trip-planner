@@ -13,6 +13,7 @@ import { PlaceField } from "../PlaceField.tsx";
 import { addressOnly } from "../../../shared/places.ts";
 import { KeepFiles, worthKeeping } from "../Tickets.tsx";
 import { type FromEmail, ItemForm } from "./Days.tsx";
+import { iconOf } from "../../../shared/activities.ts";
 
 /** Under More: your own address to forward things to, and what's waiting to be added. */
 export function SendIn() {
@@ -62,7 +63,7 @@ function Sent({ sent, add, place }: { sent: SentIn; add: (from: FromEmail) => vo
       </div>}
       {sent.drafts.map((d) => <div key={d.id}>
         <div className="line">
-          <span className={`dot ${d.what === "plan" ? d.kind : "sleep"}`}><Icon name={d.what === "plan" ? d.kind : "bed"} size={20} /></span>
+          <span className={`dot ${d.what === "plan" ? d.kind : "sleep"}`}><Icon name={d.what === "plan" ? iconOf(d) : "bed"} size={20} /></span>
           <span className="grow"><b>{draftLine(d)}</b>
             {d.what === "plan" ? d.day && <span className="soft block">{dayText(d.day)}</span>
               : <>{d.checkIn && <span className="soft block">{d.checkOut ? `${dayText(d.checkIn)} to ${dayText(d.checkOut)}` : dayText(d.checkIn)}</span>}{d.totalCents != null && <span className="soft block">{money(d.totalCents, d.currency ?? "CAD")}</span>}</>}
