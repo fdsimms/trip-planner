@@ -6,7 +6,8 @@ import { Btn, Choice, Field, Icon, Nothing } from "../ui.tsx";
 import { Banner, Face, Going } from "../art.tsx";
 import { Logo, TopBar } from "../Logo.tsx";
 import { ScenePicker } from "../ScenePicker.tsx";
-import { SignInSteps, signOut } from "../SignIn.tsx";
+import { SignInSteps } from "../SignIn.tsx";
+import { Account } from "../Account.tsx";
 import { Loading } from "../App.tsx";
 import { inApp } from "../phone.ts";
 import { type Opened, type Opening, openTrip, orKept, useOpening } from "../links.ts";
@@ -17,7 +18,6 @@ export function Front() {
   const [starting, setStarting] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
   const opening = useOpening(() => api<FrontView>("GET", "/trips").then(setGot), "");
-  const [stuck, setStuck] = useState("");
   if (opening.error) return <CouldNot title="Couldn't open your trips" opening={opening} />;
   if (!got) return <Loading />;
   const { trips, email } = got;
@@ -32,7 +32,7 @@ export function Front() {
   );
   return (
     <main className="page front">
-      <Banner />
+      <Banner>{email && <Account email={email} />}</Banner>
       <div className="stack">
         <div className="stack tight"><Logo />{trips.length || email ? <h2>Your trips</h2> : <><p>Plan a trip together.</p><p>Agree on the dates and a place to stay, plan each day, and split what it costs. Everyone else joins from a link, with no account.</p></>}</div>
         {trips.length > 0 && <ul className="rows">{trips.map((t) => <li key={t.id}><a className="line" href={`#/t/${t.id}`}><span className="grow trip"><span className="grow"><b>{t.title}</b><span className="soft">{datesText(t)}</span>{t.off && <span className="soft">You're not coming</span>}</span>{t.people && <Going people={t.people} />}</span><Icon name="next" /></a></li>)}</ul>}
@@ -40,9 +40,7 @@ export function Front() {
         {!trips.length && needsEmail
           ? <><SignInSteps done={async (id) => { if (id) go(`/t/${id}`); else await opening.again(); }} /><p className="soft">{inApp ? "Do you have a link to a trip? Tap it in the message it came in, and it opens here." : "Do you have a link to a trip? Open it instead."} You don't need to sign in.</p></>
           : <Btn kind={trips.length ? "" : "main"} onClick={() => setStarting(true)}>Start a new trip</Btn>}
-        {stuck && <p className="note off" role="alert">{stuck}</p>}
-        {email ? <div className="line"><span className="grow">Signed in as <b>{email}</b></span><Btn kind="small" onClick={() => signOut().catch((e: Error) => setStuck(e.message))}>Sign out</Btn></div>
-          : (trips.length > 0 || !needsEmail) && <Btn kind="ghost" onClick={() => setSigningIn(true)}>{trips.length ? "Sign in to see your other trips" : "Sign in"}</Btn>}
+        {!email && (trips.length > 0 || !needsEmail) && <Btn kind="ghost" onClick={() => setSigningIn(true)}>{trips.length ? "Sign in to see your other trips" : "Sign in"}</Btn>}
       </div>
     </main>
   );

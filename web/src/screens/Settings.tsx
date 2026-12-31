@@ -78,7 +78,7 @@ function TripSheet({ onClose }: { onClose: () => void }) {
       <PhotoPick picked={photo} at={photoAt} onPick={setPhoto} onMove={setPhotoAt} />
       <ScenePicker value={scene} onChange={setScene} />
       {(photo instanceof Blob || (!photo && trip.photo)) && <p className="hint">With a photo at the top, this is still used for the drawings of places with no pictures.</p>}
-      <div className="two"><Field label="First day" type="date" value={f.startsOn} onChange={(e) => setF({ ...f, startsOn: e.target.value })} /><Field label="Last day" type="date" min={f.startsOn} value={f.endsOn} onChange={(e) => setF({ ...f, endsOn: e.target.value })} /></div>
+      <div className="two"><Field label="First day" type="date" clearable={!trip.startsOn} value={f.startsOn} onChange={(e) => setF({ ...f, startsOn: e.target.value })} /><Field label="Last day" type="date" clearable={!trip.startsOn} min={f.startsOn} value={f.endsOn} onChange={(e) => setF({ ...f, endsOn: e.target.value })} /></div>
       {clears && <p className="hint">Leave the days empty while you're still choosing dates.</p>}
       {lost > 0 && <p className="note off">{lost === 1 ? "1 thing is" : `${lost} things are`} planned outside these days. {lost === 1 ? "It" : "They"} will go back to Ideas, keeping {lost === 1 ? "its" : "their"} times.</p>}
       <Btn kind="main" onClick={async () => {
