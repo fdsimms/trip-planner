@@ -376,6 +376,8 @@ export interface Ticket {
   size: number;
 }
 
+/** at is which part of the picture shows, from the top (0) to the bottom (100). */
+export interface TripPhoto { id: string; at: number }
 export interface TripView {
   /** Only the ones this person can open (shared/tickets.ts). A copy kept on a phone from before doesn't have them. */
   tickets?: Ticket[];
@@ -400,6 +402,8 @@ export interface TripView {
   id: string;
   title: string;
   scene: Scene;
+  /** The planners' own picture, shown instead of the drawing. A copy of the trip kept from before has none. */
+  photo?: TripPhoto | null;
   /** Both or neither: a trip can start before anyone knows when it is. */
   startsOn: string | null;
   endsOn: string | null;

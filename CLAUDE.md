@@ -101,6 +101,8 @@ without asking the owner:
   `web/src/styles.css`, never a literal in a screen.
 - A screen has one main action. Something new goes under More or in a sheet before it gets a tab.
 - People are a circle with their initial in their own color (`Face`, `web/src/art.tsx`). Who's waiting is said in words.
+- A name that labels something (a row, a list, a button that picks them) has that circle before it: `Who` and `Whos` (`web/src/Who.tsx`). A name inside a sentence, a heading or a button that does something is the
+  word alone (the owner's choice, 31 December 2026).
 - The decoration is the trip's scene (`Banner`, picked by a planner). Its buildings are scenery: never one per person, and every window is lit
   (the owner's choice, 29 December 2026, over a house each whose lights showed who was waiting). Something new about a person goes beside their initial.
 - The logo is `Mark` (`web/src/Logo.tsx`), a W drawn as a route (the owner's pick, 29 December 2026). `web/public/icon.svg`, both PNG icons and

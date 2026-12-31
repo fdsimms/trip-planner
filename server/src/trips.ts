@@ -1,4 +1,5 @@
 import { MOST_DAYS_LATER, isTravel } from "../../shared/flights.ts";
+import { moveTripPhoto, tripPhotoOf } from "./tripPhoto.ts";
 import { CURRENCIES, type Currency } from "../../shared/types.ts";
 import { HANDLES, PAY_KINDS, PAY_NAMES, type PayWays } from "../../shared/pay.ts";
 import { MOST_CENTS, alreadyPaid, leftOfPlanned, amountsProblem } from "../../shared/costs.ts";
@@ -156,6 +157,7 @@ export function changeTrip(db: DB, on: Me, b: Body): number | void {
   const changes = b.timeChanges === undefined ? on.trip.time_changes : JSON.stringify(changesOf(b.timeChanges));
   return tx(db, () => {
     db.prepare("UPDATE trips SET title = ?, scene = ?, time_zone = ?, time_changes = ? WHERE id = ?").run(title, scene, zone, changes, on.trip.id);
+    if (b.photoAt !== undefined) moveTripPhoto(db, on.trip.id, b.photoAt);
     // The same dates again is only a new name, so people who are being asked still are.
     return from !== on.trip.starts_on || to !== on.trip.ends_on ? setDates(db, on.trip.id, from, to) : 0;
   });
@@ -418,7 +420,7 @@ export function tripView(db: DB, on: Me): TripView {
   const packing = (db.prepare("SELECT * FROM packing WHERE trip_id = ? AND (owner_id IS NULL OR owner_id = ?) ORDER BY rowid").all(trip.id, me.id) as { id: string; title: string; owner_id: string | null; brought_by: string | null; left_by: string | null; buy: number; packed: number }[]).map((p) => ({
     id: p.id, title: p.title, mine: !!p.owner_id, buy: !!p.buy, broughtBy: p.brought_by, leftBy: p.left_by, packed: !!p.packed }));
   const view: TripView = {
-    id: trip.id, title: trip.title, scene: trip.scene, startsOn: trip.starts_on || null, endsOn: trip.ends_on || null, dates, timeZone: trip.time_zone, currencies: JSON.parse(trip.currencies), timeChanges: JSON.parse(trip.time_changes) as TimeChange[], notes: trip.notes, stops: stopsOf(db, trip.id), dayNotes: dayNotesOf(db, trip.id), me: me.id, signedIn: !!on.person.account_id && on.account?.id === on.person.account_id,
+    id: trip.id, title: trip.title, scene: trip.scene, photo: tripPhotoOf(db, trip.id), startsOn: trip.starts_on || null, endsOn: trip.ends_on || null, dates, timeZone: trip.time_zone, currencies: JSON.parse(trip.currencies), timeChanges: JSON.parse(trip.time_changes) as TimeChange[], notes: trip.notes, stops: stopsOf(db, trip.id), dayNotes: dayNotesOf(db, trip.id), me: me.id, signedIn: !!on.person.account_id && on.account?.id === on.person.account_id,
     people: people.map((p): Person => ({ id: p.id, name: p.name, purse: p.purse, color: p.color, planner: !!p.planner, joined: !!p.joined_at, app: p.app, pay: p.pay ? JSON.parse(p.pay) : {}, arrives: p.arrives, leaves: p.leaves, email: sees(p.id) ? p.email : null, ready: isReady(p, all, unanswered(p.id), datesLeft({ dates, me: "" }, p).length, choosing), wants: sees(p.id) && p.wants ? JSON.parse(p.wants) : null, wantsBy: sees(p.id) ? p.wants_by : null, ...(sees(p.id) ? { leaving: p.leaving } : {}), ...(me.planner ? { unanswered: unanswered(p.id), token: p.token, linkSent: p.link_sent_at, kept: isPartOfIt(db, p.id) } : {}) })),
     off: on.off.map((p) => ({ id: p.id, name: p.name, color: p.color, pay: p.pay ? JSON.parse(p.pay) : {} })),
     stays: all.map((s) => ({ ...s, answers: s.answers.filter((a) => sees(a.personId)) })), items, questions, travel: travelOf(db, trip.id), cars: carsOf(db, trip.id), packing, costs: costsOf(db, trip.id), planned: plannedOf(db, on), sent: sentOf(db, on),

@@ -1,3 +1,4 @@
+import { Who } from "./Who.tsx";
 import { useState } from "react";
 import type { Item } from "../../shared/types.ts";
 import { dayText, weekdayText } from "../../shared/dates.ts";
@@ -13,6 +14,11 @@ export const bookText = (i: Item, today: string) => (!i.bookBy ? "Still to book"
 
 /** Who's booking it, or "" when nobody is down to. */
 export const bookerText = (i: Item, trip: Parameters<typeof nameOf>[0] & { me: string }) => (!i.booker ? "" : i.booker === trip.me ? "You're booking it" : `${nameOf(trip, i.booker)} is booking it`);
+/** The same on a screen, with the booker's circle. */
+export function Booker({ item }: { item: Item }) {
+  const { trip } = useTrip();
+  return item.booker && item.booker !== trip.me ? <><Who id={item.booker} /> is booking it</> : <>{bookerText(item, trip)}</>;
+}
 
 /** On a planner's Home: what's left to book, soonest first. */
 export function StillToBook() {
@@ -34,12 +40,12 @@ export function StillToBook() {
 
 /** In the sheet of something not booked yet. Everyone sees that it isn't, and a planner can say it is. */
 export function BookIt({ item }: { item: Item }) {
-  const { trip, planner, today, act } = useTrip();
+  const { planner, today, act } = useTrip();
   const [asking, setAsking] = useState(false);
   const [code, setCode] = useState("");
   return (
     <div className="note off"><p><b>{bookText(item, today)}</b></p>
-      {item.booker && <p>{bookerText(item, trip)}</p>}
+      {item.booker && <p><Booker item={item} /></p>}
       <InDundundun itemId={item.id} />
       {planner && (asking ? <><Field label="Confirmation number" optional value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. AB12CD" /><Btn kind="dark" onClick={() => act("PATCH", `/items/${item.id}`, { book: false, bookBy: null, confirmation: code }, "Marked as booked")}>Save</Btn></> : <Btn kind="dark" onClick={() => setAsking(true)}>I've booked it</Btn>)}
     </div>

@@ -1,3 +1,4 @@
+import { Whos } from "../Who.tsx";
 import { useSawNews } from "../NewNews.tsx";
 import { type ReactNode, useState } from "react";
 import type { Stay, DateChoice } from "../../../shared/types.ts";
@@ -114,7 +115,7 @@ function OneDate({ choice: c, asking, onClose }: { choice: DateChoice; asking: b
   return (
     <Sheet title={rangeText(c.from, c.to)} unsaved={false} onClose={onClose}>
       <p><DateSpan span={c} title={false} /></p>
-      <dl className="saids">{rows.map(([t, l]) => <div key={t}><dt>{t}</dt><dd>{l.length === asked(trip.people).length ? "Everyone" : names(l.map((p) => p.name))}</dd></div>)}</dl>
+      <dl className="saids">{rows.map(([t, l]) => <div key={t}><dt>{t}</dt><dd>{l.length === asked(trip.people).length ? "Everyone" : <Whos ids={l.map((p) => p.id)} />}</dd></div>)}</dl>
       <AnsweredFor given={c.answers} />
       {planner && asking && <>
         {stays.map((s) => <p key={s.id} className="note off"><b>{s.title} is booked for {rangeText(s.checkIn!, s.checkOut!)}.</b> That isn't all inside these dates.{cancelNote(s, today)}</p>)}

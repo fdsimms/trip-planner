@@ -3,7 +3,7 @@
 :root {
   color-scheme: light dark;
   --ground: #fff; --ink: #13262d; --soft: #48606a; --line: #d5dee1; --gray: #eef3f4; --sea: #0d5566; --on-sea: #fff; --sun: #f5bd1f; --on-sun: #13262d;
-  --flag: #fdf0c8; --flag-line: #e3b93a; --good: #e2f0f2; --bad: #b02f20; --on-bad: #fff;
+  --flag: #fdf0c8; --flag-line: #e3b93a; --good: #e2f0f2; --bad: #b02f20; --on-bad: #fff; --dot: #c23b2a;
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s6: 24px; --s8: 32px;
   --small: .9rem; --big: 1.25rem; --title: 1.75rem; --r: 12px; --box: 18px; --head: "Bricolage Grotesque", "Atkinson Hyperlegible", system-ui, sans-serif; --navy: #13262d; --pill: 99px;
 }
@@ -27,6 +27,9 @@ button { cursor: pointer; background: none; border: 0; padding: 0; text-align: i
 .icon, .face, .mark { flex: none; display: block; }
 .soft { color: var(--soft); font-weight: 400; } .grow { flex: 1; min-width: 0; } .pre { white-space: pre-line; } .block { display: block; }
 .grow > .soft { display: block; font-size: var(--small); }
+/* A name after its person's circle (Who.tsx), and several in a row. The ballot's own spans are stacked, so these say again that they aren't. */
+.who1, .ballot .who1 { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; vertical-align: middle; }
+.whos, .grow > .soft.whos, .more > .soft.whos, .ballot .whos { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
 .link { overflow-wrap: anywhere; user-select: all; }
 .code { font-size: var(--big); letter-spacing: .04em; user-select: all; }
 
@@ -78,7 +81,7 @@ section > h2 { margin-bottom: var(--s2); } section > h2 + p { margin-bottom: var
 .tabs strong { display: none; }
 .tabs a { flex: 1; min-width: 0; min-height: 56px; display: grid; justify-items: center; align-content: center; gap: 2px; font-size: min(.8rem, 17px); color: var(--soft); text-decoration: none; }
 .tabs a[aria-current] { color: var(--ink); font-weight: 700; }
-.tabicon { position: relative; padding: 3px var(--s4); border-radius: var(--pill); } .tabs a[aria-current] .tabicon { background: var(--sun); color: var(--on-sun); } .tabicon i { position: absolute; top: -2px; right: -5px; width: 12px; height: 12px; border-radius: 50%; background: #c23b2a; border: 2px solid var(--ground); }
+.tabicon { position: relative; padding: 3px var(--s4); border-radius: var(--pill); } .tabs a[aria-current] .tabicon { background: var(--sun); color: var(--on-sun); } .tabicon i { position: absolute; top: -2px; right: -5px; width: 12px; height: 12px; border-radius: 50%; background: var(--dot); border: 2px solid var(--ground); }
 @media (min-width: 760px) {
   .page { padding-bottom: 80px; }
   body:has(.tabs) { padding-top: 64px; }
@@ -94,7 +97,12 @@ section > h2 { margin-bottom: var(--s2); } section > h2 + p { margin-bottom: var
 
 /* The scene across the top */
 .banner { position: relative; margin: 0 calc(50% - 50vw); overflow: hidden; }
-.banner svg { display: block; overflow: visible; width: 100%; max-width: 1040px; height: clamp(190px, 28vw, 270px); margin: 0 auto; }
+.banner > svg { display: block; overflow: visible; width: 100%; max-width: 1040px; height: clamp(190px, 28vw, 270px); margin: 0 auto; }
+.banner.photo img { display: block; width: 100%; max-width: 1040px; height: clamp(190px, 28vw, 270px); margin: 0 auto; object-fit: cover; }
+.photopick { border-radius: var(--r); overflow: hidden; } .photopick img { display: block; width: 100%; aspect-ratio: 2 / 1; object-fit: cover; }
+.filepick { cursor: pointer; } .field .filepick input { position: absolute; min-height: 0; padding: 0; border: 0; width: 1px; height: 1px; opacity: 0; } .filepick:focus-within { outline: 3px solid var(--sea); outline-offset: 2px; }
+.ends { display: flex; justify-content: space-between; font-size: var(--small); font-weight: 400; } .field input[type="range"] { appearance: auto; border: 0; padding: 0; min-height: 44px; accent-color: var(--sea); }
+.banner .account { position: absolute; top: var(--s3); right: max(var(--s4), calc(50% - 520px + var(--s4))); box-shadow: 0 0 0 2px #fff; }
 .scenes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.4rem), 1fr)); gap: var(--s2); }
 .scenes button { display: grid; gap: var(--s1); padding: var(--s1) var(--s1) var(--s2); border-radius: var(--r); box-shadow: inset 0 0 0 1.5px var(--line); text-align: center; font-size: var(--small); } .scenes svg { display: block; width: 100%; aspect-ratio: 16 / 10; border-radius: 8px; }
 .scenes button[aria-pressed="true"] { box-shadow: inset 0 0 0 3px var(--sea); font-weight: 700; }
@@ -153,6 +161,7 @@ section > h2 { margin-bottom: var(--s2); } section > h2 + p { margin-bottom: var
 .cal-head { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); margin-bottom: var(--s2); } .cal-head button:disabled { opacity: .35; cursor: default; }
 .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); row-gap: var(--s1); text-align: center; } .cal-grid span { color: var(--soft); font-size: var(--small); }
 .cal-grid button { min-height: 44px; text-align: center; } .cal-grid button:disabled { color: var(--soft); opacity: .45; cursor: default; }
+.cal-grid small { display: block; font-size: var(--small); line-height: 1; } .cal-grid .taken { background: var(--gray); }
 .cal-grid .mid { background: var(--gray); } .cal-grid .end { background: var(--sea); color: var(--on-sea); border-radius: var(--r); font-weight: 700; }
 .rows { border: 1px solid var(--line); border-radius: var(--box); } .rows:empty { display: none; }
 .rows > li { border-bottom: 1px solid var(--line); padding-inline: var(--s4); } .rows > li:last-child { border-bottom: 0; } .rows > li.stack { padding-block: var(--s3); }
@@ -185,6 +194,15 @@ li.line > .grow:has(+ .round:last-child) { min-width: 0; }
 .line:has(> time) { flex-wrap: wrap; } .line:has(> time) > .grow { min-width: min(6rem, 60%); } .line > time { margin-left: auto; }
 .head > .grow { min-width: min(8rem, 100%); }
 .line b { font-weight: 700; }
+/* A flight, train, bus or boat: its name, then when it leaves and arrives side by side (one under the other when the text is large), then the rest. */
+.ride { display: block; width: 100%; color: var(--ink); }
+.ride > span { display: block; } .ride > .line { display: flex; }
+.ride > .times { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr)); gap: 1px; margin-inline: calc(-1 * var(--s4)); border-block: 1px solid var(--line); background: var(--line); }
+.time { display: block; padding: var(--s2) var(--s4); background: var(--ground); font-variant-numeric: tabular-nums; }
+.time > span, .time > strong { display: block; font-size: var(--small); } .time > strong { font-size: var(--big); }
+.ride > .more { padding-block: var(--s2) var(--s3); } .more:empty { padding: 0; }
+.more > .soft { display: block; font-size: var(--small); }
+.pair { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--s3); } .pair > b { overflow-wrap: anywhere; }
 /* Something on the plan that probably isn't happening (STATUSES, shared/types.ts). The row's words stay readable. */
 .line.probably_skipping b, .line.skipped b { font-weight: 400; color: var(--soft); } .line.skipped b { text-decoration: line-through; }
 .line.probably_skipping time, .line.skipped time { color: var(--soft); } .line.probably_skipping .dot, .line.skipped .dot { opacity: .5; }
@@ -200,6 +218,8 @@ li.line > .grow:has(+ .round:last-child) { min-width: 0; }
 .call.calm { background: var(--good); color: var(--ink); } .call.calm .btn.dark { background: var(--ink); color: var(--ground); }
 .nothing { display: grid; gap: var(--s3); justify-items: start; max-width: 480px; }
 .tag { flex: none; font-size: var(--small); font-weight: 700; padding: 2px 10px; border-radius: 99px; background: var(--gray); justify-self: start; } .tag.works { background: var(--good); } .tag.next { display: inline-block; background: var(--sun); color: var(--on-sun); } .tag.unsure, .tag.no, .tag.you { background: var(--flag); }
+/* The tab's dot again, so the two are seen as one thing (the owner's choice, 31 December 2026, over the words alone). */
+.tag.you::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; background: var(--dot); }
 
 /* Days */
 .days { display: grid; gap: var(--s8) var(--s8); grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr)); }

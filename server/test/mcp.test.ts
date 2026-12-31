@@ -562,6 +562,19 @@ describe("what Claude changes", () => {
     expect((await s.stay(s.robin, id)).photos).toEqual([]);
   });
 
+  it("moves and removes the photo at the top of the trip", async () => {
+    const s = await trip();
+    const c = await connect(s, s.robin);
+    const set = (args: object) => c.tool("set_trip_photo", { trip_id: s.id, ...args });
+    expect((await set({ which_part: 10 })).text).toContain("no photo");
+    expect((await set({ url: "https://127.0.0.1/a.png" })).text).toContain("Couldn't get that picture");
+    await s.robin.raw("POST", `${s.T}/photo`, PNG);
+    expect((await set({ which_part: 10 })).error).toBe(false);
+    expect((await c.tool("get_trip", { trip_id: s.id })).data.photoAtTop).toEqual({ which_part: 10 });
+    expect((await set({ remove: true })).error).toBe(false);
+    expect((await s.view(s.robin)).photo).toBeNull();
+  });
+
   it("starts a trip only for someone who's signed in, who can then open it", async () => {
     const s = await trip();
     const unsigned = await connect(s, s.pat);
@@ -580,7 +593,7 @@ describe("what Claude changes", () => {
     const c = await connect(s, s.pat);
     const id = await s.house();
     const v = await s.view(s.robin);
-    const calls: [string, object][] = [["change_trip", { title: "Mine" }], ["add_person", { name: "Sam" }], ["change_person", { person: "Lee", name: "Leigh" }], ["change_person", { person: "me", planner: true }], ["remove_person", { person: "Lee" }], ["remove_house", { house_id: id }], ["save_house", { house_id: id, shown: false }], ["add_picture", { house_id: id, url: "https://example.com/a.png", shows: "road" }], ["ask_dates_again", {}]];
+    const calls: [string, object][] = [["change_trip", { title: "Mine" }], ["add_person", { name: "Sam" }], ["change_person", { person: "Lee", name: "Leigh" }], ["change_person", { person: "me", planner: true }], ["remove_person", { person: "Lee" }], ["remove_house", { house_id: id }], ["save_house", { house_id: id, shown: false }], ["add_picture", { house_id: id, url: "https://example.com/a.png", shows: "road" }], ["set_trip_photo", { url: "https://example.com/a.png" }], ["set_trip_photo", { remove: true }], ["ask_dates_again", {}]];
     for (const [name, args] of calls) expect((await c.tool(name, { trip_id: s.id, ...args })).text, name).toContain("planning");
     expect(await s.view(s.robin)).toEqual(v);
   });
@@ -633,7 +646,7 @@ describe("what Claude changes", () => {
     const s = await trip();
     const c = await connect(s, s.robin);
     const { json } = await rpc(s, c.tokens.access_token, "tools/list");
-    expect(json.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(["add_comment", "add_cost", "add_dates", "add_good_to_know", "add_person", "add_picture", "add_planned_cost", "add_to_list", "answer_dates", "ask_dates_again", "ask_question", "change_cost", "change_good_to_know", "change_person", "change_planned_cost", "change_trip", "check_off", "delete_trip", "get_house", "get_lists_and_costs", "get_sent_in", "get_trip", "get_trips", "mark_changes", "pick_dates", "put_person_back", "remove_car", "remove_comment", "remove_cost", "remove_dates", "remove_from_list", "remove_house", "remove_person", "remove_picture", "remove_plan_item", "remove_planned_cost", "remove_question", "remove_sent_in", "remove_stop", "ride_in_car", "save_car", "save_house", "save_plan_item", "save_stop", "say_bringing", "say_not_coming", "set_coming", "set_day_note", "set_travel", "set_wants", "settle_question", "share_money", "start_trip", "vote", "whats_changed", "whats_left"]);
+    expect(json.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(["add_comment", "add_cost", "add_dates", "add_good_to_know", "add_person", "add_picture", "add_planned_cost", "add_to_list", "answer_dates", "ask_dates_again", "ask_question", "change_cost", "change_good_to_know", "change_person", "change_planned_cost", "change_trip", "check_off", "delete_trip", "get_house", "get_lists_and_costs", "get_sent_in", "get_trip", "get_trips", "mark_changes", "pick_dates", "put_person_back", "remove_car", "remove_comment", "remove_cost", "remove_dates", "remove_from_list", "remove_house", "remove_person", "remove_picture", "remove_plan_item", "remove_planned_cost", "remove_question", "remove_sent_in", "remove_stop", "ride_in_car", "save_car", "save_house", "save_plan_item", "save_stop", "say_bringing", "say_not_coming", "set_coming", "set_day_note", "set_travel", "set_trip_photo", "set_wants", "settle_question", "share_money", "start_trip", "vote", "whats_changed", "whats_left"]);
   });
 });
 

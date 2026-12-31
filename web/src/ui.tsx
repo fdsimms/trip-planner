@@ -5,6 +5,7 @@ import { Within, anyUnsaved, useUnsaved } from "./unsaved.ts";
 const ICONS = {
   home: "M4 11 12 4l8 7v9h-5v-6H9v6H4z", days: "M5 6h14v14H5zM5 10h14M9 3v4M15 3v4", houses: "M3 20V11l5-4 5 4v9zM13 20V8l4-3 4 3v12M7 20v-4h2v4", ideas: "M12 20s-8-4.6-8-10.4A4.4 4.4 0 0 1 12 7a4.4 4.4 0 0 1 8 2.600C20 15.400 12 20 12 20z", more: "M5 7h14M5 12h14M5 17h14",
   travel: "M7 8h10a1 1 0 0 1 1 1v10H6V9a1 1 0 0 1 1-1zM9 8V5h6v3M9 19v2M15 19v2",
+  person: "M8 8a4 4 0 1 0 8 0 4 4 0 1 0-8 0M4 21c1-5 15-5 16 0",
   file: "M6 3h8l4 4v14H6zM14 3v4h4", plus: "M12 5v14M5 12h14", out: "M7 17 17 7M8 7h9v9", back: "M15 5l-7 7 7 7", next: "M9 5l7 7-7 7", down: "M5 9l7 7 7-7", close: "M6 6l12 12M18 6 6 18", check: "M5 13l5 5 9-11", trash: "M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13",
   // What an activity can be (shared/activities.ts).
   hike: "M3 19 9 8l4 7 3-5 5 9z", swim: "M3 13c1.5 0 1.5 1.5 3 1.5S7.5 13 9 13s1.5 1.5 3 1.5 1.5-1.5 3-1.5 1.5 1.5 3 1.5 1.5-1.5 3-1.5M3 18c1.5 0 1.5 1.5 3 1.5S7.5 18 9 18s1.5 1.5 3 1.5 1.5-1.5 3-1.5 1.5 1.5 3 1.5 1.5-1.5 3-1.5M12 4a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z", sail: "M4 16h16l-2.5 4h-11zM11 13V3L5 13zM14 13V7l5 6z", bike: "M6 12.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM18 12.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM6 16l3-7h6l3 7M9 9l3 7 3-7M8 6h2M15 9l-1-3h3", snow: "M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5", animals: "M12 11.5c-3 0-6 3.3-6 6 0 1.8 1.4 2.7 3 2.7 1.2 0 1.9-.6 3-.6s1.8.6 3 .6c1.6 0 3-.9 3-2.7 0-2.7-3-6-6-6zM4 9.5v2M9 4v2.5M15 4v2.5M20 9.5v2", sights: "M4 9l8-5 8 5zM6 12v5M10 12v5M14 12v5M18 12v5M4 20h16", show: "M9 18V6l10-2v12M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM19 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z", game: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM5.8 6.2c3.2 3.3 3.2 8.3 0 11.6M18.2 6.2c-3.2 3.3-3.2 8.3 0 11.6", shop: "M5 8h14l1 12H4zM9 11V7a3 3 0 0 1 6 0v4", party: "M4 20h16v-8H4zM4 16c1.3 0 1.3 1 2.7 1s1.3-1 2.6-1 1.4 1 2.7 1 1.3-1 2.7-1 1.3 1 2.6 1 1.4-1 2.7-1M12 12V8M12 5V4", rest: "M12 4a9 9 0 0 1 9 8H3a9 9 0 0 1 9-8zM12 12v8M8 20h8M12 4c-2.5 2-3.5 5-3.5 8M12 4c2.5 2 3.5 5 3.5 8", star: "M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z",
@@ -45,7 +46,7 @@ export function Field({ label, optional, clearable = optional, hint, area, ...re
 }
 
 /** One choice out of a few, all in sight. */
-export function Choice<T extends string | number | null>({ label, value, options, onChange }: { label?: string; value: T | undefined; options: readonly (readonly [T, string])[]; onChange: (v: T) => void }) {
+export function Choice<T extends string | number | null>({ label, value, options, onChange }: { label?: string; value: T | undefined; options: readonly (readonly [T, ReactNode])[]; onChange: (v: T) => void }) {
   const id = useId();
   return (
     <div className="field" role="group" aria-labelledby={label ? id : undefined}>

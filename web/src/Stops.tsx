@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { rangeText } from "../../shared/dates.ts";
-import { headingFor } from "../../shared/stops.ts";
+import { daysBetween, rangeText, weekdayText } from "../../shared/dates.ts";
+import { headingFor, pickDays, stopOn } from "../../shared/stops.ts";
 import type { Stop } from "../../shared/types.ts";
 import { changed } from "../../shared/edits.ts";
 import { useTrip } from "./ctx.ts";
+import { TripDays } from "./TripDays.tsx";
 import { Btn, Field, Icon, Remove, Sheet } from "./ui.tsx";
 import { useOpened } from "./unsaved.ts";
 
@@ -32,11 +33,13 @@ export function StopsSheet({ onClose }: { onClose: () => void }) {
   const [editing, setEditing] = useState<Stop | "new" | null>(null);
   if (editing) return <StopForm stop={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} />;
   const stops = trip.stops ?? [];
+  const full = !!trip.startsOn && daysBetween(trip.startsOn, trip.endsOn!).every((d) => stopOn(stops, d));
   return (
     <Sheet title="Stops" unsaved={false} onClose={onClose}>
       <p>{trip.startsOn ? "Name each part of a trip that moves around, such as a city. Days shows the names." : "Pick the trip's dates first, then add the stops."}</p>
       <ul className="rows">{stops.map((s) => <li key={s.id}><button type="button" className="line" onClick={() => setEditing(s)}><span className="grow"><b>{s.name}</b><span className="soft">{rangeText(s.firstDay, s.lastDay)}</span></span><Icon name="next" /></button></li>)}</ul>
-      {trip.startsOn && <Btn kind="main" onClick={() => setEditing("new")}>Add a stop</Btn>}
+      {full && <p className="note">Every day of the trip has a stop. To add another, first change one to free up a day.</p>}
+      {trip.startsOn && !full && <Btn kind="main" onClick={() => setEditing("new")}>Add a stop</Btn>}
     </Sheet>
   );
 }
@@ -45,13 +48,17 @@ function StopForm({ stop, onClose }: { stop?: Stop; onClose: () => void }) {
   const { trip, act } = useTrip();
   const [f, setF] = useState({ name: stop?.name ?? "", firstDay: stop?.firstDay ?? "", lastDay: stop?.lastDay ?? "" });
   const [was, edited] = useOpened(f);
-  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
-  const days = { type: "date", min: trip.startsOn ?? "", max: trip.endsOn ?? "" };
+  const others = (trip.stops ?? []).filter((s) => s.id !== stop?.id);
+  const { firstDay: from, lastDay: to } = f;
   return (
     <Sheet title={stop ? "Change this stop" : "Add a stop"} unsaved={edited} onClose={onClose}>
-      <Field label="Name" value={f.name} onChange={set("name")} placeholder="e.g. The old town" />
-      <div className="two"><Field label="First day" {...days} value={f.firstDay} onChange={set("firstDay")} /><Field label="Last day" {...days} value={f.lastDay} onChange={set("lastDay")} /></div>
-      <Btn kind="main" onClick={async () => { if (await act(stop ? "PATCH" : "POST", stop ? `/stops/${stop.id}` : "/stops", stop ? changed(was, f) : f, stop ? "Saved" : "Added")) onClose(); }}>{stop ? "Save" : "Add"}</Btn>
+      <Field label="Name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. The old town" />
+      <div className="stack tight" role="group" aria-label="The stop's days">
+        <p role="status">{!from ? "Tap the first day, then the last day." : !to ? `First day: ${weekdayText(from)}. Now tap the last day.` : <b>{rangeText(from, to)}</b>}</p>
+        <TripDays first={trip.startsOn!} last={trip.endsOn!} from={from} to={to} off={(d) => stopOn(others, d)?.name} onTap={(d) => setF({ ...f, ...pickDays(from, to, d, others) })} />
+        {others.map((s) => <p key={s.id} className="soft">{s.name} has {rangeText(s.firstDay, s.lastDay)}.</p>)}
+      </div>
+      <Btn kind="main" disabled={!from || !to} onClick={async () => { if (await act(stop ? "PATCH" : "POST", stop ? `/stops/${stop.id}` : "/stops", stop ? changed(was, f) : f, stop ? "Saved" : "Added")) onClose(); }}>{stop ? "Save" : "Add"}</Btn>
       {stop && <Remove label="Remove this stop" sure={`Remove ${stop.name}? The plan on its days stays.`} onRemove={async () => { if (await act("DELETE", `/stops/${stop.id}`, undefined, "Removed")) onClose(); }} />}
     </Sheet>
   );

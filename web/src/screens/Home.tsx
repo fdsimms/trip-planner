@@ -8,7 +8,8 @@ import { money } from "../../../shared/parts.ts";
 import { draftLine } from "../../../shared/sent.ts";
 import { datesText, nameOf, names, personOf, useTrip } from "../ctx.ts";
 import { Icon } from "../ui.tsx";
-import { Banner, Face } from "../art.tsx";
+import { Face } from "../art.tsx";
+import { TripTop } from "../TripPhoto.tsx";
 import { DayPlan, ItemSheet } from "./Days.tsx";
 import { useState } from "react";
 import { NewNews } from "../NewNews.tsx";
@@ -30,7 +31,7 @@ export function Home() {
   const tomorrow = addDays(today, 1);
   return (
     <>
-      <Banner scene={trip.scene} />
+      <TripTop trip={trip} />
       <div className="home">
         <div className="stack">
           <div className="title">

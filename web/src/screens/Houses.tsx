@@ -1,3 +1,4 @@
+import { Whos } from "../Who.tsx";
 import { useState } from "react";
 import { useSawNews } from "../NewNews.tsx";
 import { AddTicket, TicketRows } from "../Tickets.tsx";
@@ -177,7 +178,7 @@ export function HousePage({ id, ask = false }: { id: string; ask?: boolean }) {
         {planner && unpaid && <Btn onClick={() => setPaying(unpaid)}>Add what was paid</Btn>}
         {toAnswer && mine.left.length > 0 && <div className="call"><h2>{mine.left.length === 5 ? "Look at it one part at a time" : `${mine.left.length} ${mine.left.length === 1 ? "part" : "parts"} left to look at`}</h2><p>{s.answerBy ? `Please answer by ${dayText(s.answerBy)}.` : "It takes a few minutes."}</p>{forMe && <p>{nameOf(trip, forMe.by!)} answered for you. Your own answers count instead, once you've looked.</p>}<a className="btn dark" href={`${T}/look/${s.id}`}>Look around</a></div>}
         {(s.booked || ticketsOn(trip, { stayId: s.id }).length > 0) && <section><h2>Getting in and out</h2><div className="stack tight">{s.booked && <Times stay={s} />}<Arriving stay={s} /><AddTicket on={{ stayId: s.id }} label="Add a PDF or picture" /></div></section>}
-        {s.rooms.some((r) => r.people.length) && <section><h2>Who sleeps where</h2><ul className="rows">{s.rooms.map((r) => <li key={r.id} className="line"><span className="grow"><b>{r.name}</b>{r.bed && <span className="soft">{r.bed}</span>}<span className="soft">{r.people.length ? names(r.people.map((p) => (p === me.id ? "You" : nameOf(trip, p)))) : "Nobody yet"}</span></span></li>)}</ul></section>}
+        {s.rooms.some((r) => r.people.length) && <section><h2>Who sleeps where</h2><ul className="rows">{s.rooms.map((r) => <li key={r.id} className="line"><span className="grow"><b>{r.name}</b>{r.bed && <span className="soft">{r.bed}</span>}{r.people.length ? <Whos ids={r.people} you="You" className="soft" /> : <span className="soft">Nobody yet</span>}</span></li>)}</ul></section>}
         {s.url && <a href={s.url} target="_blank" rel="noreferrer">See the listing on {site(s.url)}</a>}
       </div><div className="stack">
         {toAnswer && !mine.left.length && (<section><h2>What you said</h2><ul className="rows">{s.answers.filter((a) => a.personId === me.id).map((a) => <li key={a.part} className="line"><span className="grow">{partTitle(a.part)}</span><b className={`tag ${a.answer}`}>{ANSWERS[a.answer]}</b></li>)}</ul><a className="btn" href={`${T}/look/${s.id}`}>Look again, or change an answer</a></section>)}

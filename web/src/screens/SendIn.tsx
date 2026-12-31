@@ -1,3 +1,4 @@
+import { Who } from "../Who.tsx";
 import { useEffect, useState } from "react";
 import { APP_NAME } from "../../../shared/app.ts";
 import { dayText } from "../../../shared/dates.ts";
@@ -55,7 +56,7 @@ function Sent({ sent, add, place }: { sent: SentIn; add: (from: FromEmail) => vo
   const remove = (label: string) => <Remove label={label} sure="Remove this and what was sent with it? It can't be brought back." onRemove={() => drop()} />;
   return (
     <li className="sent">
-      <div><b>{subjectLine(sent.subject)}</b><p className="soft">From {sent.personId === me.id ? "you" : by}</p></div>
+      <div><b>{subjectLine(sent.subject)}</b><p className="soft">From <Who id={sent.personId} you="you" /></p></div>
       {sent.reading && <p className="soft">Being read. Look again in a minute.</p>}
       {!sent.reading && !sent.drafts.length && <div className="stack tight">
         <p>This couldn't be read.</p>

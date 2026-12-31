@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { continuingOn, spanText } from "../../shared/rules.ts";
-import { headingFor } from "../../shared/stops.ts";
+import { headingFor, pickDays } from "../../shared/stops.ts";
 import { timeline } from "../../shared/timeline.ts";
 import { guest, trip } from "./helpers.ts";
 
@@ -50,5 +50,19 @@ describe("day notes and stops", () => {
     const stops = [{ id: "a", name: "Town", firstDay: "2027-07-10", lastDay: "2027-07-10" }, { id: "b", name: "Hills", firstDay: "2027-07-12", lastDay: "2027-07-12" }];
     const days = ["2027-07-10", "2027-07-11", "2027-07-12", "2027-07-13"];
     expect(days.map((_, i) => { const h = headingFor(stops, days, i); return h && typeof h !== "string" ? h.name : h; })).toEqual(["Town", "between", "Hills", "after"]);
+  });
+});
+
+describe("picking a stop's days", () => {
+  const others = [{ id: "a", name: "Harbor", firstDay: "2027-07-12", lastDay: "2027-07-13" }];
+  it("takes the first day, then the last, and one day twice is both", () => {
+    expect(pickDays("", "", "2027-07-10", others)).toEqual({ firstDay: "2027-07-10", lastDay: "" });
+    expect(pickDays("2027-07-10", "", "2027-07-11", others)).toEqual({ firstDay: "2027-07-10", lastDay: "2027-07-11" });
+    expect(pickDays("2027-07-10", "", "2027-07-10", others)).toEqual({ firstDay: "2027-07-10", lastDay: "2027-07-10" });
+  });
+  it("starts over on an earlier day, after both are picked, and past another stop", () => {
+    expect(pickDays("2027-07-10", "", "2027-07-09", others).lastDay).toBe("");
+    expect(pickDays("2027-07-10", "2027-07-11", "2027-07-15", others)).toEqual({ firstDay: "2027-07-15", lastDay: "" });
+    expect(pickDays("2027-07-10", "", "2027-07-15", others)).toEqual({ firstDay: "2027-07-15", lastDay: "" });
   });
 });

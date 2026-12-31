@@ -1,3 +1,5 @@
+import { Who } from "../Who.tsx";
+import { Face } from "../art.tsx";
 import { useState } from "react";
 import { HOWS, type Car, type How, type Way } from "../../../shared/types.ts";
 import { daysBetween, weekdayText } from "../../../shared/dates.ts";
@@ -87,10 +89,11 @@ function CarRow({ car, onChange }: { car: Car; onChange: () => void }) {
   const { trip, me, planner, act, there } = useTrip();
   const inIt = stillIn(car, trip.people, there.day).map((id) => trip.people.find((p) => p.id === id)).filter((p) => !!p);
   const left = seatsLeft(car, trip.people, there.day);
+  const driver = trip.people.find((p) => p.id === car.driver);
   const riding = car.riders.includes(me.id);
   return (
     <li className="line"><span className="dot car"><Icon name="car" size={20} /></span>
-      <span className="grow"><b>{car.title}</b><span className="soft">{drivingText(car, trip.people, there.day)}</span>{car.note && <span className="soft">{car.note}</span>}<span className="soft">{left ? `${left} ${left === 1 ? "seat" : "seats"} open` : "Full"}</span>
+      <span className="grow"><b>{car.title}</b><span className="soft"><span className="who1">{driver && <Face person={driver} size={22} />}<span>{drivingText(car, trip.people, there.day)}</span></span></span>{car.note && <span className="soft">{car.note}</span>}<span className="soft">{left ? `${left} ${left === 1 ? "seat" : "seats"} open` : "Full"}</span>
         {inIt.length > 0 && <Riders people={inIt} />}
         {mayChangeCar(car, me.id, planner) && <span className="block"><Btn kind="ghost small" onClick={onChange}>Change this car</Btn></span>}
       </span>
@@ -122,7 +125,7 @@ function CarSheet({ car, onClose }: { car?: Car; onClose: () => void }) {
       <Field label="Note" optional maxLength={200} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="e.g. Pick up at the airport at 1:15" />
       {planner && car && <div className="field" role="group" aria-label="Who's in it"><span className="label">Who's in it</span><div className="choice">{here.filter((p) => p.id !== car.driver).map((p) => {
         const riding = car.riders.includes(p.id);
-        return <button type="button" key={p.id} aria-pressed={riding} onClick={() => act("PUT", `/cars/${car.id}/riding`, { person: p.id, riding: !riding })}>{p.name}</button>;
+        return <button type="button" key={p.id} aria-pressed={riding} onClick={() => act("PUT", `/cars/${car.id}/riding`, { person: p.id, riding: !riding })}><Who id={p.id} /></button>;
       })}</div></div>}
       <Btn kind="main" onClick={save}>{car ? "Save" : "Add"}</Btn>
       {car && <Remove label="Delete this car" sure={`Delete "${car.title}" for everyone?`} onRemove={async () => { if (await act("DELETE", `/cars/${car.id}`, undefined, "Deleted")) onClose(); }} />}

@@ -1,3 +1,4 @@
+import { Who } from "../Who.tsx";
 import { type ReactNode, useState } from "react";
 import { isAsked, payers } from "../../../shared/asked.ts";
 import type { Cost, Planned } from "../../../shared/types.ts";
@@ -95,7 +96,7 @@ export function CostSheet({ cost, paying, onClose }: { cost?: Cost; paying?: Pla
   if (cost?.payback) return <Sheet title="Paid back" unsaved={false} onClose={onClose}><p>{nameOf(trip, cost.paidBy)} paid {nameOf(trip, cost.split[0])} {money(cost.cents, cost.currency)}.</p>{remove}</Sheet>;
   // Whoever isn't coming anymore is only offered where they already are.
   const off = (trip.off ?? []).filter((p) => cost?.paidBy === p.id || cost?.split.includes(p.id));
-  const people = [...trip.people, ...off].map((p) => [p.id, p.id === me.id ? "Me" : p.name] as const);
+  const people = [...trip.people, ...off].map((p) => [p.id, <Who id={p.id} you="Me" />] as const);
   const parts = cents == null ? null : shares({ cents, split, amounts, currency });
   const plans = trip.items.filter((i) => i.in.length > 0 && i.in.length < trip.people.length);
   const save = async () => {
@@ -160,7 +161,7 @@ function PlannedSheet({ planned, which, onPaid, onClose }: { planned?: Planned; 
       <Field label="About how much?" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="e.g. 640" />
       <Choice value={each ? "each" : "all"} options={[["all", "For all of it"], ["each", "For each person"]]} onChange={(v) => setEach(v === "each")} />
       <Choice value={currency} options={offeredCurrencies(trip).map((c) => [c, c] as const)} onChange={setCurrency} />
-      <div className="field" role="group" aria-label="Who is it for?"><span className="label">Who is it for?</span><div className="choice wrap">{trip.people.map((p) => <button type="button" key={p.id} aria-pressed={split.includes(p.id)} onClick={() => setSplit(split.includes(p.id) ? split.filter((x) => x !== p.id) : [...split, p.id])}>{p.id === me.id ? "Me" : p.name}</button>)}</div>{!each && cents != null && split.length > 0 && <p className="hint">About {money(Math.round(cents / split.length), currency)} each</p>}{!planned && <Gone left={fresh.left} />}</div>
+      <div className="field" role="group" aria-label="Who is it for?"><span className="label">Who is it for?</span><div className="choice wrap">{trip.people.map((p) => <button type="button" key={p.id} aria-pressed={split.includes(p.id)} onClick={() => setSplit(split.includes(p.id) ? split.filter((x) => x !== p.id) : [...split, p.id])}><Who id={p.id} you="Me" /></button>)}</div>{!each && cents != null && split.length > 0 && <p className="hint">About {money(Math.round(cents / split.length), currency)} each</p>}{!planned && <Gone left={fresh.left} />}</div>
       <Btn kind="main" onClick={save}>{planned ? "Save" : "Add"}</Btn>
       {onPaid && <Btn onClick={onPaid}>Paid it</Btn>}
       {planned && <Remove label="Delete it" sure="Delete this for everyone?" onRemove={async () => { if (await act("DELETE", `/planned/${planned.id}`, undefined, "Deleted")) onClose(); }} />}
