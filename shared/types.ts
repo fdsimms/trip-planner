@@ -317,6 +317,26 @@ export interface PackItem {
   packed: boolean;
 }
 
+/** A present to bring home, or something to remember the trip by. */
+export interface Souvenir {
+  id: string;
+  /** Only its own person sees it. Everyone sees the rest, which are for the group. */
+  mine: boolean;
+  /** Who a present is for, as typed. "" for something of their own, and for the group's. */
+  who: string;
+  what: string;
+  /** The stop it has to come from. */
+  stopId: string | null;
+  /** What was paid. It's a note, and isn't one of the trip's costs. */
+  cents: number | null;
+  currency: Currency | null;
+  got: boolean;
+  /** Who's getting one of the group's. */
+  getBy: string | null;
+  /** Who was getting it, when they aren't coming anymore and nobody else is. */
+  leftBy?: string | null;
+}
+
 export interface Cost {
   id: string;
   title: string;
@@ -442,6 +462,7 @@ export interface TripView {
   travel: Travel[];
   cars: Car[];
   packing: PackItem[];
+  souvenirs: Souvenir[];
   costs: Cost[];
   /** The link for a group text. Only the planner is sent it. */
   token?: string;

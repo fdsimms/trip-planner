@@ -60,6 +60,8 @@ Everyone else opens a link: no password, nothing to install, and an email addres
   what they owe, and lists what else changes: the room that's free, the car with no driver, what nobody is bringing, what each person's part of the house comes to. They're kept under Not
   coming, still owe and are owed what was worked out, and can be put back with everything they'd said. Their own link only shows them what they owe and how it adds up.
   Someone added by mistake, who isn't part of anything, is just deleted.
+- **Souvenirs**, on Lists, are presents to bring home and things to remember the trip by. Your own, presents included, are only yours to see, planners included. For the
+  group's, someone says they'll get each one. On the last day at a stop, and the last two days of the trip, Home says what you're still looking for.
 - **Splitting between places.** A planner says who's staying at a place when it isn't everyone. Its price is shared by them, only they answer about it, and each person's days show their own.
 - **Arriving late or leaving early.** You, or a planner, say which days you're there. Your days and places follow, and a price is split night by night among whoever is there.
 - **Money** can be in any of 34 currencies (`CURRENCY_NAMES`, `shared/types.ts`). A planner picks the trip's under More, Trip settings. What people owe each other stays in the currency

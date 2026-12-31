@@ -1,12 +1,13 @@
 import { Who } from "../Who.tsx";
+import { Souvenirs } from "../Souvenirs.tsx";
 import { useState } from "react";
 import type { PackItem } from "../../../shared/types.ts";
 import { useTrip } from "../ctx.ts";
 import { Btn, Choice, Field, Head, Icon } from "../ui.tsx";
 
-export function Packing() {
+export function Packing({ first, whose }: { first?: string; whose?: string }) {
   const { trip, me, act } = useTrip();
-  const [tab, setTab] = useState<"bring" | "buy" | "mine">("bring");
+  const [tab, setTab] = useState<"bring" | "buy" | "mine" | "souvenirs">(first === "souvenirs" ? "souvenirs" : "bring");
   const [mine, buy] = [tab === "mine", tab === "buy"];
   const [title, setTitle] = useState("");
   const [going, setGoing] = useState<string | null>(null);
@@ -17,7 +18,8 @@ export function Packing() {
     <>
       <Head title="Lists" back={`#/t/${trip.id}/more`}><a className="btn small" href={`#/t/${trip.id}/print/lists`}>Print</a></Head>
       <div className="stack narrow">
-        <Choice value={tab} options={[["bring", "To bring"], ["buy", "To buy"], ["mine", "Just mine"]]} onChange={setTab} />
+        <Choice value={tab} options={[["bring", "To bring"], ["buy", "To buy"], ["mine", "Just mine"], ["souvenirs", "Souvenirs"]]} onChange={setTab} />
+        {tab === "souvenirs" ? <Souvenirs first={whose === "all" ? "all" : "mine"} /> : <>
         <p className="soft">{mine ? "Only you can see this list." : buy ? "Groceries, gas and whatever else you need there. Anyone can check things off." : "Things the group needs one of. Say which ones you'll bring."}</p>
         <ul className="rows">{list.map((p) => (going === p.id ? (
           <li key={p.id} className="stack tight"><p>Take {p.title} off the list?</p><div className="row"><Btn kind="small danger" onClick={() => act("DELETE", `/packing/${p.id}`)}>Take it off</Btn><Btn kind="small" onClick={() => setGoing(null)}>Keep it</Btn></div></li>
@@ -32,6 +34,7 @@ export function Packing() {
             </span>}
           </li>)))}</ul>
         <form className="addrow" onSubmit={(e) => { e.preventDefault(); void add(); }}><Field label="Add something" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={mine ? "e.g. Rain jacket" : buy ? "e.g. Coffee" : "e.g. Bug spray"} /><Btn kind="dark" type="submit">Add</Btn></form>
+        </>}
       </div>
     </>
   );

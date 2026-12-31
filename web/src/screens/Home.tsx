@@ -13,6 +13,8 @@ import { TripTop } from "../TripPhoto.tsx";
 import { DayPlan, ItemSheet } from "./Days.tsx";
 import { useState } from "react";
 import { NewNews } from "../NewNews.tsx";
+import { LastChance } from "../LastChance.tsx";
+import { nobodyGets } from "../../../shared/souvenirs.ts";
 import { StillToBook } from "../Booking.tsx";
 import { TripSwitch } from "../TripSwitch.tsx";
 import { YourTodos } from "../Todos.tsx";
@@ -43,6 +45,7 @@ export function Home() {
           </div>
           {during && <><DayPlan day={today} title="Today" moves now={there.time} /><Tonight /></>}
           <ForYou />
+          <LastChance />
           <YourTodos />
           <NewNews />
           <NewComments />
@@ -137,6 +140,7 @@ function Problems() {
     // What someone who isn't coming anymore was doing for the others.
     ...(trip.cars ?? []).filter(noDriver).map((c) => ({ text: [`${c.title} has no driver.`, c.riders.length ? `${ridingText(c.riders.map((id) => nameOf(trip, id)))}.` : ""].filter(Boolean).join(" "), href: "travel" })),
     ...trip.packing.filter(nobodyBrings).map((p) => ({ text: `Nobody is bringing ${p.title}.`, href: "packing" })),
+    ...trip.souvenirs.filter(nobodyGets).map((s) => ({ text: `Nobody is getting ${s.what}.`, href: "packing/souvenirs/all" })),
     ...trip.items.filter((i) => onlyTheirs(i, coming) && (!i.day || i.day >= there.day)).map((i) => ({ text: `${names(i.in.map((id) => nameOf(trip, id)))} ${i.in.length === 1 ? "isn't" : "aren't"} coming, and nobody else is on ${i.title}.`, href: `item/${i.id}` })),
     ...planProblems(trip).filter((p) => !p.day || p.day >= there.day).map((p) => ({ text: p.text, href: `item/${p.itemId}` })),
   ];

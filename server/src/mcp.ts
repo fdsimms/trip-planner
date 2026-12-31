@@ -3,6 +3,7 @@ import { CANCEL_POLICIES, lastRefundDay } from "../../shared/refunds.ts";
 import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { type DB, tx } from "./db.ts";
+import { addSouvenir, changeSouvenir, removeSouvenir } from "./souvenirs.ts";
 import { HttpError } from "./errors.ts";
 import type { Body } from "./check.ts";
 import { addPhoto, removePhoto, removeStay, saveStay } from "./stays.ts";
@@ -275,15 +276,17 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     return done("Marked as seen.");
   });
 
-  tool("get_lists_and_costs", "Lists and costs", "What to bring, what to buy, your own list and to-dos, what was spent and who owes whom, and what the trip is expected to cost. The expected costs include each booked house everyone can see, and nobody owes anything for them. roughTotal is what the trip comes to for the person you act for (with whoever shares money with them), in one currency at about today's rates.", read, { trip_id: TRIP, total_in: z.enum(CURRENCIES).optional().describe("The currency for roughTotal. Left out, it's the one they see in the app") }, async ({ trip_id, total_in }) => {
+  tool("get_lists_and_costs", "Lists and costs", "What to bring, what to buy, your own list and to-dos, souvenirs (presents and keepsakes: yourSouvenirs are only theirs to see), what was spent and who owes whom, and what the trip is expected to cost. The expected costs include each booked house everyone can see, and nobody owes anything for them. roughTotal is what the trip comes to for the person you act for (with whoever shares money with them), in one currency at about today's rates.", read, { trip_id: TRIP, total_in: z.enum(CURRENCIES).optional().describe("The currency for roughTotal. Left out, it's the one they see in the app") }, async ({ trip_id, total_in }) => {
     const t = see(trip_id);
     const n = names(t);
     // Whoever shares money settles as one, so both are named.
     const purses = pursesOf(t.people, t.me), together = (id: string) => sharing(purses, id).map(n).join(" and ");
     const to = total_in ?? shownIn(t), rates = needsRates(t, to) ? await out.rates(new Date(at())) : null, total = totalIn(t, sharing(purses, t.me), to, rates);
+    const souvenirs = (view: TripView, mine: boolean) => view.souvenirs.filter((s) => s.mine === mine).map((s) => trim({ id: s.id, for: s.mine ? s.who || "them" : null, what: s.what, fromStop: view.stops?.find((x) => x.id === s.stopId)?.name, paid: s.cents == null ? null : s.cents / 100, currency: s.currency, got: s.got, getting: s.getBy && n(s.getBy) }));
     const list = (f: (p: TripView["packing"][number]) => boolean) => t.packing.filter(f).map((p) => trim({ id: p.id, title: p.title, done: p.packed, broughtBy: p.broughtBy && n(p.broughtBy) }));
     return json({
       toBring: list((p) => !p.mine && !p.buy), toBuy: list((p) => p.buy), justYours: list((p) => p.mine),
+      yourSouvenirs: souvenirs(t, true), souvenirsForEveryone: souvenirs(t, false),
       yourToDos: (t.mine?.todos ?? []).map((x) => trim({ id: x.id, title: x.title, due: x.due, done: x.done })),
       costs: t.costs.map((c) => trim({ id: c.id, title: c.title, amount: Math.abs(c.cents) / 100, moneyBack: c.cents < 0 || null, currency: c.currency, [c.cents < 0 ? "wentTo" : "paidBy"]: n(c.paidBy), paysForHouse: c.stayId && t.stays.find((s) => s.id === c.stayId)?.title, for: c.split.map(n), amounts: Object.keys(c.amounts).length ? Object.fromEntries([...shares(c)].map(([p, cents]) => [n(p), Math.abs(cents) / 100])) : null, paidBack: c.payback || null })),
       toBeEven: settleUp(t.costs, purses).map((o) => ({ from: together(o.from), to: together(o.to), amount: o.cents / 100, currency: o.currency })),
@@ -757,9 +760,15 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     return done("Deleted.");
   });
 
-  tool("say_bringing", "Say who's bringing something", "Puts the person you act for down to bring something on the to-bring list, or takes it off them. A planner can take over from someone else, and can say it for someone who told them.", write, { trip_id: TRIP, person: FOR, thing_id: z.string().describe("From get_lists_and_costs"), bringing: z.boolean() }, ({ trip_id, person, thing_id, bringing }) => {
+  tool("say_bringing", "Say who's bringing something", "Puts the person you act for down to bring something on the to-bring list, or to get one of the souvenirs for everyone, or takes it off them. A planner can take over from someone else, and can say who's bringing something for someone who told them. Only they can say they'll get a souvenir.", write, { trip_id: TRIP, person: FOR, thing_id: z.string().describe("From get_lists_and_costs"), bringing: z.boolean() }, ({ trip_id, person, thing_id, bringing }) => {
     const o = on(trip_id);
-    const thing = T.tripView(db, o).packing.find((p) => p.id === thing_id);
+    const view = T.tripView(db, o);
+    if (view.souvenirs.some((s) => s.id === thing_id && !s.mine)) {
+      if (whose(o, person).person) throw new HttpError(400, "Only they can say they'll get a souvenir.");
+      changeSouvenir(db, o, thing_id, { get: bringing });
+      return done("Saved.");
+    }
+    const thing = view.packing.find((p) => p.id === thing_id);
     if (!thing) throw new HttpError(404, "That isn't on the list anymore.");
     if (thing.mine || thing.buy) throw new HttpError(400, "Only things on the to-bring list have someone bringing them.");
     T.changePacking(db, o, thing_id, { bring: bringing, ...whose(o, person) });
@@ -777,9 +786,27 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     return done(`Added ${fresh.length}.${fresh.length < things.length ? ` ${things.length - fresh.length} already on the list.` : ""}`, added);
   });
 
-  tool("check_off", "Check something off a list", "Checks something off, or back on. For something to bring, only the person bringing it can.", write, { trip_id: TRIP, thing_id: z.string().describe("From get_lists_and_costs"), done: z.boolean() }, ({ trip_id, thing_id, done: packed }) => {
+  tool("save_souvenir", "Add or change a souvenir", "A present to bring home or a keepsake. To add one, say for: \"someone\" (with who), \"me\" or \"everyone\". The first two only the person you act for sees. To change one, send thing_id and only what changes. say_bringing says who's getting one for everyone, check_off that it's been got, and remove_from_list deletes it.", write, { trip_id: TRIP, thing_id: z.string().optional().describe("From get_lists_and_costs. Left out, a new one is added"), for: z.enum(["someone", "me", "everyone"]).optional().describe("Only for a new one"), who: z.string().optional().describe("Who a present is for, e.g. Grandpa"), what: z.string().optional(), stop_id: z.string().optional().describe("The stop it has to come from, from get_trip. \"\" for any"), paid: z.number().positive().optional().describe("What was paid, e.g. 12.50. It isn't added to the trip's costs"), currency: z.enum(CURRENCIES).optional().describe("Needed with paid") }, (a) => {
+    const o = on(a.trip_id);
+    const sent = Object.fromEntries(Object.entries({ who: a.who, what: a.what, stopId: a.stop_id, cents: a.paid === undefined ? undefined : toCents(a.paid), currency: a.currency }).filter(([, v]) => v !== undefined));
+    if (a.thing_id) {
+      if (a.for) throw new HttpError(400, "Who it's for is only said when it's added. Send who to change a present's name.");
+      const was = T.tripView(db, o).souvenirs.find((s) => s.id === a.thing_id);
+      // A new currency goes with the price that's there.
+      changeSouvenir(db, o, a.thing_id, { ...sent, ...("currency" in sent && !("cents" in sent) ? { cents: was?.cents } : {}), ...("cents" in sent && !("currency" in sent) ? { currency: was?.currency } : {}) });
+      return done("Saved.");
+    }
+    if (!a.for) throw new HttpError(400, "Say who it's for: someone, me or everyone.");
+    if (a.for === "someone" && !a.who?.trim()) throw new HttpError(400, "Send who, the name of the person it's for.");
+    if (a.for !== "someone" && a.who) throw new HttpError(400, "who goes with for: \"someone\".");
+    const id = addSouvenir(db, o, { ...sent, shared: a.for === "everyone" });
+    return done("Added.", { thing_id: id });
+  });
+
+  tool("check_off", "Check something off a list", "Checks something off, or back on, a souvenir included. For something to bring, or a souvenir for everyone, only the person bringing or getting it can.", write, { trip_id: TRIP, thing_id: z.string().describe("From get_lists_and_costs"), done: z.boolean() }, ({ trip_id, thing_id, done: packed }) => {
     const o = on(trip_id);
     if (mineOf(db, o.me.id).todos.some((x) => x.id === thing_id)) checkTodo(db, o, thing_id, { done: packed });
+    else if (T.tripView(db, o).souvenirs.some((s) => s.id === thing_id)) changeSouvenir(db, o, thing_id, { got: packed });
     else T.changePacking(db, o, thing_id, { packed });
     return done("Saved.");
   });
@@ -787,6 +814,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
   tool("remove_from_list", "Delete from a list", "Deletes something from a list, for everyone who sees it. It can't be brought back.", destructive, { trip_id: TRIP, thing_id: z.string().describe("From get_lists_and_costs") }, ({ trip_id, thing_id }) => {
     const o = on(trip_id);
     if (mineOf(db, o.me.id).todos.some((x) => x.id === thing_id)) removeTodo(db, o, thing_id);
+    else if (T.tripView(db, o).souvenirs.some((s) => s.id === thing_id)) removeSouvenir(db, o, thing_id);
     else T.removePacking(db, o, thing_id);
     return done("Deleted.");
   });

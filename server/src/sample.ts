@@ -134,6 +134,11 @@ for (const person of [p, l]) await robin("PUT", `${T}/cars/${van.id}/riding`, { 
 await sam("POST", `${T}/cars`, { title: "Sam's car", driver: s, seats: 5 });
 await robin("PATCH", T, { notes: "Rental car help: 555-0100\nWhale boats, if it's stormy: 555-0142\nPut your photos here: https://photos.example.com/north-shore" });
 await robin("POST", `${T}/packing`, { title: "Rain jacket", mine: true });
+const cove = ((await robin("GET", T)) as TripView).stops!.find((x) => x.name === "Gull Cove")!.id;
+await robin("POST", `${T}/souvenirs`, { who: "Grandpa", what: "Maple candy", stopId: cove });
+await robin("POST", `${T}/souvenirs`, { who: "Dog sitter" });
+await robin("POST", `${T}/souvenirs`, { what: "A small print" });
+await robin("POST", `${T}/souvenirs`, { what: "Fridge magnet", shared: true });
 await robin("POST", `${T}/planned`, { title: "Rental van", cents: 64000, currency: "CAD", split: [] });
 await robin("POST", `${T}/planned`, { title: "Food", cents: 25000, each: true, currency: "CAD", split: [] });
 await robin("POST", `${T}/costs`, { title: "Deposit on the harbor house", cents: 64000, currency: "CAD", paidBy: r, split: [r, p, l, s, a, j], stayId: h1 });

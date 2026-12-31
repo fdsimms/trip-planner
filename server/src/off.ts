@@ -17,6 +17,7 @@ export const isPartOfIt = (db: DB, id: string): boolean => {
   const own = ["answers", "votes", "date_answers", "comments", "item_people", "travel", "car_people", "room_people", "sent", "tickets"].map((t) => `EXISTS (SELECT 1 FROM ${t} WHERE person_id = p.id)`);
   return !!(db.prepare(`SELECT p.joined_at IS NOT NULL OR p.wants IS NOT NULL OR p.leaving IS NOT NULL OR ${own.join(" OR ")}
     OR EXISTS (SELECT 1 FROM cars WHERE driver_id = p.id) OR EXISTS (SELECT 1 FROM packing WHERE brought_by = p.id)
+    OR EXISTS (SELECT 1 FROM souvenirs WHERE get_by = p.id)
     OR EXISTS (SELECT 1 FROM costs c WHERE c.trip_id = p.trip_id AND (c.paid_by = p.id OR EXISTS (SELECT 1 FROM json_each(c.split) j WHERE j.value = p.id))) AS part FROM people p WHERE p.id = ?`).get(id) as { part: number }).part;
 };
 
@@ -37,6 +38,8 @@ export function takeOff(db: DB, on: Me, id: string, b: Body, at: string) {
     db.prepare("DELETE FROM car_people WHERE person_id = ?").run(id);
     db.prepare("UPDATE cars SET left_by = driver_id, driver_id = NULL WHERE driver_id = ?").run(id);
     db.prepare("UPDATE packing SET left_by = brought_by, brought_by = NULL, packed = 0 WHERE brought_by = ?").run(id);
+    // One they already have stays theirs to have got.
+    db.prepare("UPDATE souvenirs SET left_by = get_by, get_by = NULL WHERE get_by = ? AND got = 0").run(id);
     db.prepare("UPDATE items SET booker = NULL WHERE booker = ?").run(id);
     db.prepare("UPDATE people SET off_at = ?, planner = 0, leaving = NULL WHERE id = ?").run(at, id);
   });
@@ -54,6 +57,7 @@ export function putBack(db: DB, on: Me, id: string) {
     // The car can have filled up since.
     db.prepare("UPDATE cars SET driver_id = left_by, left_by = NULL WHERE left_by = ? AND driver_id IS NULL AND seats > (SELECT COUNT(*) FROM car_people WHERE car_id = cars.id)").run(id);
     db.prepare("UPDATE packing SET brought_by = left_by, left_by = NULL WHERE left_by = ? AND brought_by IS NULL").run(id);
+    db.prepare("UPDATE souvenirs SET get_by = left_by, left_by = NULL WHERE left_by = ? AND get_by IS NULL").run(id);
   });
 }
 
@@ -95,7 +99,7 @@ export function offView(db: DB, on: Me): TripView {
   return {
     id: trip.id, title: trip.title, scene: trip.scene, startsOn: trip.starts_on || null, endsOn: trip.ends_on || null, timeZone: trip.time_zone, currencies: JSON.parse(trip.currencies), timeChanges: [], me: person.id, signedIn: !!person.account_id && on.account?.id === person.account_id,
     people: [person, ...on.people.filter((p) => p.planner || named.has(p.id)), ...on.off.filter((p) => p.id !== person.id && named.has(p.id))].map(one),
-    dates: { asking: false, answerBy: null, choices: [], notes: [] }, notes: "", stays: [], items: [], draftDays: 0, planned: [], questions: [], travel: [], cars: [], packing: [], costs: [],
+    dates: { asking: false, answerBy: null, choices: [], notes: [] }, notes: "", stays: [], items: [], draftDays: 0, planned: [], questions: [], travel: [], cars: [], packing: [], souvenirs: [], costs: [],
     notComing: { lines, owes },
   };
 }

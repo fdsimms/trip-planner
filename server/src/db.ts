@@ -489,6 +489,24 @@ export const MIGRATIONS: string[] = [
   `,
   // The icon somebody picked for an activity. Without one it follows the name (shared/activities.ts).
   `ALTER TABLE items ADD COLUMN activity TEXT;`,
+  // Presents and keepsakes (souvenirs.ts). owner_id is whose own one is, null for the group's. get_by is who's getting one of the group's,
+  // and left_by who was until they weren't coming anymore.
+  `
+  CREATE TABLE souvenirs (
+    id TEXT PRIMARY KEY,
+    trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    owner_id TEXT REFERENCES people(id) ON DELETE CASCADE,
+    who TEXT NOT NULL DEFAULT '',
+    what TEXT NOT NULL DEFAULT '',
+    stop_id TEXT REFERENCES stops(id) ON DELETE SET NULL,
+    cents INTEGER,
+    currency TEXT,
+    got INTEGER NOT NULL DEFAULT 0,
+    get_by TEXT REFERENCES people(id) ON DELETE SET NULL,
+    left_by TEXT
+  );
+  CREATE INDEX souvenirs_trip ON souvenirs (trip_id);
+  `,
 ];
 
 export function openDb(path: string): DB {
