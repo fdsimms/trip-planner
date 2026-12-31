@@ -5,7 +5,7 @@ appId: com.fdsimms.wanderment
 - openLink: wanderment://t/${TRIP}/days
 - extendedWaitUntil:
     visible: "See the day on a map"
-    timeout: 60000
+    timeout: 180000
 # They open on today's. The rest is above.
 - scrollUntilVisible:
     element: "Add to calendar"

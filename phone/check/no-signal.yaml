@@ -18,7 +18,9 @@ appId: com.fdsimms.wanderment
 - scrollUntilVisible:
     element: "Boat tickets.*"
 - tapOn: "Boat tickets.*"
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: "Open the file"
+    timeout: 90000
 - takeScreenshot: 21-a-ticket-with-no-signal
 - tapOn: "Open the file"
 - extendedWaitUntil:

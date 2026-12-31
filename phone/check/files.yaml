@@ -5,14 +5,16 @@ appId: com.fdsimms.wanderment
 - openLink: wanderment://t/${TRIP}/days
 - extendedWaitUntil:
     visible: "See the day on a map"
-    timeout: 60000
+    timeout: 180000
 - scrollUntilVisible:
     element: "Whale boat.*"
 - tapOn: "Whale boat.*"
 - scrollUntilVisible:
     element: "Boat tickets.*"
 - tapOn: "Boat tickets.*"
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: "Open the file"
+    timeout: 90000
 - takeScreenshot: 05-a-ticket
 - tapOn: "Open the file"
 - extendedWaitUntil:
@@ -20,5 +22,17 @@ appId: com.fdsimms.wanderment
     timeout: 60000
     optional: true
 - takeScreenshot: 06-the-ticket-as-a-file
-- tapOn: "(Done|Close|close)"
-- assertVisible: "Open the file"
+# A busy Mac can take a minute to draw it, and until then a tap on Close does nothing.
+- tapOn:
+    text: "(Done|Close|close)"
+    retryTapIfNoChange: true
+- runFlow:
+    when:
+      notVisible: "Open the file"
+    commands:
+      - tapOn:
+          text: "(Done|Close|close)"
+          optional: true
+- extendedWaitUntil:
+    visible: "Open the file"
+    timeout: 60000

@@ -9,13 +9,17 @@ appId: com.fdsimms.wanderment
 - takeScreenshot: 01-first-time
 # Somebody's own link, tapped somewhere else.
 - openLink: wanderment://${LINK}
+# The first time, iOS asks whether to open it, and can take a while to.
+- extendedWaitUntil:
+    visible: "(Open|Day 3 in.*)"
+    timeout: 180000
 - tapOn:
     text: "Open"
     optional: true
 # The trip's name after it is a piece of its own.
 - extendedWaitUntil:
     visible: "Day 3 in.*"
-    timeout: 90000
+    timeout: 180000
 - waitForAnimationToEnd
 - takeScreenshot: 02-the-trip
 # The days open on today's, so what's under the clock is the end of the day before.

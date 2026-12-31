@@ -1,0 +1,24 @@
+# Turning on notifications, with iOS's own question.
+appId: com.fdsimms.wanderment
+---
+- launchApp:
+    permissions:
+      notifications: unset
+- openLink: wanderment://t/${TRIP}/notifications
+- extendedWaitUntil:
+    visible: "Turn on notifications"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: 15-notifications
+- tapOn: "Turn on notifications"
+- extendedWaitUntil:
+    visible: "Allow"
+    timeout: 30000
+- takeScreenshot: 16-ios-asks
+- tapOn: "Allow"
+# Apple has to give this phone an address first. It never gives one to a simulator on GitHub's Macs (iOS's log says "Client is not supported"), so there
+# the app has to say that it couldn't.
+- extendedWaitUntil:
+    visible: "(On for this phone|Couldn't turn on notifications.*)"
+    timeout: 60000
+- takeScreenshot: 17-notifications-answered

@@ -144,8 +144,13 @@ without asking the owner:
 - **What works with no signal in Safari needs two things in the app**: the address in `WKAppBoundDomains` (`phone/app.json`), and `limitsNavigationsToAppBoundDomains`. Nothing from another
   address can load inside it.
 - **A link to a file starts with `/api/`**, which is how the app knows to open it over the page. Anything else that leaves the site opens in its own app.
-- **Nothing in Test compiles the Swift.** The iPhone app workflow does, and presses through the app in a simulator. Wait for it before opening a PR that changes `phone/`, look at its pictures
-  (`phone/check/pictures.sh`), and say what only a real iPhone can show.
+- **Nothing in Test compiles the Swift.** The iPhone app workflow does, and presses through the app in a simulator, on Macs at GitHub that are slow and often taken.
+- **Open a PR that changes `phone/` once `npm run verify` passes, without waiting for that workflow** (the owner's choice, 31 December 2026, over waiting for it: that took three hours, and nothing was
+  wrong with the app). Say in the PR that it hasn't finished, and what only a real iPhone can show. Look at its pictures when it ends (`phone/check/pictures.sh`).
+- **When it fails because of the Mac or the check, fix that once and run it once more, then say where it stands.** Go back to the owner when it's the app that's broken. Try a change to `phone/check/`
+  here first, with stand-ins for `xcrun` and `maestro`.
+- **When something changes both the site and the app, the site gets a PR of its own, first.**
+- **A simulator at GitHub can't turn notifications on**: Apple gives it no address (iOS's log says "Client is not supported").
 
 ## Copy
 

@@ -10,7 +10,9 @@ appId: com.fdsimms.wanderment
 - tapOn:
     text: "Print"
     index: 1
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: "(Cancel|Close|close)"
+    timeout: 90000
 - takeScreenshot: 09-printing
 - tapOn: "(Cancel|Close|close)"
 - takeScreenshot: 10-back-from-printing

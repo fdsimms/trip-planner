@@ -1,0 +1,38 @@
+# What a notification does when it's pressed, with the app open and with it closed. run.sh sends one every few seconds.
+# Maestro can't see what iOS shows over an app, so this presses where one comes until its page is there. Nothing else is in that place.
+appId: com.fdsimms.wanderment
+---
+- launchApp:
+    permissions:
+      notifications: allow
+- openLink: wanderment://t/${TRIP}/costs
+- extendedWaitUntil:
+    visible: "Costs"
+    timeout: 180000
+- repeat:
+    times: 20
+    while:
+      notVisible: "Lists"
+    commands:
+      - takeScreenshot: 18-notified
+      - tapOn:
+          point: "70%,10%"
+- extendedWaitUntil:
+    visible: "Lists"
+    timeout: 60000
+# Closed, with another app on the screen.
+- stopApp
+- launchApp:
+    appId: com.apple.Preferences
+- repeat:
+    times: 20
+    while:
+      notVisible: "Lists"
+    commands:
+      - takeScreenshot: 19-notified-while-closed
+      - tapOn:
+          point: "70%,10%"
+- extendedWaitUntil:
+    visible: "Lists"
+    timeout: 180000
+- takeScreenshot: 20-opened-by-a-notification
