@@ -198,7 +198,7 @@ function Land({ scene, time }: { scene: Scene; time: Time }) {
     <>
       <rect x={WIDE.from} width={WIDE.width} height="250" fill={time === "night" ? "#14303c" : time === "dusk" ? "#f6cfae" : land.sky} />
       {time === "night" && [[90, 30], [210, 52], [330, 22], [470, 44], [600, 26], [720, 56], [270, 80], [540, 74]].map(([x, y]) => <circle key={x} cx={x + 100} cy={y} r="1.8" fill="#fff" />)}
-      <circle cx="722" cy={time === "dusk" ? 90 : 48} r="19" fill={time === "night" ? "#f4eed2" : time === "dusk" || scene === "desert" ? "#f08a4b" : "#fbe29a"} />
+      <circle cx="390" cy={time === "dusk" ? 90 : 48} r="19" fill={time === "night" ? "#f4eed2" : time === "dusk" || scene === "desert" ? "#f08a4b" : "#fbe29a"} />
       {land.back}
       {land.ground}
       {/* Night and dusk fall on the land, not on the buildings' lit windows. */}
@@ -212,7 +212,7 @@ function Land({ scene, time }: { scene: Scene; time: Time }) {
 }
 
 /** The scene across the top of a page. The sky follows the clock, and where there's sea, somebody lives in it. */
-export function Banner({ scene = "harbor" }: { scene?: Scene }) {
+export function Banner({ scene = "harbor", children }: { scene?: Scene; /** What sits on top of the drawing. */ children?: ReactNode }) {
   const hour = new Date().getHours();
   const time: Time = hour < 5 || hour >= 21 ? "night" : hour < 8 || hour >= 18 ? "dusk" : "day";
   const [whale, setWhale] = useState(0);
@@ -226,6 +226,7 @@ export function Banner({ scene = "harbor" }: { scene?: Scene }) {
         {whale > 0 && sea && <g key={whale} className="whale"><path d="M492 252C492 230 488 222 470 212C484 208 496 212 500 222C504 212 516 208 530 212C512 222 508 230 508 252Z" fill={time === "night" ? "#5d8794" : INK} /></g>}
       </svg>
       {sea && <button type="button" className="sea" aria-label="Look for a whale" onClick={() => setWhale((x) => x + 1)} />}
+      {children}
     </div>
   );
 }

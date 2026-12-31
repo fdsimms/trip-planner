@@ -8,7 +8,7 @@ import type { Person, Way } from "../../shared/types.ts";
 import { Going, Face } from "./art.tsx";
 import { bookText, bookerText } from "./Booking.tsx";
 import { driveText, nameOf, names, timeText, useTrip } from "./ctx.ts";
-import { FlightLines } from "./Flight.tsx";
+import { FlightLines, RouteLines, TripTimes, hasTimes } from "./Flight.tsx";
 import { Btn, Icon } from "./ui.tsx";
 
 /** Who's in or on something, with you first. */
@@ -29,24 +29,52 @@ export function RideRow({ ride: r, day, under, way, onOpen, onSay }: { ride: Rid
   const { trip, me, planner, today, there } = useTrip();
   const i = r.item, mine = r.people.includes(me);
   const when = i?.draftDay ? `Day ${i.draftDay}` : r.day && r.day !== day ? weekdayText(r.day) : "";
-  if (i) return (
-    <li><button type="button" className={`line wraps ${i.status}`} onClick={() => onOpen(i.id)}>
-      <span className={`dot ${i.kind}`}><Icon name={i.kind} size={20} /></span>
-      <span className="grow"><b>{i.title}</b>
-        {when && <span className="soft">{when}</span>}
-        {isTravel(i.kind) ? <FlightLines item={i} leaves under={under} /> : i.at && <span className="soft">{timeText(i.at)}{i.until && !i.lastDay ? ` to ${timeText(i.until)}` : ""}</span>}
+  if (i) {
+    const boxed = hasTimes(i);
+    const facts = (
+      <>
         {i.lastDay && <span className="soft">{spanText(i, i.day!)}</span>}
         {i.driveMinutes ? <span className="soft">{driveText(i.driveMinutes)} of driving</span> : null}
         {i.place && <span className="soft">{i.place}</span>}
-        {mine && i.confirmation && <span className="soft">Confirmation {i.confirmation}</span>}
+      </>
+    );
+    const rest = (
+      <>
         <Notes ride={r} />
         {stillToBook(i, there.day) && i.bookBy && <span className="soft">{bookText(i, today)}</span>}
         {stillToBook(i, there.day) && i.booker && <span className="soft">{bookerText(i, trip)}</span>}
         <Riders people={r.people} />
-      </span>
-      {stillToBook(i, there.day) ? <span className="tag no">To book</span> : <Icon name="next" />}
-    </button></li>
-  );
+      </>
+    );
+    const icon = <span className={`dot ${i.kind}`}><Icon name={i.kind} size={20} /></span>;
+    const end = stillToBook(i, there.day) ? <span className="tag no">To book</span> : <Icon name="next" />;
+    return (
+      <li>{boxed ? (
+        <button type="button" className="ride" onClick={() => onOpen(i.id)}>
+          <span className={`line ${i.status}`}>{icon}<span className="grow"><b>{i.title}</b></span>{end}</span>
+          <TripTimes item={i} />
+          <span className="more">
+            <RouteLines item={i} under={under} />
+            {facts}
+            {mine && i.confirmation && <span className="pair"><span className="soft">Confirmation</span><b>{i.confirmation}</b></span>}
+            {rest}
+          </span>
+        </button>
+      ) : (
+        <button type="button" className={`line wraps ${i.status}`} onClick={() => onOpen(i.id)}>
+          {icon}
+          <span className="grow"><b>{i.title}</b>
+            {when && <span className="soft">{when}</span>}
+            {isTravel(i.kind) ? <FlightLines item={i} leaves under={under} /> : i.at && <span className="soft">{timeText(i.at)}{i.until && !i.lastDay ? ` to ${timeText(i.until)}` : ""}</span>}
+            {facts}
+            {mine && i.confirmation && <span className="soft">Confirmation {i.confirmation}</span>}
+            {rest}
+          </span>
+          {end}
+        </button>
+      )}</li>
+    );
+  }
   const words = (
     <><span className={`dot ${r.car || r.how === "drive" ? "car" : ""}`}><Icon name={r.car || r.how === "drive" ? "car" : "travel"} size={20} /></span>
       <span className="grow"><b>{r.car?.title ?? HOW_NAMES[r.how!]}</b>
