@@ -36,6 +36,8 @@ describe("splitting up", () => {
   it("says who hasn't picked, only where there's a choice", () => {
     expect(notPicked([item("Breakfast", "09:00")], people)).toEqual([]);
     expect(notPicked([item("Hockey", "19:00", ["robin"]), item("Dog", "19:00", ["pat"])], people)).toEqual([guest("lee")]);
+    // A child isn't asked, so nobody waits for them.
+    expect(notPicked([item("Hockey", "19:00", ["robin"]), item("Dog", "19:00", ["pat"])], [...people.slice(0, 2), { ...people[2], app: "child" as const }])).toEqual([]);
     // Turning both down is an answer.
     expect(notPicked([item("Hockey", "19:00", ["robin"], ["lee"]), item("Dog", "19:00", ["pat"], ["lee"])], people)).toEqual([]);
   });
@@ -77,6 +79,21 @@ describe("splitting up", () => {
       expect(notPicked(day, people)).toEqual([]);
       // A boat trip can be one.
       expect(notPicked([flight([], "boat"), van()], people)).toEqual(people);
+    });
+    it("knows an overnight one is still in the air the next morning", () => {
+      const red = (inFor: string[] = all) => ({ ...item("Fly", "18:30", inFor, [], "08:40"), kind: "flight" as const, daysLater: 1 });
+      const tour = (at: string, inFor: string[] = []) => ({ ...item("Tour", at, inFor), day: "2027-07-12" });
+      expect(planProblems({ items: [red(), tour("08:30")], people })).toMatchObject([{ itemId: "Tour", day: "2027-07-12", facts: ["Tour", "Fly"] }]);
+      expect(planProblems({ items: [red([]), tour("08:30")], people })).toHaveLength(1);
+      expect(planProblems({ items: [red(), tour("08:40")], people })).toEqual([]);
+      expect(planProblems({ items: [red(["robin", "pat"]), tour("08:30")], people })).toEqual([]);
+      expect(planProblems({ items: [red(), { ...tour("08:30"), day: "2027-07-13" }], people })).toEqual([]);
+      // The draft's days are counted the same way, and never against a date.
+      const draft = (i: Item, draftDay: number) => ({ ...i, day: null, draftDay });
+      expect(planProblems({ items: [draft(red(), 1), draft(tour("08:30"), 2)], people })).toHaveLength(1);
+      expect(planProblems({ items: [red(), draft(tour("08:30"), 2)], people })).toEqual([]);
+      // Something late the evening before runs into one that leaves after midnight.
+      expect(planProblems({ items: [item("Bar", "22:00", [], [], "01:30"), { ...item("Fly", "00:45", all, [], "03:00"), day: "2027-07-12", kind: "flight" }], people })).toHaveLength(1);
     });
     it("lets something skipped, or that everyone turned down, go", () => {
       expect(planProblems({ items: [flight(all), { ...van(), status: "skipped" }], people })).toEqual([]);

@@ -1,5 +1,5 @@
 import { endsAfter, isTravel } from "./flights.ts";
-import { addDays, dayText, daysBetween, rangeText, runs, weekdayText, timeText } from "./dates.ts";
+import { addDays, asDate, dayText, daysBetween, rangeText, runs, weekdayText, timeText } from "./dates.ts";
 import { PARTS, type Answer, type Away, type GivenAnswer, type Item, type Part, type Person, type Stay, type StayFacts, type UsesApp, type Wants } from "./types.ts";
 import { asked, isAsked, payers, theirOwn } from "./asked.ts";
 
@@ -173,14 +173,21 @@ export const isReady = (person: Guest & { wants: Wants | string | null }, stays:
 // Splitting up. A split is only two things on the plan at the same time with different people in them.
 
 const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3));
-/** Whether two things on the plan are at the same time. One with no end is taken to last an hour, and one with no start is at no time. */
 type Timed = Pick<Item, "day" | "draftDay" | "kind" | "at" | "until" | "status"> & Partial<Pick<Item, "daysLater" | "lastDay">>;
-export function sameTime(a: Timed, b: Timed): boolean {
-  if (isSkipped(a) || isSkipped(b) || isIdea(a) || a.day !== b.day || a.draftDay !== b.draftDay || !a.at || !b.at) return false;
+/** Whether two things overlap when the second is this many days after the first. One with no end is taken to last an hour, and one with no start is at no time. */
+function overlap(a: Timed, b: Timed, days: number): boolean {
+  if (isSkipped(a) || isSkipped(b) || !a.at || !b.at) return false;
   // A flight can land earlier on the clock than it left, so it's never taken to end before it started.
   const span = (i: Timed, at: string) => [minutes(at), i.lastDay ? 1440 : i.until ? Math.max(minutes(i.until) + endsAfter(i) * 1440, minutes(at) + 1) : minutes(at) + 60];
   const [[from, to], [start, end]] = [span(a, a.at), span(b, b.at)];
-  return from < end && start < to;
+  return from < end + days * 1440 && start + days * 1440 < to;
+}
+/** Whether two things on one day of the plan are at the same time. */
+export const sameTime = (a: Timed, b: Timed): boolean => !isIdea(a) && a.day === b.day && a.draftDay === b.draftDay && overlap(a, b, 0);
+/** Whether something is on its way during something else, which can be on the day after it leaves: one that lands at 8:40 is, at 8:30 that morning. */
+function onItsWay(ride: Timed, i: Timed): boolean {
+  const days = ride.day && i.day ? Math.round((asDate(i.day).getTime() - asDate(ride.day).getTime()) / 86_400_000) : ride.draftDay && i.draftDay ? i.draftDay - ride.draftDay : null;
+  return days !== null && overlap(ride, i, days);
 }
 /** What else someone has said they're in for at the same time as something they're in for. What they travel on and what's on the ground
  *  aren't a double booking: someone who's in for a train and for lunch during it is having lunch on the train (`aboardDuring`). */
@@ -199,7 +206,7 @@ export const awayFor = (person: Guest, i: Item): "before" | "after" | null =>
  *  Someone who's in for a train and for lunch during it is having lunch on the train. */
 export function aboardDuring<I extends Item>(items: I[], person: Guest, people: Guest[], i: I): I | undefined {
   if (isTravel(i.kind) || isSkipped(i) || i.out.includes(person.id) || (!thereFor(person, i) && !i.in.includes(person.id))) return;
-  const during = items.filter((o) => isTravel(o.kind) && sameTime(i, o));
+  const during = items.filter((o) => isTravel(o.kind) && onItsWay(o, i));
   if (!during.length) return;
   const on = (p: Guest) => during.find((o) => (o.kind === "flight" ? o.in.includes(p.id) || (!o.in.length && !o.out.includes(p.id)) : o.in.includes(p.id) && !i.in.includes(p.id)));
   if (!i.in.includes(person.id) && (i.in.length || people.some((p) => thereFor(p, i) && !i.out.includes(p.id) && !on(p)))) return;
@@ -225,11 +232,11 @@ export function yourDay<I extends Item>(items: I[], person: Guest, people: Guest
 export const theirTravel = <I extends Item>(items: I[], person: Guest): I[] =>
   items.filter((i) => doing(items, { ...person, arrives: null, leaves: null }, i) && isTravel(i.kind) && !isSkipped(i) && !!i.day && (i.in.includes(person.id) || !i.in.length));
 /** Who still has to say which way they're going where there's a choice: things at the same time, none of which they're in for,
- *  and at least one of which they haven't turned down. A flight and what's on the ground aren't a choice (`aboardDuring`). */
+ *  and at least one of which they haven't turned down. A flight and what's on the ground aren't a choice (`aboardDuring`), and a child isn't asked. */
 export function notPicked<P extends Guest>(items: Item[], people: P[]): P[] {
   const apart = (a: Item, b: Item) => a.kind === "flight" && !isTravel(b.kind);
   const choices = items.map((i) => items.filter((o) => o === i || (sameTime(i, o) && !apart(i, o) && !apart(o, i)))).filter((c) => c.length > 1);
-  return people.filter((p) => choices.some((all) => { const c = all.filter((i) => thereFor(p, i)); return c.length > 1 && !c.some((i) => i.in.includes(p.id)) && !c.every((i) => i.out.includes(p.id)); }));
+  return people.filter((p) => isAsked(p) && choices.some((all) => { const c = all.filter((i) => thereFor(p, i)); return c.length > 1 && !c.some((i) => i.in.includes(p.id)) && !c.every((i) => i.out.includes(p.id)); }));
 }
 
 /** Not on a day, neither a date nor one of the draft's. */

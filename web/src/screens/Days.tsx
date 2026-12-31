@@ -125,7 +125,7 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now,
         {away && <li className="line soft">{away}</li>}
         {rows.map((e) => {
           const state = e.next ? "next" : e.done ? "gone" : "";
-          if (e.kind === "item") { const i = e.item, aboard = aboardDuring(items, me, trip.people, i), clash = doubleBooked(items, me.id, i); return (
+          if (e.kind === "item") { const i = e.item, aboard = aboardDuring(trip.items, me, trip.people, i), clash = doubleBooked(items, me.id, i); return (
           <li key={i.id} className={state}><button type="button" className={`line ${i.status}`} onClick={() => setOpen(i.id)}>
             <span className={`dot ${i.kind}`}><Icon name={iconOf(i)} size={20} /></span>
             <span className="grow"><b>{i.title}</b><FlightLines item={i} />{i.lastDay && <span className="soft">{spanText(i, day)}</span>}{i.place && <span className="soft">{i.place}</span>}{onNow && wasText(trip.changes, i.id) && <span className="tag no">{wasText(trip.changes, i.id)}</span>}<StatusTag item={i} />{aboard && <span className="tag no">{duringText(aboard.kind)}</span>}{clash.length > 0 && <span className="tag no long">Same time as {names(clash.map((o) => o.title))}</span>}{e.next && <span className="tag next">Next</span>}{needsBooking(i) && <span className="tag no">{bookText(i, today)}</span>}{needsBooking(i) && i.booker && <span className="soft"><Booker item={i} /></span>}</span>
