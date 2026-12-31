@@ -7,6 +7,7 @@ import { HttpError } from "./errors.ts";
 import type { Body } from "./check.ts";
 import { addPhoto, removePhoto, removeStay, saveStay } from "./stays.ts";
 import { fetchPicture } from "./fetchPicture.ts";
+import { moveTripPhoto, removeTripPhoto, setTripPhoto, tripPhotoOf } from "./tripPhoto.ts";
 import { accountOf } from "./accounts.ts";
 import { addTodo, checkTodo, mineOf, removeTodo } from "./todos.ts";
 import { removeSent } from "./inbox.ts";
@@ -182,7 +183,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     const n = names(t);
     const me = t.people.find((p) => p.id === t.me)!;
     return json({
-      id: t.id, title: t.title, scene: t.scene, startsOn: t.startsOn, endsOn: t.endsOn, timeZone: t.timeZone || null, currencies: offeredCurrencies(t), timeChanges: t.timeChanges.length ? t.timeChanges.map((c) => ({ from: c.from, time_zone: c.zone })) : undefined, youAre: me.name, youPlanIt: me.planner,
+      id: t.id, title: t.title, scene: t.scene, photoAtTop: t.photo ? { which_part: t.photo.at } : undefined, startsOn: t.startsOn, endsOn: t.endsOn, timeZone: t.timeZone || null, currencies: offeredCurrencies(t), timeChanges: t.timeChanges.length ? t.timeChanges.map((c) => ({ from: c.from, time_zone: c.zone })) : undefined, youAre: me.name, youPlanIt: me.planner,
       people: t.people.map((p) => trim({ name: p.name, planner: p.planner || null, hasOpenedIt: p.joined, linkSentAt: p.joined ? null : p.linkSent, usesTheApp: p.app === "no" ? false : null, child: p.app === "child" || null, arrives: p.arrives, leaves: p.leaves, wantsInAHouse: p.wants && (({ at: _, ...everywhere }) => everywhere)(p.wants), wantsDifferentAtAStop: differs(t, p), wantsSaidBy: p.wantsBy && n(p.wantsBy), saysTheyreNotComing: p.leaving == null ? null : p.leaving || true })),
       notComingAnymore: t.off?.length ? t.off.map((p) => p.name) : undefined,
       gettingThereAndHome: t.people.flatMap((p) => WAYS.flatMap((way) => { const g = going(t, p, way); return g ? [trim({ person: p.name, way, how: g.how, day: g.day, at: g.at, note: g.note, fromThePlan: g.from?.title })] : []; })),
@@ -620,6 +621,30 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     }
     const moved = T.changeTrip(db, o, { title: a.title ?? o.trip.title, startsOn: a.starts_on ?? o.trip.starts_on, endsOn: a.ends_on ?? o.trip.ends_on, scene: a.scene, timeZone: a.time_zone, timeChanges: a.time_changes?.map((c) => ({ from: c.from, zone: c.time_zone })) });
     return done(`Saved.${backToIdeas(moved)}`);
+  });
+
+  tool("set_trip_photo", "Set or remove the photo at the top of the trip", "Puts a photo from its address on the web where the drawing is, moves which part of it shows, or goes back to the drawing. JPEG, PNG or WebP, up to 2.5 MB. A photo on their phone or computer is added in the app, under More, Trip settings. Only planners can.", { ...destructive, openWorldHint: true }, {
+    trip_id: TRIP,
+    url: z.string().optional().describe("The picture itself, starting with https://, not the page it's on"),
+    which_part: z.number().int().min(0).max(100).optional().describe("The photo is cut to a wide strip. 0 shows its top, 50 the middle, 100 its bottom"),
+    remove: z.boolean().optional().describe("Takes the photo off, so the drawing shows again. Send it by itself"),
+  }, async (a) => {
+    const o = T.planning(on(a.trip_id));
+    if (a.remove) {
+      if (a.url !== undefined || a.which_part !== undefined) throw new HttpError(400, "Send remove by itself.");
+      removeTripPhoto(db, o.trip.id);
+      return done("Removed.");
+    }
+    if (a.url === undefined) {
+      if (a.which_part === undefined) throw new HttpError(400, "Send a url, which_part or remove.");
+      if (!tripPhotoOf(db, o.trip.id)) throw new HttpError(400, "There's no photo to move. Send its url.");
+      moveTripPhoto(db, o.trip.id, a.which_part);
+      return done("Saved.");
+    }
+    const bytes = await fetchPicture(a.url);
+    // Asked again: they may have stopped planning while it was being fetched.
+    setTripPhoto(db, T.planning(on(a.trip_id)).trip.id, bytes, a.which_part);
+    return done("Saved.");
   });
 
   tool("delete_trip", "Delete a whole trip", "Deletes a trip for everyone on it: the places and their pictures, the plan, the lists and the costs. It can't be brought back. Only planners can, and only when they've asked for this trip to be deleted.", destructive, { trip_id: TRIP, title: z.string().describe("The trip's name, to be sure it's the right one") }, ({ trip_id, title }) => {

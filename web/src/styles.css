@@ -95,6 +95,10 @@ section > h2 { margin-bottom: var(--s2); } section > h2 + p { margin-bottom: var
 /* The scene across the top */
 .banner { position: relative; margin: 0 calc(50% - 50vw); overflow: hidden; }
 .banner svg { display: block; overflow: visible; width: 100%; max-width: 1040px; height: clamp(190px, 28vw, 270px); margin: 0 auto; }
+.banner.photo img { display: block; width: 100%; max-width: 1040px; height: clamp(190px, 28vw, 270px); margin: 0 auto; object-fit: cover; }
+.photopick { border-radius: var(--r); overflow: hidden; } .photopick img { display: block; width: 100%; aspect-ratio: 2 / 1; object-fit: cover; }
+.filepick { cursor: pointer; } .field .filepick input { position: absolute; min-height: 0; padding: 0; border: 0; width: 1px; height: 1px; opacity: 0; } .filepick:focus-within { outline: 3px solid var(--sea); outline-offset: 2px; }
+.ends { display: flex; justify-content: space-between; font-size: var(--small); font-weight: 400; } .field input[type="range"] { appearance: auto; border: 0; padding: 0; min-height: 44px; accent-color: var(--sea); }
 .scenes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.4rem), 1fr)); gap: var(--s2); }
 .scenes button { display: grid; gap: var(--s1); padding: var(--s1) var(--s1) var(--s2); border-radius: var(--r); box-shadow: inset 0 0 0 1.5px var(--line); text-align: center; font-size: var(--small); } .scenes svg { display: block; width: 100%; aspect-ratio: 16 / 10; border-radius: 8px; }
 .scenes button[aria-pressed="true"] { box-shadow: inset 0 0 0 3px var(--sea); font-weight: 700; }

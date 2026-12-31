@@ -339,3 +339,30 @@ describe("what changed", () => {
     expect((await t.browser().call("GET", `${t.T}/changes`)).status).toBe(401);
   });
 });
+
+it("shows the trip's photo to the people on it and nobody else", async () => {
+  const t = await trip();
+  const v = await t.robin.ok("POST", `${t.T}/photo?at=20`, PNG);
+  expect(v.photo.at).toBe(20);
+  const url = `${t.T}/photos/${v.photo.id}`;
+  expect((await t.pat.raw("GET", url)).headers.get("Content-Type")).toBe("image/png");
+  expect((await t.browser().raw("GET", url)).status).not.toBe(200);
+  // Before joining, the group link shows the drawing only.
+  expect(JSON.stringify((await t.browser().call("POST", "/enter", { token: t.token })).json)).not.toContain(v.photo.id);
+
+  expect((await t.pat.call("POST", `${t.T}/photo`, PNG)).status).toBe(403);
+  expect((await t.pat.call("PATCH", t.T, { photoAt: 80 })).status).toBe(403);
+  expect((await t.pat.call("DELETE", `${t.T}/photo`)).status).toBe(403);
+
+  expect((await t.robin.ok("PATCH", t.T, { photoAt: 80 })).photo).toEqual({ id: v.photo.id, at: 80 });
+  expect((await t.robin.call("PATCH", t.T, { photoAt: 101 })).status).toBe(400);
+  // A new one has a new address, because a phone keeps a picture for good.
+  const next = await t.robin.ok("POST", `${t.T}/photo`, PNG);
+  expect(next.photo).toEqual({ id: expect.not.stringMatching(v.photo.id), at: 50 });
+  expect((await t.pat.raw("GET", url)).status).toBe(404);
+  expect((await t.robin.ok("DELETE", `${t.T}/photo`)).photo).toBeNull();
+
+  await t.robin.ok("POST", `${t.T}/photo`, PNG);
+  await t.robin.ok("DELETE", `${t.T}/people/${t.ids.pat}`);
+  expect((await t.pat.call("GET", t.T)).json.photo).toBeUndefined();
+});

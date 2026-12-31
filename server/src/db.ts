@@ -477,6 +477,16 @@ export const MIGRATIONS: string[] = [
     PRIMARY KEY (what, key)
   );
   `,
+  // The planners' own picture for the top of the trip. at is which part of it shows, from the top (0) to the bottom (100).
+  `
+  CREATE TABLE trip_photos (
+    trip_id TEXT PRIMARY KEY REFERENCES trips(id) ON DELETE CASCADE,
+    id TEXT NOT NULL UNIQUE,
+    type TEXT NOT NULL,
+    bytes BLOB NOT NULL,
+    at INTEGER NOT NULL
+  );
+  `,
 ];
 
 export function openDb(path: string): DB {

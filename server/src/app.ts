@@ -3,6 +3,7 @@ import { getCookie, setCookie } from "hono/cookie";
 import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
 import { appLinks } from "./appLinks.ts";
+import { removeTripPhoto, setTripPhoto } from "./tripPhoto.ts";
 import { type DB, newToken, sha256 } from "./db.ts";
 import { HttpError } from "./errors.ts";
 import type { Body } from "./check.ts";
@@ -187,6 +188,9 @@ export function createApp(db: DB, cfg: Config) {
     return c.json(view(on(c)));
   });
   const photo = (o: T.Me, photoId: string) => {
+    // The trip's own picture is at the same address as a place's, so the phone keeps it the same way.
+    const own = db.prepare("SELECT type, bytes FROM trip_photos WHERE id = ? AND trip_id = ?").get(photoId, o.trip.id) as { type: string; bytes: Uint8Array } | undefined;
+    if (own) return own;
     const p = db.prepare("SELECT p.id, p.stay_id, p.type, p.bytes FROM photos p JOIN stays s ON s.id = p.stay_id WHERE p.id = ? AND s.trip_id = ?").get(photoId, o.trip.id) as { id: string; stay_id: string; type: string; bytes: Uint8Array } | undefined;
     if (!p || (!o.me.planner && !stayIn(db, o.trip.id, p.stay_id).facts.shown)) throw new HttpError(404, "That picture isn't here anymore.");
     return p;
@@ -194,6 +198,14 @@ export function createApp(db: DB, cfg: Config) {
   // A picture never changes under its id, so a phone keeps it, and has it with no signal.
   api.get("/trips/:trip/photos/:id", (c) => { const p = photo(on(c), id(c)); return c.body(new Uint8Array(p.bytes), 200, { "Content-Type": p.type, "Cache-Control": "private, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff" }); });
   api.delete("/trips/:trip/photos/:id", change((o, _, c) => removePhoto(db, T.planning(o).trip.id, id(c))));
+  api.post("/trips/:trip/photo", async (c) => {
+    T.planning(on(c));
+    const bytes = Buffer.from(await c.req.arrayBuffer());
+    // Asked again: they may have stopped planning while it was being sent.
+    setTripPhoto(db, T.planning(on(c)).trip.id, bytes, c.req.query("at"));
+    return c.json(view(on(c)));
+  });
+  api.delete("/trips/:trip/photo", change((o) => removeTripPhoto(db, T.planning(o).trip.id)));
 
   // A form and not JSON, because the file comes with what it's for.
   api.post("/trips/:trip/tickets", async (c) => {

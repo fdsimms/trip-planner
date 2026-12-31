@@ -9,7 +9,7 @@ Everyone else opens a link: no password, nothing to install, and an email addres
   and tomorrow. On a day you change places, checking out and arriving are on the day with their times. What's next is
   marked and what's passed fades. It shows who's coming,
   and tells a planner in words who hasn't done their part. The drawing across the top is the kind of place you're going: harbor,
-  mountains, beach, city, lake and woods, or desert.
+  mountains, beach, city, lake and woods, or desert. A planner can put a photo there instead.
 - **Stays** are looked at one part at a time: what's around it, your bedroom, stairs and showers, what's nearby, what it costs. Each part
   gets its own answer. What you said you want is checked against every house, and what nobody knows is said out loud.
   If a part changes after you answered, you're asked again. What you want can be different at one stop: a place is checked against what you said for the stop it's at.
