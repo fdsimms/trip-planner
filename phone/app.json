@@ -37,6 +37,12 @@
           "backgroundColor": "#14677a"
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "5acc83e2-4766-4d42-93ec-cfcf4298fc80"
+      }
+    },
+    "owner": "wallminter"
   }
 }

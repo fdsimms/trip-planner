@@ -196,7 +196,6 @@ It opens the real site. For another one, put its address in `WKAppBoundDomains` 
 ```bash
 cd phone
 npx eas-cli@latest login     # an Expo account, which keeps the signing certificates and the build number
-npx eas-cli@latest init      # adds the project's id to app.json: commit that
 ```
 
 Each time, still in `phone/`:
@@ -206,7 +205,7 @@ npm run build:ios            # writes ~/Builds/<date>_<time>_wanderment.ipa, and
 npx eas-cli@latest submit --platform ios --path <the .ipa>
 ```
 
-`npm run build:ios` works at the top of the repository too. The first build asks you to sign in to your Apple account, then makes a certificate and a profile. The first upload makes the
+`npm run build:ios` works at the top of the repository too. The first build asks you to sign in to your Apple account, then makes a certificate and a profile. It can't ask with `--non-interactive`, so leave that off the first time. The first upload makes the
 app in App Store Connect.
 
 People on your team in App Store Connect can have a build as soon as Apple has finished with it. Anybody else has to wait until Apple has reviewed the first one. A build stops opening
