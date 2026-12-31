@@ -37,12 +37,14 @@ import { Changes } from "./screens/Changes.tsx";
 import { WantsPage } from "./screens/WantsPage.tsx";
 import { Claude, Connect } from "./screens/Connect.tsx";
 import { Email } from "./screens/Email.tsx";
+import { Notifications } from "./screens/Notifications.tsx";
 import { SendIn } from "./screens/SendIn.tsx";
 import { Print } from "./screens/Print.tsx";
 import { Questions } from "./screens/Questions.tsx";
 import { type Toast, Toasts, takeNext } from "./Toasts.tsx";
 import { TripSwitch } from "./TripSwitch.tsx";
 import { lastTrip, onOpened } from "./phone.ts";
+import { bringPush } from "./push.ts";
 
 const read = () => location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
 
@@ -97,8 +99,8 @@ function Page({ path }: { path: string[] }) {
 // Five tabs, with Ideas inside Days: the owner's choice, 29 December 2026, over a sixth tab for Travel.
 const TABS: [string, IconName, string][] = [["", "home", "Home"], ["days", "days", "Days"], ["houses", "houses", "Stays"], ["travel", "travel", "Travel"], ["more", "more", "More"]];
 /** Pages that are one column of things to read. */
-const COLUMN = ["more", "settings", "you", "notes", "packing", "costs", "people", "questions", "wants", "claude", "email", "send", "dates", "draft", "edit", "print", "answer", "off", "changes"];
-const UNDER: Record<string, string> = { draft: "days", ideas: "days", dates: "more", packing: "more", costs: "more", people: "more", answer: "more", off: "more", changes: "more", questions: "more", wants: "more", notes: "more", claude: "more", email: "more", send: "more", settings: "more", you: "more", house: "houses", look: "houses", edit: "houses", taxis: "travel" };
+const COLUMN = ["more", "settings", "you", "notes", "packing", "costs", "people", "questions", "wants", "claude", "email", "notifications", "send", "dates", "draft", "edit", "print", "answer", "off", "changes"];
+const UNDER: Record<string, string> = { draft: "days", ideas: "days", dates: "more", packing: "more", costs: "more", people: "more", answer: "more", off: "more", changes: "more", questions: "more", wants: "more", notes: "more", claude: "more", email: "more", notifications: "more", send: "more", settings: "more", you: "more", house: "houses", look: "houses", edit: "houses", taxis: "travel" };
 
 function Trip({ id, path }: { id: string; path: string[] }) {
   const [saved, setTrip] = useState<TripView | null>(null);
@@ -152,6 +154,8 @@ function Trip({ id, path }: { id: string; path: string[] }) {
   useCarry(saved, !kept);
   const trip = useMemo(() => saved && withHeld(saved, held), [saved, held]);
   useEffect(() => { if (saved && !kept) void flush(); }, [saved, kept, flush]);
+  // Whoever turned them on here still gets them when the address they go to has changed.
+  useEffect(() => { if (saved?.push?.on && !kept) void bringPush(saved).catch((e) => console.error(e)); }, [saved?.push?.on, kept]);
   useEffect(() => { if (trip) document.title = trip.title; }, [trip?.title]);
   useEffect(() => { const text = trip ? takeNext() : ""; if (text) say(text); }, [!trip, say]);
   // Read again soon after a change, so the copy kept for when there's no signal has it too.
@@ -188,7 +192,7 @@ function Trip({ id, path }: { id: string; path: string[] }) {
   const waiting: Record<string, boolean> = { days: choosing && !trip.startsOn, houses: waitingFor(trip.stays, me, true).length > 0, more: (choosing && !!trip.startsOn) || myQuestions(trip).length > 0 };
   const screen = {
     "": <Home />, days: <Days />, draft: <Draft />, dates: <Dates />, houses: <Houses />, house: <HousePage key={arg} id={arg} ask={path[2] === "show"} />, look: <Look key={`${arg} ${path[2]}`} id={arg} person={path[2]} />, edit: <EditHouse key={arg} id={arg} added={path[2] === "new"} />, ideas: <Ideas />, travel: <Travel />, taxis: <Taxis />,
-    more: <More />, settings: me.planner ? <Settings /> : <More />, you: <You />, notes: <Notes />, packing: <Packing key={`${arg} ${path[2]}`} first={arg} whose={path[2]} />, costs: <Costs />, people: <People />, answer: <AnswerFor key={arg} id={arg} />, off: <TakeOff key={arg} id={arg} />, changes: <Changes />, wants: <WantsPage />, questions: <Questions />, claude: <Claude />, email: <Email />, send: <SendIn />, print: <Print key={arg === "lists" ? arg : "plan"} what={arg} />,
+    more: <More />, settings: me.planner ? <Settings /> : <More />, you: <You />, notes: <Notes />, packing: <Packing key={`${arg} ${path[2]}`} first={arg} whose={path[2]} />, costs: <Costs />, people: <People />, answer: <AnswerFor key={arg} id={arg} />, off: <TakeOff key={arg} id={arg} />, changes: <Changes />, wants: <WantsPage />, questions: <Questions />, claude: <Claude />, email: <Email />, notifications: <Notifications />, send: <SendIn />, print: <Print key={arg === "lists" ? arg : "plan"} what={arg} />,
     item: <><Home />{trip.items.filter((i) => i.id === arg).map((i) => <ItemSheet key={i.id} item={i} onClose={() => leaveTo(`#/t/${id}/`)} />)}</>,
   }[page] ?? <Home />;
   return (

@@ -23,9 +23,21 @@ export function Email() {
             <p>To open your trips on another phone or computer, go to {location.host} and type this address.{others && ` ${others}`}</p>
             <div className="row"><Btn onClick={() => setChanging(true)}>Use another email</Btn><Btn onClick={() => signOut().catch((e: Error) => say(e.message, true))}>Sign out here</Btn></div>
           </>}
+        {me.email && trip.daily !== undefined && <Daily />}
         {me.planner && <Alerts />}
       </div>
     </>
+  );
+}
+
+/** On to start with, for whoever has an email and no notifications (the owner's choice, 31 December 2026, over no email). */
+function Daily() {
+  const { trip, me, act } = useTrip();
+  return (
+    <div className="field">
+      <Choice label="Email me when something needs me" value={trip.daily ? "yes" : "no"} options={[["yes", "Yes"], ["no", "No"]]} onChange={(v) => act("PATCH", `/people/${me.id}`, { daily: v === "yes" }, "Saved")} />
+      <p className="soft">One email a day at most. You won't get it while notifications are on.</p>
+    </div>
   );
 }
 

@@ -14,12 +14,15 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 30 -keyout ca.key -out ca.pem -s
 openssl req -newkey rsa:2048 -nodes -keyout site.key -out site.csr -subj "/CN=$SITE" 2>/dev/null
 printf "subjectAltName=DNS:%s\nextendedKeyUsage=serverAuth\nbasicConstraints=CA:FALSE\n" "$SITE" > ext
 openssl x509 -req -in site.csr -CA ca.pem -CAkey ca.key -CAcreateserial -days 30 -extfile ext -out site.pem 2>/dev/null
+# A key like Apple's, so the server offers notifications to the app. It's nobody's, and Apple's address is this Mac as well, so nothing is sent there.
+openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt -out apple.p8
+grep -q api.push.apple.com /etc/hosts || echo "127.0.0.1 api.push.apple.com api.sandbox.push.apple.com" | sudo tee -a /etc/hosts > /dev/null
 grep -q "$SITE" /etc/hosts || echo "127.0.0.1 $SITE" | sudo tee -a /etc/hosts > /dev/null
 
 cd "$ROOT"
 export DATABASE_PATH="$WORK/trips.db" NODE_NO_WARNINGS=1
 LINK=$(node server/src/sample.ts today | sed -n 's/^Robin: .*#\/\(p\/.*\)$/\1/p' | head -1)
-INBOUND_DOMAIN=in.example.com RESEND_WEBHOOK_SECRET=whsec_none RESEND_READ_KEY=none PORT=8787 WEB_URL="https://$SITE" node server/src/index.ts > "$OUT/server.log" 2>&1 &
+INBOUND_DOMAIN=in.example.com RESEND_WEBHOOK_SECRET=whsec_none RESEND_READ_KEY=none APPLE_KEY="$(cat "$WORK/apple.p8")" APPLE_KEY_ID=NOBODYSKEY PORT=8787 WEB_URL="https://$SITE" node server/src/index.ts > "$OUT/server.log" 2>&1 &
 SERVER=$!
 node phone/check/site.mjs "$WORK" 8787 > "$OUT/site.log" 2>&1 &
 FRONT=$!
@@ -55,6 +58,13 @@ for flow in links files calendar outside print sharing; do
   # A simulator does nothing with a calendar's address, whoever opens it. So this is as far as it can be followed here.
   if [ "$flow" = calendar ] && ! links | grep "from Wanderment.*webcal://$SITE/api/calendar/"; then echo "The calendar's address wasn't given to iOS"; FAILED=1; fi
 done
+# One like the server sends, again and again, because a banner is only there for a few seconds and Maestro can take longer than that to look.
+echo "{\"aps\":{\"alert\":{\"title\":\"Your job: Get groceries\",\"body\":\"By tonight\"},\"sound\":\"default\"},\"body\":{\"url\":\"https://$SITE/#/t/$TRIP/packing\"}}" > "$WORK/one.json"
+press notify
+while sleep 8; do xcrun simctl push "$PHONE" com.fdsimms.wanderment "$WORK/one.json" > /dev/null 2>&1 || true; done &
+SENDING=$!
+press notified
+kill $SENDING
 # No signal from here on, and in dark mode.
 xcrun simctl ui "$PHONE" appearance dark
 kill $FRONT && wait $FRONT 2>/dev/null || true

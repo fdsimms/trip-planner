@@ -8,6 +8,16 @@ const ask = (what: object) => app!.postMessage(JSON.stringify(what));
 /** Opens the phone's print panel, or the browser's. */
 export const print = () => (app ? ask({ print: document.title }) : window.print());
 
+/** Whether this version of the app can have notifications. Ones from before can't. */
+export const appNotifies = inApp && !!(window as { wandermentNotifies?: boolean }).wandermentNotifies;
+/** Where Apple takes this phone's notifications, or why there isn't one: they said no (`blocked`), they haven't been asked, or it didn't work. */
+export interface AppleSaid { token?: string; why?: "blocked" | "unasked" | "failed" }
+/** `ask` shows iOS's own question when it hasn't been answered. */
+export const askApple = (asking: boolean): Promise<AppleSaid> => new Promise((said) => {
+  addEventListener("wanderment-notify", (e) => said((e as CustomEvent<AppleSaid>).detail), { once: true });
+  ask({ notify: asking ? "ask" : "read" });
+});
+
 const base64 = (file: Blob) => new Promise<string>((yes, no) => {
   const r = new FileReader();
   r.onload = () => yes(String(r.result).split(",")[1] ?? "");

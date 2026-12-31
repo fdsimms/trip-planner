@@ -1,0 +1,28 @@
+# A notification that's tapped with the app open, and with it closed. phone/check/run.sh sends them.
+appId: com.fdsimms.wanderment
+---
+- launchApp:
+    permissions:
+      notifications: allow
+- openLink: wanderment://t/${TRIP}/costs
+- extendedWaitUntil:
+    visible: "Costs"
+    timeout: 60000
+- extendedWaitUntil:
+    visible: ".*Get groceries.*"
+    timeout: 60000
+- takeScreenshot: 18-notified
+- tapOn: ".*Get groceries.*"
+- extendedWaitUntil:
+    visible: "Lists"
+    timeout: 30000
+- stopApp
+- extendedWaitUntil:
+    visible: ".*Get groceries.*"
+    timeout: 60000
+- takeScreenshot: 19-notified-while-closed
+- tapOn: ".*Get groceries.*"
+- extendedWaitUntil:
+    visible: "Lists"
+    timeout: 60000
+- takeScreenshot: 20-opened-by-a-notification

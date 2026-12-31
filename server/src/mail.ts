@@ -58,6 +58,18 @@ export function leavingMail(to: string, m: { name: string; trip: string; note: s
   };
 }
 
+/** Once a day, to someone without notifications: what needs them, with each trip by itself when there's more than one. Titles were typed by somebody. */
+export function needMail(to: string, trips: { name: string; trip: string; rows: { title: string; under: string }[]; link: string; stop: string }[]): Mail {
+  const n = trips.reduce((sum, t) => sum + t.rows.length, 0), title = n === 1 ? "1 thing needs you" : `${n} things need you`, one = trips.length === 1, [{ name, link }] = trips;
+  const row = (r: { title: string; under: string }) => `<div style="border-top:1px solid ${LINE};padding:14px 0"><b style="font-size:17px">${escape(r.title)}</b>${r.under && `<br><span style="color:${SOFT};font-size:16px">${escape(r.under)}</span>`}</div>`;
+  const stop = "Stop these emails for this trip";
+  return {
+    to, link, subject: one ? `${title} (${trips[0].trip})` : title,
+    text: `Hi ${name}, ${title}\n${trips.map((t) => `${one ? "" : `\n${t.trip}\n`}${t.rows.map((r) => `\n${r.title}${r.under && `\n${r.under}`}\n`).join("")}\nOpen the trip:\n${t.link}\n\n${stop}:\n${t.stop}\n`).join("")}`,
+    html: page(link, `Hi ${name}, ${title}`, trips.map((t) => `${one ? "" : `<h2 style="margin:28px 0 12px;font-size:20px">${escape(t.trip)}</h2>`}${t.rows.map(row).join("")}<div style="border-top:1px solid ${LINE}"></div>${button(t.link, "Open the trip")}<p style="margin:0;font-size:14px"><a href="${escape(t.stop)}" style="color:${SEA}">${stop}</a></p>`).join("")),
+  };
+}
+
 /** Says an email they sent in arrived, and what was read from it. `planner` is who'll check it, or null when that's them. */
 export function sentInMail(to: string, name: string, drafts: Draft[], planner: string | null, link: string): Mail {
   const found = drafts.map((d) => ({ title: draftLine(d), day: d.what === "plan" ? d.day : d.checkIn }));

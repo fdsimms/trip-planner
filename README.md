@@ -123,7 +123,7 @@ printed there.
 
 ## Putting it online
 
-It runs on [Fly.io](https://fly.io) as one small machine with a volume for the database. It sleeps when nobody has it open.
+It runs on [Fly.io](https://fly.io) as one small machine with a volume for the database. It's always on, because it looks every minute for something to notify people about. That costs about $2 a month on Fly.io (December 2026).
 
 1. In `fly.toml`, `app` is its name on Fly.io, which nobody else can have, `WEB_URL` is the address people use, and `MAIL_FROM` is who its emails come
    from. Change them to your own.
@@ -190,6 +190,28 @@ Which apps people use in which country is a list in `shared/rideApps.ts`, checke
 
 Exchange rates come from [Frankfurter](https://frankfurter.dev) with nothing to set up. It's only asked for the day's rates.
 
+## Notifications
+
+People turn them on for each phone or computer: More, their initial, Notifications. They're for a new place to look at, a job, a change to today's or tomorrow's plan, and when to leave.
+
+**In a browser there's nothing to set up.** The server makes its own key the first time. On an iPhone, the site has to be on the Home Screen first, which the app explains, and it needs iOS 16.4 or later.
+
+**The iPhone app needs a key from Apple.** Until it has one, the app says to use the website for them. Once:
+
+1. Open [developer.apple.com/account/resources/authkeys](https://developer.apple.com/account/resources/authkeys/list) and press +. Name it, check Apple Push Notifications service (APNs), press Configure, and pick Sandbox & Production.
+2. Download the key, which you can only do once. Its name has the 10 characters of its ID in it.
+3. Set both:
+
+   ```bash
+   fly secrets set APPLE_KEY="$(cat AuthKey_XXXXXXXXXX.p8)" APPLE_KEY_ID=XXXXXXXXXX
+   ```
+
+4. Make a new build of the app (below). An older one says to update it.
+
+What a browser gets is encrypted, so Google, Mozilla or Apple only pass it on. For the iPhone app, Apple could read it. None ever says a door code, a confirmation number, what someone wants in a place to stay, or why something doesn't work for them.
+
+**Someone with an email and no notifications gets an email instead,** in the morning, when something is waiting for them. It's one a day at most, and they can turn it off under Your email.
+
 ## The iPhone app
 
 It's the same site, full screen, with an icon of its own (`phone/`). A change to the site is in the app as soon as it's online, without a new build. The app adds what a page can't do by itself:
@@ -199,6 +221,7 @@ It's the same site, full screen, with an icon of its own (`phone/`). A change to
 - Printing works.
 - It opens on the trip you had open last.
 - With no signal, it opens the trip and your tickets, as the site does.
+- It gets notifications, once the key below is set.
 
 The app and Safari each keep their own copy of who you are. So the first time, open your own link in the app, or sign in with your email.
 
@@ -247,7 +270,11 @@ a code or a link sent to it, see all their trips in one place, and start one. `s
 address is on a trip, and someone else holding a person's link can't move their trips to another email.
 
 **Planners hear about problems.** Home lists what they haven't seen yet, and a planner with an email is sent one when part of a place doesn't work for someone, one email for
-each person and place until they've looked, or when someone says they aren't coming anymore. They can turn both off under Your email. `server/src/news.ts`, `off.ts`.
+each person and place until they've looked, or when someone says they aren't coming anymore. They can turn both off under Your email, and get a notification instead while those are on. `server/src/news.ts`, `off.ts`.
+
+**One loop sends every notification.** Once a minute, `server/src/notify.ts` works out what each person should have been told (`noticesFor`, `shared/notify.ts`) from the trip as they see it, and sends what each
+of their phones hasn't had. So nothing that changes a trip has to remember to say so, and changes made within a couple of minutes are one. It waits until 8 AM where the phone is, except when to leave and what
+changed that morning. `server/src/push.ts` sends to browsers and `server/src/apple.ts` to the iPhone app.
 
 **What changed is written down in one place.** `tracked` (`server/src/changes.ts`) compares the trip before and after every change, from the app or from Claude, so nothing that
 changes a trip has to remember to say so. What counts as a change, when several are one, and whom each is for are in `shared/changes.ts`, and the words are in `shared/changeWords.ts`.

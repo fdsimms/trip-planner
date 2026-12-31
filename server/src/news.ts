@@ -1,5 +1,5 @@
 // Telling planners what's new: the list on their Home, and an email soon after a part of a place doesn't work for someone.
-// The email goes out with the answer, not on a timer: the server is asleep while nobody has the app open (fly.toml).
+// The email goes out with the answer. A planner with notifications on gets one of those instead (notify.ts).
 import type { DB } from "./db.ts";
 import type { Body } from "./check.ts";
 import type { Me } from "./trips.ts";
@@ -54,13 +54,14 @@ export function sawNews(db: DB, on: Me, b: Body) {
 /**
  * The emails to send now that someone has said a part isn't right. One for each planner about each person and place, until
  * that planner has looked at the place: going through all of it is one email. `unsent` takes it back if it didn't go out.
+ * `pushed` is whether they get a notification about it.
  */
-export function problemMails(db: DB, on: Me, { person: who, by }: For, stayId: string, title: string, part: Part, url: string, at: string): { mail: Mail; unsent: () => void }[] {
+export function problemMails(db: DB, on: Me, { person: who, by }: For, stayId: string, title: string, part: Part, url: string, at: string, pushed: (person: string) => boolean): { mail: Mail; unsent: () => void }[] {
   const given = db.prepare("SELECT answer, note FROM answers WHERE stay_id = ? AND person_id = ? AND part = ?").get(stayId, who.id, part) as { answer: "unsure" | "no" | "works"; note: string } | undefined;
   if (!given || given.answer === "works") return [];
   const out: { mail: Mail; unsent: () => void }[] = [];
   for (const p of on.people) {
-    if (!p.planner || p.id === on.me.id || p.id === who.id || !p.email || p.no_alerts) continue;
+    if (!p.planner || p.id === on.me.id || p.id === who.id || !p.email || p.no_alerts || pushed(p.id)) continue;
     const key = [p.id, who.id, stayId] as const;
     const last = db.prepare("SELECT at FROM alerts_sent WHERE planner_id = ? AND person_id = ? AND stay_id = ?").get(...key) as { at: string } | undefined;
     const looked = db.prepare("SELECT MAX(at) AS at FROM news_seen WHERE person_id = ? AND thing_id IN (?, 'all')").get(p.id, stayId) as { at: string | null };

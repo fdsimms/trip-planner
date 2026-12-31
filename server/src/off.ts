@@ -68,7 +68,7 @@ export function putBack(db: DB, on: Me, id: string) {
  * them off and settles the costs (the owner's choice, 30 December 2026, over only planners doing any of it). A planner can clear what somebody said.
  * Answers with the emails to send about it.
  */
-export function sayLeaving(db: DB, on: Me, b: Body, url: string): Mail[] {
+export function sayLeaving(db: DB, on: Me, b: Body, url: string, /** Whether a planner gets a notification about it instead (notify.ts). */ pushed: (person: string) => boolean): Mail[] {
   const who = b.person === undefined ? on.person : personIn(on, String(b.person));
   if (who.id !== on.me.id) planning(on);
   if (b.leaving == null) { db.prepare("UPDATE people SET leaving = NULL WHERE id = ?").run(who.id); return []; }
@@ -77,12 +77,12 @@ export function sayLeaving(db: DB, on: Me, b: Body, url: string): Mail[] {
   const note = text(b.leaving, "Your note", 300);
   db.prepare("UPDATE people SET leaving = ? WHERE id = ?").run(note, who.id);
   // Changing the note isn't saying it again.
-  return who.leaving == null ? leavingMails(on, note, url) : [];
+  return who.leaving == null ? leavingMails(on, note, url, pushed) : [];
 }
 /** An email to each planner that someone isn't coming anymore (the owner's choice, 30 December 2026, over only showing it on their Home). The same switch
  *  turns it off as the one about places. It goes to Who's coming and not to taking them off, because they can have changed their mind since. */
-const leavingMails = (on: Me, note: string, url: string): Mail[] =>
-  on.people.filter((p) => p.planner && p.id !== on.me.id && p.email && !p.no_alerts)
+const leavingMails = (on: Me, note: string, url: string, pushed: (person: string) => boolean): Mail[] =>
+  on.people.filter((p) => p.planner && p.id !== on.me.id && p.email && !p.no_alerts && !pushed(p.id))
     .map((p) => leavingMail(p.email!, { name: on.me.name, trip: on.trip.title, note, link: `${url}/#/t/${on.trip.id}/people`, stop: `${url}/#/t/${on.trip.id}/email` }));
 
 /** What someone who isn't coming is sent: what they owe or are owed and how it adds up, and who to ask to be put back. Nothing about the trip but its name and dates. */

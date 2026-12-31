@@ -23,7 +23,7 @@ export async function api<T>(method: string, path: string, body?: unknown, wait?
   const asIs = body instanceof Blob || body instanceof FormData;
   let res: Response;
   try {
-    res = await fetch(`/api${path}`, { method, signal: wait ? AbortSignal.timeout(wait) : undefined, headers: body === undefined || asIs ? {} : { "Content-Type": "application/json" }, body: body === undefined ? undefined : asIs ? body : JSON.stringify(body) });
+    res = await fetch(`/api${path}`, { method, signal: wait ? AbortSignal.timeout(wait) : undefined, headers: { "X-Zone": Intl.DateTimeFormat().resolvedOptions().timeZone ?? "", ...(body === undefined || asIs ? {} : { "Content-Type": "application/json" }) }, body: body === undefined ? undefined : asIs ? body : JSON.stringify(body) });
   } catch {
     throw new ApiError(0, method === "GET" || OPENS.test(path) ? "Couldn't connect. Check your internet and try again." : "You're offline, so that wasn't saved. Try again when you have a signal.");
   }

@@ -5,6 +5,7 @@ import { type DB, newId, newToken, sha256, tx } from "./db.ts";
 import { HttpError } from "./errors.ts";
 import type { Me } from "./trips.ts";
 import { type Mail, signInMail } from "./mail.ts";
+import { turnOff } from "./push.ts";
 
 export const MINUTES = 15;
 const MOST_TRIES = 5, MOST_EMAILS = 5, HOUR = 3600_000;
@@ -121,5 +122,6 @@ export function signOut(db: DB, keyHash: string) {
   tx(db, () => {
     db.prepare("DELETE FROM sessions WHERE key_hash = ?").run(keyHash);
     db.prepare("DELETE FROM devices WHERE key_hash = ?").run(keyHash);
+    turnOff(db, keyHash);
   });
 }

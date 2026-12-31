@@ -231,7 +231,7 @@ const dropKeys = (db: DB) => {
   for (const t of ["devices", "sessions"]) db.exec(`DELETE FROM ${t} WHERE key_hash LIKE 'app:%' AND key_hash NOT IN (SELECT key_hash FROM oauth_grants) AND key_hash NOT IN (SELECT key_hash FROM oauth_codes)`);
 };
 
-/** Clears expired codes and tokens, grants nothing can use anymore, and clients that never got a grant. The machine sleeps, so it's run when an app registers, not on a timer. */
+/** Clears expired codes and tokens, grants nothing can use anymore, and clients that never got a grant. Run when an app registers, which is when there's something new to clear. */
 export function sweepOAuth(db: DB, now: Date) {
   const t = iso(now);
   db.prepare("DELETE FROM oauth_codes WHERE expires_at <= ?").run(t);

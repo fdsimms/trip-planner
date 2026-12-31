@@ -55,3 +55,24 @@ self.addEventListener("fetch", (e) => {
   else if (url.pathname.startsWith("/api/")) e.respondWith(newest(e.request, DATA));
   else e.respondWith(url.pathname.startsWith("/assets/") ? once(e.request, SHELL) : newest(e.request, SHELL));
 });
+
+// A notification from the server (server/src/push.ts). Safari takes them away from a site that gets one and shows nothing, so something always shows.
+self.addEventListener("push", (e) => {
+  let note = {};
+  try { note = e.data.json(); } catch { /* It wasn't ours to read. */ }
+  const { title = "Something changed on your trip", body = "", url = "/", tag } = note;
+  e.waitUntil(self.registration.showNotification(title, { body, icon: "/icon-180.png", data: { url }, ...(tag ? { tag, renotify: true } : {}) }));
+});
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const { url } = e.notification.data ?? {}, to = new URL(url ?? "/", location.origin);
+  // Only ever a page of this site.
+  if (to.origin !== location.origin) return;
+  e.waitUntil((async () => {
+    const [open] = await self.clients.matchAll({ type: "window" });
+    if (!open) return self.clients.openWindow(to.href);
+    await open.focus().catch(() => {});
+    // One this worker isn't in charge of yet can't be sent anywhere.
+    return open.navigate(to.href).catch(() => self.clients.openWindow(to.href));
+  })());
+});

@@ -901,3 +901,11 @@ it("says what tomorrow needs, and gives only a planner the message for the group
   expect((await pat.tool("tomorrow", { ...ask, today: "2027-07-10" })).data).toMatchObject({ day: "2027-07-11", sleepingAt: "Harbor cottage" });
   expect((await pat.tool("tomorrow", { ...ask, today: "2027-07-08" })).error).toBe(true);
 });
+it("turns someone's own daily email off, and nobody else's", async () => {
+  const s = await trip(), [lee, robin] = [await connect(s, s.lee), await connect(s, s.robin)], daily = async () => (await s.view(s.lee)).daily;
+  expect(await daily()).toBe(true);
+  expect((await lee.tool("change_person", { trip_id: s.id, person: "me", email_me_when_needed: false })).error).toBeFalsy();
+  expect(await daily()).toBe(false);
+  expect((await robin.tool("change_person", { trip_id: s.id, person: "Lee", email_me_when_needed: true })).error).toBe(true);
+  expect(await daily()).toBe(false);
+});
