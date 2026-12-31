@@ -310,6 +310,10 @@ export interface Item {
   bookBy: string | null;
   /** The planner who's going to book it. */
   booker: string | null;
+  /** Whether they've seen that they're down for it. Only they and the planners are sent it. */
+  bookerSeen?: boolean;
+  /** Whoever last said they can't book it, until somebody else is going to. Only planners are sent it. */
+  cant?: Cant | null;
   addedBy: string | null;
   talk: Talk;
   /** Who's in, and who'd rather not. Anyone not here hasn't said. */
@@ -557,6 +561,8 @@ export interface TripView {
   /** The time zone of each place that's booked, by its id, and of a flight's two airports, by its id with ":from" and ":to". It says which country they're in (shared/taxis.ts). */
   zones?: Record<string, string>;
   packing: PackItem[];
+  /** What somebody has to do for the others, in the order they were added. A copy kept on a phone from before has none. */
+  jobs?: Job[];
   souvenirs: Souvenir[];
   costs: Cost[];
   /** The link for a group text. Only the planner is sent it. */
@@ -582,6 +588,30 @@ export interface Todo {
   title: string;
   due: string | null;
   done: boolean;
+}
+
+/** Someone said they can't do what they were down for, and why, if they said. */
+export interface Cant { personId: string; note: string }
+
+/** Something one person has to do for the others (shared/jobs.ts). */
+export interface Job {
+  id: string;
+  title: string;
+  /** On this day when it's one of the trip's, and otherwise by then. */
+  day: string | null;
+  at: string | null;
+  note: string;
+  who: string | null;
+  done: boolean;
+  addedBy: string | null;
+  /** The planner who gave it to them, and when. Null when they took it themselves. */
+  given: { by: string | null; at: string } | null;
+  /** Who was doing it and isn't coming anymore, while nobody has taken over. */
+  leftBy: string | null;
+  /** Whether whoever it was given to has seen it. Only they and the planners are sent it. */
+  seen?: boolean;
+  /** Whoever last said they can't do it, until somebody else is going to. Only planners are sent it. */
+  cant?: Cant | null;
 }
 
 /** An app someone has let in, such as Claude. */

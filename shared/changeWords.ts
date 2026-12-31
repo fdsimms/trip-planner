@@ -6,10 +6,11 @@ import { amount } from "./off.ts";
 import { names } from "./names.ts";
 import { money } from "./parts.ts";
 import { petCount } from "./pets.ts";
+import { jobWhen } from "./jobs.ts";
 import { thereOn, yourDay } from "./rules.ts";
 import type { TripView } from "./types.ts";
 import { seatsLeft } from "./travel.ts";
-import { asGuests, asItem, type CarWas, type Change, type ChangeTrip as Trip, type CostWas, dayMoved, fold, type ItemWas, movedPlace, type PetWas, type PurseWas, type RideWas, type StayWas, statesOf, stillSo, type TicketWas, type Told, type What } from "./changes.ts";
+import { asGuests, asItem, type CarWas, type Change, type ChangeTrip as Trip, type CostWas, dayMoved, fold, type ItemWas, type JobWas, movedPlace, type PetWas, type PurseWas, type RideWas, type StayWas, statesOf, stillSo, type TicketWas, type Told, type What } from "./changes.ts";
 
 type One<W extends What> = Extract<Change, { what: W }>;
 
@@ -156,12 +157,39 @@ function petWords(c: One<"pet">, trip: Trip): Words {
 }
 const petLine = ({ kind }: PetWas) => { const what = petCount([{ kind }]); return what[0].toUpperCase() + what.slice(1); };
 
+function jobWords(c: One<"job">, trip: Trip): Words | null {
+  const { before: b, after: a } = c, me = trip.me;
+  const job = trip.jobs?.find((j) => j.id === c.id), title = job?.title ?? (a ?? b)!.title;
+  const doing = (s: JobWas) => (s.who === me ? "You're doing it" : s.who ? `${nameOf(trip, s.who) ?? "Someone"} is doing it` : "Nobody is doing it yet");
+  const when = (s: JobWas) => jobWhen(trip, s) || "No day is set";
+  if (!a) return { title: `Job removed: ${title}`, lines: b!.who ? [b!.who === me ? "It was yours" : `${nameOf(trip, b!.who) ?? "Someone"} was doing it`] : [], did: "took it off" };
+  if (a.done !== !!b?.done) return a.done ? { title: `Done: ${title}`, lines: c.by !== a.who && a.who && a.who !== me ? [doing(a).replace("is doing it", "was doing it")] : [], did: c.by === a.who ? "did it" : "checked it off" } : { title: `Not done after all: ${title}`, lines: [doing(a)], did: "changed it" };
+  if (a.who === me && b?.who !== me) return { title: `Your job: ${title}`, lines: a.day ? [when(a)] : [], did: c.by === me ? "took it" : "gave it to you" };
+  if (!b) return { title: `New job: ${title}`, lines: [...(a.day ? [when(a)] : []), doing(a)], did: !job || job.addedBy === c.by ? "added it" : c.by === a.who ? "took it" : "changed it" };
+  if (a.who !== b.who) return { title: b.who === me ? `Not your job anymore: ${title}` : a.who ? `${nameOf(trip, a.who) ?? "Someone"} is doing this: ${title}` : `Nobody is doing this: ${title}`, lines: b.who === me ? (a.who ? [doing(a)] : []) : b.who ? [`${nameOf(trip, b.who) ?? "Someone"} was`] : [], did: !a.who && c.by === b.who ? "gave it back" : c.by === a.who ? "took it" : "changed it" };
+  return { title, lines: [`Now: ${when(a)}`, `Before: ${when(b)}`], did: "changed it" };
+}
+
+function bookingWords(c: One<"booking">, trip: Trip): Words | null {
+  const { before: b, after: a } = c, me = trip.me;
+  if (!a) return null;
+  const title = trip.items.find((i) => i.id === c.id)?.title ?? a.title, was = b?.who ? [b.who === me ? "You were" : `${nameOf(trip, b.who) ?? "Someone"} was`] : [];
+  // A planner can also say that it never needed booking.
+  if (!a.needed) return c.by === b?.who ? { title: `${title} is booked`, lines: [], did: "booked it" } : { title: `${title} doesn't need booking anymore`, lines: was, did: "changed it" };
+  if (a.who === me) return { title: `You're booking ${title}`, lines: [], did: "put you down for it" };
+  if (b?.who === me) return { title: `You aren't booking ${title} anymore`, lines: a.who ? [`${nameOf(trip, a.who) ?? "Someone"} is`] : [], did: "changed it" };
+  if (a.who) return { title: `${nameOf(trip, a.who) ?? "Someone"} is booking ${title}`, lines: was, did: c.by === a.who ? "said so" : "changed it" };
+  return { title: `Nobody is booking ${title}`, lines: was, did: c.by === b?.who ? "gave it back" : "changed it" };
+}
+
 /** What to call a change, or null for one about somebody who's been deleted. `today` is for who's still in a car. */
 export function wordsOf(c: Change, trip: Trip, today: string): Words | null {
   switch (c.what) {
     case "item": return itemWords(c, trip);
     case "stay": return stayWords(c, trip);
     case "ticket": return ticketWords(c, trip);
+    case "job": return jobWords(c, trip);
+    case "booking": return bookingWords(c, trip);
     case "room": return roomWords(c, trip);
     case "car": return carWords(c, trip, today);
     case "ride": return rideWords(c, trip);

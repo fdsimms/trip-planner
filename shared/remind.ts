@@ -2,10 +2,11 @@ import { dayText } from "./dates.ts";
 import { choosingPlaces, needsBooking, waitingFor } from "./rules.ts";
 import { datesLeft, isOver } from "./when.ts";
 import { isAsked, myQuestions } from "./asked.ts";
+import { isLate, jobsLeft, jobWhen } from "./jobs.ts";
 import { names } from "./names.ts";
-import type { Item, Person, Stay, TripView } from "./types.ts";
+import type { Item, Job, Person, Stay, TripView } from "./types.ts";
 
-type Asking = Pick<TripView, "stays" | "items" | "startsOn" | "endsOn" | "dates" | "questions" | "people" | "me">;
+type Asking = Pick<TripView, "stays" | "items" | "startsOn" | "endsOn" | "dates" | "questions" | "people" | "me" | "jobs">;
 export interface Waiting { dates: number; wants: boolean; stays: Stay[]; questions: number }
 /**
  * What someone still has to do. A house nobody can turn down anymore isn't asked about. Whoever is looking is asked for whatever they haven't
@@ -36,7 +37,23 @@ export function reminder(trip: Asking, p: Person, today: string, link?: string):
     w.questions ? `answer ${w.questions === 1 ? "a quick question" : `${w.questions} quick questions`}` : "",
   ].filter(Boolean);
   const by = [...w.stays.map((s) => s.answerBy), w.dates ? trip.dates.answerBy : null].filter((d): d is string => !!d && d >= today).sort()[0];
-  return `Hi ${p.name}! When you get a chance, could you open our trip and ${names(what)}?${by ? ` I'm hoping to have everyone's answers by ${dayText(by)}.` : ""}${link ? ` This is your link: ${link}` : ""}`;
+  const ask = what.length ? `When you get a chance, could you open our trip and ${names(what)}?${by ? ` I'm hoping to have everyone's answers by ${dayText(by)}.` : ""}` : "", at = link ? `This is your link: ${link}` : "";
+  const jobs = jobText(trip, p.id, today);
+  return jobs ? [`Hi ${p.name}! ${ask || "A quick reminder about our trip."}`, jobs, at].filter(Boolean).join("\n\n") : [`Hi ${p.name}! ${ask}`, at].filter(Boolean).join(" ");
+}
+
+/** What someone is down to do for the others: their jobs, and what they're booking. */
+export const booking = (trip: Pick<TripView, "items">, person: string, today: string): Item[] => toBook(trip.items, today).filter((i) => i.booker === person);
+export const workLeft = (trip: Pick<TripView, "items" | "jobs" | "startsOn" | "endsOn">, person: string, today: string): { jobs: Job[]; books: Item[] } => ({ jobs: jobsLeft(trip, person, today), books: isOver(trip, today) ? [] : booking(trip, person, today) });
+export const workCount = (w: ReturnType<typeof workLeft>): number => w.jobs.length + w.books.length;
+/** "Your job by Tuesday, June 1: Ask the host about parking.", or a line for each when there are several. */
+function jobText(trip: Asking, person: string, today: string): string {
+  const { jobs, books } = workLeft(trip, person, today);
+  const all = [...jobs.map((j) => ({ what: j.title, late: isLate(j, today), day: j.day, when: jobWhen(trip, j, today) })), ...books.map((i) => ({ what: `Book ${i.title}`, late: !!i.bookBy && i.bookBy < today, day: i.bookBy, when: i.bookBy ? `By ${dayText(i.bookBy)}` : "" }))];
+  const by = (when: string) => (/^(By|Today)\b/.test(when) ? when[0].toLowerCase() + when.slice(1) : `on ${when}`);
+  if (all.length > 1) return ["Your jobs:", ...all.map((x) => `${x.what}${x.late ? ` (was due ${dayText(x.day!)})` : x.when ? ` (${by(x.when)})` : ""}`)].join("\n");
+  const [x] = all;
+  return !x ? "" : x.late ? `Your job: ${x.what}. It was due ${dayText(x.day!)}.` : `Your job${x.when ? ` ${by(x.when)}` : ""}: ${x.what}.`;
 }
 
 /** Whether it still has to be booked. Once its day is over, it's too late to say so. */

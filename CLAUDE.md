@@ -88,7 +88,11 @@ without asking the owner:
   everything, so the server fills in what's missing and takes the rest as it comes. `server/test/edits.test.ts`.
 - **Nothing somebody typed is thrown away without asking**: a `Sheet` says whether it has something `unsaved`, and a page calls `useUnsaved`. What has no Save button of its
   own to press, like an answer about a house, is sent when they leave (`useLeaving`).
-- **What someone still has to do is `waitingOn`** (`shared/remind.ts`), for the list, the text and Home.
+- **What someone still has to answer is `waitingOn`** (`shared/remind.ts`), for the list, the text and Home.
+- **A job is one person's, or nobody's** (`shared/jobs.ts`, `server/src/jobs.ts`), and so is a booking (`setBooker`), which anyone but a child can be given (the owner's choice, 31 December 2026, over only planners).
+  It's theirs right away and they can say they can't, over being asked first, and they're on Home as a list to check off, over the yellow card (the owner's choices, the same day). Everyone sees who does what, but whether
+  they've seen it goes to them and the planners, and why they can't to planners alone, Claude included. Planners give them out, and anyone can take one nobody is doing. What somebody has left is `workLeft`
+  (`shared/remind.ts`), apart from `waitingOn`: nobody is waited for because of a job. A planner's own bookings stay in "Still to book". `server/test/jobs.test.ts`, `booker.test.ts`.
 - **A trip may have no dates yet** (`startsOn` and `endsOn` are null), so anything about days has to work without them. Which dates to ask about, how
   they're ranked and what a pick disturbs is `shared/when.ts`. Silence is never a yes, and a planner sees who can't come before picking.
 - **Claude acts as the person who connected it** (`server/src/mcp.ts`): every tool goes through `onTripAs`, `tripView` and the functions the app's

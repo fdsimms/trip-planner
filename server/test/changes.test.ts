@@ -18,6 +18,70 @@ async function going() {
   return { ...t, later, did, item, seen, says, all, text };
 }
 
+it("says who has a job now, to them and the planners", async () => {
+  const t = await going(), { pat, lee } = t.ids;
+  const id = (await t.did(t.robin, "POST", "/jobs", { title: "Ask about parking", who: pat, day: "2027-06-01" })).jobs[0].id, put = (b: Browser, body: object) => t.did(b, "PATCH", `/jobs/${id}`, body);
+  expect(await t.says(t.pat)).toEqual([["Your job: Ask about parking", "By Tuesday, June 1", "Robin gave it to you"]]);
+  expect([await t.says(t.lee), await t.says(t.robin), await t.text()]).toEqual([[], [], []]);
+  await t.seen();
+  await put(t.robin, { day: "2027-06-03" });
+  expect(await t.says(t.pat)).toEqual([["Ask about parking", "Now: By Thursday, June 3", "Before: By Tuesday, June 1", "Robin changed it"]]);
+  await t.seen();
+  await put(t.pat, { who: null, cant: "I'm away" });
+  expect(await t.says(t.robin)).toEqual([["Nobody is doing this: Ask about parking", "Pat was", "Pat gave it back"]]);
+  await t.seen();
+  await put(t.lee, { who: lee });
+  expect([await t.says(t.robin), await t.says(t.pat)]).toEqual([[["Lee is doing this: Ask about parking", "Lee took it"]], []]);
+  await t.seen();
+  await t.did(t.lee, "PUT", `/jobs/${id}/done`, { done: true });
+  expect(await t.says(t.robin)).toEqual([["Done: Ask about parking", "Lee did it"]]);
+  await t.seen();
+  await t.did(t.robin, "PUT", `/jobs/${id}/done`, { done: false });
+  await t.did(t.robin, "DELETE", `/jobs/${id}`);
+  expect(await t.says(t.lee)).toEqual([["Job removed: Ask about parking", "It was yours", "Robin took it off"]]);
+});
+
+it("says who added something new, not who changed it since", async () => {
+  const t = await going(), { pat } = t.ids, walk = await t.item({ title: "Harbor walk" });
+  await t.robin.ok("PATCH", `${t.T}/people/${pat}`, { planner: true });
+  await t.did(t.pat, "PATCH", `/items/${walk}`, { at: "11:00" });
+  await t.did(t.pat, "POST", "/jobs", { title: "Get firewood" });
+  await t.did(t.robin, "PATCH", `/jobs/${(await t.view(t.robin)).jobs![0].id}`, { who: t.ids.lee });
+  const v = await t.view(t.lee);
+  expect((await t.says(t.lee)).map((w) => [w[0], w.at(-1)])).toEqual([["Your job: Get firewood", "Robin gave it to you"], ["New on the plan: Harbor walk", "Robin added it"]]);
+  // On the What changed page, where what somebody did themselves is there too.
+  await t.did(t.lee, "PATCH", `/jobs/${v.jobs![0].id}`, { who: null });
+  const page = fold((await t.all(t.robin)).changes), r = await t.view(t.robin), say = (what: string) => page.filter((c) => c.what === what).map((c) => { const w = wordsOf(c, r, "2027-03-01")!; return [w.title, ...w.lines, byLine(c, w.did, r)]; });
+  expect(say("job")).toEqual([["New job: Get firewood", "Nobody is doing it yet", "Lee changed it"]]);
+  await t.did(t.pat, "PATCH", `/jobs/${v.jobs![0].id}`, { who: pat });
+  expect((await t.all(t.pat)).changes.filter((c) => c.what === "job").slice(-1).map((c) => { const w = wordsOf(c, { ...v, me: pat }, "2027-03-01")!; return [w.title, w.did]; })).toEqual([["Your job: Get firewood", "took it"]]);
+});
+
+it("says when somebody booked what they were down for, or can't", async () => {
+  const t = await going(), { pat } = t.ids, ferry = await t.item({ title: "Ferry", book: true });
+  await t.seen();
+  const put = (b: Browser, body: object) => t.did(b, "PUT", `/items/${ferry}/booker`, body);
+  await put(t.robin, { person: pat });
+  expect([await t.says(t.pat), await t.says(t.lee)]).toEqual([[["You're booking Ferry", "Robin put you down for it"]], []]);
+  await t.seen();
+  await put(t.pat, { person: null, cant: "" });
+  expect(await t.says(t.robin)).toEqual([["Nobody is booking Ferry", "Pat was", "Pat gave it back"]]);
+  await put(t.robin, { person: pat });
+  await t.seen();
+  await t.did(t.pat, "PUT", `/items/${ferry}/booked`, { confirmation: "HM-1" });
+  expect(await t.says(t.robin)).toEqual([["Ferry is booked", "Pat booked it"]]);
+});
+
+it("doesn't repeat what somebody was doing when they aren't coming", async () => {
+  const t = await going(), { pat } = t.ids, ferry = await t.item({ title: "Ferry", book: true });
+  await t.did(t.robin, "PUT", `/items/${ferry}/booker`, { person: pat });
+  await t.did(t.robin, "POST", "/jobs", { title: "Ask about parking", who: pat });
+  await t.robin.ok("PATCH", `${t.T}/people/${t.ids.lee}`, { planner: true });
+  await t.seen();
+  await t.did(t.robin, "POST", `/people/${pat}/off`, {});
+  expect((await t.says(t.lee)).map(([title]) => title)).toEqual(["Pat isn't coming anymore"]);
+});
+
 it("says when money came back", async () => {
   const t = await going(), { robin, pat, lee } = t.ids;
   await t.did(t.robin, "POST", "/costs", { title: "The ferry", cents: -9000, currency: "CAD", paidBy: robin, split: [robin, pat, lee] });

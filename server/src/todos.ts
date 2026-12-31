@@ -83,7 +83,7 @@ const ref = (v: unknown) => text(v, "The task", 100, true);
 
 /**
  * What the app worked out: the whole list of to-dos as it should be now, where it keeps the trip and each task, and the bookings
- * that were checked off (or opened again) there.
+ * and jobs that were checked off (or opened again) there.
  */
 export function saveConnected(db: DB, on: Me, b: Body) {
   const project = ref(b.project);
@@ -104,9 +104,10 @@ export function saveConnected(db: DB, on: Me, b: Body) {
     for (const l of links) link.run(on.me.id, l.key, l.ref);
     for (const x of booked) {
       const [kind, id] = x.key.split(":");
-      // Only a planner is given a booking to check off, and someone who isn't one anymore changes nothing.
-      if (kind !== "book" || !on.me.planner) continue;
-      db.prepare("UPDATE items SET book = ?, book_by = CASE WHEN ? THEN NULL ELSE book_by END, booker = CASE WHEN ? THEN NULL ELSE booker END WHERE id = ? AND trip_id = ?").run(x.done ? 0 : 1, x.done ? 1 : 0, x.done ? 1 : 0, id, on.trip.id);
+      if (kind === "job") { db.prepare("UPDATE jobs SET done = ? WHERE id = ? AND trip_id = ? AND who = ?").run(x.done ? 1 : 0, id, on.trip.id, on.me.id); continue; }
+      // A booking is a planner's to check off, or whoever's booking it. Someone who's neither anymore changes nothing.
+      if (kind !== "book" || (!on.me.planner && !db.prepare("SELECT 1 FROM items WHERE id = ? AND booker = ?").get(id, on.me.id))) continue;
+      db.prepare("UPDATE items SET book = ?, book_by = CASE WHEN ? THEN NULL ELSE book_by END, booker = CASE WHEN ? THEN NULL ELSE booker END, cant = NULL WHERE id = ? AND trip_id = ?").run(x.done ? 0 : 1, x.done ? 1 : 0, x.done ? 1 : 0, id, on.trip.id);
     }
     db.prepare("UPDATE people SET todo_project = ?, todo_rev = todo_rev + 1 WHERE id = ?").run(project, on.me.id);
   });

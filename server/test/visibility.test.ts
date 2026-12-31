@@ -117,6 +117,16 @@ describe("what each person is sent", () => {
     expect((await t.robin.call("PATCH", `${t.T}/packing/${v.packing[0].id}`, { packed: true })).status).toBe(404);
     expect((await t.robin.call("DELETE", `${t.T}/packing/${v.packing[0].id}`)).status).toBe(404);
   });
+  it("shows everyone the jobs, and only planners why somebody can't do theirs", async () => {
+    const t = await trip();
+    const [{ id }] = (await t.robin.ok("POST", `${t.T}/jobs`, { title: "Ask about parking", who: t.ids.pat })).jobs;
+    expect((await t.view(t.lee)).jobs).toMatchObject([{ title: "Ask about parking", who: t.ids.pat }]);
+    for (const b of [t.pat, t.lee]) expect("cant" in (await t.view(b)).jobs![0]).toBe(false);
+    expect("seen" in (await t.view(t.lee)).jobs![0]).toBe(false);
+    await t.pat.ok("PATCH", `${t.T}/jobs/${id}`, { who: null, cant: "Back surgery" });
+    expect(JSON.stringify(await t.view(t.robin))).toContain("Back surgery");
+    for (const b of [t.pat, t.lee]) expect(JSON.stringify([await t.view(b), await b.ok("GET", `${t.T}/changes`)])).not.toContain("Back surgery");
+  });
   it("lets anyone check off shopping, but only whoever is bringing something pack it", async () => {
     const t = await trip();
     await t.robin.ok("POST", `${t.T}/packing`, { title: "Bread", buy: true });

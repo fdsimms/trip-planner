@@ -552,6 +552,28 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE items ADD COLUMN lat REAL;
   ALTER TABLE items ADD COLUMN lng REAL;
   `,
+  // What somebody has to do for the others. Anyone can be down to book something too, so whether they've seen it and that they can't is kept there as well.
+  `
+  CREATE TABLE jobs (
+    id TEXT PRIMARY KEY,
+    trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    day TEXT,
+    at TEXT,
+    note TEXT NOT NULL,
+    who TEXT REFERENCES people(id) ON DELETE SET NULL,
+    done INTEGER NOT NULL DEFAULT 0,
+    added_by TEXT REFERENCES people(id) ON DELETE SET NULL,
+    given_by TEXT REFERENCES people(id) ON DELETE SET NULL,
+    given_at TEXT,
+    seen INTEGER NOT NULL DEFAULT 1,
+    left_by TEXT,
+    cant TEXT
+  );
+  CREATE INDEX jobs_trip ON jobs (trip_id);
+  ALTER TABLE items ADD COLUMN booker_seen INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE items ADD COLUMN cant TEXT;
+  `,
 ];
 
 export function openDb(path: string): DB {

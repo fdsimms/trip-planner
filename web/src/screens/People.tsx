@@ -8,7 +8,7 @@ import { nameOf, send, useTrip } from "../ctx.ts";
 import { Btn, Choice, Field, Head, Icon, Remove, Sheet } from "../ui.tsx";
 import { Face, PAINT_NAMES, PAINTS } from "../art.tsx";
 import { RemindSheet } from "../Remind.tsx";
-import { toAnswer, waitingOn } from "../../../shared/remind.ts";
+import { toAnswer, waitingOn, workCount, workLeft } from "../../../shared/remind.ts";
 import { usesApp } from "../../../shared/asked.ts";
 import { USES_APP } from "../../../shared/types.ts";
 import { money } from "../../../shared/parts.ts";
@@ -38,6 +38,7 @@ export function People() {
           const tag = p.planner ? "Planner" : p.app === "no" ? "Doesn't use the app" : p.app === "child" ? "Child" : "";
           const what = <><Face person={p} size={44} /><span className="grow"><span className="named"><b>{p.name}{p.id === me.id ? " (you)" : ""}</b>{tag && <span className="tag">{tag}</span>}</span>{daysText(trip, p) && <span className="soft">{daysText(trip, p)}</span>}</span></>;
           const left = planner && p.id !== me.id ? toAnswer(waitingOn(trip, p, today)) : 0;
+          const jobs = planner && p.id !== me.id && usesApp(p) ? workCount(workLeft(trip, p.id, today)) : 0, jobsText = `${jobs} ${jobs === 1 ? "job" : "jobs"} left`;
           return (
             <li key={p.id} className="someone">
               {planner || p.id === me.id ? <button type="button" className="line" onClick={() => setOpen(p.id)}>{what}<Icon name="next" /></button> : <div className="line">{what}</div>}
@@ -45,7 +46,7 @@ export function People() {
                 : planner && usesApp(p) && !p.joined ? <div className="strip">{p.linkSent
                 ? <><span className="grow">Link sent {sentOn(p.linkSent)}<span className="soft">Hasn't opened the trip</span></span><Btn kind="ghost small" onClick={() => invite(p)}>Send again</Btn></>
                 : <><span>Hasn't opened the trip</span><Btn kind="small" onClick={() => invite(p)}>Send {p.name} the link</Btn></>}</div>
-                : left > 0 && <div className="strip"><span>{left} to answer</span>{usesApp(p) ? <Btn kind="small" onClick={() => setReminding(p)}>Remind {p.name}</Btn> : <a className="btn small" href={`#/t/${trip.id}/answer/${p.id}`}>Answer for {p.name}</a>}</div>}
+                : (left > 0 || jobs > 0) && <div className="strip"><span className="grow">{left > 0 ? `${left} to answer` : jobsText}{left > 0 && jobs > 0 && <span className="soft">{jobsText}</span>}</span>{usesApp(p) ? <Btn kind="small" onClick={() => setReminding(p)}>Remind {p.name}</Btn> : <a className="btn small" href={`#/t/${trip.id}/answer/${p.id}`}>Answer for {p.name}</a>}</div>}
             </li>
           );
         })}</ul>

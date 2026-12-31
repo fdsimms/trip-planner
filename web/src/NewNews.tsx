@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Change, What } from "../../shared/changes.ts";
+import { fellThrough } from "../../shared/jobs.ts";
 import type { TripView } from "../../shared/types.ts";
 import { api } from "./api.ts";
 import { ChangeRow, entriesOf, thingOf } from "./ChangeRow.tsx";
@@ -15,10 +16,14 @@ const SHOWN = 3;
  * 30 December 2026, over one line that opens a page). Opening the thing clears it, and so does "Mark all as seen".
  */
 export function NewNews() {
-  const { trip, act, there } = useTrip();
+  const { trip, me, planner, act, there } = useTrip();
   // It stays open when looking at it has just cleared its row.
   const [open, setOpen] = useState<string | null>(null);
-  const all = entriesOf(trip, trip.changes ?? [], trip.news ?? [], there.day);
+  // What they were just given is in "Your jobs" on this page, which says who from.
+  const given = (c: Change) => (c.what === "job" || (c.what === "booking" && !planner)) && !!c.after && c.after.who === me.id && c.before?.who !== me.id && !("done" in c.after && c.after.done);
+  // A job nobody is doing after somebody said they can't is under "Check these", with their reason.
+  const fell = (c: Change) => planner && c.what === "job" && !!trip.jobs?.some((j) => j.id === c.id && fellThrough(j));
+  const all = entriesOf(trip, (trip.changes ?? []).filter((c) => !given(c) && !fell(c)), trip.news ?? [], there.day);
   const item = trip.items.find((i) => i.id === open);
   return (
     <>

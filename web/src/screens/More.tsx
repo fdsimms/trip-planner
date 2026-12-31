@@ -1,6 +1,7 @@
 import { settled } from "../settled.ts";
 import { useState } from "react";
-import { datesLeft } from "../../../shared/when.ts";
+import { datesLeft, isOver } from "../../../shared/when.ts";
+import { nobodyDoes } from "../../../shared/jobs.ts";
 import { myQuestions } from "../../../shared/asked.ts";
 import { money } from "../../../shared/parts.ts";
 import { datesText, useTrip } from "../ctx.ts";
@@ -14,18 +15,19 @@ import { entriesOf } from "../ChangeRow.tsx";
 const FACES = 7;
 
 export function More() {
-  const { trip, me, planner, there } = useTrip();
+  const { trip, me, planner, today, there } = useTrip();
   const T = `#/t/${trip.id}`;
   const open = myQuestions(trip).length;
   const needed = trip.packing.filter((p) => !p.mine && !p.buy && !p.broughtBy).length;
+  const undone = isOver(trip, today) ? 0 : (trip.jobs ?? []).filter(nobodyDoes).length;
   const settling = settled(trip), mine = settling.owes.filter(settling.mine);
   // Dates being asked about are a reason for the dot on the More tab, so they get a row here that says so.
   const asked = !!trip.startsOn && datesLeft(trip, me).length > 0;
   const fresh = entriesOf(trip, trip.changes ?? [], trip.news ?? [], there.day).length;
-  const rows: { page: string; name: string; note?: string; yours?: boolean }[] = [
+  const rows: { page: string; name: string; note?: string | string[]; yours?: boolean }[] = [
     ...(asked ? [{ page: "dates", name: "Trip dates", note: "Say which dates work for you", yours: true }] : []),
     { page: "questions", name: "Questions", note: open ? `${open} waiting for you` : "", yours: open > 0 },
-    { page: "packing", name: "Lists", note: needed ? `${needed} ${needed === 1 ? "thing" : "things"} nobody is bringing yet` : "To bring, to buy and souvenirs" },
+    { page: "packing", name: "Lists", note: needed || undone ? [needed ? `${needed} ${needed === 1 ? "thing" : "things"} nobody is bringing yet` : "", undone ? `${undone} ${undone === 1 ? "job" : "jobs"} nobody is doing yet` : ""].filter(Boolean) : "To bring, to buy, jobs and souvenirs" },
     { page: "costs", name: "Costs", note: mine.length === 1 ? (mine[0].from === me.id ? `You owe ${money(mine[0].cents, mine[0].currency)}` : `You're owed ${money(mine[0].cents, mine[0].currency)}`) : mine.length ? "Not even yet" : "" },
     { page: "notes", name: "Good to know" },
     { page: "changes", name: "What changed", note: fresh ? `${fresh} new since you last looked` : "" },
