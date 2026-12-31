@@ -28,11 +28,16 @@ export function Btn({ onClick, kind = "", children, ...rest }: Omit<ButtonHTMLAt
   );
 }
 
-export function Field({ label, optional, hint, area, ...rest }: { label: string; optional?: boolean; hint?: ReactNode; area?: boolean } & InputHTMLAttributes<HTMLInputElement>) {
+export function Field({ label, optional, clearable = optional, hint, area, ...rest }: { label: string; optional?: boolean; /** Whether a date or time that's set can be taken out again. */ clearable?: boolean; hint?: ReactNode; area?: boolean } & InputHTMLAttributes<HTMLInputElement>) {
   const id = useId();
+  // A phone's date and time pickers have no way to empty them.
+  const clear = clearable && (rest.type === "date" || rest.type === "time") && !!rest.value;
   return (
     <div className="field">
-      <label htmlFor={id}>{label}{optional && <span className="soft"> (optional)</span>}</label>
+      <div className="labelrow">
+        <label htmlFor={id}>{label}{optional && <span className="soft"> (optional)</span>}</label>
+        {clear && <button type="button" className="clear" aria-label={`Clear ${label}`} onClick={() => rest.onChange?.({ target: { value: "" } } as never)}>Clear</button>}
+      </div>
       {area ? <textarea id={id} rows={3} value={rest.value as string} placeholder={rest.placeholder} maxLength={rest.maxLength} onChange={rest.onChange as never} /> : <input id={id} autoComplete="off" {...rest} />}
       {hint && <p className="hint">{hint}</p>}
     </div>

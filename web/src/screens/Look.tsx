@@ -110,7 +110,8 @@ function Pictures({ stay, part, roomId }: { stay: Stay; part: Part; roomId?: str
     }
     if (part === "cost" || part === "nearby") return null;
     const room = stay.rooms.find((r) => r.id === roomId);
-    return <figure className="frame">{part === "around" ? <AroundArt around={stay.around} scene={trip.scene} /> : part === "room" ? <RoomArt /> : <StairsArt steps={room?.steps == null ? stay.doorSteps : room.steps + (stay.doorSteps ?? 0)} />}<figcaption>A drawing, not the real place</figcaption></figure>;
+    // No caption saying it's a drawing (the owner's choice, 31 December 2026, over "A drawing, not the real place").
+    return <figure className="frame">{part === "around" ? <AroundArt around={stay.around} scene={trip.scene} /> : part === "room" ? <RoomArt /> : <StairsArt steps={room?.steps == null ? stay.doorSteps : room.steps + (stay.doorSteps ?? 0)} />}</figure>;
   }
   const count = (k: PhotoKind) => pics.filter((p) => p.kind === k).length;
   return (
