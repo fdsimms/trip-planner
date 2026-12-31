@@ -89,6 +89,9 @@ without asking the owner:
 - **Nothing somebody typed is thrown away without asking**: a `Sheet` says whether it has something `unsaved`, and a page calls `useUnsaved`. What has no Save button of its
   own to press, like an answer about a house, is sent when they leave (`useLeaving`).
 - **What someone still has to answer is `waitingOn`** (`shared/remind.ts`), for the list, the text and Home.
+- **A person's phone number goes to everyone who's coming** (`shared/calling.ts`; the owner's choice, 31 December 2026, over only planners seeing them all), and is in the app and on paper alone: never in a notification, an
+  email, a calendar, the group's text or an answer to Claude. A planner can put one in for somebody (the owner's choice, the same day, over each person only their own), who alone is told (`phoneBy`), and nobody replaces one that its person gave
+  (`setNumber`). `changes` says that it happened, never the number. Someone who isn't coming sees nobody's, and nobody sees theirs. A place's own number goes wherever the place does. `server/test/calling.test.ts`, `mcp.test.ts`.
 - **A job is one person's, or nobody's** (`shared/jobs.ts`, `server/src/jobs.ts`), and so is a booking (`setBooker`), which anyone but a child can be given (the owner's choice, 31 December 2026, over only planners).
   It's theirs right away and they can say they can't, over being asked first, and they're on Home as a list to check off, over the yellow card (the owner's choices, the same day). Everyone sees who does what, but whether
   they've seen it goes to them and the planners, and why they can't to planners alone, Claude included. Planners give them out, and anyone can take one nobody is doing. What somebody has left is `workLeft`

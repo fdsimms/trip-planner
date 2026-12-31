@@ -46,6 +46,9 @@ Everyone else opens a link: no password, nothing to install, and an email addres
 - **The day before** you travel or change places, Home starts with the first thing to know: when to be at the airport, when your ride comes, or when to check out and what to do before you leave.
   Under it are tomorrow's plan, what you still have to pack, what's still to book and what nobody has said yet. It's there all day before the trip starts, and from 5 PM during it. A planner can
   send everyone tomorrow's plan as a text from their own phone, with door codes and confirmation numbers left out.
+- **Phone numbers.** A hotel, a host or a restaurant can have one, with a Call button on the day and beside anything still to book. It's filled in from the map when the map has it. Who's coming has a Call and a Text button beside
+  everyone who has added a number. Nobody is asked for theirs, a planner can add one for somebody (who is told, and can change it or take it off), and everyone on the trip can see it. People's numbers are never in notifications, emails,
+  calendars or the text to the group, Claude isn't given them, and they're only printed when a box is checked.
 - **Taxis and rideshares.** Anyone can plan a ride to the airport, to where they're staying or anywhere else, say who's in it and when it comes, and open Uber, Lyft or another app from there. A button on Uber's
   opens it with where you're going filled in, and booking still happens in the app. Travel has a page with which apps people use in the countries you're going to, and the group can add local taxis with a number to call.
 - **Warnings about getting around** are for planners, in "Check these" on Home and in the form before it's saved: having to leave for a flight or getting to bed in the middle of the
@@ -182,7 +185,7 @@ Optional. Suggestions for places, when to leave for a flight, and most warnings 
    fly secrets set GEOAPIFY_KEY="..."
    ```
 
-The server does the asking. Geoapify gets what's typed, the names of the trip's stops or towns, and where people are that day to within a kilometer. For driving times it gets the addresses of the places to stay, where things on the plan are, and pairs of spots to within a kilometer. It's never told who's typing or which trip it's for.
+The server does the asking. Once a place is picked, it asks for that place's phone number too, which is one more of the day's searches. Geoapify gets what's typed, the names of the trip's stops or towns, and where people are that day to within a kilometer. For driving times it gets the addresses of the places to stay, where things on the plan are, and pairs of spots to within a kilometer. It's never told who's typing or which trip it's for.
 
 Uber and the other ride apps get nothing until somebody opens one from a ride. Uber is then given where that ride is going, while it's still to be booked, and nothing else. No other app is given anything.
 

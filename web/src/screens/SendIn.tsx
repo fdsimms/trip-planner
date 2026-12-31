@@ -15,6 +15,7 @@ import { addressOnly } from "../../../shared/places.ts";
 import { KeepFiles, worthKeeping } from "../Tickets.tsx";
 import { type FromEmail, ItemForm } from "./Days.tsx";
 import { iconOf } from "../../../shared/activities.ts";
+import { NumberField, useMapNumber } from "../Calling.tsx";
 
 /** Under More: your own address to forward things to, and what's waiting to be added. */
 export function SendIn() {
@@ -89,7 +90,8 @@ function Sent({ sent, add, place }: { sent: SentIn; add: (from: FromEmail) => vo
 function AddStay({ sent, start, onClose }: { sent: SentIn; start: StayDraft; onClose: () => void }) {
   const { trip, take, say, act } = useTrip();
   const [which, setWhich] = useState("");
-  const [f, setF] = useState({ title: start.title, checkIn: start.checkIn ?? "", checkOut: start.checkOut ?? "", total: centsText(start.totalCents), confirmation: start.confirmation, address: start.address, town: start.town, lat: null as number | null, lng: null as number | null });
+  const [f, setF] = useState({ title: start.title, checkIn: start.checkIn ?? "", checkOut: start.checkOut ?? "", total: centsText(start.totalCents), confirmation: start.confirmation, phone: start.phone ?? "", address: start.address, town: start.town, lat: null as number | null, lng: null as number | null });
+  const map = useMapNumber((next) => setF((now) => ({ ...now, phone: next(now.phone) })));
   const [keep, setKeep] = useState(() => worthKeeping(sent.files));
   const [, edited] = useOpened({ f, which, keep });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
@@ -98,7 +100,7 @@ function AddStay({ sent, start, onClose }: { sent: SentIn; start: StayDraft; onC
     if (f.total.trim() && total == null) return say("Type the price as a number, such as 1200.50.", true);
     // Only what was read or typed is sent, so nothing already known about the place is wiped.
     const facts = Object.fromEntries(Object.entries({
-      title: which ? "" : f.title, checkIn: f.checkIn, checkOut: f.checkOut, totalCents: total, currency: total == null ? "" : start.currency, confirmation: f.confirmation, address: f.address,
+      title: which ? "" : f.title, checkIn: f.checkIn, checkOut: f.checkOut, totalCents: total, currency: total == null ? "" : start.currency, confirmation: f.confirmation, phone: f.phone, address: f.address,
       town: f.town, lat: f.lat, lng: f.lng, ...(f.lat == null ? {} : { spot: "exact" }), url: start.url, via: start.via, cancelBy: start.cancelBy, arriveNote: start.arriveNote, doorCode: start.doorCode, booked: start.booked || "",
     }).filter(([, v]) => v !== "" && v != null));
     const body = { ...facts, sent: { id: sent.id, draft: start.id, keep } };
@@ -123,7 +125,8 @@ function AddStay({ sent, start, onClose }: { sent: SentIn; start: StayDraft; onC
       <div className="two"><Field label="First night" optional type="date" value={f.checkIn} onChange={set("checkIn")} /><Field label="Day you leave" optional type="date" value={f.checkOut} onChange={set("checkOut")} /></div>
       <Field label={start.currency ? `Price (${start.currency})` : "Price"} optional inputMode="decimal" value={f.total} onChange={set("total")} placeholder="e.g. 1200" />
       <Field label="Confirmation number" optional value={f.confirmation} onChange={set("confirmation")} placeholder="e.g. AB12CD" />
-      <PlaceField label="Address" optional day={f.checkIn} value={f.address} onType={(e) => setF({ ...f, address: e.target.value, lat: null, lng: null })} onPick={(at) => setF({ ...f, address: addressOnly(at), town: f.town || at.town, lat: at.lat, lng: at.lng })} placeholder="e.g. 5 Main Street, Gull Cove" />
+      <PlaceField label="Address" optional day={f.checkIn} value={f.address} onType={(e) => setF({ ...f, address: e.target.value, lat: null, lng: null })} onPick={(at) => { setF({ ...f, address: addressOnly(at), town: f.town || at.town, lat: at.lat, lng: at.lng }); map.ask(at); }} placeholder="e.g. 5 Main Street, Gull Cove" />
+      <NumberField optional value={f.phone} from={map.from} onChange={set("phone")} />
       <KeepFiles files={sent.files} kept={keep} onChange={setKeep} who="place" />
       <Btn kind="main" onClick={save}>{which ? "Save to this place" : "Add the place"}</Btn>
     </Sheet>

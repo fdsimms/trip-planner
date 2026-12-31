@@ -14,6 +14,7 @@ import { Btn, Field, Icon } from "./ui.tsx";
 import { ItemSheet } from "./screens/Days.tsx";
 import { InDundundun } from "./Todos.tsx";
 import { iconOf } from "../../shared/activities.ts";
+import { CallLink, PlaceNumber } from "./Calling.tsx";
 
 export const bookText = (i: Item, today: string) => (!i.bookBy ? "Still to book" : i.bookBy < today ? `Should have been booked by ${dayText(i.bookBy)}` : i.bookBy === today ? "Book it today" : `Book by ${dayText(i.bookBy)}`);
 
@@ -62,6 +63,8 @@ export function BookIt({ item, onCant }: { item: Item; /** They've pressed "I ca
   const [asking, setAsking] = useState(false);
   const [code, setCode] = useState("");
   const mine = item.booker === trip.me, others = useOthersPlanning().length > 0;
+  // Calling comes first when there's a number, and saying that it's booked after.
+  const calls = !!item.phone && (mine || planner), after = calls && !asking ? "" : "dark";
   useSawJobs(mine && item.bookerSeen === false ? [item.id] : []);
   useUnsaved(!!code.trim());
   return (
@@ -70,9 +73,10 @@ export function BookIt({ item, onCant }: { item: Item; /** They've pressed "I ca
       <NotSeen who={item.booker} seen={item.bookerSeen} />
       {!item.booker && item.cant && <CantLine cant={item.cant} />}
       <InDundundun itemId={item.id} />
+      {calls && <><PlaceNumber phone={item.phone!} /><div className="row"><CallLink phone={item.phone!} name={item.title} kind={asking ? "" : "dark"} />{!mine && !asking && <Btn onClick={() => setAsking(true)}>I booked it</Btn>}</div></>}
       {mine || (planner && asking) ? <><Field label="Confirmation number" optional maxLength={60} value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. AB12CD" />
-        <div className="row"><Btn kind="dark" onClick={() => act("PUT", `/items/${item.id}/booked`, { confirmation: code }, "Marked as booked")}>{mine ? "I booked it" : "Save"}</Btn>
-          {mine && <Btn onClick={() => (others ? onCant() : act("PUT", `/items/${item.id}/booker`, { person: null }, "Saved"))}>I can't book it</Btn>}</div></> : planner && <Btn kind="dark" onClick={() => setAsking(true)}>I booked it</Btn>}
+        <div className="row"><Btn kind={after} onClick={() => act("PUT", `/items/${item.id}/booked`, { confirmation: code }, "Marked as booked")}>{mine ? "I booked it" : "Save"}</Btn>
+          {mine && <Btn onClick={() => (others ? onCant() : act("PUT", `/items/${item.id}/booker`, { person: null }, "Saved"))}>I can't book it</Btn>}</div></> : planner && !calls && <Btn kind="dark" onClick={() => setAsking(true)}>I booked it</Btn>}
     </div>
   );
 }

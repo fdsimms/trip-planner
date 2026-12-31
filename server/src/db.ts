@@ -603,6 +603,13 @@ export const MIGRATIONS: string[] = [
   -- What this server made for itself once and has to keep: the pair of keys that browsers know its notifications by.
   CREATE TABLE own_keys (name TEXT PRIMARY KEY, value TEXT NOT NULL);
   `,
+  // Phone numbers. A place's is in its facts. phone_by and phone_at are the planner who put somebody else's in, and when: null once it's that person's own.
+  `
+  ALTER TABLE people ADD COLUMN phone TEXT NOT NULL DEFAULT '';
+  ALTER TABLE people ADD COLUMN phone_by TEXT REFERENCES people(id) ON DELETE SET NULL;
+  ALTER TABLE people ADD COLUMN phone_at TEXT;
+  ALTER TABLE items ADD COLUMN phone TEXT NOT NULL DEFAULT '';
+  `,
 ];
 
 export function openDb(path: string): DB {

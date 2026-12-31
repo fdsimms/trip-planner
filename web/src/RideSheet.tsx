@@ -16,6 +16,7 @@ import { AddTicket, TicketRows } from "./Tickets.tsx";
 import { Btn, Choice, Field, Icon, Remove, Sheet } from "./ui.tsx";
 import { useOpened } from "./unsaved.ts";
 import { Who, Whos } from "./Who.tsx";
+import { callLink } from "../../shared/calling.ts";
 
 const PHONE = phoneOf(navigator.userAgent, navigator.maxTouchPoints ?? 0);
 /** Picked for one that isn't offered. Nothing real is called this. */
@@ -84,7 +85,7 @@ export function RideForm({ item, start = {}, onBack, onClose }: { item?: Item; s
 /** One the group added: its number to call, or else its site. */
 export function LocalLink({ taxi: t, kind = "", short }: { taxi: LocalTaxi; kind?: string; /** Its name is beside it already. */ short?: boolean }) {
   const name = short ? "" : ` ${t.name}`;
-  if (t.phone) return <a className={`btn ${kind}`} href={`tel:${t.phone.replace(/[^\d+]/g, "")}`} aria-label={`Call ${t.name}`}>Call{name}</a>;
+  if (t.phone) return <a className={`btn ${kind}`} href={callLink(t.phone)} aria-label={`Call ${t.name}`}>Call{name}</a>;
   return t.url ? <a className={`btn ${kind}`} href={t.url} target="_blank" rel="noreferrer" aria-label={`Open ${t.name}`}>Open{name}</a> : null;
 }
 /** Opens the ride's own app, or calls the company. Nothing for a taxi off the street. Where they're going is given only while it's still to be booked. */

@@ -195,6 +195,8 @@ div.line, li.line, .line.wraps { flex-wrap: wrap; } div.line > .grow, li.line > 
 li.line > .grow:has(+ .round:last-child) { min-width: 0; }
 /* A row's two buttons move together, never the last one alone. */
 .acts { display: flex; align-items: center; gap: var(--s3); margin-left: auto; } li.line > .grow:has(+ .acts) { min-width: min(6rem, 60%); }
+/* A name with Call and Text beside it. When there isn't room for both, the buttons go under it, at the right. */
+.per > .open { flex: 1 1 9.5rem; min-width: 0; display: flex; align-items: center; gap: var(--s3); color: inherit; text-align: left; } .per > .acts { gap: 6px; } .per > .acts > .icon { color: var(--soft); }
 /* A time goes under the words before it splits one of them. */
 .line:has(> time) { flex-wrap: wrap; } .line:has(> time) > .grow { min-width: min(6rem, 60%); } .line > time { margin-left: auto; }
 /* A long word still fits beside the back button on a small phone with large text. */

@@ -128,6 +128,14 @@ function personWords(c: One<"person">, trip: Trip): Words {
   return { title: mine ? "You're coming after all" : `${name} is coming after all`, lines: [], did: `put ${mine ? "you" : name} back` };
 }
 
+/** Only ever told to whoever's number it is, when a planner put it in. Theirs isn't news to anyone else. */
+function phoneWords(c: One<"phone">, trip: Trip): Words | null {
+  if (c.who !== trip.me) return null;
+  const by = nameOf(trip, c.by) ?? "Someone";
+  if (!c.after) return { title: `${by} took your phone number off`, lines: [], did: "took it off" };
+  return { title: `${by} ${c.before ? "changed" : "added"} your phone number`, lines: ["Everyone on the trip can see it"], did: c.before ? "changed it" : "added it" };
+}
+
 function ticketWords(c: One<"ticket">, trip: Trip): Words {
   const { before: b, after: a } = c, s = (a ?? b)!;
   const now = trip.tickets?.find((t) => t.id === c.id);
@@ -187,6 +195,7 @@ export function wordsOf(c: Change, trip: Trip, today: string): Words | null {
   switch (c.what) {
     case "item": return itemWords(c, trip);
     case "stay": return stayWords(c, trip);
+    case "phone": return phoneWords(c, trip);
     case "ticket": return ticketWords(c, trip);
     case "job": return jobWords(c, trip);
     case "booking": return bookingWords(c, trip);

@@ -20,6 +20,7 @@ import { leaveTo } from "../nav.ts";
 import { petsWith } from "../../../shared/pets.ts";
 import { PetRules, type PetsTyped } from "../PetRules.tsx";
 import { NOT_A_WEIGHT, typedWeight } from "../WeightField.tsx";
+import { NumberField, useMapNumber } from "../Calling.tsx";
 
 const ASK_HOST = "Hi! Could you tell me roughly where the place is before we book?";
 const KIND = [["house", "House"], ["apartment", "Apartment"], ["cabin", "Cabin"], ["hotel", "Hotel"], ["campsite", "Campsite"], ["unknown", "Don't know"]] as const;
@@ -42,11 +43,12 @@ const AskHost = () => {
 
 function NewHouse() {
   const { trip, take, say } = useTrip();
-  const [f, setF] = useState<Pick<StayFacts, "title" | "kind" | "via" | "town" | "url" | "booked" | "spot" | "address" | "around" | "lat" | "lng">>({ title: "", kind: "unknown", via: "", town: "", url: "", booked: false, spot: "rough", address: "", around: "unknown", lat: null, lng: null });
+  const [f, setF] = useState<Pick<StayFacts, "title" | "kind" | "via" | "town" | "url" | "booked" | "spot" | "address" | "phone" | "around" | "lat" | "lng">>({ title: "", kind: "unknown", via: "", town: "", url: "", booked: false, spot: "rough", address: "", phone: "", around: "unknown", lat: null, lng: null });
+  const map = useMapNumber((next) => setF((now) => ({ ...now, phone: next(now.phone ?? "") })));
   useUnsaved(useOpened(f)[1]);
   const save = async () => {
     try {
-      const r = await api<{ made: string; trip: TripView }>("POST", `/trips/${trip.id}/stays`, { ...f, ...(f.spot === "exact" ? {} : { address: "", lat: null, lng: null }) });
+      const r = await api<{ made: string; trip: TripView }>("POST", `/trips/${trip.id}/stays`, { ...f, ...(f.spot === "exact" ? {} : { address: "", phone: "", lat: null, lng: null }) });
       take(r.trip);
       leaveTo(`#/t/${trip.id}/edit/${r.made}/new`);
     } catch (e) { say((e as Error).message, true); }
@@ -62,7 +64,9 @@ function NewHouse() {
         <Field label="Where it's booked or listed" optional value={f.via} onChange={(e) => setF({ ...f, via: e.target.value })} placeholder="e.g. Airbnb" hint="Leave this empty if the link is for Airbnb, Vrbo or Booking.com." />
         <Choice label="Is it booked?" value={f.booked ? "yes" : "no"} options={[["no", "Thinking about it"], ["yes", "Booked"]]} onChange={(v) => setF({ ...f, booked: v === "yes", spot: v === "yes" ? "exact" : f.spot })} />
         <Choice label="Do you know exactly where it is?" value={f.spot} options={[["rough", "Only the rough area"], ["exact", "Yes, exactly"]]} onChange={(spot) => setF({ ...f, spot })} />
-        {f.spot === "rough" ? <AskHost /> : <PlaceField label="Address" optional value={f.address} onType={(e) => setF({ ...f, address: e.target.value, lat: null, lng: null })} onPick={(at) => setF({ ...f, address: addressOnly(at), lat: at.lat, lng: at.lng, town: f.town || at.town, title: f.title || (at.named ? at.name : "") })} placeholder="e.g. 12 Harbour Road, Gull Cove" />}
+        {f.spot === "rough" ? <AskHost /> : <><PlaceField label="Address" optional value={f.address} onType={(e) => setF({ ...f, address: e.target.value, lat: null, lng: null })} onPick={(at) => { setF({ ...f, address: addressOnly(at), lat: at.lat, lng: at.lng, town: f.town || at.town, title: f.title || (at.named ? at.name : "") }); map.ask(at); }} placeholder="e.g. 12 Harbour Road, Gull Cove" />
+          {/* Only what the map had. Anything else about the place is on the next page. */}
+          {map.from && <NumberField optional value={f.phone ?? ""} from={map.from} onChange={(e) => setF({ ...f, phone: e.target.value })} />}</>}
         <Choice label="What's around it?" value={f.around} options={AROUND} onChange={(around) => setF({ ...f, around })} />
         <Btn kind="main" onClick={save}>Add the place</Btn>
         <p className="soft">Nobody else sees it until you show it to them.</p>
@@ -98,6 +102,7 @@ function Edit({ stay, added }: { stay: Stay; added: boolean }) {
   const [f, setF] = useState(() => ({ ...start(stay), currency: stay.totalCents == null && stay.petFeeCents == null ? likelyCurrency(trip) : stay.currency, who: stay.who.filter((id) => trip.people.some((p) => p.id === id)) }));
   useUnsaved(useOpened(f)[1]);
   const [was] = useOpened(asSaved(f, trip.people));
+  const map = useMapNumber((next) => setF((now) => ({ ...now, phone: next(now.phone ?? "") })));
   const staying = staysIn(f, trip.people), here = trip.people.filter((p) => staying(p.id));
   const back = `/t/${trip.id}/house/${stay.id}`;
   const set = (k: keyof Draft) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
@@ -123,7 +128,8 @@ function Edit({ stay, added }: { stay: Stay; added: boolean }) {
         <Part title="What's around it" open>
           <Choice label="Do you know exactly where it is?" value={f.spot} options={[["rough", "Only the rough area"], ["exact", "Yes, exactly"]]} onChange={(v) => setF({ ...f, spot: v })} />
           {f.spot === "rough" ? <AskHost /> : <>
-            <PlaceField label="Address" optional day={f.checkIn} value={f.address} onType={set("address")} onPick={(at) => setF({ ...f, address: addressOnly(at), spotText: `${at.lat}, ${at.lng}`, town: f.town || at.town })} placeholder="e.g. 12 Harbour Road, Gull Cove" />
+            <PlaceField label="Address" optional day={f.checkIn} value={f.address} onType={set("address")} onPick={(at) => { setF({ ...f, address: addressOnly(at), spotText: `${at.lat}, ${at.lng}`, town: f.town || at.town }); map.ask(at); }} placeholder="e.g. 12 Harbour Road, Gull Cove" />
+            {map.from && f.phone === map.from && <p className="hint">The map has its phone number too, {map.from}. It's under Getting in and out.</p>}
             <Field label="Map location" optional value={f.spotText} onChange={set("spotText")} placeholder="e.g. 47.57, -52.68" hint="In Google Maps, press and hold the building, then copy the numbers it shows. This lets everyone see the street and the view from above." />
             {spot && <div className="row"><a className="btn small" href={streetViewLink(spot.lat, spot.lng)} target="_blank" rel="noreferrer">Try the street</a><a className="btn small" href={fromAboveLink(spot.lat, spot.lng)} target="_blank" rel="noreferrer">Try from above</a></div>}
           </>}
@@ -182,6 +188,7 @@ function Edit({ stay, added }: { stay: Stay; added: boolean }) {
           <div className="two"><Field label="Check in from" optional type="time" value={f.checkInFrom ?? ""} onChange={set("checkInFrom")} /><Field label="Check out by" optional type="time" value={f.checkOutBy ?? ""} onChange={set("checkOutBy")} /></div>
           {text("doorCode", "Door or lockbox code", "e.g. 1234")}
           {text("arriveNote", "What people need to know", "e.g. Arrive after 4 PM. The Wi-Fi is Harbor, password whale.", true)}
+          <NumberField optional value={f.phone ?? ""} from={map.from} onChange={set("phone")} hint="The hotel's, or the host's." />
           {text("leaveNote", "Before you leave", "e.g. Leave the keys on the kitchen table.", true)}
           {text("confirmation", "Confirmation number", "e.g. AB12CD")}
         </Part>

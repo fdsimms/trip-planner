@@ -1,6 +1,6 @@
 import { type DB, newId, tx } from "./db.ts";
 import { HttpError } from "./errors.ts";
-import { type Body, clock, day, link, text, whole, yes } from "./check.ts";
+import { type Body, clock, day, link, number, text, whole, yes } from "./check.ts";
 import { itemsOf, type Me } from "./trips.ts";
 import { mergeList } from "../../shared/edits.ts";
 import { isTaxi } from "../../shared/flights.ts";
@@ -72,10 +72,9 @@ export function saveTaxi(db: DB, on: Me, id: string | null, b: Body): string {
   const old = id ? taxiIn(db, on, id) : undefined, all = taxisOf(db, on.trip.id);
   if (!old && all.length >= MOST_TAXIS) throw new HttpError(400, `A trip can have up to ${MOST_TAXIS} of these.`);
   const v = (k: "name" | "phone" | "url" | "note") => (k in b ? b[k] : old?.[k]);
-  const name = text(v("name"), "The name", 40, true), phone = text(v("phone"), "The phone number", 30), url = link(v("url")), note = text(v("note"), "The note", 200);
+  const name = text(v("name"), "The name", 40, true), phone = number(v("phone")), url = link(v("url")), note = text(v("note"), "The note", 200);
   if (name.toLowerCase() === TAXI.toLowerCase()) throw new HttpError(400, "Say which taxi it is, such as the company's name.");
   if (all.some((t) => t.id !== id && t.name.toLowerCase() === name.toLowerCase())) throw new HttpError(409, `${name} is already on the list.`);
-  if (phone && !/^\+?[\d\s().-]{3,}$/.test(phone)) throw new HttpError(400, "The phone number can only have numbers in it, such as 902-555-0142.");
   if (id) {
     tx(db, () => {
       db.prepare("UPDATE taxis SET name = ?, phone = ?, url = ?, note = ? WHERE id = ?").run(name, phone, url, note, id);

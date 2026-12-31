@@ -3,7 +3,7 @@
 import { type DB, tx } from "./db.ts";
 import { HttpError } from "./errors.ts";
 import type { Body } from "./check.ts";
-import { costsOf, itemsOf, type Me, planning, tripView } from "./trips.ts";
+import { costsOf, itemsOf, type Me, type PersonRow, phoneBy, planning, tripView } from "./trips.ts";
 import { roomsOf, staysOf } from "./stays.ts";
 import { carsOf } from "./travel.ts";
 import { allTickets } from "./tickets.ts";
@@ -17,9 +17,9 @@ import type { TripView } from "../../shared/types.ts";
 function asItIs(db: DB, tripId: string) {
   const trip = db.prepare("SELECT starts_on, ends_on FROM trips WHERE id = ?").get(tripId) as { starts_on: string; ends_on: string } | undefined;
   if (!trip) return null;
-  const all = db.prepare("SELECT id, name, off_at, purse FROM people WHERE trip_id = ? ORDER BY rowid").all(tripId) as { id: string; name: string; off_at: string | null; purse: string | null }[];
+  const all = db.prepare("SELECT id, name, off_at, purse, phone_by, phone_at FROM people WHERE trip_id = ? ORDER BY rowid").all(tripId) as Pick<PersonRow, "id" | "name" | "off_at" | "purse" | "phone_by" | "phone_at">[];
   return statesOf({
-    startsOn: trip.starts_on || null, endsOn: trip.ends_on || null, people: all.filter((p) => !p.off_at), off: all.filter((p) => p.off_at),
+    startsOn: trip.starts_on || null, endsOn: trip.ends_on || null, people: all.filter((p) => !p.off_at).map((p) => ({ ...p, phoneBy: phoneBy(p) })), off: all.filter((p) => p.off_at),
     items: itemsOf(db, tripId), stays: staysOf(db, tripId).map((s) => ({ ...s.facts, id: s.id, rooms: roomsOf(db, s.id) })), cars: carsOf(db, tripId), costs: costsOf(db, tripId), tickets: allTickets(db, tripId), pets: petsOf(db, tripId), jobs: allJobs(db, tripId),
   });
 }
@@ -39,9 +39,9 @@ export function tracked<R>(db: DB, on: Me, at: string, fn: () => R): R {
   });
 }
 
-/** Every change this person may know of since then, oldest first. */
+/** Every change this person may know of since then, oldest first. That somebody's number was put in for them is only for that person. */
 function rowsFor(db: DB, on: Me, since: string): Change[] {
-  const rows = (db.prepare("SELECT what, thing_id, who, before, after, by, at FROM changes WHERE trip_id = ? AND at > ? ORDER BY seq").all(on.trip.id, since) as { what: string; thing_id: string; who: string | null; before: string | null; after: string | null; by: string | null; at: string }[])
+  const rows = (db.prepare("SELECT what, thing_id, who, before, after, by, at FROM changes WHERE trip_id = ? AND at > ? AND (what != 'phone' OR who = ?) ORDER BY seq").all(on.trip.id, since, on.me.id) as { what: string; thing_id: string; who: string | null; before: string | null; after: string | null; by: string | null; at: string }[])
     .map((r) => ({ what: r.what, id: r.thing_id, who: r.who, before: r.before && JSON.parse(r.before), after: r.after && JSON.parse(r.after), by: r.by, at: r.at }) as Change);
   if (on.me.planner || !rows.length) return rows;
   return asGuests(rows, new Set(staysOf(db, on.trip.id).filter((s) => !s.facts.shown).map((s) => s.id)), on.me.id);

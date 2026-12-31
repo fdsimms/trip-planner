@@ -1,6 +1,6 @@
 import { type DB, newId, sha256, tx } from "./db.ts";
 import { HttpError } from "./errors.ts";
-import { type Body, clock, day, link, notPast, oneOf, text, whole, yes } from "./check.ts";
+import { type Body, clock, day, link, notPast, number, oneOf, text, whole, yes } from "./check.ts";
 import { namedOn, partsFor, share, sleepers, staysHere } from "../../shared/rules.ts";
 import { allowedAt, bringers, feePayers, notUnder, petGroups, petsWith } from "../../shared/pets.ts";
 import { cleanWeight, petsOf } from "./pets.ts";
@@ -16,7 +16,7 @@ import { CURRENCIES, KINDS, PARTS, PHOTO_KINDS, type Answer, type Away, type Par
 export const BLANK: StayFacts = {
   title: "", town: "", url: "", kind: "unknown", via: "", address: "", lat: null, lng: null, spot: "rough", around: "unknown", neighbors: "unknown", aroundNote: "",
   doorSteps: null, stairsNote: "", nearby: [], nearbyNote: "", totalCents: null, currency: "CAD", cancelPolicy: "", cancelBy: null, partBy: null, partPercent: null, costNote: "", pets: {}, petFeeCents: null, petLimit: null, petRules: "",
-  doorCode: "", arriveNote: "", checkInFrom: "", checkOutBy: "", leaveNote: "", confirmation: "", checkIn: null, checkOut: null, answerBy: null, booked: false, who: [], shown: false,
+  doorCode: "", arriveNote: "", checkInFrom: "", checkOutBy: "", leaveNote: "", confirmation: "", phone: "", checkIn: null, checkOut: null, answerBy: null, booked: false, who: [], shown: false,
 };
 
 const coord = (v: unknown, max: number) => {
@@ -48,6 +48,7 @@ export function cleanFacts(old: StayFacts, b: Body): StayFacts {
   if (has("checkOutBy")) f.checkOutBy = clock(b.checkOutBy, "The check-out time") ?? "";
   if (has("doorCode")) f.doorCode = text(b.doorCode, "The door code", 40);
   if (has("confirmation")) f.confirmation = text(b.confirmation, "The confirmation number", 60);
+  if (has("phone")) f.phone = number(b.phone);
   if (has("doorSteps")) f.doorSteps = whole(b.doorSteps, "The number of steps", 200);
   if (has("nearby")) {
     if (!Array.isArray(b.nearby) || b.nearby.length > 8) throw new HttpError(400, "List up to 8 things nearby.");

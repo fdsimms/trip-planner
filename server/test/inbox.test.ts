@@ -208,7 +208,9 @@ describe("what's read", () => {
       places: [{ title: "Red cottage", town: null, address: null, link: "https://example.com/1", bookedOn: null, firstNight: "2027-07-10", leaveDay: "2027-07-10", total: -5, currency: "XYZ", confirmation: null, lastFreeCancel: null, arrival: null, doorCode: null, isBooked: true }],
     }, []);
     expect(plan).toMatchObject({ kind: "other", day: null, at: null, until: null, url: "" });
-    expect(stay).toMatchObject({ what: "stay", checkIn: "2027-07-10", checkOut: null, totalCents: null, currency: null });
+    expect(stay).toMatchObject({ what: "stay", checkIn: "2027-07-10", checkOut: null, totalCents: null, currency: null, phone: "" });
+    const numbers = draftsFrom({ plan: [{ ...FLIGHT.plan[0], phone: "+1 902-555-0118" }, { ...FLIGHT.plan[0], phone: "call Sal" }], places: [] }, []);
+    expect(numbers.map((d) => d.phone)).toEqual(["+1 902-555-0118", ""]);
   });
 });
 

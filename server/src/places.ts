@@ -6,6 +6,7 @@ import { type Me } from "./trips.ts";
 import { staysOf } from "./stays.ts";
 import { stopsOf } from "./stops.ts";
 import { stopOn } from "../../shared/stops.ts";
+import { mapNumber } from "../../shared/calling.ts";
 import { canLookFor, type Found, type Spot } from "../../shared/places.ts";
 
 // Suggesting places while someone types where something is. Geoapify answers (the owner's choice, 30 December 2026, over Google, which doesn't allow
@@ -15,8 +16,12 @@ import { canLookFor, type Found, type Spot } from "../../shared/places.ts";
 /** Asks for places. `near` is where to look first. `towns` is for finding where a town is, and nothing smaller. */
 export type FindPlaces = (q: { text: string; near: Spot | null; towns?: boolean }) => Promise<Found[]>;
 
-interface Answer { name?: unknown; city?: unknown; town?: unknown; village?: unknown; lat?: unknown; lon?: unknown; formatted?: unknown; address_line1?: unknown; address_line2?: unknown; result_type?: unknown }
+/** Asks for a place's phone number, by the id it was found with. "" when the map doesn't have it. */
+export type FindNumber = (id: string) => Promise<string>;
+
+interface Answer { place_id?: unknown; name?: unknown; city?: unknown; town?: unknown; village?: unknown; lat?: unknown; lon?: unknown; formatted?: unknown; address_line1?: unknown; address_line2?: unknown; result_type?: unknown }
 const said = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+const isPlaceId = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8,400}$/i.test(v);
 /** Its answer, held to what the app needs. An address has no name of its own, so it's called by its first line. */
 export function foundIn(answer: unknown): Found[] {
   const rows = (answer as { results?: unknown } | null)?.results;
@@ -25,7 +30,7 @@ export function foundIn(answer: unknown): Found[] {
     const whole = said(r.formatted), named = r.result_type === "amenity" || r.result_type === "unknown" ? said(r.name) : "";
     const first = named || said(r.address_line1) || whole.split(",")[0]!.trim(), rest = named || said(r.address_line1) ? said(r.address_line2) : whole.slice(first.length).replace(/^[,\s]+/, "");
     if (!first) return [];
-    return [{ name: first.slice(0, 80), named: !!named, address: rest.slice(0, 200), whole: (whole || [first, rest].filter(Boolean).join(", ")).slice(0, 200), town: (said(r.city) || said(r.town) || said(r.village)).slice(0, 80), lat: r.lat, lng: r.lon }];
+    return [{ name: first.slice(0, 80), named: !!named, address: rest.slice(0, 200), whole: (whole || [first, rest].filter(Boolean).join(", ")).slice(0, 200), town: (said(r.city) || said(r.town) || said(r.village)).slice(0, 80), lat: r.lat, lng: r.lon, ...(named && isPlaceId(r.place_id) ? { id: r.place_id } : {}) }];
   });
 }
 /** Where to look near is sent to within a kilometer, since it can be the house they're in. */
@@ -35,6 +40,16 @@ export const geoapify = (key: string): FindPlaces => async ({ text: q, near, tow
   // The address has the key in it, so it's left out of what's written down.
   if (!res.ok) throw new Error(`Geoapify answered ${res.status}`);
   return foundIn(await res.json());
+};
+/** The number in its answer about one place. */
+export function numberIn(answer: unknown): string {
+  const all = (answer as { features?: { properties?: { contact?: { phone?: unknown } } }[] } | null)?.features;
+  return (Array.isArray(all) ? all : []).map((f) => mapNumber(f?.properties?.contact?.phone)).find(Boolean) ?? "";
+}
+export const geoapifyNumber = (key: string): FindNumber => async (id) => {
+  const res = await fetch(`https://api.geoapify.com/v2/place-details?${new URLSearchParams({ id, features: "details", apiKey: key })}`, { signal: AbortSignal.timeout(5000) });
+  if (!res.ok) throw new Error(`Geoapify answered ${res.status}`);
+  return numberIn(await res.json());
 };
 
 /** How far apart two spots are, near enough for picking which of two towns is meant. */
@@ -90,6 +105,25 @@ export function placeFinder(db: DB, find: FindPlaces) {
       if (e instanceof HttpError) throw e;
       console.error(e);
       throw new HttpError(502, "Couldn't look for places right now. You can still type the address.");
+    }
+  };
+}
+
+/** The number of a place somebody picked. It costs a credit too, so it's asked once. Not having one only means that it's typed, so nothing is said when it can't be asked. */
+export function numberFinder(find: FindNumber) {
+  const lately = new Map<string, string>();
+  return async (b: Body): Promise<string> => {
+    if (!isPlaceId(b.id)) return "";
+    const have = lately.get(b.id);
+    if (have !== undefined) return have;
+    try {
+      const phone = await find(b.id);
+      lately.set(b.id, phone);
+      if (lately.size > LATELY) lately.delete(lately.keys().next().value!);
+      return phone;
+    } catch (e) {
+      console.error(e);
+      return "";
     }
   };
 }

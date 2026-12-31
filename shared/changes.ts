@@ -5,7 +5,7 @@ import type { News } from "./news.ts";
 import { isTaxi } from "./flights.ts";
 import { yourDay } from "./rules.ts";
 import { mayOpen } from "./tickets.ts";
-import type { Cost, Item, ItemKind, Job, Pet, PetKind, Stay, Ticket, TripView } from "./types.ts";
+import type { Cost, Item, ItemKind, Job, Pet, PetKind, PhoneBy, Stay, Ticket, TripView } from "./types.ts";
 
 /** Something on a day of the plan. One that's only an idea, or on a day of the draft, isn't there yet, so it has none of these. */
 export interface ItemWas { title: string; kind: ItemKind; day: string; at: string | null; until: string | null; lastDay: string | null; daysLater: number; place: string; skipped: boolean; in: string[]; out: string[] }
@@ -31,7 +31,10 @@ export type JobWas = Pick<Job, "title" | "who" | "done" | "day" | "at">;
 /** Who's going to book something, and whether it still has to be. */
 export interface BookingWas { title: string; who: string | null; needed: boolean }
 
-interface States { job: JobWas; booking: BookingWas; pet: PetWas; ticket: TicketWas; purse: PurseWas; item: ItemWas; stay: StayWas; room: RoomWas; car: CarWas; ride: RideWas; cost: CostWas; dates: DatesWas; person: PersonWas }
+/** Somebody's phone number, when a planner put it in for them. The number itself isn't written down. */
+export type PhoneWas = PhoneBy;
+
+interface States { phone: PhoneWas; job: JobWas; booking: BookingWas; pet: PetWas; ticket: TicketWas; purse: PurseWas; item: ItemWas; stay: StayWas; room: RoomWas; car: CarWas; ride: RideWas; cost: CostWas; dates: DatesWas; person: PersonWas }
 export type What = keyof States;
 /** `id` is what it's about, and what's said to have been looked at: a room goes by its place, and the dates by "dates". `who` is whose room or ride it is. */
 type One<W extends What> = { what: W; id: string; who: string | null; before: States[W] | null; after: States[W] | null; by: string | null; at: string };
@@ -56,7 +59,7 @@ export const dayMoved = (a: ItemWas, b: ItemWas) => a.day !== b.day || a.lastDay
 const inIt = (s: ItemWas): string => (isTaxi(s.kind) ? [...s.in].sort().join() : "");
 const partsOf = (c: CostWas) => JSON.stringify([...shares(c)].sort());
 
-type Named = { id: string; name: string; purse?: string | null };
+type Named = { id: string; name: string; purse?: string | null; phoneBy?: PhoneBy | null };
 type Whole = Pick<TripView, "startsOn" | "endsOn" | "cars" | "costs"> & { people: Named[]; off?: Named[]; pets?: Pet[]; jobs?: Job[]; tickets?: Ticket[]; items: Omit<Item, "talk">[]; stays: Pick<Stay, "id" | "title" | "booked" | "shown" | "checkIn" | "checkOut" | "rooms">[] };
 type Now = { what: What; id: string; who: string | null; state: State };
 /** Everything on a trip that people are told about when it changes, as it is now. */
@@ -65,6 +68,7 @@ export function statesOf(trip: Whole): Map<string, Now> {
   const put = <W extends What>(what: W, id: string, who: string | null, state: States[W]) => out.set(keyOf({ what, id, who }), { what, id, who, state });
   if (trip.startsOn && trip.endsOn) put("dates", "dates", null, { from: trip.startsOn, to: trip.endsOn });
   for (const p of trip.people) put("person", p.id, null, { name: p.name, coming: true });
+  for (const p of trip.people) if (p.phoneBy) put("phone", p.id, p.id, p.phoneBy);
   for (const p of trip.off ?? []) put("person", p.id, null, { name: p.name, coming: false });
   for (const { id, name, kind, people } of trip.pets ?? []) put("pet", id, null, { name, kind, people });
   for (const i of trip.items) if (i.day) put("item", i.id, null, { title: i.title, kind: i.kind, day: i.day, at: i.at, until: i.until, lastDay: i.lastDay, daysLater: i.daysLater, place: i.place, skipped: i.status === "skipped", in: i.in, out: i.out });
@@ -118,6 +122,7 @@ export function changesBetween(was: Map<string, Now>, now: Map<string, Now>): (N
     }
     // Taking it off the plan says so itself.
     if (one.what === "booking" && !after) continue;
+    if (one.what === "phone" && !comingStill(one.who!)) continue;
     // Nobody is doing it because whoever was isn't coming, or they are after all.
     if (one.what === "booking" || (one.what === "job" && before && after)) {
       const [x, y] = [before, after] as [BookingWas | JobWas | null, BookingWas | JobWas], moved = [x?.who, y.who].filter((p) => p != null);
@@ -151,6 +156,7 @@ export function same(what: What, a: State | null, b: State | null): boolean {
     return x && y ? x.checkIn === y.checkIn && x.checkOut === y.checkOut : !x && !y;
   }
   if (what === "person") return !!(a as PersonWas | null)?.coming === !!(b as PersonWas | null)?.coming;
+  if (what === "phone") return (a as PhoneWas | null)?.at === (b as PhoneWas | null)?.at;
   // Who else is bringing it, or what it's called, isn't news to the others.
   if (what === "pet") return !a === !b;
   // Something new with nobody booking it is only news as something new.
@@ -186,7 +192,7 @@ export function same(what: What, a: State | null, b: State | null): boolean {
 }
 
 // When one press changed several things, the reason comes before what followed from it: the new dates, then who left, then their car and the costs.
-const ORDER: What[] = ["dates", "person", "pet", "stay", "item", "booking", "job", "ticket", "room", "car", "ride", "purse", "cost"];
+const ORDER: What[] = ["dates", "person", "phone", "pet", "stay", "item", "booking", "job", "ticket", "room", "car", "ride", "purse", "cost"];
 /** Newest first. */
 export const newestFirst = (a: Change, b: Change): number => b.at.localeCompare(a.at) || ORDER.indexOf(a.what) - ORDER.indexOf(b.what);
 /** Somebody new. It isn't a change to anyone's plans, and is only written down so that adding someone by mistake and taking them off again comes to nothing. */
@@ -237,7 +243,7 @@ export function affects(c: Change, me: string, trip: ChangeTrip): boolean {
     case "ticket": return [c.before, c.after].some((s) => s && (!s.personId || s.personId === me));
     // Their own. That somebody else is doing one is on the list, for whoever wants to know.
     case "job": case "booking": return [c.before, c.after].some((s) => s?.who === me);
-    case "room": return c.who === me;
+    case "room": case "phone": return c.who === me;
     case "ride": return c.who === me || c.before?.driver === me || c.after?.driver === me;
     case "car": return [c.before, c.after].some((s) => s && (s.driver === me || s.riders.includes(me)));
     case "cost": return [c.before, c.after].some((s) => s && (s.paidBy === me || s.split.includes(me)));
