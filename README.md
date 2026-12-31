@@ -242,7 +242,7 @@ cd phone
 npx eas-cli@latest login     # an Expo account, which keeps the signing certificates and the build number
 ```
 
-Each time, still in `phone/`:
+Before each one, look at the last run of the [iPhone app check](https://github.com/fdsimms/trip-planner/actions/workflows/ios.yml), because a change can be merged before it has finished. Then, still in `phone/`:
 
 ```bash
 npm run build:ios            # writes ~/Builds/<date>_<time>_wanderment.ipa, and prints the next command
