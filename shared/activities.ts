@@ -24,8 +24,11 @@ export const WORDS: Record<Exclude<Activity, "star">, string> = {
 };
 const OF = new Map(Object.entries(WORDS).flatMap(([a, words]) => words.split(" ").map((w) => [w, a as Activity] as const)));
 
-/** The last word that says something wins, because that's the one a name is about: a lighthouse walk is a walk. */
-const named = (title: string): Activity => title.toLowerCase().split(/[^\p{L}]+/u).map((w) => OF.get(w) ?? OF.get(w.replace(/s$/, ""))).findLast((a) => !!a) ?? "star";
+/** What comes after one of these is where it is, or who with. */
+const THEN = /\b(?:to|at|in|on|by|near|of|with|from|for|into|up|over|around|along|through|before|after)\b/;
+const said = (words: string) => words.split(/[^\p{L}]+/u).map((w) => OF.get(w) ?? OF.get(w.replace(/s$/, ""))).findLast((a) => !!a);
+/** The first part of the name that says something, and the last word in it that does: a hike to the falls is a hike, and so is a lighthouse walk. */
+const named = (title: string): Activity => title.toLowerCase().split(THEN).map(said).find((a) => !!a) ?? "star";
 
 /**
  * The owner's choice, 30 December 2026: it follows the name until somebody picks another, over always having to pick one. So what was on a trip

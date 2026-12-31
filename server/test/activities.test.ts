@@ -10,9 +10,17 @@ describe("an activity's icon", () => {
     expect(of("Lighthouse walk")).toBe("hike");
     expect(of("Whale boat")).toBe("sail");
     expect(of("Puffin boat tour")).toBe("sail");
-    expect(of("Walk to the lighthouse")).toBe("sights");
     expect(of("HOCKEY GAME!")).toBe("game");
     expect(of("Grandma's 80th birthday")).toBe("party");
+  });
+  it("goes by what it is before where it is", () => {
+    expect(of("Hike to the falls")).toBe("hike");
+    expect(of("Birthday party at the beach")).toBe("party");
+    expect(of("Museum of surfing")).toBe("sights");
+    expect(of("Picnic at the beach")).toBe("rest");
+    expect(of("At the hockey game")).toBe("game");
+    // Not the "to" or the "in" inside a word.
+    expect(of("Mountain tour")).toBe("hike");
   });
   it("finds a word with an s on the end, and never part of a word", () => {
     expect(of("Museums")).toBe("sights");
