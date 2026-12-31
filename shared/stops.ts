@@ -9,3 +9,9 @@ export function headingFor(stops: Stop[] | undefined, days: string[], i: number)
   if (!before) return null;
   return stops!.some((s) => s.firstDay > days[i]!) ? "between" : "after";
 }
+
+/** A tap on the trip's days while picking a stop's: the first day, then the last, which is the same day tapped twice. A span can't run over another stop's days. */
+export function pickDays(from: string, to: string, day: string, others: Stop[]): { firstDay: string; lastDay: string } {
+  const last = !!from && !to && day >= from && !others.some((s) => s.firstDay <= day && from <= s.lastDay);
+  return last ? { firstDay: from, lastDay: day } : { firstDay: day, lastDay: "" };
+}

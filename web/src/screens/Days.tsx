@@ -29,6 +29,7 @@ import { ownWay } from "../../../shared/travel.ts";
 import { FirmOnly, StatusTag, isFirm } from "../Status.tsx";
 import { Comments } from "../Comments.tsx";
 import { AddCalendar } from "../AddCalendar.tsx";
+import { ItemDays } from "../ItemDays.tsx";
 import { Btn, Choice, Field, Head, Icon, Remove, Sheet } from "../ui.tsx";
 import { changed } from "../../../shared/edits.ts";
 import { useOpened } from "../unsaved.ts";
@@ -318,8 +319,7 @@ export function ItemForm({ item, day, draft, kind: first = "do", leg: asked, fro
       )}
       {idea && <Choice value={f.kind} options={[["do", "Something to do"], ["eat", "Somewhere to eat"]]} onChange={(kind) => setF({ ...f, kind })} />}
       {(!leg || named) && <Field label="Name" value={f.title} onChange={(e) => { setNamed(true); paste("title")(e); }} placeholder={{ do: "e.g. Boat tour of the fjord", eat: "e.g. Fish and chips by the harbor", drive: "e.g. Drive up the coast", flight: "e.g. Fly to Gull Cove, AC 123", train: "e.g. Night train to the coast", bus: "e.g. Bus to the old town", boat: "e.g. Ferry to the island", car: "e.g. Pick up the car", other: "e.g. Laundry" }[f.kind]} />}
-      {planner && trip.startsOn && trip.endsOn && <Field label="Day" type="date" optional min={trip.startsOn} max={trip.endsOn} value={f.day} onChange={set("day")} hint={idea ? "Without a day it stays an idea." : undefined} />}
-      {planner && f.day && !isTravel(f.kind) && trip.endsOn && (f.day < trip.endsOn || f.lastDay) && <Field label="Last day" type="date" optional min={addDays(f.day, 1)} max={trip.endsOn} value={f.lastDay} onChange={set("lastDay")} hint="For something that runs more than one day." />}
+      {planner && trip.startsOn && trip.endsOn && <ItemDays first={trip.startsOn} last={trip.endsOn} day={f.day} lastDay={f.lastDay} runs={!isTravel(f.kind)} onChange={(day, lastDay) => setF({ ...f, day, lastDay })} />}
       {drafting && <label className="field"><span className="label">Day (optional)</span><select value={f.draft} onChange={set("draft")}><option value="">No day, keep it as an idea</option>{Array.from({ length: trip.draftDays }, (_, i) => <option key={i} value={i + 1}>Day {i + 1}</option>)}</select></label>}
       {travelling && <>
         {(!leg?.from || f.from !== leg.from || !leg.to || f.to !== leg.to) && <div className="two">
