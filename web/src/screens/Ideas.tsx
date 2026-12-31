@@ -6,6 +6,7 @@ import { DaysSwitch } from "../DaysSwitch.tsx";
 import { Booker, bookText } from "../Booking.tsx";
 import { isIdea } from "../../../shared/rules.ts";
 import { Coming, ItemForm, ItemSheet } from "./Days.tsx";
+import { iconOf } from "../../../shared/activities.ts";
 
 /** What people would like to do. The ones most people are in for come first. */
 export function Ideas() {
@@ -22,7 +23,7 @@ export function Ideas() {
       <ul className="cards">
         {ideas.map((i) => (
           <li key={i.id} className="card stack tight">
-            <button type="button" className="line" onClick={() => setOpen(i.id)}><span className={`dot ${i.kind}`}><Icon name={i.kind} size={20} /></span><span className="grow"><b>{i.title}</b>{i.place && <span className="soft">{i.place}</span>}<span className="soft"><Who id={i.addedBy} />'s idea</span></span><Icon name="next" /></button>
+            <button type="button" className="line" onClick={() => setOpen(i.id)}><span className={`dot ${i.kind}`}><Icon name={iconOf(i)} size={20} /></span><span className="grow"><b>{i.title}</b>{i.place && <span className="soft">{i.place}</span>}<span className="soft"><Who id={i.addedBy} />'s idea</span></span><Icon name="next" /></button>
             {(i.book || i.booker) && <div>
               {i.book && <p><span className="tag no">{bookText(i, today)}</span></p>}
               {i.booker && <p className="soft"><Booker item={i} /></p>}

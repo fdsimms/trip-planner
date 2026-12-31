@@ -40,7 +40,8 @@ import { isPdf, ticketsOn } from "../../shared/tickets.ts";
 import type { Found } from "../../shared/places.ts";
 import { keepFiles } from "./tickets.ts";
 import { ANSWERS, isIdea, leftOut, openNights, planProblems, share, sleepers, stayProblems, hasPlan, needsBooking } from "../../shared/rules.ts";
-import { CURRENCIES, HOWS, WAYS, ITEM_KINDS, STATUSES, PARTS, PHOTO_KINDS, SCENES, type Item, type Person, type Stay, type TripView, USES_APP } from "../../shared/types.ts";
+import { activityOf } from "../../shared/activities.ts";
+import { CURRENCIES, HOWS, WAYS, ACTIVITIES, ITEM_KINDS, STATUSES, PARTS, PHOTO_KINDS, SCENES, type Item, type Person, type Stay, type TripView, USES_APP } from "../../shared/types.ts";
 import type { Comment } from "../../shared/types.ts";
 
 /**
@@ -171,7 +172,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
   const ticketNames = (t: TripView, on: { itemId: string } | { stayId: string }) => ticketsOn(t, on).map((x) => `${x.title} (for ${x.personId ? names(t)(x.personId) : "everyone"})`);
   const planItem = (t: TripView, i: Item) => {
     const n = names(t);
-    return trim({ id: i.id, kind: i.kind, title: i.title, day: i.day, lastDay: i.lastDay, draftDay: i.draftDay, at: i.at, until: i.until, from: i.from, to: i.to, airline: i.airline, flightNumber: i.flightNumber, landsDaysLater: i.daysLater || null, place: i.place, note: i.note, url: i.url, confirmation: i.confirmation, driveMinutes: i.driveMinutes, status: i.status === "firm" ? null : i.status, stillToBook: needsBooking(i) || null, bookBy: i.bookBy, bookingIt: i.booker && n(i.booker), saidTheyreIn: i.in.map(n), saidNotForThem: i.out.map(n), tickets: ticketNames(t, { itemId: i.id }), comments: i.talk.comments?.map((c) => said(t, c)) });
+    return trim({ id: i.id, kind: i.kind, icon: i.kind === "do" ? activityOf(i) : null, title: i.title, day: i.day, lastDay: i.lastDay, draftDay: i.draftDay, at: i.at, until: i.until, from: i.from, to: i.to, airline: i.airline, flightNumber: i.flightNumber, landsDaysLater: i.daysLater || null, place: i.place, note: i.note, url: i.url, confirmation: i.confirmation, driveMinutes: i.driveMinutes, status: i.status === "firm" ? null : i.status, stillToBook: needsBooking(i) || null, bookBy: i.bookBy, bookingIt: i.booker && n(i.booker), saidTheyreIn: i.in.map(n), saidNotForThem: i.out.map(n), tickets: ticketNames(t, { itemId: i.id }), comments: i.talk.comments?.map((c) => said(t, c)) });
   };
   /** What nobody knows about a house yet, in the app's own words. */
   const unknowns = (t: TripView, s: Stay) => PARTS.flatMap((p) => partText(p, s, s.rooms.find((r) => r.people.includes(t.me)) ?? null, null, share(s, t.people, t.me)).flags).filter((f) => f.kind === "unknown").map((f) => f.title);
@@ -406,6 +407,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     item_id: z.string().optional().describe("Leave out to add something new"),
     status: z.enum(STATUSES).optional().describe('How firm something on a day is, the same for everyone. Only planners can say. The default is "firm". "skipped" stays on the plan but isn\'t counted or booked. Not for ideas. For one person not going, use set_coming'),
     kind: z.enum(ITEM_KINDS).optional().describe('"car" is picking one up or returning it. The default is "do"'),
+    icon: z.enum(ACTIVITIES).nullable().optional().describe('Only for "do": the picture beside it. Leave it out and it follows the title ("Lighthouse walk" is a hike), so send one only when that\'s wrong. null follows the title again'),
     title: z.string().optional().describe('e.g. "Fly to Halifax"'),
     day: DAY.nullable().optional().describe("YYYY-MM-DD, within the trip. null makes it an idea again"),
     last_day: DAY.nullable().optional().describe("For something that runs more than one day, such as a three-day trek: the last of them. Not for flights, trains, buses or boats"),
@@ -429,7 +431,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
   const saveOne = (o: T.Me, a: z.infer<typeof PLAN_ITEM>) => {
     const b: Body = {};
     const set = (k: string, v: unknown) => { if (v !== undefined) b[k] = v; };
-    set("kind", a.kind); set("status", a.status); set("title", a.title); set("day", a.day); set("at", a.at); set("until", a.until); set("place", a.place); set("note", a.note); set("url", a.url);
+    set("kind", a.kind); set("activity", a.icon); set("status", a.status); set("title", a.title); set("day", a.day); set("at", a.at); set("until", a.until); set("place", a.place); set("note", a.note); set("url", a.url);
     set("confirmation", a.confirmation); set("driveMinutes", a.drive_minutes); set("book", a.still_to_book); set("bookBy", a.book_by); set("draftDay", a.draft_day);
     set("from", a.from); set("to", a.to); set("airline", a.airline); set("flightNumber", a.flight_number); set("daysLater", a.lands_days_later); set("lastDay", a.last_day);
     if (a.day === null && a.draft_day === undefined) b.draftDay = null;

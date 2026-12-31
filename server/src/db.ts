@@ -487,6 +487,8 @@ export const MIGRATIONS: string[] = [
     at INTEGER NOT NULL
   );
   `,
+  // The icon somebody picked for an activity. Without one it follows the name (shared/activities.ts).
+  `ALTER TABLE items ADD COLUMN activity TEXT;`,
 ];
 
 export function openDb(path: string): DB {

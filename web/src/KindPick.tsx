@@ -19,7 +19,7 @@ export function KindPick({ value, onChange, children }: { value: ItemKind; onCha
   const travel = WAYS.some(([k]) => k === value);
   return (
     <>
-      <Tiles label="What kind?" value={travel ? "travel" : value} options={[["do", "do", "Activity"], ["eat", "eat", "Meal"], ["travel", "travel", "Travel"], ["other", "other", "Other"]]}
+      <Tiles label="What kind?" value={travel ? "travel" : value} options={[["do", "star", "Activity"], ["eat", "eat", "Meal"], ["travel", "travel", "Travel"], ["other", "other", "Other"]]}
         onChange={(k) => { if (k !== "travel") onChange(k as ItemKind); else if (!travel) onChange("flight"); }} />
       {travel && <>{children}<Tiles label="How?" value={value} options={WAYS.map(([k, text]) => [k, k, text])} onChange={onChange} /></>}
     </>

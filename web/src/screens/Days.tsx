@@ -22,6 +22,8 @@ import { BookIt, Booker, bookText } from "../Booking.tsx";
 import { Dates } from "./Dates.tsx";
 import { DaysSwitch } from "../DaysSwitch.tsx";
 import { KindPick } from "../KindPick.tsx";
+import { ActivityPick } from "../ActivityPick.tsx";
+import { iconOf } from "../../../shared/activities.ts";
 import { LegPick } from "../LegPick.tsx";
 import { isFor, legName, moves, stopLegs, type Leg } from "../../../shared/legs.ts";
 import { timeline } from "../../../shared/timeline.ts";
@@ -125,20 +127,20 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now,
           const state = e.next ? "next" : e.done ? "gone" : "";
           if (e.kind === "item") { const i = e.item, aboard = aboardDuring(items, me, trip.people, i); return (
           <li key={i.id} className={state}><button type="button" className={`line ${i.status}`} onClick={() => setOpen(i.id)}>
-            <span className={`dot ${i.kind}`}><Icon name={i.kind} size={20} /></span>
+            <span className={`dot ${i.kind}`}><Icon name={iconOf(i)} size={20} /></span>
             <span className="grow"><b>{i.title}</b><FlightLines item={i} />{i.lastDay && <span className="soft">{spanText(i, day)}</span>}{i.place && <span className="soft">{i.place}</span>}{onNow && wasText(trip.changes, i.id) && <span className="tag no">{wasText(trip.changes, i.id)}</span>}<StatusTag item={i} />{aboard && <span className="tag no">{duringText(aboard.kind)}</span>}{e.next && <span className="tag next">Next</span>}{needsBooking(i) && <span className="tag no">{bookText(i, today)}</span>}{needsBooking(i) && i.booker && <span className="soft"><Booker item={i} /></span>}</span>
             {i.at && <time>{timeText(i.at)}</time>}
           </button>{now && !e.done && <OpenTicket itemId={i.id} />}</li>
           ); }
           if (e.kind === "more") { const i = e.item; return (
           <li key={`more-${i.id}`}><button type="button" className={`line ${i.status}`} onClick={() => setOpen(i.id)}>
-            <span className={`dot ${i.kind}`}><Icon name={i.kind} size={20} /></span>
+            <span className={`dot ${i.kind}`}><Icon name={iconOf(i)} size={20} /></span>
             <span className="grow"><b>{i.title}</b><span className="soft">{spanText(i, day)}</span><StatusTag item={i} /></span>
           </button>{now && <OpenTicket itemId={i.id} />}</li>
           ); }
           if (e.kind === "land") { const i = e.item; return (
           <li key={`land-${i.id}`} className={state}><button type="button" className={`line ${i.status}`} onClick={() => setOpen(i.id)}>
-            <span className={`dot ${i.kind}`}><Icon name={i.kind} size={20} /></span>
+            <span className={`dot ${i.kind}`}><Icon name={iconOf(i)} size={20} /></span>
             <span className="grow"><b>{i.to ? `${arrivesWord(i.kind)} in ${i.to}` : arrivesWord(i.kind)}</b><span className="soft">{i.title}</span><StatusTag item={i} />{e.next && <span className="tag next">Next</span>}</span>
             {i.until && <time>{timeText(i.until)}</time>}
           </button>{now && !e.done && !rows.some((r) => r.kind === "item" && r.item === i && !r.done) && <OpenTicket itemId={i.id} />}</li>
@@ -256,7 +258,7 @@ export function ItemForm({ item, day, draft, kind: first = "do", leg: asked, fro
   const [legKey, setLegKey] = useState(() => asked?.key ?? (from || (item && !item.day) ? "" : (legs.find((l) => isFor(l, { kind: was && moves(was.kind) ? was.kind : "drive", day: day ?? "", from: was?.from ?? "", to: was?.to ?? "", at: was?.at ?? null, until: was?.until ?? null, daysLater: item?.daysLater ?? 0 }))?.key ?? "")));
   // A new one for a leg starts between its places.
   const [starts] = useState(() => (item || from ? undefined : legs.find((l) => l.key === legKey)));
-  const [typed, setF] = useState({ status: item?.status ?? ("firm" as Status), kind: was?.kind ?? first, title: was?.title ?? "", day: day ?? "", draft: draft ? String(draft) : "", at: was?.at ?? "", until: was?.until ?? "", place: was?.place ?? "", note: was?.note ?? "", url: was?.url ?? "", confirmation: was?.confirmation ?? "", book: item?.book ?? false, bookBy: item?.bookBy ?? "", drive: item?.driveMinutes == null ? "" : String(item.driveMinutes), from: was?.from ?? starts?.from ?? "", to: was?.to ?? starts?.to ?? "", airline: was?.airline ?? "", flightNumber: was?.flightNumber ?? "", lastDay: was?.lastDay ?? "" });
+  const [typed, setF] = useState({ status: item?.status ?? ("firm" as Status), kind: was?.kind ?? first, activity: item?.activity ?? null, title: was?.title ?? "", day: day ?? "", draft: draft ? String(draft) : "", at: was?.at ?? "", until: was?.until ?? "", place: was?.place ?? "", note: was?.note ?? "", url: was?.url ?? "", confirmation: was?.confirmation ?? "", book: item?.book ?? false, bookBy: item?.bookBy ?? "", drive: item?.driveMinutes == null ? "" : String(item.driveMinutes), from: was?.from ?? starts?.from ?? "", to: was?.to ?? starts?.to ?? "", airline: was?.airline ?? "", flightNumber: was?.flightNumber ?? "", lastDay: was?.lastDay ?? "" });
   const leg = planner && moves(typed.kind) && (typed.day || !item) ? legs.find((l) => l.key === legKey) : undefined;
   // Its name follows the leg until someone types one.
   const auto = leg ? legName(typed.kind, typed.from || leg.from, typed.to || leg.to) : "";
@@ -297,6 +299,7 @@ export function ItemForm({ item, day, draft, kind: first = "do", leg: asked, fro
   const body = {
     ...shared, status: idea ? "firm" : f.status, book: f.book && f.kind !== "drive", driveMinutes: drive ? Number(drive) : null,
     lastDay: f.day && !isTravel(f.kind) ? lastDay || null : null,
+    activity: f.kind === "do" ? f.activity : null,
     // Something that isn't a flight has none of these.
     ...(isTravel(f.kind) ? { from: leaving, to, airline, flightNumber, daysLater } : {}),
     ...(trip.startsOn ? {} : { draftDay: draftDay ? Number(draftDay) : null }),
@@ -319,6 +322,7 @@ export function ItemForm({ item, day, draft, kind: first = "do", leg: asked, fro
       )}
       {idea && <Choice value={f.kind} options={[["do", "Something to do"], ["eat", "Somewhere to eat"]]} onChange={(kind) => setF({ ...f, kind })} />}
       {(!leg || named) && <Field label="Name" value={f.title} onChange={(e) => { setNamed(true); paste("title")(e); }} placeholder={{ do: "e.g. Boat tour of the fjord", eat: "e.g. Fish and chips by the harbor", drive: "e.g. Drive up the coast", flight: "e.g. Fly to Gull Cove, AC 123", train: "e.g. Night train to the coast", bus: "e.g. Bus to the old town", boat: "e.g. Ferry to the island", car: "e.g. Pick up the car", other: "e.g. Laundry" }[f.kind]} />}
+      {f.kind === "do" && <ActivityPick title={f.title} value={f.activity} onChange={(activity) => setF({ ...f, activity })} />}
       {planner && trip.startsOn && trip.endsOn && <ItemDays first={trip.startsOn} last={trip.endsOn} day={f.day} lastDay={f.lastDay} runs={!isTravel(f.kind)} onChange={(day, lastDay) => setF({ ...f, day, lastDay })} />}
       {drafting && <label className="field"><span className="label">Day (optional)</span><select value={f.draft} onChange={set("draft")}><option value="">No day, keep it as an idea</option>{Array.from({ length: trip.draftDays }, (_, i) => <option key={i} value={i + 1}>Day {i + 1}</option>)}</select></label>}
       {travelling && <>

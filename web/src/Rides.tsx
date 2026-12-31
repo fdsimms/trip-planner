@@ -11,6 +11,7 @@ import { Booker, bookText } from "./Booking.tsx";
 import { driveText, timeText, useTrip } from "./ctx.ts";
 import { FlightLines, RouteLines, TripTimes, hasTimes } from "./Flight.tsx";
 import { Btn, Icon } from "./ui.tsx";
+import { iconOf } from "../../shared/activities.ts";
 
 /** Who's in or on something, with you first. */
 export function Riders({ people }: { people: Person[] }) {
@@ -45,7 +46,7 @@ export function RideRow({ ride: r, day, under, way, onOpen, onSay }: { ride: Rid
         <Riders people={r.people} />
       </>
     );
-    const icon = <span className={`dot ${i.kind}`}><Icon name={i.kind} size={20} /></span>;
+    const icon = <span className={`dot ${i.kind}`}><Icon name={iconOf(i)} size={20} /></span>;
     const end = stillToBook(i, there.day) ? <span className="tag no">To book</span> : <Icon name="next" />;
     return (
       <li>{boxed ? (

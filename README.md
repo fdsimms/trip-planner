@@ -40,7 +40,8 @@ Everyone else opens a link: no password, nothing to install, and an email addres
   its name. Anything can still be typed, or a map link pasted. This needs a key (see "Finding places by name").
 - **Comments** go on a place to stay, and on anything on the plan or in Ideas. Whoever is staying somewhere sees what was said about it once they've
   answered all five parts. Home lists the ones you haven't seen.
-- **Printing** (on Days, its draft included, and on Lists, in a browser) puts your own plan on paper, in full or as a short list of times and names, and a packing and shopping
+- **Icons** say what everything on the plan is. An activity's follows its name ("Lighthouse walk" is a hike) until somebody picks another with Change.
+- **Printing** (on Days, its draft included, and on Lists, in a browser) puts your own plan on paper, in full or as a short list of times and names, with an icon beside each thing, and a packing and shopping
   list with boxes to check. Arrival notes and confirmation numbers are left off unless you tick them.
   It can be anyone's plan, in larger text, with who to call at the top.
 - **Travel** is its own tab, in the order it happens: getting there, each move between stops, going home, then the cars and drives. Each flight, train, bus, boat and car (with company, number, from, to and the day it arrives) is there once, with who's on it and who hasn't said. You say your own, and a planner can say anyone's. Until someone says, a flight, train, bus or boat on the plan that arrives on their first day, or leaves on their last, fills it in. Cars and arrivals are on the printed plan, and your own are in your calendar file.

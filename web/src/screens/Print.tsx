@@ -7,8 +7,9 @@ import { aboardDuring, nowhereToSleep, stayOn, thereOn, yourDay, landingsOn, con
 import { arrivesWord, duringText, endsAfter, isTravel } from "../../../shared/flights.ts";
 import { FlightLines } from "../Flight.tsx";
 import { datesText, driveText, names, nameOf, timeText, useTrip } from "../ctx.ts";
-import { Btn, Choice, Field, Head, Nothing } from "../ui.tsx";
-import { STATUS_NAMES } from "../../../shared/types.ts";
+import { Btn, Choice, Field, Head, Icon, type IconName, Nothing } from "../ui.tsx";
+import { iconOf } from "../../../shared/activities.ts";
+import { STATUS_NAMES, type How } from "../../../shared/types.ts";
 import { drivingText, HOW_NAMES, legs, ownWay, stillIn } from "../../../shared/travel.ts";
 import { isFirm } from "../Status.tsx";
 import { bookerText } from "../Booking.tsx";
@@ -50,10 +51,15 @@ export function Print({ what }: { what?: string }) {
   );
 }
 
+/** A line that isn't about one thing on the plan, under the names of what is. */
+const Said = ({ children }: { children: ReactNode }) => <li><span className="clock" /><span className="pic" /><div>{children}</div></li>;
+const HOW_ICONS: Record<How, IconName> = { fly: "flight", drive: "drive", ride: "drive", train: "train", bus: "bus", ferry: "boat", other: "travel" };
+
 const Title = ({ title, sub }: { title: string; sub: ReactNode }) => <header><h1>{title}</h1><p className="soft">{sub}</p></header>;
 
-const Row = ({ time, name, children }: { time?: string; name: string; children?: ReactNode }) => (
-  <li><span className="clock">{time}</span><div><b>{name}</b>{children}</div></li>
+/** The owner's choice, 30 December 2026: plain outlines, which look the same on a black and white printer, over the app's colored circles. */
+const Row = ({ time, icon, name, children }: { time?: string; icon: IconName; name: string; children?: ReactNode }) => (
+  <li><span className="clock">{time}</span><span className="pic"><Icon name={icon} /></span><div><b>{name}</b>{children}</div></li>
 );
 
 /**
@@ -73,7 +79,7 @@ function Part({ over, title, lead, short, rows }: { over?: ReactNode; title: str
 
 function theirWay(trip: TripView, who: Person, way: Travel["way"], day: string) {
   const w = ownWay(trip, who, way, day);
-  return w && { at: w.at, row: <Row key={way} time={w.at ? timeText(w.at) : ""} name={w.title}><span className="block">{w.how}</span>{w.note && <span className="block">{w.note}</span>}</Row> };
+  return w && { at: w.at, row: <Row key={way} time={w.at ? timeText(w.at) : ""} icon="travel" name={w.title}><span className="block">{w.how}</span>{w.note && <span className="block">{w.note}</span>}</Row> };
 }
 
 function Plan({ who, short, codes, call }: { who: Person; short: boolean; codes: boolean; call: string }) {
@@ -82,7 +88,7 @@ function Plan({ who, short, codes, call }: { who: Person; short: boolean; codes:
   const trip = who === reader ? all : { ...all, stays: all.stays.filter((s) => s.shown) }, me = who;
   const aboard = (i: Item) => aboardDuring(trip.items, me, trip.people, i);
   const row = (i: Item) => (
-    <Row key={i.id} time={i.at ? timeText(i.at) : ""} name={i.title}>
+    <Row key={i.id} time={i.at ? timeText(i.at) : ""} icon={iconOf(i)} name={i.title}>
       {!isFirm(i) && <span className="block">{STATUS_NAMES[i.status]}</span>}
       {aboard(i) && <span className="block">{duringText(aboard(i)!.kind)}</span>}
       {stillToBook(i, there.day) && <span className="block">Still to book</span>}
@@ -126,11 +132,11 @@ function Plan({ who, short, codes, call }: { who: Person; short: boolean; codes:
         place(home, true);
         const room = tonight?.rooms.find((r) => r.people.includes(me.id));
         const rows = [
-          away && <li key="away"><span className="clock" /><div>{away}</div></li>,
-          ...landed.map((i) => <Row key={`land-${i.id}`} time={i.until ? timeText(i.until) : ""} name={i.to ? `${arrivesWord(i.kind)} in ${i.to}` : arrivesWord(i.kind)}><span className="block">{i.title}</span></Row>),
-          ...going.map((i) => <Row key={`more-${i.id}`} name={i.title}><span className="block">{spanText(i, key)}</span></Row>),
+          away && <Said key="away">{away}</Said>,
+          ...landed.map((i) => <Row key={`land-${i.id}`} time={i.until ? timeText(i.until) : ""} icon={iconOf(i)} name={i.to ? `${arrivesWord(i.kind)} in ${i.to}` : arrivesWord(i.kind)}><span className="block">{i.title}</span></Row>),
+          ...going.map((i) => <Row key={`more-${i.id}`} icon={iconOf(i)} name={i.title}><span className="block">{spanText(i, key)}</span></Row>),
           ...plan.map((x) => x.row),
-          tonight && <Row key="tonight" time="Tonight" name={tonight.title}>
+          tonight && <Row key="tonight" time="Tonight" icon="bed" name={tonight.title}>
             {arriving && room && <span className="block"><b>Your room: {room.name}</b></span>}
             {!short && arriving && <>
               {(tonight.address || tonight.town) && <span className="block">{tonight.address || tonight.town}</span>}
@@ -140,8 +146,8 @@ function Plan({ who, short, codes, call }: { who: Person; short: boolean; codes:
               {codes && tonight.confirmation && <span className="block">Confirmation: {tonight.confirmation}</span>}
             </>}
           </Row>,
-          noBed && <Row key="nobed" time="Tonight" name="Nowhere to sleep yet" />,
-          !plan.length && !going.length && !landed.length && !tonight && !noBed && !away && <li key="nothing"><span className="clock" /><div>Nothing planned</div></li>,
+          noBed && <Row key="nobed" time="Tonight" icon="bed" name="Nowhere to sleep yet" />,
+          !plan.length && !going.length && !landed.length && !tonight && !noBed && !away && <Said key="nothing">Nothing planned</Said>,
         ];
         return (
           <Part key={key} short={short} title={title} rows={rows}
@@ -167,7 +173,7 @@ function GettingThere({ short }: { short: boolean }) {
     <>
       {ways.filter((w) => w.said.length).map(({ title, said }) => (
         <Part key={title} title={title} short={short} rows={said.map((l) => (
-          <Row key={`${l.day} ${l.at} ${l.how} ${l.planned}`} time={l.at ? timeText(l.at) : ""} name={names(l.people.map((p) => p.name))}>
+          <Row key={`${l.day} ${l.at} ${l.how} ${l.planned}`} time={l.at ? timeText(l.at) : ""} icon={HOW_ICONS[l.how]} name={names(l.people.map((p) => p.name))}>
             <span className="block">{HOW_NAMES[l.how]}</span>
             {l.day && <span className="block">{weekdayText(l.day)}</span>}
             {l.planned && <span className="block">From the plan</span>}
@@ -181,7 +187,7 @@ function GettingThere({ short }: { short: boolean }) {
       {cars.length > 0 && <Part title="Cars" short={short} rows={cars.map((c) => {
         const riders = stillIn({ driver: null, riders: c.riders }, trip.people, there.day).map((id) => nameOf(trip, id));
         return (
-          <Row key={c.id} name={c.title}>
+          <Row key={c.id} icon="drive" name={c.title}>
             <span className="block">{drivingText(c, trip.people, there.day)}</span>
             {riders.length > 0 && <span className="block">Riding: {names(riders)}</span>}
             {!short && c.note && <span className="block">{c.note}</span>}

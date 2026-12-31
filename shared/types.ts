@@ -237,6 +237,10 @@ export interface Car {
 export const ITEM_KINDS = ["do", "eat", "drive", "flight", "train", "bus", "boat", "car", "other"] as const;
 export type ItemKind = (typeof ITEM_KINDS)[number];
 
+/** What an activity's icon can be (shared/activities.ts). */
+export const ACTIVITIES = ["hike", "swim", "sail", "bike", "snow", "animals", "sights", "show", "game", "shop", "party", "rest", "star"] as const;
+export type Activity = (typeof ACTIVITIES)[number];
+
 /** How firm something on the plan is. A skipped one stays on the plan, and nothing counts it (shared/rules.ts). */
 export const STATUSES = ["firm", "optional", "probably_skipping", "skipped"] as const;
 export type Status = (typeof STATUSES)[number];
@@ -246,6 +250,8 @@ export const STATUS_NAMES: Record<Status, string> = { firm: "Firm", optional: "O
 export interface Item {
   id: string;
   kind: ItemKind;
+  /** The icon somebody picked for an activity. Without one it follows the name, so ask `iconOf` (shared/activities.ts). */
+  activity: Activity | null;
   title: string;
   /** Always "firm" for an idea. */
   status: Status;
