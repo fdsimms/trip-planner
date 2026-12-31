@@ -81,6 +81,8 @@ export const weekdayName = (day: string) => WEEKDAYS[asDate(day).getDay()];
 export const monthText = (day: string) => `${MONTHS[asDate(day).getMonth()]} ${day.slice(0, 4)}`;
 export const dayText = (day: string) => `${MONTHS[asDate(day).getMonth()]} ${asDate(day).getDate()}`;
 export const weekdayText = (day: string) => `${weekdayName(day)}, ${dayText(day)}`;
+/** "Tue, Feb 9", where there isn't room for more. */
+export const shortDayText = (day: string) => `${weekdayName(day).slice(0, 3)}, ${MONTHS[asDate(day).getMonth()].slice(0, 3)} ${asDate(day).getDate()}`;
 export const rangeText = (from: string, to: string) =>
   from === to ? dayText(from) : from.slice(0, 7) === to.slice(0, 7) ? `${dayText(from)} to ${asDate(to).getDate()}` : `${dayText(from)} to ${dayText(to)}`;
 /** Days that follow each other, together: July 10 to 12, then July 15. `days` are in order. */

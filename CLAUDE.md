@@ -22,7 +22,7 @@ A group can agree on a place to stay without everyone having looked at what they
 without asking the owner:
 
 - **There's no way to say yes to a whole place.** Each part is shown and answered by itself (`web/src/screens/Look.tsx`).
-- **What isn't known is said**, never left out or guessed (`shared/parts.ts`). A drawing says it's a drawing.
+- **What isn't known is said**, never left out or guessed (`shared/parts.ts`).
 - **What's around a place is one fact like any other** (the owner's choice, 29 December 2026, over requiring it before a place is shown to
   everyone, and requiring road and aerial pictures to be viewed before answering). Don't add either back, or copy that stresses it.
 - **An answer only counts for what that person saw.** `partKey` (`server/src/stays.ts`) names everything a part shows them, so anything new

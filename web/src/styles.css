@@ -29,7 +29,7 @@ button { cursor: pointer; background: none; border: 0; padding: 0; text-align: i
 .grow > .soft { display: block; font-size: var(--small); }
 /* A name after its person's circle (Who.tsx), and several in a row. The ballot's own spans are stacked, so these say again that they aren't. */
 .who1, .ballot .who1 { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; vertical-align: middle; }
-.whos, .grow > .soft.whos, .ballot .whos { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
+.whos, .grow > .soft.whos, .more > .soft.whos, .ballot .whos { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
 .link { overflow-wrap: anywhere; user-select: all; }
 .code { font-size: var(--big); letter-spacing: .04em; user-select: all; }
 
@@ -97,7 +97,8 @@ section > h2 { margin-bottom: var(--s2); } section > h2 + p { margin-bottom: var
 
 /* The scene across the top */
 .banner { position: relative; margin: 0 calc(50% - 50vw); overflow: hidden; }
-.banner svg { display: block; overflow: visible; width: 100%; max-width: 1040px; height: clamp(190px, 28vw, 270px); margin: 0 auto; }
+.banner > svg { display: block; overflow: visible; width: 100%; max-width: 1040px; height: clamp(190px, 28vw, 270px); margin: 0 auto; }
+.banner .account { position: absolute; top: var(--s3); right: max(var(--s4), calc(50% - 520px + var(--s4))); box-shadow: 0 0 0 2px #fff; }
 .scenes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.4rem), 1fr)); gap: var(--s2); }
 .scenes button { display: grid; gap: var(--s1); padding: var(--s1) var(--s1) var(--s2); border-radius: var(--r); box-shadow: inset 0 0 0 1.5px var(--line); text-align: center; font-size: var(--small); } .scenes svg { display: block; width: 100%; aspect-ratio: 16 / 10; border-radius: 8px; }
 .scenes button[aria-pressed="true"] { box-shadow: inset 0 0 0 3px var(--sea); font-weight: 700; }
@@ -186,6 +187,15 @@ li.line > .grow:has(+ .round:last-child) { min-width: 0; }
 .line:has(> time) { flex-wrap: wrap; } .line:has(> time) > .grow { min-width: min(6rem, 60%); } .line > time { margin-left: auto; }
 .head > .grow { min-width: min(8rem, 100%); }
 .line b { font-weight: 700; }
+/* A flight, train, bus or boat: its name, then when it leaves and arrives side by side (one under the other when the text is large), then the rest. */
+.ride { display: block; width: 100%; color: var(--ink); }
+.ride > span { display: block; } .ride > .line { display: flex; }
+.ride > .times { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr)); gap: 1px; margin-inline: calc(-1 * var(--s4)); border-block: 1px solid var(--line); background: var(--line); }
+.time { display: block; padding: var(--s2) var(--s4); background: var(--ground); font-variant-numeric: tabular-nums; }
+.time > span, .time > strong { display: block; font-size: var(--small); } .time > strong { font-size: var(--big); }
+.ride > .more { padding-block: var(--s2) var(--s3); } .more:empty { padding: 0; }
+.more > .soft { display: block; font-size: var(--small); }
+.pair { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--s3); } .pair > b { overflow-wrap: anywhere; }
 /* Something on the plan that probably isn't happening (STATUSES, shared/types.ts). The row's words stay readable. */
 .line.probably_skipping b, .line.skipped b { font-weight: 400; color: var(--soft); } .line.skipped b { text-decoration: line-through; }
 .line.probably_skipping time, .line.skipped time { color: var(--soft); } .line.probably_skipping .dot, .line.skipped .dot { opacity: .5; }
@@ -238,7 +248,7 @@ body:has(.looktop) .tabs, body:has(.looktop) .brand { display: none; } body:has(
 .looktop { display: grid; gap: var(--s3); } .looktop > div { display: flex; justify-content: space-between; gap: var(--s4); } .looktop ol { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; } .looktop li { height: 6px; border-radius: 3px; background: var(--line); } .looktop li.on { background: var(--sun); }
 .look { display: grid; gap: var(--s4); grid-template-columns: minmax(0, 1fr); } .lookside { display: grid; gap: var(--s4); align-content: start; }
 .frame { border-radius: 16px; overflow: hidden; background: var(--gray); } .frame > img, .frame > svg { display: block; width: 100%; aspect-ratio: 39 / 23; object-fit: contain; } .frame > svg { object-fit: cover; }
-.frame figcaption { padding: var(--s2) var(--s4); font-size: var(--small); color: var(--soft); } .views { padding: var(--s2); grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr)); } .views button { font-size: var(--small); min-height: 44px; background: var(--ground); }
+.views { padding: var(--s2); grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr)); } .views button { font-size: var(--small); min-height: 44px; background: var(--ground); }
 .bars { padding: var(--s4); display: grid; gap: var(--s4); } .bars p { display: flex; justify-content: space-between; gap: var(--s3); } .bars i { display: block; height: 10px; margin-top: 6px; border-radius: 5px; background: #2f7f9b; }
 /* Under everything it asks about, never floating over it: on a small phone it hid "You asked for nature". */
 .answer { display: grid; gap: var(--s3); padding: var(--s3) 0 calc(var(--s6) + env(safe-area-inset-bottom)); } .answer .choice { grid-template-columns: repeat(3, minmax(0, 1fr)); } .answer .row { flex-wrap: nowrap; } .big button { min-height: 60px; padding-inline: 2px; font-size: .94rem; }
