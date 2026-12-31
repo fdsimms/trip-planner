@@ -13,6 +13,7 @@ import { TripContext, go, type Ctx } from "./ctx.ts";
 import { Mark, TopBar } from "./Logo.tsx";
 import { AskFirst, Btn, Icon, type IconName, Nothing } from "./ui.tsx";
 import { anyUnsaved, letGo } from "./unsaved.ts";
+import { arrived, goBack, leaveTo } from "./nav.ts";
 import { Front, Personal, Group, SignInLink } from "./screens/Front.tsx";
 import { Home } from "./screens/Home.tsx";
 import { Days, Draft, ItemSheet } from "./screens/Days.tsx";
@@ -49,20 +50,26 @@ function usePath() {
   const [path, setPath] = useState(read);
   const [leave, setLeave] = useState<(() => void) | null>(null);
   useEffect(() => {
-    let here = location.hash;
+    let here = location.hash, state = history.state;
     const on = () => {
       // The back gesture has already left, so this page's address is put back while they're asked.
-      if (anyUnsaved() && location.hash !== here) { history.pushState(null, "", here); setLeave(() => () => { letGo(); history.back(); }); return; }
+      if (anyUnsaved() && location.hash !== here) { history.pushState(state, "", here); setLeave(() => () => { letGo(); history.back(); }); return; }
+      arrived(here);
       here = location.hash;
+      state = history.state;
       setPath(read());
       scrollTo(0, 0);
     };
     const press = (e: MouseEvent) => {
-      const to = (e.target as Element).closest?.('a[href^="#"]')?.getAttribute("href");
-      if (!to || to === location.hash || !anyUnsaved() || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const link = (e.target as Element).closest?.('a[href^="#"]');
+      const to = link?.getAttribute("href"), back = link?.hasAttribute("data-back");
+      if (!to || (to === location.hash && !back) || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (!back && !anyUnsaved()) return;
       e.preventDefault();
       e.stopPropagation();
-      setLeave(() => () => go(to.slice(1)));
+      const leave = () => (back ? goBack(to) : go(to.slice(1)));
+      if (anyUnsaved()) setLeave(() => leave);
+      else leave();
     };
     addEventListener("hashchange", on);
     addEventListener("click", press, true);
@@ -173,7 +180,7 @@ function Trip({ id, path }: { id: string; path: string[] }) {
   const screen = {
     "": <Home />, days: <Days />, draft: <Draft />, dates: <Dates />, houses: <Houses />, house: <HousePage key={arg} id={arg} ask={path[2] === "show"} />, look: <Look key={`${arg} ${path[2]}`} id={arg} person={path[2]} />, edit: <EditHouse key={arg} id={arg} added={path[2] === "new"} />, ideas: <Ideas />, travel: <Travel />,
     more: <More />, settings: me.planner ? <Settings /> : <More />, you: <You />, notes: <Notes />, packing: <Packing />, costs: <Costs />, people: <People />, answer: <AnswerFor key={arg} id={arg} />, off: <TakeOff key={arg} id={arg} />, changes: <Changes />, wants: <WantsPage />, questions: <Questions />, claude: <Claude />, email: <Email />, send: <SendIn />, print: <Print key={arg === "lists" ? arg : "plan"} what={arg} />,
-    item: <><Home />{trip.items.filter((i) => i.id === arg).map((i) => <ItemSheet key={i.id} item={i} onClose={() => go(`/t/${id}/`)} />)}</>,
+    item: <><Home />{trip.items.filter((i) => i.id === arg).map((i) => <ItemSheet key={i.id} item={i} onClose={() => leaveTo(`#/t/${id}/`)} />)}</>,
   }[page] ?? <Home />;
   return (
     <TripContext.Provider value={ctx}>

@@ -4,7 +4,7 @@ import { useRef, useState, type ReactNode } from "react";
 import type { Person, PhotoKind, Room, Stay, StayFacts, TripView } from "../../../shared/types.ts";
 import { spotIn, streetViewLink, fromAboveLink } from "../../../shared/maps.ts";
 import { api, shrink } from "../api.ts";
-import { centsText, go, send, useTrip } from "../ctx.ts";
+import { centsText, send, useTrip } from "../ctx.ts";
 import { Btn, Choice, Field, Head, Icon, Nothing, Remove } from "../ui.tsx";
 import { useOpened, useUnsaved } from "../unsaved.ts";
 import { photoUrl } from "./Houses.tsx";
@@ -15,6 +15,7 @@ import { roomDoubts } from "../../../shared/parts.ts";
 import { PlaceField } from "../PlaceField.tsx";
 import { addressOnly } from "../../../shared/places.ts";
 import { wantsAt } from "../../../shared/wants.ts";
+import { leaveTo } from "../nav.ts";
 
 const ASK_HOST = "Hi! Could you tell me roughly where the place is before we book?";
 const KIND = [["house", "House"], ["apartment", "Apartment"], ["cabin", "Cabin"], ["hotel", "Hotel"], ["campsite", "Campsite"], ["unknown", "Don't know"]] as const;
@@ -43,7 +44,7 @@ function NewHouse() {
     try {
       const r = await api<{ made: string; trip: TripView }>("POST", `/trips/${trip.id}/stays`, { ...f, ...(f.spot === "exact" ? {} : { address: "", lat: null, lng: null }) });
       take(r.trip);
-      go(`/t/${trip.id}/edit/${r.made}/new`);
+      leaveTo(`#/t/${trip.id}/edit/${r.made}/new`);
     } catch (e) { say((e as Error).message, true); }
   };
   return (
@@ -183,9 +184,9 @@ function Edit({ stay, added }: { stay: Stay; added: boolean }) {
           <Field label="Where it's booked or listed" optional value={f.via} onChange={set("via")} placeholder="e.g. Airbnb" hint="Leave this empty if the link is for Airbnb, Vrbo or Booking.com." />
           <Choice label="Is it booked?" value={f.booked ? "yes" : "no"} options={[["no", "Thinking about it"], ["yes", "Booked"]]} onChange={(v) => setF({ ...f, booked: v === "yes" })} />
           <Choice label="Who can see it?" value={f.shown ? "yes" : "no"} options={[["no", "Only planners"], ["yes", "Everyone"]]} onChange={(v) => setF({ ...f, shown: v === "yes" })} />
-          <Remove label="Delete this place" sure={`Delete ${stay.title}, its pictures and everyone's answers?`} onRemove={async () => { if (await act("DELETE", `/stays/${stay.id}`, undefined, "Deleted")) go(`/t/${trip.id}/houses`); }} />
+          <Remove label="Delete this place" sure={`Delete ${stay.title}, its pictures and everyone's answers?`} onRemove={async () => { if (await act("DELETE", `/stays/${stay.id}`, undefined, "Deleted")) leaveTo(`#/t/${trip.id}/houses`); }} />
         </Part>
-        <div className="savebar"><Btn kind="main" onClick={async () => { if (await save("Saved")) go(f.booked && !f.shown && (added || !was.booked) ? `${back}/show` : back); }}>Save</Btn></div>
+        <div className="savebar"><Btn kind="main" onClick={async () => { if (await save("Saved")) leaveTo(f.booked && !f.shown && (added || !was.booked) ? `#${back}/show` : `#${back}`); }}>Save</Btn></div>
       </div>
     </>
   );

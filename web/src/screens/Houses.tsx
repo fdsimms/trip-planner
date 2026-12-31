@@ -19,6 +19,7 @@ import { AroundArt, Face } from "../art.tsx";
 import { linkFor } from "./People.tsx";
 import { answeredFor } from "../Answers.tsx";
 import { Comments } from "../Comments.tsx";
+import { leaveTo } from "../nav.ts";
 
 export const photoUrl = (trip: string, id: string) => `/api/trips/${trip}/photos/${id}`;
 export function Cover({ stay }: { stay: Stay }) {
@@ -205,7 +206,7 @@ export function HousePage({ id, ask = false }: { id: string; ask?: boolean }) {
         <p>This tells everyone it's booked. You still book it on the listing's own site.</p>
         <Btn kind="main" onClick={book}>I've booked it</Btn>
       </Sheet>}
-      {asking && planner && s.booked && !s.shown && <AskToShow stay={s} onClose={() => { setAsking(false); if (ask) location.replace(`${T}/house/${s.id}`); }} />}
+      {asking && planner && s.booked && !s.shown && <AskToShow stay={s} onClose={() => { setAsking(false); if (ask) leaveTo(`${T}/house/${s.id}`); }} />}
     </>
   );
 }

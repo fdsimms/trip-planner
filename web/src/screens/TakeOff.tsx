@@ -2,9 +2,10 @@ import { useState } from "react";
 import { shares } from "../../../shared/costs.ts";
 import { amount, costsFor, othersPay, ownSums, whatElse, without, type Change } from "../../../shared/off.ts";
 import { money } from "../../../shared/parts.ts";
-import { go, nameOf, useTrip } from "../ctx.ts";
+import { nameOf, useTrip } from "../ctx.ts";
 import { Btn, Head, Icon, type IconName, Nothing } from "../ui.tsx";
 import { useUnsaved } from "../unsaved.ts";
+import { leaveTo } from "../nav.ts";
 
 const ICON: Record<Change["kind"], IconName> = { room: "houses", car: "car", bring: "more", book: "days", plan: "days", ticket: "file", cost: "houses", planned: "more" };
 
@@ -55,9 +56,9 @@ export function TakeOff({ id }: { id?: string }) {
           <li key={i} className="line"><span className="dot"><Icon name={ICON[c.kind]} size={20} /></span><span className="grow"><b>{c.title}</b>{c.lines.map((l) => <span key={l} className="soft">{l}</span>)}</span></li>
         ))}</ul></section>}
         <div className="stack tight">
-          <Btn kind="main" onClick={async () => { if (await act("POST", `/people/${p.id}/off`, { out }, `${p.name} is off the trip`)) go(`${T}/people`); }}>Take {p.name} off the trip</Btn>
+          <Btn kind="main" onClick={async () => { if (await act("POST", `/people/${p.id}/off`, { out }, `${p.name} is off the trip`)) leaveTo(`#${T}/people`); }}>Take {p.name} off the trip</Btn>
           <p className="soft">You can put {p.name} back later.</p>
-          {p.leaving != null && <Btn kind="ghost" onClick={async () => { if (await act("PUT", "/leaving", { person: p.id, leaving: null }, "Saved")) go(`${T}/people`); }}>{p.name} is coming after all</Btn>}
+          {p.leaving != null && <Btn kind="ghost" onClick={async () => { if (await act("PUT", "/leaving", { person: p.id, leaving: null }, "Saved")) leaveTo(`#${T}/people`); }}>{p.name} is coming after all</Btn>}
         </div>
       </div>
     </>

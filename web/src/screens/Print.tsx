@@ -7,13 +7,14 @@ import { stillToBook } from "../../../shared/remind.ts";
 import { aboardDuring, nowhereToSleep, stayOn, thereOn, yourDay, landingsOn, continuingOn, spanText } from "../../../shared/rules.ts";
 import { arrivesWord, duringText, endsAfter, isTravel } from "../../../shared/flights.ts";
 import { FlightLines } from "../Flight.tsx";
-import { datesText, driveText, go, names, nameOf, timeText, useTrip } from "../ctx.ts";
+import { datesText, driveText, names, nameOf, timeText, useTrip } from "../ctx.ts";
 import { Btn, Choice, Field, Head, Nothing } from "../ui.tsx";
 import { STATUS_NAMES } from "../../../shared/types.ts";
 import { drivingText, HOW_NAMES, legs, ownWay, stillIn } from "../../../shared/travel.ts";
 import { isFirm } from "../Status.tsx";
 import { bookerText } from "../Booking.tsx";
 import { print } from "../phone.ts";
+import { leaveTo } from "../nav.ts";
 
 /** Who somebody without the app can call. It's a planner's own number most of the time, so it isn't sent anywhere. */
 const keptCall = (trip: string) => { try { return localStorage.getItem(`call:${trip}`) ?? ""; } catch { return ""; } };
@@ -38,7 +39,7 @@ export function Print({ what }: { what?: string }) {
     <>
       <div className="stack narrow noprint">
         <Head title="Print" back={back} />
-        {!lists && planner && trip.people.length > 1 && <label className="field"><span className="label">Whose plan?</span><select value={who.id} onChange={(e) => go(`/t/${trip.id}/print/${e.target.value}`)}>{trip.people.map((p) => <option key={p.id} value={p.id}>{p.id === me.id ? "Mine" : p.name}</option>)}</select></label>}
+        {!lists && planner && trip.people.length > 1 && <label className="field"><span className="label">Whose plan?</span><select value={who.id} onChange={(e) => leaveTo(`#/t/${trip.id}/print/${e.target.value}`)}>{trip.people.map((p) => <option key={p.id} value={p.id}>{p.id === me.id ? "Mine" : p.name}</option>)}</select></label>}
         {!lists && <Choice value={short ? "short" : "full"} options={[["full", "Full"], ["short", "Short"]]} onChange={(v) => setShort(v === "short")} />}
         {!lists && !short && <label className="tick"><input type="checkbox" checked={codes} onChange={(e) => setCodes(e.target.checked)} /><span>{draft ? "Include confirmation numbers" : <>Include door codes, arrival notes and confirmation numbers<span className="soft block">Arrival notes can have Wi-Fi passwords.</span></>}</span></label>}
         <Choice label="Text size" value={large ? "large" : "regular"} options={[["regular", "Regular"], ["large", "Large"]]} onChange={(v) => setLarge(v === "large")} />

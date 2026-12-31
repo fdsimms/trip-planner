@@ -86,7 +86,7 @@ export function Remove({ label, sure, onRemove }: { label: string; sure: string;
 
 export const Head = ({ title, sub, back, children }: { title: string; sub?: ReactNode; back?: string; children?: ReactNode }) => (
   <header className="head">
-    {back && <a className="round" href={back} aria-label="Back"><Icon name="back" /></a>}
+    {back && <a className="round" href={back} data-back aria-label="Back"><Icon name="back" /></a>}
     <div className="grow"><h1>{title}</h1>{sub && <p className="soft">{sub}</p>}</div>
     {children}
   </header>
