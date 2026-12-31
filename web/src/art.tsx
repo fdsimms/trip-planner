@@ -17,7 +17,8 @@ export function Face({ person, size = 36 }: { person: Pick<Person, "color" | "na
   const light = [1, 3, 5, 7].includes(person.color);
   return (
     <svg className="face" aria-hidden="true" width={size} height={size} viewBox="0 0 40 40">
-      <circle cx="20" cy="20" r="19" fill={PAINTS[person.color]} stroke={person.color === 3 ? "#7c9099" : "none"} strokeWidth="1.5" />
+      {/* Out to the edge of the box, where the ring around circles that lap over each other starts. White's outline is kept inside it. */}
+      <circle cx="20" cy="20" r={person.color === 3 ? 19.25 : 20} fill={PAINTS[person.color]} stroke={person.color === 3 ? "#7c9099" : "none"} strokeWidth="1.5" />
       <text x="20" y="20" dy=".36em" textAnchor="middle" fontSize="18" fontWeight="700" fill={light ? INK : "#fff"}>{[...person.name.trim()][0]?.toUpperCase()}</text>
     </svg>
   );
