@@ -44,7 +44,9 @@ xcrun simctl keychain "$PHONE" add-root-cert "$WORK/ca.pem"
 xcrun simctl install "$PHONE" "$APP"
 at the app is on it
 # A Mac at GitHub has more to do than it can manage for minutes after a simulator starts, and until then Maestro itself gives up halfway through a check.
-for _ in $(seq 36); do [ "$(load)" -lt 15 ] && break; sleep 10; done
+for _ in $(seq 36); do [ "$(load)" -lt 60 ] && break; sleep 10; done
+at what keeps this Mac busy
+top -l 2 -n 14 -o cpu -stats command,cpu,mem | tail -15 || true
 
 export MAESTRO_DRIVER_STARTUP_TIMEOUT=420000
 # The links that iOS was asked to open lately, and by which app.
