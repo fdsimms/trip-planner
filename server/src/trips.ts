@@ -1,4 +1,5 @@
-import { MOST_DAYS_LATER, isTravel } from "../../shared/flights.ts";
+import { MOST_DAYS_LATER, isTaxi, isTravel } from "../../shared/flights.ts";
+import { dropOf, mayChangeRide } from "../../shared/taxis.ts";
 import { moveTripPhoto, tripPhotoOf } from "./tripPhoto.ts";
 import { CURRENCIES, type Currency } from "../../shared/types.ts";
 import { HANDLES, PAY_KINDS, PAY_NAMES, type PayWays } from "../../shared/pay.ts";
@@ -12,6 +13,8 @@ import { type Body, clock, day, link, notPast, oneOf, text, whole, yes } from ".
 import { sentOf } from "./inbox.ts";
 import { partKey, petPeopleAt, photosOf, roomsOf, staysOf } from "./stays.ts";
 import { cleanPets, petsOf } from "./pets.ts";
+import { keepsSomeone, saveRide, taxisOf } from "./taxis.ts";
+import { airportIn } from "./airports.ts";
 import { addDays, daysBetween } from "../../shared/dates.ts";
 import { dayNotesOf, stopsOf } from "./stops.ts";
 import { souvenirsOf } from "./souvenirs.ts";
@@ -361,7 +364,7 @@ export const costsOf = (db: DB, tripId: string): Cost[] =>
 
 export function itemsOf(db: DB, tripId: string): Omit<Item, "talk">[] {
   const who = db.prepare("SELECT ip.* FROM item_people ip JOIN items i ON i.id = ip.item_id WHERE i.trip_id = ? ORDER BY ip.rowid").all(tripId) as { item_id: string; person_id: string; coming: number }[];
-  const rows = db.prepare("SELECT * FROM items WHERE trip_id = ? ORDER BY day IS NULL, day, draft_day, at IS NULL, at, rowid").all(tripId) as unknown as (Omit<Item, "talk" | "draftDay" | "driveMinutes" | "addedBy" | "in" | "out" | "book" | "bookBy" | "from" | "to" | "flightNumber" | "daysLater" | "lastDay" | "pets"> & { pets: string; last_day: string | null; from_place: string; to_place: string; flight_number: string; days_later: number; draft_day: number | null; drive_minutes: number | null; added_by: string | null; book: number; book_by: string | null })[];
+  const rows = db.prepare("SELECT * FROM items WHERE trip_id = ? ORDER BY day IS NULL, day, draft_day, at IS NULL, at, rowid").all(tripId) as unknown as (Omit<Item, "talk" | "draftDay" | "driveMinutes" | "addedBy" | "in" | "out" | "book" | "bookBy" | "from" | "to" | "flightNumber" | "daysLater" | "lastDay" | "pets" | "drop"> & { pets: string; lat: number | null; lng: number | null; last_day: string | null; from_place: string; to_place: string; flight_number: string; days_later: number; draft_day: number | null; drive_minutes: number | null; added_by: string | null; book: number; book_by: string | null })[];
   return rows.map((r) => ({
     id: r.id, kind: r.kind, activity: r.activity, title: r.title, day: r.day, draftDay: r.draft_day, at: r.at, until: r.until, place: r.place, note: r.note, url: r.url, confirmation: r.confirmation,
     lastDay: r.last_day, pets: JSON.parse(r.pets), from: r.from_place, to: r.to_place, airline: r.airline, flightNumber: r.flight_number, daysLater: r.days_later,
@@ -369,6 +372,7 @@ export function itemsOf(db: DB, tripId: string): Omit<Item, "talk">[] {
     status: isIdea({ day: r.day, draftDay: r.draft_day }) ? "firm" : r.status, driveMinutes: r.drive_minutes, addedBy: r.added_by, book: !!r.book, bookBy: r.book_by, booker: r.booker,
     in: who.filter((w) => w.item_id === r.id && w.coming).map((w) => w.person_id),
     out: who.filter((w) => w.item_id === r.id && !w.coming).map((w) => w.person_id),
+    ...(r.lat != null && r.lng != null ? { drop: { lat: r.lat, lng: r.lng, name: r.place || r.to_place } } : {}),
   }));
 }
 
@@ -419,7 +423,7 @@ export function tripView(db: DB, on: Me): TripView {
   });
   const unanswered = (id: string) => (!counted.has(id) ? [] : questions).filter((q) => q.settled == null && !votes.some((v) => v.question_id === q.id && v.person_id === id)).length;
   const dates = datesOf(db, on);
-  const items = itemsOf(db, trip.id).map((i) => ({ ...i, ...whoIsIn(i, coming), talk: talk(i.id, true) }));
+  const items = itemsOf(db, trip.id).map((i): Item => ({ ...i, ...whoIsIn(i, coming), talk: talk(i.id, true), ...(isTaxi(i.kind) ? { drop: dropOf(i, i.drop ?? null, { stays: all }, airportIn) } : {}) }));
   const choosing = choosingPlaces({ startsOn: trip.starts_on || null, endsOn: trip.ends_on || null, stays: all, items, people });
   const packing = (db.prepare("SELECT * FROM packing WHERE trip_id = ? AND (owner_id IS NULL OR owner_id = ?) ORDER BY rowid").all(trip.id, me.id) as { id: string; title: string; owner_id: string | null; brought_by: string | null; left_by: string | null; buy: number; packed: number }[]).map((p) => ({
     id: p.id, title: p.title, mine: !!p.owner_id, buy: !!p.buy, broughtBy: p.brought_by, leftBy: p.left_by, packed: !!p.packed }));
@@ -427,14 +431,14 @@ export function tripView(db: DB, on: Me): TripView {
     id: trip.id, title: trip.title, scene: trip.scene, photo: tripPhotoOf(db, trip.id), startsOn: trip.starts_on || null, endsOn: trip.ends_on || null, dates, timeZone: trip.time_zone, currencies: JSON.parse(trip.currencies), timeChanges: JSON.parse(trip.time_changes) as TimeChange[], notes: trip.notes, stops: stopsOf(db, trip.id), dayNotes: dayNotesOf(db, trip.id), me: me.id, signedIn: !!on.person.account_id && on.account?.id === on.person.account_id,
     people: people.map((p): Person => ({ id: p.id, name: p.name, purse: p.purse, color: p.color, planner: !!p.planner, joined: !!p.joined_at, app: p.app, pay: p.pay ? JSON.parse(p.pay) : {}, arrives: p.arrives, leaves: p.leaves, email: sees(p.id) ? p.email : null, ready: isReady(p, all, unanswered(p.id), datesLeft({ dates, me: "" }, p).length, choosing), wants: sees(p.id) && p.wants ? JSON.parse(p.wants) : null, wantsBy: sees(p.id) ? p.wants_by : null, ...(sees(p.id) ? { leaving: p.leaving } : {}), ...(me.planner ? { unanswered: unanswered(p.id), token: p.token, linkSent: p.link_sent_at, kept: isPartOfIt(db, p.id) } : {}) })),
     off: on.off.map((p) => ({ id: p.id, name: p.name, color: p.color, pay: p.pay ? JSON.parse(p.pay) : {} })), pets,
-    stays: all.map((s) => ({ ...s, answers: s.answers.filter((a) => sees(a.personId)) })), items, questions, travel: travelOf(db, trip.id), cars: carsOf(db, trip.id), packing, souvenirs: souvenirsOf(db, trip.id, me.id), costs: costsOf(db, trip.id), planned: plannedOf(db, on), sent: sentOf(db, on),
+    stays: all.map((s) => ({ ...s, answers: s.answers.filter((a) => sees(a.personId)) })), items, questions, travel: travelOf(db, trip.id), cars: carsOf(db, trip.id), taxis: taxisOf(db, trip.id), packing, souvenirs: souvenirsOf(db, trip.id, me.id), costs: costsOf(db, trip.id), planned: plannedOf(db, on), sent: sentOf(db, on),
     draftDays: trip.starts_on ? 0 : Math.max(trip.draft_days, ...items.map((i) => i.draftDay ?? 0)),
     ...(me.planner ? { token: trip.token, news: newsFor(db, on, all, dates), alerts: !on.person.no_alerts } : {}),
     mine: mineOf(db, me.id), calendar: on.person.calendar, shownIn: on.person.shown_in, tickets: ticketsOf(db, on, new Set(all.map((s) => s.id))),
   };
   // Worked out from what this person is sent, so a place only planners see isn't in anyone else's.
-  const { leaves, warnings, unsure } = checksNow(db, view, new Date()), fine = me.planner ? fineOn(db, trip.id) : null;
-  return { ...view, leaves, ...(fine ? { warnings: warnings.filter((w) => !fine.has(w.key)), unsure } : {}), changes: newFor(db, on, view) };
+  const { leaves, warnings, unsure, zones } = checksNow(db, view, new Date()), fine = me.planner ? fineOn(db, trip.id) : null;
+  return { ...view, leaves, zones, ...(fine ? { warnings: warnings.filter((w) => !fine.has(w.key)), unsure } : {}), changes: newFor(db, on, view) };
 }
 /** Takes something that looked like a mistake off every planner's list. */
 export function sayFine(db: DB, on: Me, b: Body) {
@@ -458,6 +462,11 @@ export async function checkItem(db: DB, on: Me, id: string | null, b: Body, look
 export function saveItem(db: DB, on: Me, id: string | null, b: Body): string {
   const old = id ? itemsOf(db, on.trip.id).find((i) => i.id === id) : undefined;
   if (id && !old) throw new HttpError(404, "That isn't here anymore.");
+  // A taxi or rideshare has rules of its own: it isn't only planners who get themselves to the airport.
+  if (isTaxi(old?.kind ?? "do") || b.kind === "taxi") {
+    if (old && "kind" in b && b.kind !== old.kind) throw new HttpError(400, isTaxi(old.kind) ? "A ride can't become something else. Take it off the plan, then add the other." : "Add the ride as something new.");
+    return saveRide(db, on, id, b);
+  }
   const on_ = day("day" in b ? b.day : old?.day, "The day");
   // A date takes it off the draft. A page from before there was a draft sends no draftDay, so it stays where it was.
   const draft = on_ ? null : "draftDay" in b ? whole(b.draftDay, "The day of the draft", 90) || null : (old?.draftDay ?? null);
@@ -520,13 +529,14 @@ export function saveItem(db: DB, on: Me, id: string | null, b: Body): string {
   return made;
 }
 export const itemIn = (db: DB, on: Me, id: string) => {
-  const i = db.prepare("SELECT id, added_by, day, draft_day AS draftDay, status FROM items WHERE id = ? AND trip_id = ?").get(id, on.trip.id) as { id: string; added_by: string | null; day: string | null; draftDay: number | null; status: Item["status"] } | undefined;
+  const i = db.prepare("SELECT id, kind, added_by, day, draft_day AS draftDay, status FROM items WHERE id = ? AND trip_id = ?").get(id, on.trip.id) as { id: string; kind: Item["kind"]; added_by: string | null; day: string | null; draftDay: number | null; status: Item["status"] } | undefined;
   if (!i) throw new HttpError(404, "That isn't here anymore.");
   return i;
 };
 export function removeItem(db: DB, on: Me, id: string) {
   const i = itemIn(db, on, id);
-  if (!on.me.planner && (i.added_by !== on.me.id || !isIdea(i))) throw new HttpError(403, "Only someone planning the trip can take that off.");
+  const ride = isTaxi(i.kind) && itemsOf(db, on.trip.id).find((x) => x.id === id);
+  if (ride ? !mayChangeRide(ride, on.me.id, on.me.planner) : !on.me.planner && (i.added_by !== on.me.id || !isIdea(i))) throw new HttpError(403, ride ? "Only the people in this ride, whoever added it and someone planning the trip can take it off." : "Only someone planning the trip can take that off.");
   db.prepare("DELETE FROM items WHERE id = ?").run(id);
 }
 /** Which planner is going to book something, or nobody (null). Planners put themselves or each other down. */
@@ -544,6 +554,7 @@ export function setComing(db: DB, on: Me, id: string, b: Body) {
   itemIn(db, on, id);
   const who = b.person === undefined ? on.me.id : personIn(on, b.person as string).id;
   if (who !== on.me.id) planning(on);
+  if (b.coming !== true) keepsSomeone(db, on, id, who);
   if (b.coming == null) db.prepare("DELETE FROM item_people WHERE item_id = ? AND person_id = ?").run(id, who);
   else db.prepare("INSERT INTO item_people (item_id, person_id, coming) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET coming = excluded.coming").run(id, who, yes(b.coming) ? 1 : 0);
 }

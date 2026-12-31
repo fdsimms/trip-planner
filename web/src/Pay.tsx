@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { Owes } from "../../shared/costs.ts";
 import { money } from "../../shared/parts.ts";
 import { PAY_KINDS, PAY_NAMES, payWays, type PayKind } from "../../shared/pay.ts";
-import { personOf, useTrip } from "./ctx.ts";
+import { copyText, personOf, useTrip } from "./ctx.ts";
 import { settled } from "./settled.ts";
 import { Btn, Field, Sheet } from "./ui.tsx";
 import { useOpened } from "./unsaved.ts";
@@ -16,9 +16,7 @@ export function PaySheet({ owes, onClose }: { owes: Owes; onClose: () => void })
   const { trip, act, say } = useTrip();
   const { all, who } = settled(trip), several = all(owes.to).length > 1, name = who(owes.to);
   const ways = all(owes.to).flatMap((id) => payWays(personOf(trip, id)?.pay).map((w) => ({ ...w, key: id + w.kind, owner: id })));
-  const copy = async (text: string) => {
-    try { await navigator.clipboard.writeText(text); say("Copied"); } catch { say("Couldn't copy it. Press and hold to copy it yourself.", true); }
-  };
+  const copy = (text: string) => copyText(text, say);
   const paid = async () => { if (await act("POST", "/costs", { title: "Paid back", cents: owes.cents, currency: owes.currency, paidBy: owes.from, split: [owes.to], payback: true }, "Marked as paid")) onClose(); };
   return (
     <Sheet title={`Pay ${name} ${money(owes.cents, owes.currency)}`} unsaved={false} onClose={onClose}>

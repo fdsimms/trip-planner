@@ -70,6 +70,13 @@ without asking the owner:
   What isn't known never makes a warning, and nobody waits for a drive: the page asks again (`looking`). A warning's `key` holds everything it was about, so one a planner said is fine
   (`fine`) comes back when that changes: put a new input in its key. Airports come from a list (`server/src/airports.txt`, made by `scripts/airports.mjs`), because Geoapify doesn't
   know their codes. `server/test/warnings.test.ts`.
+- **The day before is `shared/tomorrow.ts`**, for Home, the text to everyone and Claude. It's at the top of Home only before a day somebody travels or changes places: all day before the trip, and from 5 PM during it
+  (`dayAhead`; the owner's choices, 31 December 2026, over a page of its own and over every evening). It has one yellow card, so what else is waiting goes under it as rows. What isn't known is on a list
+  (`notKnown`), and the text (`groupMessage`) never has a door code, a confirmation number or what someone wants. `server/test/tomorrow.test.ts`.
+- **A ride is an item of kind `taxi`** (`shared/taxis.ts`), and always somebody's: anyone can add one, whoever is in it can change it, and one with nobody in it isn't everyone's the way a flight is.
+  Which apps are used where is `shared/rideApps.ts`, from each app's own site, with what the group adds beside it (the owner's choice, 31 December 2026, over only what the group adds). A country that isn't
+  there is said to be unknown. Change `CHECKED` only after checking every line. An app is given only where a ride is going (`openLink`), only once somebody opens it and only until it's booked.
+  `server/test/taxis.test.ts`, `rideApps.test.ts`.
 - **A pet belongs to the people bringing it, and their days and places are its own** (`shared/pets.ts`): it's never counted as a person, in a cost, a car or a room. Whether it can stay is a part
   of its own that only they are asked about (`partsFor`), so never write how many parts there are, and the pet fee goes to them alone (`feePayers`; a cost for one has `petFee`). Pets have their own list
   under the people, and something on the plan can say if one can come, which is only a note and never a warning (the owner's choices, 31 December 2026, over a line in "What it costs", a

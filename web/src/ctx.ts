@@ -32,6 +32,10 @@ export const centsText = (n: number | null) => (n == null ? "" : (n / 100).toFix
 export const directions = (place: string) => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(place)}`;
 export const mapOf = (place: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`;
 export const site = (url: string) => new URL(url).hostname.replace(/^www\./, "");
+/** Copies something short, such as an address, to paste in another app. */
+export async function copyText(text: string, say: Ctx["say"]) {
+  try { await navigator.clipboard.writeText(text); say("Copied"); } catch { say("Couldn't copy it. Press and hold to copy it yourself.", true); }
+}
 /** Offers the phone's own way to send something, or copies it. False when they backed out or it couldn't be copied. */
 export async function send(text: string, say: Ctx["say"]) {
   if (navigator.share && matchMedia("(pointer: coarse)").matches) {

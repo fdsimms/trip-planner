@@ -29,7 +29,7 @@ import { byLine, groupLines, groupText, wordsOf } from "../../shared/changeWords
 import type { Change } from "../../shared/changes.ts";
 import { costsFor, whatElse } from "../../shared/off.ts";
 import { pursesOf, sharing } from "../../shared/purse.ts";
-import { daysBetween, isDay, tripNow } from "../../shared/dates.ts";
+import { addDays, daysBetween, isDay, tripNow } from "../../shared/dates.ts";
 import { partText, petFacts } from "../../shared/parts.ts";
 import { feePayers, petKey, petsOn, petsThere, petsWith, weightText } from "../../shared/pets.ts";
 import { removePet, savePet, sayGood } from "./pets.ts";
@@ -41,10 +41,15 @@ import type { Rates } from "../../shared/total.ts";
 import { needsRates, shownIn, totalIn } from "../../shared/total.ts";
 import { isPdf, ticketsOn } from "../../shared/tickets.ts";
 import type { Found } from "../../shared/places.ts";
-import { leavesOn, longText } from "../../shared/leaving.ts";
+import { EVENING, leavesOn, longText } from "../../shared/leaving.ts";
+import { aheadCard, bookFor, dayAhead, groupMessage, notKnown, toPack } from "../../shared/tomorrow.ts";
 import { keepFiles } from "./tickets.ts";
-import { ANSWERS, doubleBooked, isIdea, leftOut, openNights, planProblems, share, sleepers, stayProblems, hasPlan, needsBooking } from "../../shared/rules.ts";
+import { ANSWERS, doubleBooked, isIdea, leftOut, openNights, planProblems, share, sleepers, stayProblems, stayOn as bedOn, hasPlan, needsBooking, yourDay } from "../../shared/rules.ts";
 import { activityOf } from "../../shared/activities.ts";
+import { isTaxi } from "../../shared/flights.ts";
+import { CHECKED } from "../../shared/rideApps.ts";
+import { countriesOn } from "../../shared/taxis.ts";
+import { removeTaxi, saveTaxi } from "./taxis.ts";
 import { CURRENCIES, HOWS, WAYS, ACTIVITIES, ITEM_KINDS, STATUSES, PARTS, PET_KINDS, PHOTO_KINDS, SCENES, type Item, type Person, type Stay, type TripView, USES_APP, type Warning, WEIGHT_UNITS } from "../../shared/types.ts";
 import type { Comment } from "../../shared/types.ts";
 
@@ -171,6 +176,8 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     if (!s) throw new HttpError(404, "That place isn't here anymore.");
     return s;
   };
+  /** The place they leave in the morning, when they do, and where they sleep. */
+  const sleeping = (t: TripView, p: Person, day: string) => { const [from, to] = [addDays(day, -1), day].map((d) => bedOn(t.stays, d, p)); return { checkOutOf: from && from !== to ? from.title : null, sleepingAt: to?.title }; };
   const tripDays = (t: TripView) => (t.startsOn && t.endsOn ? daysBetween(t.startsOn, t.endsOn) : []);
   const said = (t: TripView, c: Comment) => ({ id: c.id, from: names(t)(c.personId), said: c.text, at: c.at });
   const ticketNames = (t: TripView, on: { itemId: string } | { stayId: string }) => ticketsOn(t, on).map((x) => `${x.title} (for ${x.personId ? names(t)(x.personId) : "everyone"})`);
@@ -182,7 +189,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
   const leaveBy = (t: TripView, i: Item) => { const l = (t.leaves ?? []).find((x) => x.itemId === i.id && leavesOn([x], t.me, x.day).length); return l && { day: l.day, at: l.at, from: l.from, driving: `about ${longText(l.minutes)}` }; };
   const planItem = (t: TripView, i: Item) => {
     const n = names(t);
-    return trim({ id: i.id, kind: i.kind, icon: i.kind === "do" ? activityOf(i) : null, title: i.title, day: i.day, lastDay: i.lastDay, draftDay: i.draftDay, at: i.at, until: i.until, from: i.from, to: i.to, airline: i.airline, flightNumber: i.flightNumber, landsDaysLater: i.daysLater || null, leaveBy: leaveBy(t, i), leaveByIsntKnown: t.unsure?.[i.id], place: i.place, note: i.note, url: i.url, confirmation: i.confirmation, driveMinutes: i.driveMinutes, status: i.status === "firm" ? null : i.status, stillToBook: needsBooking(i) || null, bookBy: i.bookBy, bookingIt: i.booker && n(i.booker), saidTheyreIn: i.in.map(n), saidNotForThem: i.out.map(n), petsThatCanCome: petsOn(i, t.pets).filter((x) => x.can).map((x) => x.pet.name), petsThatCant: petsOn(i, t.pets).filter((x) => !x.can).map((x) => x.pet.name), youreAlsoInForThen: doubleBooked(t.items, t.me, i).map((o) => o.title), tickets: ticketNames(t, { itemId: i.id }), comments: i.talk.comments?.map((c) => said(t, c)) });
+    return trim({ id: i.id, kind: i.kind, icon: i.kind === "do" ? activityOf(i) : null, title: i.title, day: i.day, lastDay: i.lastDay, draftDay: i.draftDay, at: i.at, until: i.until, from: i.from, to: i.to, ...(isTaxi(i.kind) ? { rideWith: i.airline } : { airline: i.airline }), flightNumber: i.flightNumber, landsDaysLater: i.daysLater || null, leaveBy: leaveBy(t, i), leaveByIsntKnown: t.unsure?.[i.id], place: i.place, note: i.note, url: i.url, confirmation: i.confirmation, driveMinutes: i.driveMinutes, status: i.status === "firm" ? null : i.status, stillToBook: needsBooking(i) || null, bookBy: i.bookBy, bookingIt: i.booker && n(i.booker), saidTheyreIn: i.in.map(n), saidNotForThem: i.out.map(n), petsThatCanCome: petsOn(i, t.pets).filter((x) => x.can).map((x) => x.pet.name), petsThatCant: petsOn(i, t.pets).filter((x) => !x.can).map((x) => x.pet.name), youreAlsoInForThen: doubleBooked(t.items, t.me, i).map((o) => o.title), tickets: ticketNames(t, { itemId: i.id }), comments: i.talk.comments?.map((c) => said(t, c)) });
   };
   /** Whether each kind of pet can stay, as `pets_allowed` takes it: "dogs", "cats", or the name of one that's neither. */
   const petsAllowed = (t: TripView, s: Stay) => Object.fromEntries(Object.entries(s.pets).flatMap(([key, is]) => { const name = key === "dog" || key === "cat" ? `${key}s` : t.pets?.find((p) => p.id === key)?.name; return name ? [[name, is]] : []; }));
@@ -208,6 +215,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
       notComingAnymore: t.off?.length ? t.off.map((p) => p.name) : undefined,
       gettingThereAndHome: t.people.flatMap((p) => WAYS.flatMap((way) => { const g = going(t, p, way); return g ? [trim({ person: p.name, way, how: g.how, day: g.day, at: g.at, note: g.note, fromThePlan: g.from?.title })] : []; })),
       cars: (t.cars ?? []).map((c) => trim({ id: c.id, title: c.title, driver: c.driver && n(c.driver), seats: c.seats, seatsOpen: seatsLeft(c, t.people, dayOn(t)), inIt: stillIn(c, t.people, dayOn(t)).map(n), note: c.note })),
+      taxisAndRideshares: { checked: CHECKED, byPlace: countriesOn(t).map(({ there, near }) => (there ? trim({ in: there.country, apps: there.apps.map((a) => a.name), doesntRunThere: there.missing }) : { in: near ?? "the trip", apps: "not known: a host might" })), addedByTheGroup: t.taxis?.length ? t.taxis.map((x) => trim({ id: x.id, name: x.name, phone: x.phone, url: x.url, note: x.note, addedBy: x.addedBy && n(x.addedBy) })) : undefined },
       datesPeopleAreChoosingFrom: t.dates.asking ? { answerBy: t.dates.answerBy, bestFirst: bestFirst(t.dates.choices, t.people).map((c) => { const w = whoSaid(c, t.people); const l = (p: { name: string }[]) => p.map((x) => x.name); return { id: c.id, from: c.from, to: c.to, works: l(w.works), couldMakeItWork: l(w.maybe), cant: l(w.no), hasntAnswered: l(w.quiet), answeredByAPlanner: byPlanner(n, c.answers) }; }), notes: t.dates.notes.map((x) => `${n(x.personId)}: ${x.text}`) } : null,
       houses: t.stays.map((s) => trim({ id: s.id, title: s.title, town: s.town, booked: s.booked, who: sleepers(s, t.people).length < t.people.length ? sleepers(s, t.people).map((p) => p.name) : null, everyoneCanSeeIt: s.shown, checkIn: s.checkIn, checkOut: s.checkOut })),
       nightsWithNothingBooked: openNights(t),
@@ -267,6 +275,22 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
         if (!usesApp(p)) return isWaiting(w) ? [{ person: p.name, left: waitingLines(w), how: "They don't use the app, so a planner asks them: More, Who's coming, Answer for them. You can save the dates, questions and what they want, once they've said." }] : [];
         return isWaiting(w) ? [{ person: p.name, left: waitingLines(w), reminder: reminder(t, p, today), how: "To send it with their link: More, Who's coming, Remind." }] : [];
       }) : null,
+    }));
+  });
+
+  tool("tomorrow", "Tomorrow for this person", "What the app shows somebody the day before: when to be at the airport or to leave, what's on the plan, what they still have to pack or book, and what nobody has said yet. A planner also gets messageForTheGroup, tomorrow's plan written out for them to send, without door codes or confirmation numbers. Nothing is sent from here.", { ...read, openWorldHint: true }, { trip_id: TRIP, today: DAY.describe("Today's date where the person is, YYYY-MM-DD") }, async ({ trip_id, today }) => {
+    if (!isDay(today)) throw new HttpError(400, "Today isn't a date.");
+    await out.look(see(trip_id), PATIENCE);
+    const t = see(trip_id), me = t.people.find((p) => p.id === t.me)!, day = addDays(today, 1);
+    // Whoever asks wants to know on any day, not only before the ones the app brings up by itself.
+    const ahead = dayAhead(t, me, { day: today, time: EVENING }) ?? { day, why: "move" as const };
+    if (!t.startsOn || !t.endsOn || day < t.startsOn || day > t.endsOn) throw new HttpError(400, "Tomorrow isn't one of the trip's days.");
+    const card = aheadCard(t, me, ahead), unknown = notKnown(t, me, ahead);
+    return json(trim({
+      day, first: card && trim({ what: card.title, more: card.lines, beforeYouLeave: card.leaving?.leaveNote, directionsTo: card.go?.place }),
+      plan: yourDay(t.items.filter((i) => i.day === day), me, t.people).mine.map((i) => planItem(t, i)), ...sleeping(t, me, day),
+      stillToPack: ahead.why === "start" ? toPack(t, t.me).map((x) => x.title) : null, stillToBook: bookFor(t, me, ahead, null).map((i) => i.title), notKnownYet: unknown.map((x) => x.title),
+      messageForTheGroup: me.planner ? groupMessage(t, ahead) : null,
     }));
   });
 
@@ -471,6 +495,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     if (a.pets_can_come?.length) { const t = T.tripView(db, o); b.pets = Object.fromEntries(a.pets_can_come.map((x) => [petCalled(t, x.pet).id, x.can])); }
     // Said rather than dropped: these only mean something along with another one.
     const old = a.item_id ? T.tripView(db, o).items.find((i) => i.id === a.item_id) : undefined;
+    if (old && isTaxi(old.kind)) throw new HttpError(400, `“${old.title}” is a taxi or rideshare. Change it with save_ride.`);
     const placed = (a.day === undefined ? old?.day : a.day) || (a.draft_day === undefined ? old?.draftDay : a.draft_day);
     if (a.at && !placed) throw new HttpError(400, "A time needs a day. Send the day too.");
     if (a.book_by && !(a.still_to_book ?? old?.book)) throw new HttpError(400, "A day to book it by needs still_to_book: true.");
@@ -519,6 +544,27 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
       const now = T.tripView(db, o);
       return done(said, trim({ items: ids.map((id) => planItem(now, now.items.find((i) => i.id === id)!)), toCheck: checks(now, (w) => w.items.some((i) => ids.includes(i))) }));
     });
+  });
+
+  tool("save_ride", "Plan a taxi or rideshare", "Puts a taxi or a rideshare (Uber, Lyft, Grab and so on) on the plan, or changes one (ride_id). Anyone can plan one, and whoever is in it, whoever added it and planners can change it. It doesn't book anything: they do that in the ride's own app, or by phone, and nothing here can see that booking, so set booked only once they've said so. get_trip's taxisAndRideshares says which apps are used there. Everyone on the trip can see who has a ride and when. remove_plan_item takes it off.", write, {
+    trip_id: TRIP, ride_id: z.string().optional().describe("Leave out to add one"), with: z.string().optional().describe('Which app or company, e.g. "Uber". "Taxi" for any taxi. Needed for a new one'), to: z.string().optional().describe('Where it goes, in a few words: "the airport", or the name of where they\'re staying. Needed for a new one'),
+    address: z.string().optional().describe("Where that is, for the driver. For an airport, its name and code, like Toronto (YYZ)"), day: DAY.optional().describe("Needed for a new one, unless the trip has no dates"), draft_day: z.number().int().min(1).max(90).optional().describe("Only while the trip has no dates: which day of the draft, from 1"),
+    picks_up_at: z.string().nullable().optional().describe("e.g. 07:45, on the clock there"), who: z.array(z.string()).optional().describe('Who\'s in it, by name or "me". It replaces who\'s there. Left out on a new one, the person you act for'), booked: z.boolean().optional().describe("Whether they've booked it. A new one isn't until you say so"), note: z.string().optional(), confirmation: z.string().optional().describe("Everyone on the trip can see it"),
+  }, ({ trip_id, ride_id, ...a }) => {
+    const o = on(trip_id), facts = { airline: a.with, to: a.to, place: a.address, day: a.day, draftDay: a.draft_day, at: a.picks_up_at, who: a.who?.map((n) => who(o, n)), book: a.booked === undefined ? (ride_id ? undefined : true) : !a.booked, note: a.note, confirmation: a.confirmation };
+    if (ride_id && !T.tripView(db, o).items.some((i) => i.id === ride_id && isTaxi(i.kind))) throw new HttpError(404, "That isn't a ride on this trip. Its id is in get_trip.");
+    const id = T.saveItem(db, o, ride_id ?? null, { ...(ride_id ? {} : { kind: "taxi" }), ...Object.fromEntries(Object.entries(facts).filter(([, v]) => v !== undefined)) });
+    const t = T.tripView(db, o);
+    return done("Saved.", planItem(t, t.items.find((i) => i.id === id)!));
+  });
+
+  tool("save_taxi", "Add a taxi or an app people use there", "Adds a taxi company, a driver or a ride app to the group's own list, or changes one (taxi_id). Anyone can add one; whoever added it and planners can change it. Only what the person, their host or a page they gave you says: never a phone number you aren't sure of.", write, {
+    trip_id: TRIP, taxi_id: z.string().optional().describe("From get_trip"), name: z.string().optional().describe('e.g. "Cove Taxi". Needed for a new one'), phone: z.string().optional(), url: z.string().optional(), note: z.string().optional().describe('e.g. "Ask the front desk the night before"'),
+  }, ({ trip_id, taxi_id, ...facts }) => done("Saved.", { taxi_id: saveTaxi(db, on(trip_id), taxi_id ?? null, Object.fromEntries(Object.entries(facts).filter(([, v]) => v !== undefined))) }));
+
+  tool("remove_taxi", "Take a taxi off the group's list", "Rides planned with it stay on the plan. Whoever added it and planners can.", destructive, { trip_id: TRIP, taxi_id: z.string() }, ({ trip_id, taxi_id }) => {
+    removeTaxi(db, on(trip_id), taxi_id);
+    return done("Removed.");
   });
 
   tool("say_fine", "Say a warning is fine", "Takes something in whats_left's travelToCheck off the list for every planner, once the person you act for says it's fine. It comes back if the flight or the place it's about changes. Only planners can.", write, { trip_id: TRIP, key: z.string().min(1).describe("Its key, from whats_left") }, ({ trip_id, key }) => {

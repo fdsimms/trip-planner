@@ -1,4 +1,4 @@
-import { arrivesWord, endsAfter, isTravel } from "../../shared/flights.ts";
+import { arrivesWord, endsAfter, isTaxi, isTravel } from "../../shared/flights.ts";
 import { addDays, momentIn, timeText, weekdayText, zoneCity, zoneOn } from "../../shared/dates.ts";
 import { APP_NAME } from "../../shared/app.ts";
 import { isSkipped, staysHere, yourDay } from "../../shared/rules.ts";
@@ -60,7 +60,7 @@ export function calendarFile(trip: TripView, stamp: Date, /** A link leaves out 
     const when = !i.at || (i.lastDay && !end) ? days(i.day, addDays(i.lastDay ?? i.day, 1)) : [`DTSTART:${start ? utc(start) : time(i.day, i.at)}`, ends || "DURATION:PT1H"];
     // Said in words too, because a calendar shows times on the clock of the phone it's on.
     const said = [start && `${timeText(i.at!)}, ${zoneCity(zone.from)} time`, isTravel(i.kind) && end && `${arrivesWord(i.kind)}s ${end.day === i.day ? "" : `${weekdayText(end.day)} `}at ${timeText(end.at)}`];
-    lines.push(...ev(i.id, i.status === "firm" ? i.title : `${i.title} (${STATUS_NAMES[i.status].toLowerCase()})`, when, i.place, [...said, [i.from, i.to].filter(Boolean).join(" to "), [i.airline, i.flightNumber].filter(Boolean).join(" "), i.note, secret && i.confirmation && `Confirmation: ${i.confirmation}`, i.url].filter(Boolean).join("\n")));
+    lines.push(...ev(i.id, i.status === "firm" ? i.title : `${i.title} (${STATUS_NAMES[i.status].toLowerCase()})`, when, i.place, [...said, /* A ride's name says both already. */ ...(isTaxi(i.kind) ? [] : [[i.from, i.to].filter(Boolean).join(" to "), [i.airline, i.flightNumber].filter(Boolean).join(" ")]), i.note, secret && i.confirmation && `Confirmation: ${i.confirmation}`, i.url].filter(Boolean).join("\n")));
   }
   // What they've said themselves. One read off the plan is in the calendar already, as that thing.
   for (const t of trip.travel ?? []) {

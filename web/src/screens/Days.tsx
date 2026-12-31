@@ -16,7 +16,7 @@ import { dayRoute, isMapLink, placeFrom, pointOf } from "../../../shared/maps.ts
 import { MoveDay } from "../MoveDay.tsx";
 import { addDays, daysBetween, weekdayText, dayText, zoneCity } from "../../../shared/dates.ts";
 import { aboardDuring, awayFor, doubleBooked, isIdea, isSkipped, needsBooking, notPicked, stayOn, yourDay, sleepsOn, thereOn, sleepers, landingsOn, continuingOn, nowhereToSleep, spanText } from "../../../shared/rules.ts";
-import { arrivesWord, duringText, endsAfter, isTravel } from "../../../shared/flights.ts";
+import { arrivesWord, duringText, endsAfter, isTaxi, isTravel } from "../../../shared/flights.ts";
 import { FlightLines } from "../Flight.tsx";
 import { directions, driveText, mapOf, names, nameOf, site, timeText, useTrip } from "../ctx.ts";
 import { BookIt, Booker, bookText } from "../Booking.tsx";
@@ -37,6 +37,7 @@ import { FirmOnly, StatusTag, isFirm } from "../Status.tsx";
 import { Comments } from "../Comments.tsx";
 import { AddCalendar } from "../AddCalendar.tsx";
 import { ItemDays } from "../ItemDays.tsx";
+import { RideForm, RideLines, RideSheet, RidesFor } from "../RideSheet.tsx";
 import { Btn, Choice, Field, Head, Icon, Remove, Sheet } from "../ui.tsx";
 import { changed } from "../../../shared/edits.ts";
 import { useOpened } from "../unsaved.ts";
@@ -88,7 +89,7 @@ export function Draft() {
 }
 
 /** One day: a date on the trip, or a day of the draft. */
-export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now, here }: { /** Opens the page here. */ here?: boolean; day?: string; draft?: number; title: string; past?: boolean; sleep?: boolean; /** Leaves out what isn't firm. */ firm?: boolean; /** Has checking out and arriving among the things that day. */ moves?: boolean; /** The time, when this day is today. */ now?: string }) {
+export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now, here, ready }: { /** It's tomorrow, and they're getting ready for it: tickets open from here, and what to do before they leave is said above. */ ready?: boolean; /** Opens the page here. */ here?: boolean; day?: string; draft?: number; title: string; past?: boolean; sleep?: boolean; /** Leaves out what isn't firm. */ firm?: boolean; /** Has checking out and arriving among the things that day. */ moves?: boolean; /** The time, when this day is today. */ now?: string }) {
   const { trip, me, planner, today, there } = useTrip();
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -134,22 +135,22 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now,
           if (e.kind === "item") { const i = e.item, aboard = aboardDuring(trip.items, me, trip.people, i), clash = doubleBooked(items, me.id, i); return (
           <li key={i.id} className={state}><button type="button" className={`line ${i.status}`} onClick={() => setOpen(i.id)}>
             <span className={`dot ${i.kind}`}><Icon name={iconOf(i)} size={20} /></span>
-            <span className="grow"><b>{i.title}</b><FlightLines item={i} />{i.lastDay && <span className="soft">{spanText(i, day)}</span>}{i.place && <span className="soft">{i.place}</span>}<CanCome item={i} />{onNow && wasText(trip.changes, i.id) && <span className="tag no">{wasText(trip.changes, i.id)}</span>}<StatusTag item={i} />{aboard && <span className="tag no">{duringText(aboard.kind)}</span>}{clash.length > 0 && <span className="tag no long">Same time as {names(clash.map((o) => o.title))}</span>}{e.next && <span className="tag next">Next</span>}{needsBooking(i) && <span className="tag no">{bookText(i, today)}</span>}{needsBooking(i) && i.booker && <span className="soft"><Booker item={i} /></span>}</span>
+            <span className="grow"><b>{i.title}</b><FlightLines item={i} /><RideLines item={i} />{i.lastDay && <span className="soft">{spanText(i, day)}</span>}{i.place && !isTaxi(i.kind) && <span className="soft">{i.place}</span>}<CanCome item={i} />{onNow && wasText(trip.changes, i.id) && <span className="tag no">{wasText(trip.changes, i.id)}</span>}<StatusTag item={i} />{aboard && <span className="tag no">{duringText(aboard.kind)}</span>}{clash.length > 0 && <span className="tag no long">Same time as {names(clash.map((o) => o.title))}</span>}{e.next && <span className="tag next">Next</span>}{needsBooking(i) && <span className="tag no">{bookText(i, today)}</span>}{needsBooking(i) && i.booker && <span className="soft"><Booker item={i} /></span>}</span>
             {i.at && <time>{timeText(i.at)}</time>}
-          </button>{now && !e.done && <OpenTicket itemId={i.id} />}</li>
+          </button>{(now || ready) && !e.done && <OpenTicket itemId={i.id} />}</li>
           ); }
           if (e.kind === "more") { const i = e.item; return (
           <li key={`more-${i.id}`}><button type="button" className={`line ${i.status}`} onClick={() => setOpen(i.id)}>
             <span className={`dot ${i.kind}`}><Icon name={iconOf(i)} size={20} /></span>
             <span className="grow"><b>{i.title}</b><span className="soft">{spanText(i, day)}</span><StatusTag item={i} /></span>
-          </button>{now && <OpenTicket itemId={i.id} />}</li>
+          </button>{(now || ready) && <OpenTicket itemId={i.id} />}</li>
           ); }
           if (e.kind === "land") { const i = e.item; return (
           <li key={`land-${i.id}`} className={state}><button type="button" className={`line ${i.status}`} onClick={() => setOpen(i.id)}>
             <span className={`dot ${i.kind}`}><Icon name={iconOf(i)} size={20} /></span>
             <span className="grow"><b>{i.to ? `${arrivesWord(i.kind)} in ${i.to}` : arrivesWord(i.kind)}</b><span className="soft">{i.title}</span><StatusTag item={i} />{e.next && <span className="tag next">Next</span>}</span>
             {i.until && <time>{timeText(i.until)}</time>}
-          </button>{now && !e.done && !rows.some((r) => r.kind === "item" && r.item === i && !r.done) && <OpenTicket itemId={i.id} />}</li>
+          </button>{(now || ready) && !e.done && !rows.some((r) => r.kind === "item" && r.item === i && !r.done) && <OpenTicket itemId={i.id} />}</li>
           ); }
           if (e.kind === "leave") return <LeaveRow key={`leave-${e.leave.itemId}`} leave={e.leave} state={state} next={e.next} onOpen={() => setOpen(e.leave.itemId)} />;
           if (e.kind === "way") { const w = e.own; return (
@@ -160,7 +161,7 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now,
           </a></li>
           ); }
           const [s, out] = [e.stay, e.kind === "out"];
-          const note = out ? s.leaveNote : s.address;
+          const note = out ? (ready ? "" : s.leaveNote) : s.address;
           // Whoever has to leave before then isn't told the later time.
           const at = !out ? s.checkInFrom : goneBefore(leaving, s.checkOutBy) || trip.leaves?.some((l) => l.stayId === s.id && l.day < day && l.who.includes(me.id)) ? "" : s.checkOutBy;
           return <li key={`${e.kind}-${s.id}`} className={state}><a className="line" href={`#/t/${trip.id}/house/${s.id}`}>
@@ -194,8 +195,12 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now,
   );
 }
 
-/** Everything about one thing on the plan, with what you'd need standing outside it. */
-export function ItemSheet({ item, onClose }: { item: Item; onClose: () => void }) {
+/** Everything about one thing on the plan. A taxi or rideshare has a sheet of its own. */
+export function ItemSheet(on: { item: Item; onClose: () => void }) {
+  return isTaxi(on.item.kind) ? <RideSheet {...on} /> : <PlanSheet {...on} />;
+}
+/** With what you'd need standing outside it. */
+function PlanSheet({ item, onClose }: { item: Item; onClose: () => void }) {
   const { trip, planner, me, there } = useTrip();
   const [editing, setEditing] = useState(false);
   const [moving, setMoving] = useState(false);
@@ -211,6 +216,7 @@ export function ItemSheet({ item, onClose }: { item: Item; onClose: () => void }
       <div>{item.day && <p><b>{weekdayText(item.day)}</b></p>}{item.lastDay && <p>{spanText(item, item.day!)}</p>}{item.draftDay && <p><b>Day {item.draftDay}</b></p>}{isTravel(item.kind) ? <FlightLines item={item} leaves block /> : item.at && <p>{timeText(item.at)}{item.until && !item.lastDay ? ` to ${timeText(item.until)}` : ""}</p>}{item.driveMinutes ? <p>{driveText(item.driveMinutes)} of driving</p> : null}<CanCome item={item} /><StatusTag item={item} /></div>
       {was && <p><span className="tag no">{was}</span></p>}
       <LeaveBy item={item} />
+      <RidesFor item={item} />
       {stillToBook(item, there.day) && <BookIt item={item} />}
       {tickets > 0 && <section className="stack tight"><h2>Tickets</h2><TicketRows on={{ itemId: item.id }} /><AddTicket on={{ itemId: item.id }} label="Add a ticket or PDF" /></section>}
       {item.note && <p className="pre">{item.note}</p>}
@@ -327,15 +333,17 @@ export function ItemForm({ item, day, draft, kind: first = "do", leg: asked, fro
   const booked = isTravel(f.kind) || f.kind === "car";
   const travelling = !idea && isTravel(f.kind);
   const flying = f.kind === "flight";
+  // What's typed here is still here when they come back from it.
+  if (isTaxi(f.kind)) return <RideForm start={trip.startsOn ? { day: f.day } : { draft: Number(f.draft) || 1 }} onBack={() => setF({ ...f, kind: "flight" })} onClose={onClose} />;
   return (
     <Sheet title={from ? `Sent in by ${from.by}` : item ? "Change this" : day ? `Add to ${weekdayText(day)}` : draft ? `Add to Day ${draft}` : "Add an idea"} unsaved={edited} onClose={onClose}>
       {!idea && (
-        <KindPick value={f.kind} onChange={(kind) => setF({ ...f, kind, title: named || moves(kind) ? f.title : "" })}>
+        <KindPick value={f.kind} taxi={!item && !from} onChange={(kind) => setF({ ...f, kind, title: named || moves(kind) ? f.title : "" })}>
           {planner && legs.length > 0 && <LegPick legs={legs} value={leg?.key ?? ""} onChange={pickLeg} />}
         </KindPick>
       )}
       {idea && <Choice value={f.kind} options={[["do", "Something to do"], ["eat", "Somewhere to eat"]]} onChange={(kind) => setF({ ...f, kind })} />}
-      {(!leg || named) && <Field label="Name" value={f.title} onChange={(e) => { setNamed(true); paste("title")(e); }} placeholder={{ do: "e.g. Boat tour of the fjord", eat: "e.g. Fish and chips by the harbor", drive: "e.g. Drive up the coast", flight: "e.g. Fly to Gull Cove, AC 123", train: "e.g. Night train to the coast", bus: "e.g. Bus to the old town", boat: "e.g. Ferry to the island", car: "e.g. Pick up the car", other: "e.g. Laundry" }[f.kind]} />}
+      {(!leg || named) && <Field label="Name" value={f.title} onChange={(e) => { setNamed(true); paste("title")(e); }} placeholder={{ do: "e.g. Boat tour of the fjord", eat: "e.g. Fish and chips by the harbor", drive: "e.g. Drive up the coast", flight: "e.g. Fly to Gull Cove, AC 123", train: "e.g. Night train to the coast", bus: "e.g. Bus to the old town", boat: "e.g. Ferry to the island", car: "e.g. Pick up the car", taxi: "", other: "e.g. Laundry" }[f.kind]} />}
       {f.kind === "do" && <ActivityPick title={f.title} value={f.activity} onChange={(activity) => setF({ ...f, activity })} />}
       {planner && trip.startsOn && trip.endsOn && <ItemDays first={trip.startsOn} last={trip.endsOn} day={f.day} lastDay={f.lastDay} runs={!isTravel(f.kind)} onChange={(day, lastDay) => setF({ ...f, day, lastDay })} />}
       {drafting && <label className="field"><span className="label">Day (optional)</span><select value={f.draft} onChange={set("draft")}><option value="">No day, keep it as an idea</option>{Array.from({ length: trip.draftDays }, (_, i) => <option key={i} value={i + 1}>Day {i + 1}</option>)}</select></label>}

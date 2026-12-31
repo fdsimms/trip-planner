@@ -11,6 +11,7 @@ import { HOW_NAMES, drivingText, going, mayChangeCar, mayPickDriver, seatsLeft, 
 import { useTrip } from "../ctx.ts";
 import { newAbout, useSawNews } from "../NewNews.tsx";
 import { Part, RideRow, Riders } from "../Rides.tsx";
+import { RideForm } from "../RideSheet.tsx";
 import { Btn, Choice, Field, Head, Icon, Remove, Sheet } from "../ui.tsx";
 import { useOpened } from "../unsaved.ts";
 import { ItemForm, ItemSheet } from "./Days.tsx";
@@ -23,36 +24,38 @@ export function Travel() {
   const [open, setOpen] = useState<string | null>(null);
   const [saying, setSaying] = useState<{ person: string; way: Way } | null>(null);
   const [car, setCar] = useState<string | "new" | null>(null);
-  const [adding, setAdding] = useState<"which" | { day: string; leg?: Leg } | null>(null);
+  const [adding, setAdding] = useState<"which" | "ride" | { day: string; leg?: Leg } | null>(null);
   // A copy of the trip kept on this phone from before has none.
   const cars = trip.cars ?? [];
   const { parts, around } = travelParts(trip, me.id);
   const shown = trip.items.find((i) => i.id === open);
-  const both = planner && !!trip.startsOn;
+  // A ride needs a day to be on. Before there are dates, that's one of the draft's.
+  const some = !!trip.startsOn || (trip.draftDays ?? 0) > 0;
   const list = parts.map((p) => <Part key={p.key} part={p} onOpen={setOpen} onSay={(person, way) => setSaying({ person, way })} onAdd={() => setAdding({ day: p.leg!.day, leg: p.leg })} />);
   return (
     <>
-      <Head title="Travel"><Btn kind="small" onClick={() => (both ? setAdding("which") : setCar("new"))}><Icon name="plus" size={20} />{both ? "Add" : "Add a car"}</Btn></Head>
-      {!cars.length && !around.length ? <div className="stack narrow">{list}</div> : (
-        <div className="split">
-          {list.length > 0 && <div className="stack">{list}</div>}
-          <section><h2>Getting around</h2>
-            <ul className="rows">
-              {around.map((r) => <RideRow key={r.key} ride={r} day={null} onOpen={setOpen} onSay={() => {}} />)}
-              {cars.map((c) => <CarRow key={c.id} car={c} onChange={() => setCar(c.id)} />)}
-            </ul>
-          </section>
-        </div>
-      )}
+      <Head title="Travel"><Btn kind="small" onClick={() => (some ? setAdding("which") : setCar("new"))}><Icon name="plus" size={20} />{some ? "Add" : "Add a car"}</Btn></Head>
+      <div className="split">
+        {list.length > 0 && <div className="stack">{list}</div>}
+        <section><h2>Getting around</h2>
+          <ul className="rows">
+            {around.map((r) => <RideRow key={r.key} ride={r} day={null} onOpen={setOpen} onSay={() => {}} />)}
+            {cars.map((c) => <CarRow key={c.id} car={c} onChange={() => setCar(c.id)} />)}
+            <li><a className="line" href={`#/t/${trip.id}/taxis`}><span className="dot taxi"><Icon name="taxi" size={20} /></span><span className="grow"><b>Taxis and rideshares</b><span className="soft">What people use there</span></span><Icon name="next" /></a></li>
+          </ul>
+        </section>
+      </div>
       {shown && <ItemSheet item={shown} onClose={() => setOpen(null)} />}
       {saying && <WaySheet key={`${saying.person} ${saying.way}`} {...saying} onPick={(person) => setSaying({ ...saying, person })} onClose={() => setSaying(null)} />}
       {adding === "which" && <Sheet title="What do you want to add?" unsaved={false} onClose={() => setAdding(null)}>
         <div className="stack tight">
-          <Btn onClick={() => setAdding({ day: trip.startsOn! })}>A flight, train or drive</Btn>
+          {planner && trip.startsOn && <Btn onClick={() => setAdding({ day: trip.startsOn! })}>A flight, train or drive</Btn>}
+          <Btn onClick={() => setAdding("ride")}>A taxi or rideshare</Btn>
           <Btn onClick={() => { setAdding(null); setCar("new"); }}>A car people can ride in</Btn>
         </div>
       </Sheet>}
-      {adding && adding !== "which" && <ItemForm day={adding.day} kind="flight" leg={adding.leg} onClose={() => setAdding(null)} />}
+      {adding === "ride" && <RideForm onClose={() => setAdding(null)} />}
+      {adding && typeof adding !== "string" && <ItemForm day={adding.day} kind="flight" leg={adding.leg} onClose={() => setAdding(null)} />}
       {car && <CarSheet car={cars.find((c) => c.id === car)} onClose={() => setCar(null)} />}
     </>
   );

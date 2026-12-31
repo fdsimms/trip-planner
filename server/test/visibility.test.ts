@@ -377,3 +377,38 @@ it("sends someone's own souvenirs to them alone, planners included", async () =>
   }
   expect((await t.view(t.pat)).souvenirs.map((s) => s.what)).toEqual(["A scarf", "Magnet"]);
 });
+
+describe("taxis and rideshares", () => {
+  const spot = { lat: 44.55, lng: -64.05 };
+  const rides = async () => {
+    const t = await trip({ maps: { find: async () => ({ ...spot, zone: "America/Halifax", name: "Gull Cove" }), zone: async () => "America/Halifax", drive: async () => null } });
+    await t.pat.ok("POST", `${t.T}/items`, { kind: "taxi", airline: "Uber", to: "the harbor", day: "2027-07-11", at: "09:00" });
+    await t.pat.ok("POST", `${t.T}/taxis`, { name: "Cove Taxi", phone: "902-555-0142" });
+    return t;
+  };
+  it("are for everyone on the trip to see, and nobody who's off it", async () => {
+    const t = await rides();
+    for (const b of [t.robin, t.lee]) {
+      const v = await t.view(b);
+      expect(v.items.find((i) => i.title === "Uber to the harbor")!.in).toEqual([t.ids.pat]);
+      expect(v.taxis!.map((x) => x.name)).toEqual(["Cove Taxi"]);
+    }
+    await t.robin.ok("POST", `${t.T}/people/${t.ids.lee}/off`, {});
+    const off = await t.view(t.lee);
+    expect(off.taxis).toBeUndefined();
+    expect(JSON.stringify(off)).not.toMatch(/Uber|Cove Taxi/);
+    expect((await t.lee.call("POST", `${t.T}/taxis`, { name: "Another" })).status).toBe(403);
+  });
+  it("don't say which country a place is in, or where, before it's shown to everyone", async () => {
+    const t = await rides(), ride = (v: Awaited<ReturnType<typeof t.view>>) => v.items.find((i) => i.title === "Taxi to Secret cottage")!;
+    const id = await t.house({ title: "Secret cottage", ...spot, spot: "exact", checkIn: "2027-07-10", checkOut: "2027-07-17", booked: true, shown: false });
+    await t.robin.ok("POST", `${t.T}/items`, { kind: "taxi", airline: "Taxi", to: "Secret cottage", day: "2027-07-10" });
+    await t.view(t.robin);
+    await new Promise((r) => setTimeout(r, 20));
+    const [robin, pat] = [await t.view(t.robin), await t.view(t.pat)];
+    expect(robin.zones).toEqual({ [id as unknown as string]: "America/Halifax" });
+    expect(ride(robin).drop).toMatchObject(spot);
+    expect(pat.zones).toEqual({});
+    expect(ride(pat).drop).toBeUndefined();
+  });
+});

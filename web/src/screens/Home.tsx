@@ -26,16 +26,18 @@ import { isAsked, myQuestions, usesApp } from "../../../shared/asked.ts";
 import { EmailOffer } from "./Email.tsx";
 import { Tonight } from "./Houses.tsx";
 import { LeavingTonight } from "../Leaving.tsx";
+import { dayAhead } from "../../../shared/tomorrow.ts";
+import { GetReady } from "../Tomorrow.tsx";
 import { WarningRows, warningsLeft } from "../Warnings.tsx";
 
 export function Home() {
-  const { trip, there } = useTrip();
+  const { trip, me, there } = useTrip();
   // Before, during and after go by the day where the trip is.
   const today = there.day;
   const { startsOn, endsOn } = trip;
   const before = startsOn ? daysBetween(today, startsOn).length - 1 : 0;
   const during = !!startsOn && !!endsOn && today >= startsOn && today <= endsOn;
-  const tomorrow = addDays(today, 1);
+  const tomorrow = addDays(today, 1), ahead = dayAhead(trip, me, there);
   return (
     <>
       <TripTop trip={trip} />
@@ -48,8 +50,9 @@ export function Home() {
             </div>
             {before > 0 && <p className="count"><b>{before}</b> {before === 1 ? "day" : "days"} to go</p>}
           </div>
-          {during && <><LeavingTonight /><DayPlan day={today} title="Today" moves now={there.time} /><Tonight /></>}
-          <ForYou />
+          {ahead && <GetReady ahead={ahead} during={during} />}
+          {during && !ahead && <><LeavingTonight /><DayPlan day={today} title="Today" moves now={there.time} /><Tonight /></>}
+          <ForYou under={!!ahead} />
           <LastChance />
           <YourTodos />
           <NewNews />
@@ -59,8 +62,8 @@ export function Home() {
         </div>
         <div className="stack"><Coming /></div>
         <div className="stack">
-          {during && tomorrow <= endsOn && <DayPlan day={tomorrow} title="Tomorrow" moves />}
-          {(before > 0 || !startsOn) && <><StillToBook /><Planning /></>}
+          {during && tomorrow <= endsOn && !ahead && <DayPlan day={tomorrow} title="Tomorrow" moves />}
+          {(before > 0 || !startsOn) && <><StillToBook but={ahead?.day} /><Planning /></>}
           {isOver(trip, today) && <p>Home again. <a href={`#/t/${trip.id}/costs`}>See who owes whom</a>, and thank whoever planned it.</p>}
         </div>
       </div>
@@ -68,8 +71,8 @@ export function Home() {
   );
 }
 
-/** What's waiting for this person: the first as one big button, and the rest as lines under it. */
-function ForYou() {
+/** What's waiting for this person: the first as one big button, and the rest as lines under it. `under` is that tomorrow is above, which has the big one. */
+function ForYou({ under }: { under: boolean }) {
   const { trip, me, planner, today } = useTrip();
   const T = `#/t/${trip.id}`;
   const todo: { title: string; text: ReactNode; label: string; href: string }[] = [];
@@ -98,11 +101,11 @@ function ForYou() {
   if (planner) for (const p of trip.people.filter((x) => x.leaving != null && x.id !== me.id)) todo.unshift({ title: `${p.name} isn't coming anymore`, text: p.leaving ? `“${p.leaving}”` : "Work out the costs, and see what else changes.", label: `Take ${p.name} off the trip`, href: `${T}/off/${p.id}` });
   const { owes, who } = settled(trip), owe = isOver(trip, today) ? owes.filter((o) => o.from === me.id) : [];
   for (const o of owe) todo.push({ title: `${who(me.id, true)} owe ${who(o.to)} ${money(o.cents, o.currency)}`, text: "Once you've paid, mark it so everyone knows.", label: "See the costs", href: `${T}/costs` });
-  const [first, ...rest] = todo;
-  if (!first) return (trip.startsOn && today >= trip.startsOn) || (planner && !trip.stays.length) ? null : <p className="note good"><b>Nothing needed from you.</b></p>;
+  const first = under ? undefined : todo[0], rest = under ? todo : todo.slice(1);
+  if (!first && !rest.length) return under || (trip.startsOn && today >= trip.startsOn) || (planner && !trip.stays.length) ? null : <p className="note good"><b>Nothing needed from you.</b></p>;
   return (
     <section className="stack tight" aria-label="For you">
-      <div className="call"><h2>{first.title}</h2><p>{first.text}</p><a className="btn dark" href={first.href}>{first.label}</a></div>
+      {first && <div className="call"><h2>{first.title}</h2><p>{first.text}</p><a className="btn dark" href={first.href}>{first.label}</a></div>}
       {rest.length > 0 && <ul className="rows">{rest.map((t) => <li key={t.title}><a className="line" href={t.href}><span className="grow">{t.title}<span className="soft">{t.text}</span></span><Icon name="next" /></a></li>)}</ul>}
     </section>
   );

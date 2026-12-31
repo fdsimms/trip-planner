@@ -3,6 +3,7 @@ import { airportIn } from "./airports.ts";
 import { keep, kept } from "./lookups.ts";
 import { dayKey } from "../../shared/dates.ts";
 import type { Spot } from "../../shared/places.ts";
+import { placeZones } from "../../shared/taxis.ts";
 import type { TripView } from "../../shared/types.ts";
 import { type Lookups, type Place, travelChecks } from "../../shared/warnings.ts";
 
@@ -84,9 +85,9 @@ function known(db: DB, now: Date, missing: Map<string, Need>): Lookups {
 }
 type Trip = Parameters<typeof travelChecks>[0];
 /** When to leave and what to check, going by what's been looked up so far. */
-export function checksNow(db: DB, trip: Trip, now: Date): ReturnType<typeof travelChecks> & { missing: Need[] } {
-  const missing = new Map<string, Need>();
-  return { ...travelChecks(trip, known(db, now, missing)), missing: [...missing.values()] };
+export function checksNow(db: DB, trip: Trip, now: Date): ReturnType<typeof travelChecks> & { zones: Record<string, string>; missing: Need[] } {
+  const missing = new Map<string, Need>(), look = known(db, now, missing);
+  return { ...travelChecks(trip, look), zones: placeZones(trip, look), missing: [...missing.values()] };
 }
 /** What planners said is fine. */
 export const fineOn = (db: DB, trip: string): Set<string> => new Set((db.prepare("SELECT key FROM fine WHERE trip_id = ?").all(trip) as { key: string }[]).map((r) => r.key));

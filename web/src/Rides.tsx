@@ -1,9 +1,10 @@
 import { Who, Whos } from "./Who.tsx";
 import { weekdayText } from "../../shared/dates.ts";
-import { isTravel } from "../../shared/flights.ts";
+import { isTaxi, isTravel } from "../../shared/flights.ts";
 import { stillToBook } from "../../shared/remind.ts";
 import type { Ride, TravelPart } from "../../shared/rides.ts";
-import { spanText } from "../../shared/rules.ts";
+import { needsBooking, spanText } from "../../shared/rules.ts";
+import { TAXI } from "../../shared/taxis.ts";
 import { HOW_NAMES } from "../../shared/travel.ts";
 import type { Person, Way } from "../../shared/types.ts";
 import { Going, Face } from "./art.tsx";
@@ -35,7 +36,7 @@ export function RideRow({ ride: r, day, under, way, onOpen, onSay }: { ride: Rid
       <>
         {i.lastDay && <span className="soft">{spanText(i, i.day!)}</span>}
         {i.driveMinutes ? <span className="soft">{driveText(i.driveMinutes)} of driving</span> : null}
-        {i.place && <span className="soft">{i.place}</span>}
+        {i.place && !isTaxi(i.kind) && <span className="soft">{i.place}</span>}
       </>
     );
     const rest = (
@@ -43,6 +44,7 @@ export function RideRow({ ride: r, day, under, way, onOpen, onSay }: { ride: Rid
         <Notes ride={r} />
         {stillToBook(i, there.day) && i.bookBy && <span className="soft">{bookText(i, today)}</span>}
         {stillToBook(i, there.day) && i.booker && <span className="soft"><Booker item={i} /></span>}
+        {isTaxi(i.kind) && !needsBooking(i) && i.airline !== TAXI && <span className="soft">Booked</span>}
         <Riders people={r.people} />
       </>
     );

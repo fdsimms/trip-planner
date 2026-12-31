@@ -2,6 +2,7 @@
 // writes them down (server/src/changes.ts), and what they're called is in changeWords.ts.
 import { shares } from "./costs.ts";
 import type { News } from "./news.ts";
+import { isTaxi } from "./flights.ts";
 import { yourDay } from "./rules.ts";
 import { mayOpen } from "./tickets.ts";
 import type { Cost, Item, ItemKind, Pet, PetKind, Stay, Ticket, TripView } from "./types.ts";
@@ -46,6 +47,8 @@ export function movedPlace(a: string, b: string): boolean {
   return !!x && !!y && !x.includes(y) && !y.includes(x);
 }
 export const dayMoved = (a: ItemWas, b: ItemWas) => a.day !== b.day || a.lastDay !== b.lastDay;
+/** Who's in a taxi. For anything else on the plan, who's in is what each of them says themselves. */
+const inIt = (s: ItemWas): string => (isTaxi(s.kind) ? [...s.in].sort().join() : "");
 const partsOf = (c: CostWas) => JSON.stringify([...shares(c)].sort());
 
 type Named = { id: string; name: string; purse?: string | null };
@@ -96,6 +99,11 @@ export function changesBetween(was: Map<string, Now>, now: Map<string, Now>): (N
     const shown = one.what === "stay" && !!(before as StayWas | null)?.booked && !!(after as StayWas | null)?.booked && (before as StayWas).shown !== (after as StayWas).shown;
     if (same(one.what, before, after) && !shown) continue;
     if (one.what === "item" && newDates) continue;
+    // Out of a taxi because they aren't coming.
+    if (one.what === "item" && before && after && inIt(before as ItemWas) !== inIt(after as ItemWas)) {
+      const [x, y] = [before, after] as [ItemWas, ItemWas], moved = [...x.in, ...y.in].filter((p) => x.in.includes(p) !== y.in.includes(p));
+      if (!moved.some(comingStill) && same("item", { ...x, in: [] }, { ...y, in: [] })) continue;
+    }
     if (one.what === "ticket" && !after) {
       // Along with what it was on.
       const t = before as TicketWas, on = keyOf(t.item ? { what: "item", id: t.item, who: null } : { what: "stay", id: t.stay!, who: null });
@@ -136,7 +144,9 @@ export function same(what: What, a: State | null, b: State | null): boolean {
     case "item": {
       const [x, y] = [a, b] as [ItemWas, ItemWas];
       if (x.skipped && y.skipped) return true;
-      return x.skipped === y.skipped && !dayMoved(x, y) && x.at === y.at && (!x.until || !y.until || x.until === y.until) && !movedPlace(x.place, y.place);
+      return x.skipped === y.skipped && !dayMoved(x, y) && x.at === y.at && (!x.until || !y.until || x.until === y.until) && !movedPlace(x.place, y.place)
+        // A taxi's name says which one it is and where it goes.
+        && inIt(x) === inIt(y) && (!isTaxi(y.kind) || x.title === y.title);
     }
     case "ticket": return (a as TicketWas).personId === (b as TicketWas).personId;
     case "room": return (a as RoomWas).room === (b as RoomWas).room;

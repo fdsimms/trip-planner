@@ -537,6 +537,21 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE items ADD COLUMN pets TEXT NOT NULL DEFAULT '{}';
   ALTER TABLE costs ADD COLUMN pet_fee INTEGER NOT NULL DEFAULT 0;
   `,
+  // Taxis and apps the group added, and the exact spot a ride on the plan goes to, when somebody picked one.
+  `
+  CREATE TABLE taxis (
+    id TEXT PRIMARY KEY,
+    trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    url TEXT NOT NULL,
+    note TEXT NOT NULL,
+    added_by TEXT REFERENCES people(id) ON DELETE SET NULL
+  );
+  CREATE INDEX taxis_trip ON taxis (trip_id);
+  ALTER TABLE items ADD COLUMN lat REAL;
+  ALTER TABLE items ADD COLUMN lng REAL;
+  `,
 ];
 
 export function openDb(path: string): DB {

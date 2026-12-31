@@ -7,13 +7,12 @@ import { Btn, Choice, Field, Head, Icon } from "../ui.tsx";
 
 export function Packing({ first, whose }: { first?: string; whose?: string }) {
   const { trip, me, act } = useTrip();
-  const [tab, setTab] = useState<"bring" | "buy" | "mine" | "souvenirs">(first === "souvenirs" ? "souvenirs" : "bring");
+  const [tab, setTab] = useState<"bring" | "buy" | "mine" | "souvenirs">(first === "souvenirs" || first === "mine" ? first : "bring");
   const [mine, buy] = [tab === "mine", tab === "buy"];
   const [title, setTitle] = useState("");
   const [going, setGoing] = useState<string | null>(null);
   const list = trip.packing.filter((p) => p.mine === mine && p.buy === buy);
   const add = async () => { if (title.trim() && (await act("POST", "/packing", { title, mine, buy }))) setTitle(""); };
-  const check = (p: PackItem) => <button type="button" className={`check ${p.packed ? "on" : ""}`} role="checkbox" aria-checked={p.packed} aria-label={`${p.title}, ${p.buy ? "bought" : "packed"}`} onClick={() => act("PATCH", `/packing/${p.id}`, { packed: !p.packed })}>{p.packed && <Icon name="check" size={20} />}</button>;
   return (
     <>
       <Head title="Lists" back={`#/t/${trip.id}/more`}><a className="btn small" href={`#/t/${trip.id}/print/lists`}>Print</a></Head>
@@ -25,7 +24,7 @@ export function Packing({ first, whose }: { first?: string; whose?: string }) {
           <li key={p.id} className="stack tight"><p>Take {p.title} off the list?</p><div className="row"><Btn kind="small danger" onClick={() => act("DELETE", `/packing/${p.id}`)}>Take it off</Btn><Btn kind="small" onClick={() => setGoing(null)}>Keep it</Btn></div></li>
         ) : (
           <li key={p.id} className="line">
-            {(p.mine || p.buy || p.broughtBy === me.id) && check(p)}
+            {(p.mine || p.buy || p.broughtBy === me.id) && <PackCheck item={p} />}
             <span className="grow"><b className={p.packed ? "done" : ""}>{p.title}</b>{!p.mine && p.broughtBy && <span className="soft">{p.broughtBy === me.id ? "You're bringing it" : <><Who id={p.broughtBy} /> is bringing it</>}</span>}</span>
             {(p.mine || !p.broughtBy || p.broughtBy === me.id) && <span className="acts">
               {!p.mine && !p.buy && !p.broughtBy && <Btn kind="small" onClick={() => act("PATCH", `/packing/${p.id}`, { bring: true })}>I'll bring it</Btn>}
@@ -38,4 +37,10 @@ export function Packing({ first, whose }: { first?: string; whose?: string }) {
       </div>
     </>
   );
+}
+
+/** Checks something off, here and in what's still to pack on the day before. */
+export function PackCheck({ item: p }: { item: PackItem }) {
+  const { act } = useTrip();
+  return <button type="button" className={`check ${p.packed ? "on" : ""}`} role="checkbox" aria-checked={p.packed} aria-label={`${p.title}, ${p.buy ? "bought" : "packed"}`} onClick={() => act("PATCH", `/packing/${p.id}`, { packed: !p.packed })}>{p.packed && <Icon name="check" size={20} />}</button>;
 }

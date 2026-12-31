@@ -16,7 +16,7 @@ export function LeaveRow({ leave: l, state, next, onOpen }: { leave: Leave; stat
   );
 }
 
-/** On Home from the evening before, when it's the middle of the night that they have to leave. */
+/** On Home from the evening before, when it's the middle of the night that they have to leave. Before midnight, what's for tomorrow says it (Tomorrow.tsx). */
 export function LeavingTonight() {
   const { trip, me, there } = useTrip();
   const l = leavingTonight(trip.leaves, me.id, there), i = trip.items.find((x) => x.id === l?.itemId);

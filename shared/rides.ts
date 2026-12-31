@@ -1,5 +1,5 @@
 import { addDays } from "./dates.ts";
-import { endsAfter, isTravel } from "./flights.ts";
+import { endsAfter, isTaxi, isTravel } from "./flights.ts";
 import { goesTo, isFor, moves, stopLegs, type Leg } from "./legs.ts";
 import { isIdea, isSkipped, sameTime, yourDay } from "./rules.ts";
 import { aboard, carFor, going, HOW_OF, type Going } from "./travel.ts";
@@ -7,7 +7,7 @@ import { WAYS, type Away, type Car, type How, type Item, type Stop, type Travel,
 
 // The Travel page: everything that gets someone somewhere, once, where it belongs, with who's on it.
 
-/** A flight, train, bus, boat, drive or rental on the plan, or what people have said about getting there or home. */
+/** A flight, train, bus, boat, drive, taxi or rental on the plan, or what people have said about getting there or home. */
 export interface Ride<P> {
   key: string;
   /** What it is on the plan. Without it, it's what people said. */
@@ -44,7 +44,7 @@ type Trip<P> = { startsOn: string | null; endsOn: string | null; draftDays?: num
 export function travelParts<P extends Someone>(trip: Trip<P>, me: string): { parts: TravelPart<P>[]; around: Ride<P>[] } {
   const { startsOn, endsOn, people } = trip;
   const legs = stopLegs(trip.stops);
-  const planned = trip.items.filter((i) => !isIdea(i) && !isSkipped(i) && (moves(i.kind) || i.kind === "car"));
+  const planned = trip.items.filter((i) => !isIdea(i) && !isSkipped(i) && (moves(i.kind) || i.kind === "car" || isTaxi(i.kind)));
   const lands = (i: Item) => (isTravel(i.kind) ? addDays(i.day!, endsAfter(i)) : i.day!);
   const leaves = (i: Item) => `${i.day ?? String(i.draftDay).padStart(3, "0")} ${i.at ?? "99:99"}`;
   // On a trip of one day there's no telling the way there from the way home.
@@ -83,9 +83,9 @@ export function travelParts<P extends Someone>(trip: Trip<P>, me: string): { par
 
   /** Where something on the plan goes: only ever one place. */
   const placeOf = (i: Item): string => {
-    if (!moves(i.kind)) return "around";
     const to = legs.find((l) => goesTo(l, i));
     if (to) return to.key;
+    if (!moves(i.kind)) return "around";
     const first = legs[0]?.key ?? "there";
     if (people.some((p) => ways.get(p)!.there?.items.includes(i))) return first;
     if (people.some((p) => ways.get(p)!.home?.items.includes(i))) return "home";

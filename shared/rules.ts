@@ -1,4 +1,4 @@
-import { endsAfter, isTravel } from "./flights.ts";
+import { endsAfter, isTaxi, isTravel } from "./flights.ts";
 import { addDays, asDate, dayText, daysBetween, rangeText, runs, weekdayText, timeText } from "./dates.ts";
 import { PARTS, type Answer, type Away, type GivenAnswer, type Item, type Part, type Person, type Pet, type Stay, type StayFacts, type UsesApp, type Wants } from "./types.ts";
 import { asked, isAsked, payers, theirOwn } from "./asked.ts";
@@ -195,12 +195,12 @@ type Timed = Pick<Item, "day" | "draftDay" | "kind" | "at" | "until" | "status">
 function overlap(a: Timed, b: Timed, days: number): boolean {
   if (isSkipped(a) || isSkipped(b) || !a.at || !b.at) return false;
   // A flight can land earlier on the clock than it left, so it's never taken to end before it started.
-  const span = (i: Timed, at: string) => [minutes(at), i.lastDay ? 1440 : i.until ? Math.max(minutes(i.until) + endsAfter(i) * 1440, minutes(at) + 1) : minutes(at) + 60];
+  const span = (i: Timed, at: string) => [minutes(at), isTaxi(i.kind) ? minutes(at) + 1 : i.lastDay ? 1440 : i.until ? Math.max(minutes(i.until) + endsAfter(i) * 1440, minutes(at) + 1) : minutes(at) + 60];
   const [[from, to], [start, end]] = [span(a, a.at), span(b, b.at)];
   return from < end + days * 1440 && start + days * 1440 < to;
 }
-/** Whether two things on one day of the plan are at the same time. */
-export const sameTime = (a: Timed, b: Timed): boolean => !isIdea(a) && a.day === b.day && a.draftDay === b.draftDay && overlap(a, b, 0);
+/** Whether two things on one day of the plan are at the same time. A taxi that comes before dinner is over is how they leave it, so one never is. */
+export const sameTime = (a: Timed, b: Timed): boolean => !isIdea(a) && !isTaxi(a.kind) && !isTaxi(b.kind) && a.day === b.day && a.draftDay === b.draftDay && overlap(a, b, 0);
 /** Whether something is on its way during something else, which can be on the day after it leaves: one that lands at 8:40 is, at 8:30 that morning. */
 function onItsWay(ride: Timed, i: Timed): boolean {
   const days = ride.day && i.day ? Math.round((asDate(i.day).getTime() - asDate(ride.day).getTime()) / 86_400_000) : ride.draftDay && i.draftDay ? i.draftDay - ride.draftDay : null;
@@ -212,9 +212,9 @@ export const doubleBooked = <I extends Item>(items: I[], personId: string, i: I)
   i.in.includes(personId) ? items.filter((o) => o.id !== i.id && o.in.includes(personId) && isTravel(o.kind) === isTravel(i.kind) && sameTime(i, o)) : [];
 /** Whether someone is on the trip for something on the plan. What gets them there can leave on a day before their first. */
 const thereFor = (p: Away, i: Timed): boolean => !i.day || thereOn(p, i.day) || (isTravel(i.kind) && !!p.arrives && i.day < p.arrives && addDays(i.day, endsAfter(i)) >= p.arrives);
-/** Whether someone is doing something, going by what they've said. */
+/** Whether someone is doing something, going by what they've said. A taxi is only for whoever is in it. */
 const doing = (items: Item[], person: Guest, i: Item): boolean =>
-  i.in.includes(person.id) || (thereFor(person, i) && (isSkipped(i) || (!i.out.includes(person.id) && !items.some((o) => o !== i && o.in.includes(person.id) && sameTime(i, o)))));
+  i.in.includes(person.id) || (!isTaxi(i.kind) && thereFor(person, i) && (isSkipped(i) || (!i.out.includes(person.id) && !items.some((o) => o !== i && o.in.includes(person.id) && sameTime(i, o)))));
 /** Why something is left off someone's day when it's only the date: it's before they get there or after they leave, and they haven't said either way. */
 export const awayFor = (person: Guest, i: Item): "before" | "after" | null =>
   thereFor(person, i) || i.in.includes(person.id) || i.out.includes(person.id) ? null : hasLeft(person, i.day!) ? "after" : "before";

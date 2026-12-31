@@ -1,7 +1,8 @@
-import { Who } from "./Who.tsx";
+import { Who, Whos } from "./Who.tsx";
 import { useState } from "react";
 import type { Item } from "../../shared/types.ts";
-import { dayText, weekdayText } from "../../shared/dates.ts";
+import { dayText, timeText, weekdayText } from "../../shared/dates.ts";
+import { isTaxi } from "../../shared/flights.ts";
 import { toBook } from "../../shared/remind.ts";
 import { nameOf, useTrip } from "./ctx.ts";
 import { BookerPick } from "./BookerPick.tsx";
@@ -21,17 +22,23 @@ export function Booker({ item }: { item: Item }) {
 }
 
 /** On a planner's Home: what's left to book, soonest first. */
-export function StillToBook() {
+export function StillToBook({ but }: { /** A day that has its own list, above. */ but?: string }) {
+  const { trip, planner, today } = useTrip();
+  const list = toBook(trip.items, today).filter((i) => !but || i.day !== but);
+  return planner ? <BookList list={list} /> : null;
+}
+/** `tomorrow` is a list of only that day, where the time says more than the day it had to be booked by. */
+export function BookList({ list, tomorrow }: { list: Item[]; tomorrow?: boolean }) {
   const { trip, planner, today } = useTrip();
   const [open, setOpen] = useState<string | null>(null);
-  const list = toBook(trip.items, today);
-  if (!planner || !list.length) return null;
   const shown = trip.items.find((i) => i.id === open);
+  // One that has just been booked from here is still open.
+  if (!list.length && !shown) return null;
   return (
     <section><h2>Still to book</h2>
       <ul className="rows">{list.map((i) => (
         <li key={i.id} className="line"><button type="button" className="line grow" onClick={() => setOpen(i.id)}><span className={`dot ${i.kind}`}><Icon name={iconOf(i)} size={20} /></span>
-          <span className="grow"><b>{i.title}</b><span className={i.bookBy && i.bookBy < today ? "tag no" : "soft"}>{bookText(i, today)}</span></span></button><BookerPick item={i} /></li>
+          <span className="grow"><b>{i.title}</b>{isTaxi(i.kind) && trip.people.length > 1 && <Whos ids={i.in} you="You" className="soft" />}{tomorrow ? i.at && <span className="soft">Tomorrow at {timeText(i.at)}</span> : <span className={i.bookBy && i.bookBy < today ? "tag no" : "soft"}>{bookText(i, today)}</span>}</span></button>{planner && !isTaxi(i.kind) && <BookerPick item={i} />}</li>
       ))}</ul>
       {shown && <ItemSheet item={shown} onClose={() => setOpen(null)} />}
     </section>

@@ -43,6 +43,11 @@ Everyone else opens a link: no password, nothing to install, and an email addres
   its name. Anything can still be typed, or a map link pasted. This needs a key (see "Finding places and driving times").
 - **When to leave** for a flight, train, bus or boat is on the day, worked out from the drive there and how early to be there. When that's in the middle of the night, Home says so the
   evening before. This needs the same key, and an airport's code or town.
+- **The day before** you travel or change places, Home starts with the first thing to know: when to be at the airport, when your ride comes, or when to check out and what to do before you leave.
+  Under it are tomorrow's plan, what you still have to pack, what's still to book and what nobody has said yet. It's there all day before the trip starts, and from 5 PM during it. A planner can
+  send everyone tomorrow's plan as a text from their own phone, with door codes and confirmation numbers left out.
+- **Taxis and rideshares.** Anyone can plan a ride to the airport, to where they're staying or anywhere else, say who's in it and when it comes, and open Uber, Lyft or another app from there. A button on Uber's
+  opens it with where you're going filled in, and booking still happens in the app. Travel has a page with which apps people use in the countries you're going to, and the group can add local taxis with a number to call.
 - **Warnings about getting around** are for planners, in "Check these" on Home and in the form before it's saved: having to leave for a flight or getting to bed in the middle of the
   night, too little time to change planes or to get from one thing to the next, a room booked for a night on the plane, and someone in the costs who can't come. Each says why, and
   "This is fine" takes it off until what it's about changes.
@@ -174,6 +179,10 @@ Optional. Suggestions for places, when to leave for a flight, and most warnings 
    ```
 
 The server does the asking. Geoapify gets what's typed, the names of the trip's stops or towns, and where people are that day to within a kilometer. For driving times it gets the addresses of the places to stay, where things on the plan are, and pairs of spots to within a kilometer. It's never told who's typing or which trip it's for.
+
+Uber and the other ride apps get nothing until somebody opens one from a ride. Uber is then given where that ride is going, while it's still to be booked, and nothing else. No other app is given anything.
+
+Which apps people use in which country is a list in `shared/rideApps.ts`, checked against each app's own site. The page says when that was (`CHECKED`), so check the whole list again about once a year.
 
 Exchange rates come from [Frankfurter](https://frankfurter.dev) with nothing to set up. It's only asked for the day's rates.
 
