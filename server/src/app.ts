@@ -29,6 +29,7 @@ import { signed } from "./resendInbox.ts";
 import { addTicket, changeTicket, removeTicket, ticketFile, TOO_BIG } from "./tickets.ts";
 import { type FindPlaces, placeFinder } from "./places.ts";
 import { type GetRates, ratesOn } from "./lookups.ts";
+import { checksNow, looker, type Maps } from "./drives.ts";
 import { MAX_TICKET } from "../../shared/tickets.ts";
 import { addTodo, checkTodo, connectedTrip, forgetConnected, removeTodo, saveConnected } from "./todos.ts";
 import { putBack, sayLeaving, takeOff } from "./off.ts";
@@ -48,6 +49,8 @@ export interface Config {
   inbox?: Inbox;
   /** Suggests places while somebody types (places.ts). Left out until it's set up, and then nothing offers it. */
   places?: FindPlaces;
+  /** Where things are and how long the drives take (drives.ts). Left out until it's set up, and then nothing that needs a drive is said. */
+  maps?: Maps;
   /** Today's exchange rates, for the rough total on Costs. Without any, each currency is added up by itself. */
   rates?: GetRates;
 }
@@ -98,7 +101,14 @@ export function createApp(db: DB, cfg: Config) {
   const onOrOff = (c: Context) => T.onTrip(db, key(c), c.req.param("trip")!, "allow");
   /** Sends an email without making anyone wait for it. */
   const mailLater = (m: Mail) => void cfg.send(m).catch((e) => console.error(e));
-  const view = (o: T.Me) => ({ ...T.tripView(db, o), sendsIn: !!cfg.inbox, findsPlaces: !!cfg.places });
+  const drives = looker(db, cfg.maps, cfg.now);
+  const view = (o: T.Me) => {
+    const v = { ...T.tripView(db, o), sendsIn: !!cfg.inbox, findsPlaces: !!cfg.places };
+    // Nobody waits for a drive to be looked up. The page asks again in a moment (`looking`).
+    const looking = !o.person.off_at && drives.ready() && checksNow(db, v, cfg.now()).missing.length > 0;
+    if (looking) void drives.look(v);
+    return { ...v, looking, ...(cfg.maps ? {} : { unsure: undefined }) };
+  };
   /** A change to a trip, answered with the trip as it is now, so the screen always shows what was saved. */
   const change = (fn: (on: T.Me, b: Body, c: Context) => unknown, who = on) => async (c: Context) => {
     who(c);
@@ -239,6 +249,11 @@ export function createApp(db: DB, cfg: Config) {
     if (b.sent && Array.isArray(b.who)) for (const person of b.who) T.setComing(db, o, made, { person, coming: true });
     return made;
   })));
+  api.post("/trips/:trip/items/check", async (c) => {
+    const o = T.planning(on(c)), b = await body(c);
+    return c.json(await T.checkItem(db, o, typeof b.id === "string" ? b.id : null, b, (v) => drives.lookFor(v, 5000)));
+  });
+  api.put("/trips/:trip/fine", change((o, b) => T.sayFine(db, T.planning(o), b)));
   api.patch("/trips/:trip/items/:id", change((o, b, c) => T.saveItem(db, o, id(c), b)));
   api.delete("/trips/:trip/items/:id", change((o, _, c) => T.removeItem(db, o, id(c))));
   api.put("/trips/:trip/items/:id/booker", change((o, b, c) => T.setBooker(db, o, id(c), b)));
@@ -328,7 +343,7 @@ export function createApp(db: DB, cfg: Config) {
     void reading.catch((e) => console.error(e));
     return c.text("ok");
   });
-  mountConnect(app, db, { https: cfg.secureCookies, now: cfg.now, url: cfg.url, mail: mailLater, rates, places: findPlaces });
+  mountConnect(app, db, { https: cfg.secureCookies, now: cfg.now, url: cfg.url, mail: mailLater, rates, places: findPlaces, look: drives.lookFor });
   app.get("/health", (c) => c.text("ok"));
   app.get("/.well-known/apple-app-site-association", (c) => c.json(appLinks));
   return app;

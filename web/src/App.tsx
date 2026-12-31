@@ -131,6 +131,14 @@ function Trip({ id, path }: { id: string; path: string[] }) {
     const every = setInterval(back, 60_000);
     return () => { document.removeEventListener("visibilitychange", back); removeEventListener("online", back); clearInterval(every); };
   }, [load]);
+  // Drives take the server a moment to look up, so it's read again until they're in, and not forever.
+  const looked = useRef(0);
+  useEffect(() => {
+    if (!saved?.looking || kept) { looked.current = 0; return; }
+    if (looked.current++ > 5) return;
+    const t = setTimeout(load, 1500);
+    return () => clearTimeout(t);
+  }, [saved, kept, load]);
   useEffect(() => {
     if (!toast || toast.stays) return;
     const t = setTimeout(() => setToast(null), toast.bad ? 7000 : toast.text.length > 40 ? 5000 : 3000);

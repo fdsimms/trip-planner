@@ -9,6 +9,8 @@ import { FlightLines } from "../Flight.tsx";
 import { datesText, driveText, names, nameOf, timeText, useTrip } from "../ctx.ts";
 import { Btn, Choice, Field, Head, Icon, type IconName, Nothing } from "../ui.tsx";
 import { iconOf } from "../../../shared/activities.ts";
+import { leavesOn, longText } from "../../../shared/leaving.ts";
+import { Credit } from "../Credit.tsx";
 import { STATUS_NAMES, type How } from "../../../shared/types.ts";
 import { drivingText, HOW_NAMES, legs, ownWay, stillIn } from "../../../shared/travel.ts";
 import { isFirm } from "../Status.tsx";
@@ -126,8 +128,15 @@ function Plan({ who, short, codes, call }: { who: Person; short: boolean; codes:
         const landed = landingsOn(trip.items, me, trip.startsOn ? { day: key } : { draftDay: Number(key) });
         const [there, home] = trip.startsOn ? [theirWay(trip, me, "there", key), theirWay(trip, me, "home", key)] : [null, null];
         // In with the day's plan by its time. Without one, getting there is first and leaving is last.
-        const plan = items.map((i) => ({ at: i.at, row: row(i) }));
+        const plan: { id?: string; at: string | null; row: ReactNode }[] = items.map((i) => ({ id: i.id, at: i.at, row: row(i) }));
         const place = (one: typeof there, last: boolean) => { if (!one) return; const at = one.at ? plan.findIndex((x) => x.at && x.at > one.at!) : last ? -1 : 0; plan.splice(at < 0 ? plan.length : at, 0, one); };
+        // One from a place that isn't on this sheet isn't either.
+        const leaving = trip.startsOn ? leavesOn(trip.leaves, me.id, key).filter((l) => !l.stayId || trip.stays.some((s) => s.id === l.stayId)) : [];
+        for (const l of leaving) {
+          // Before what it's for, even when the clock is ahead where they're leaving from.
+          const n = plan.findIndex((x) => x.id === l.itemId || (x.at && x.at > l.at));
+          plan.splice(n < 0 ? 0 : n, 0, { at: l.at, row: <Row key={`leave-${l.itemId}`} time={`By ${timeText(l.at).replace(" ", "\u00a0")}`} icon="drive" name={`Leave for ${l.to}`}><span className="block">About {longText(l.minutes)} of driving</span></Row> });
+        }
         place(there, false);
         place(home, true);
         const room = tonight?.rooms.find((r) => r.people.includes(me.id));
@@ -160,6 +169,7 @@ function Plan({ who, short, codes, call }: { who: Person; short: boolean; codes:
         );
       })}
       <GettingThere short={short} />
+      {trip.leaves?.some((l) => l.who.includes(me.id)) && <Credit />}
     </>
   );
 }

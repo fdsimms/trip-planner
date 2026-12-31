@@ -9,12 +9,19 @@ export const asDate = (day: string) => {
   return new Date(y, m - 1, d, 12);
 };
 export const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+/** Making one of these is most of the work of reading a clock, so each zone's is kept. */
+const clocks = new Map<string, Intl.DateTimeFormat>();
+function clockIn(zone: string): Intl.DateTimeFormat {
+  let clock = clocks.get(zone);
+  if (!clock) clocks.set(zone, (clock = new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })));
+  return clock;
+}
 /** The day and clock time ("14:05") in a time zone. With none, or one this device doesn't know, the device's own. */
 export function nowIn(zone: string | undefined, at: Date): { day: string; time: string } {
   const own = { day: dayKey(at), time: `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}` };
   if (!zone) return own;
   try {
-    const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(at).map((x) => [x.type, x.value]));
+    const p = Object.fromEntries(clockIn(zone).formatToParts(at).map((x) => [x.type, x.value]));
     return { day: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
   } catch {
     return own;

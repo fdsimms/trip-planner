@@ -65,6 +65,11 @@ without asking the owner:
   over answering one stop at a time).
 - **Places are looked for by the server** (`server/src/places.ts`), with Geoapify (the owner's choice, 30 December 2026: Google doesn't allow keeping names and addresses, and Apple doesn't
   allow keeping results or showing them without its map). Its credit and OpenStreetMap's stay under the suggestions. It isn't told who's asking, and without a key nothing is offered.
+- **When to leave and what looks like a mistake about getting around is `travelChecks`** (`shared/warnings.ts`), a pure rule over places and drives that `server/src/drives.ts` looks up and
+  keeps (Geoapify again, with both credits wherever a driving time shows: `web/src/Credit.tsx`). When to leave goes to everyone, from what that person is sent. Warnings go to planners alone.
+  What isn't known never makes a warning, and nobody waits for a drive: the page asks again (`looking`). A warning's `key` holds everything it was about, so one a planner said is fine
+  (`fine`) comes back when that changes: put a new input in its key. Airports come from a list (`server/src/airports.txt`, made by `scripts/airports.mjs`), because Geoapify doesn't
+  know their codes. `server/test/warnings.test.ts`.
 - **What can be changed with no signal is `canHold`** (`shared/held.ts`), and `withHeld` shows it until it's sent. Add only what can't be wrong by the
   time it arrives, never an answer about a house, and make sending it twice harmless. Getting into a car is held though the seat can go first: the refusal says so (the owner's choice, 29 December 2026). `server/test/held.test.ts` checks both against the server.
 - **A form sends only what was changed on it** (`useOpened`, `web/src/unsaved.ts`, and `changed`, `shared/edits.ts`), because somebody else may have changed the rest since

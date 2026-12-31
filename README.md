@@ -37,7 +37,12 @@ Everyone else opens a link: no password, nothing to install, and an email addres
   only for them, for whoever added it and for planners. Yours are saved on your phone when you open the trip, so they open with no signal. On the day, Today has a button that opens
   yours. A PDF in a forwarded booking email can stay with what's added from it. Claude sees what a ticket is called and can't open it, and calendars and printed plans leave them out.
 - **Finding a place by name.** Typing under "Where", or a place to stay's address, suggests places near where you'll be that day. Picking one fills in its address and
-  its name. Anything can still be typed, or a map link pasted. This needs a key (see "Finding places by name").
+  its name. Anything can still be typed, or a map link pasted. This needs a key (see "Finding places and driving times").
+- **When to leave** for a flight, train, bus or boat is on the day, worked out from the drive there and how early to be there. When that's in the middle of the night, Home says so the
+  evening before. This needs the same key, and an airport's code or town.
+- **Warnings about getting around** are for planners, in "Check these" on Home and in the form before it's saved: having to leave for a flight or getting to bed in the middle of the
+  night, too little time to change planes or to get from one thing to the next, a room booked for a night on the plane, and someone in the costs who can't come. Each says why, and
+  "This is fine" takes it off until what it's about changes.
 - **Comments** go on a place to stay, and on anything on the plan or in Ideas. Whoever is staying somewhere sees what was said about it once they've
   answered all five parts. Home lists the ones you haven't seen.
 - **Icons** say what everything on the plan is. An activity's follows its name ("Lighthouse walk" is a hike) until somebody picks another with Change.
@@ -154,18 +159,18 @@ PDF to. What arrives is read with Claude and waits for a planner to check it. Un
 What's forwarded goes to Resend and to Anthropic, and is billed by them. Each address has at most 30 emails a day read, and the whole app at most 50.
 The text and attachments are deleted from the app once they're added or removed.
 
-## Finding places by name
+## Finding places and driving times
 
-Optional. Suggestions come from [Geoapify](https://www.geoapify.com), which looks in OpenStreetMap. Until there's a key, the app doesn't suggest anything.
+Optional. Suggestions for places, when to leave for a flight, and most warnings about getting around come from [Geoapify](https://www.geoapify.com), which looks in OpenStreetMap. Until there's a key, the app doesn't suggest places or say anything that needs a driving time.
 
-1. Make a free account at [myprojects.geoapify.com](https://myprojects.geoapify.com), add a project and copy its API key. The free plan needs no card and has 3,000 searches a day.
+1. Make a free account at [myprojects.geoapify.com](https://myprojects.geoapify.com), add a project and copy its API key. The free plan needs no card and has 3,000 searches a day. The app uses at most about half of those for driving times, and keeps each one so it's only asked for once.
 2. Set it:
 
    ```bash
    fly secrets set GEOAPIFY_KEY="..."
    ```
 
-The server does the asking. Geoapify gets what's typed, the names of the trip's stops or towns, and where people are that day to within a kilometer. It's never told who's typing or which trip it's for.
+The server does the asking. Geoapify gets what's typed, the names of the trip's stops or towns, and where people are that day to within a kilometer. For driving times it gets the addresses of the places to stay, where things on the plan are, and pairs of spots to within a kilometer. It's never told who's typing or which trip it's for.
 
 Exchange rates come from [Frankfurter](https://frankfurter.dev) with nothing to set up. It's only asked for the day's rates.
 

@@ -23,6 +23,8 @@ import { isWaiting, waitingOn } from "../../../shared/remind.ts";
 import { isAsked, myQuestions, usesApp } from "../../../shared/asked.ts";
 import { EmailOffer } from "./Email.tsx";
 import { Tonight } from "./Houses.tsx";
+import { LeavingTonight } from "../Leaving.tsx";
+import { WarningRows, warningsLeft } from "../Warnings.tsx";
 
 export function Home() {
   const { trip, there } = useTrip();
@@ -44,7 +46,7 @@ export function Home() {
             </div>
             {before > 0 && <p className="count"><b>{before}</b> {before === 1 ? "day" : "days"} to go</p>}
           </div>
-          {during && <><DayPlan day={today} title="Today" moves now={there.time} /><Tonight /></>}
+          {during && <><LeavingTonight /><DayPlan day={today} title="Today" moves now={there.time} /><Tonight /></>}
           <ForYou />
           <LastChance />
           <YourTodos />
@@ -145,8 +147,9 @@ function Problems() {
     ...trip.items.filter((i) => onlyTheirs(i, coming) && (!i.day || i.day >= there.day)).map((i) => ({ title: `Nobody else is on ${i.title}`, facts: ["Not coming:"], who: i.in, href: `item/${i.id}` })),
     ...planProblems(trip).filter((p) => !p.day || p.day >= there.day).map((p) => ({ ...p, href: `item/${p.itemId}` })),
   ];
-  if (!list.length) return null;
-  return <section><h2>Check these</h2><ul className="rows">{list.map((p) => (
+  const travel = warningsLeft(trip, there.day);
+  if (!list.length && !travel.length) return null;
+  return <section><h2>Check these</h2><ul className="rows"><WarningRows list={travel} />{list.map((p) => (
     <li key={[p.href, p.title, ...(p.facts ?? []), ...(p.who ?? [])].join()}><a className="line" href={`#/t/${trip.id}/${p.href}`}>
       <span className="grow"><b>{p.title}</b>{p.facts?.map((f) => <span key={f} className="soft">{f}</span>)}{!!p.who?.length && <Whos ids={p.who} />}</span><Icon name="next" />
     </a></li>

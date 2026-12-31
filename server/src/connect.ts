@@ -101,7 +101,7 @@ export function mountConnect(app: Hono, db: DB, opts: { https: boolean; now: () 
       return c.json({ error: "invalid_token", error_description: `Connect ${APP_NAME} again.` }, 401, { "WWW-Authenticate": `Bearer resource_metadata="${urlOf(c)}/.well-known/oauth-protected-resource/mcp"` });
     }
     if (c.req.method !== "POST") return c.json({ jsonrpc: "2.0", error: { code: -32000, message: "Method not allowed." }, id: null }, 405, { Allow: "POST" });
-    const server = mcpServer(db, key, () => now().toISOString(), { url, mail, rates: opts.rates, places: opts.places });
+    const server = mcpServer(db, key, () => now().toISOString(), { url, mail, rates: opts.rates, places: opts.places, look: opts.look });
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     await server.connect(transport);
     return transport.handleRequest(c.req.raw);
