@@ -247,6 +247,9 @@ li.line > .grow:has(+ .round:last-child) { min-width: 0; }
 /* Someone's name with what they are, and under it, across the whole row, what's still to do for them. */
 .named { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); } .rows .named .tag { margin-top: 0; flex: 0 1 auto; }
 .strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); padding: var(--s2) var(--s2) var(--s2) var(--s4); background: var(--gray); border-radius: var(--r); } .strip .btn { background: var(--ground); } .strip > .grow { min-width: min(9rem, 100%); } .strip .btn.ghost { background: none; justify-self: auto; padding-inline: var(--s2); }
+.strip.stacked { flex-direction: column; align-items: flex-start; padding: var(--s3) var(--s4); }
+.worry { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); } .worry p { flex-basis: 100%; } .rows .worry .tag { margin-top: 0; }
+.looker > .note + .note { margin-top: var(--s2); }
 .someone { display: grid; gap: var(--s3); padding: var(--s4) 0; } .someone > .line { padding: 0; min-height: 44px; }
 .scroll { overflow-x: auto; margin: var(--s3) calc(-1 * var(--s4)) 0; padding: 0 var(--s4); } table { border-collapse: collapse; min-width: 100%; } th, td { text-align: left; vertical-align: top; padding: var(--s2) var(--s3) var(--s2) 0; border-bottom: 1px solid var(--line); min-width: 7rem; } tbody th { font-weight: 400; color: var(--soft); min-width: 5.4rem; } td { padding-left: var(--s2); } thead th { padding-left: var(--s2); }
 td.off { background: var(--flag); font-weight: 700; } td.unknown { background: var(--gray); color: var(--soft); }
