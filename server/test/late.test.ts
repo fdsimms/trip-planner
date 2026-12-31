@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { plannedLines, plannedShare } from "../../shared/costs.ts";
-import { nightNow, noBedFrom, openNights, share, stayOn, yourDay } from "../../shared/rules.ts";
+import { awayFor, nightNow, noBedFrom, openNights, share, stayOn, yourDay } from "../../shared/rules.ts";
 import type { TripView } from "../../shared/types.ts";
 import { guest, trip } from "./helpers.ts";
 
@@ -93,5 +93,24 @@ describe("arriving late and leaving early", () => {
     await t.robin.ok("PATCH", t.T, { title: "The coast", startsOn: "2027-07-13", endsOn: "2027-07-20" });
     const p = (await t.robin.ok("GET", t.T)).people.find((x: { id: string }) => x.id === pat);
     expect([p.arrives, p.leaves]).toEqual([null, "2027-07-14"]);
+  });
+});
+
+describe("something on a day someone isn't there", () => {
+  it("is theirs once they say they're in, and says why until then", async () => {
+    const t = await trip();
+    const { pat } = t.ids;
+    await t.robin.ok("POST", `${t.T}/items`, { title: "Drive around", day: "2027-07-10" });
+    await t.pat.ok("PATCH", `${t.T}/people/${pat}`, { arrives: "2027-07-11" });
+    const read = async () => {
+      const v: TripView = await t.robin.ok("GET", t.T);
+      const me = v.people.find((p) => p.id === pat)!;
+      return { why: awayFor(me, v.items[0]), mine: yourDay(v.items, me, v.people).mine.length, id: v.items[0].id };
+    };
+    const before = await read();
+    expect([before.why, before.mine]).toEqual(["before", 0]);
+    await t.pat.ok("PUT", `${t.T}/items/${before.id}/coming`, { coming: true });
+    const after = await read();
+    expect([after.why, after.mine]).toEqual([null, 1]);
   });
 });
