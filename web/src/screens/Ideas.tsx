@@ -20,10 +20,12 @@ export function Ideas() {
       {!ideas.length && <Nothing title="What would you like to do?"><p>Add anything. Nobody has to do all of it, and it's fine to split up for an afternoon.</p><Btn kind="main" onClick={() => setAdding(true)}>Add an idea</Btn></Nothing>}
       <ul className="cards">
         {ideas.map((i) => (
-          <li key={i.id} className="card">
+          <li key={i.id} className="card stack tight">
             <button type="button" className="line" onClick={() => setOpen(i.id)}><span className={`dot ${i.kind}`}><Icon name={i.kind} size={20} /></span><span className="grow"><b>{i.title}</b>{i.place && <span className="soft">{i.place}</span>}<span className="soft">{nameOf(trip, i.addedBy)}'s idea</span></span><Icon name="next" /></button>
-            {i.book && <p><span className="tag no">{bookText(i, today)}</span></p>}
-            {i.booker && <p className="soft">{bookerText(i, trip)}</p>}
+            {(i.book || i.booker) && <div>
+              {i.book && <p><span className="tag no">{bookText(i, today)}</span></p>}
+              {i.booker && <p className="soft">{bookerText(i, trip)}</p>}
+            </div>}
             <Coming item={i} />
           </li>
         ))}
