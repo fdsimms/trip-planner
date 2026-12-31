@@ -129,6 +129,9 @@ section > h2 { margin-bottom: var(--s2); } section > h2 + p { margin-bottom: var
 .btn.busy::after { content: ""; position: absolute; width: 20px; height: 20px; border-radius: 50%; border: 3px solid var(--soft); border-right-color: transparent; }
 .round { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--gray); color: var(--ink); }
 .field { display: grid; gap: var(--s1); min-width: 0; } .field label, .label { font-weight: 700; }
+/* Clear sits at the end of the label's line, big enough to tap without making the line taller. */
+.labelrow { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 var(--s2); }
+.clear { margin: -10px 0; padding: 10px 0 10px var(--s2); color: var(--sea); text-decoration: underline; text-underline-offset: 3px; }
 .field input, .field textarea, .field select { width: 100%; min-width: 0; min-height: 52px; padding: var(--s3); border: 1.5px solid #7c9099; border-radius: var(--r); background: var(--ground); appearance: none; } .field textarea { resize: vertical; }
 .field select { padding-right: 44px; background: var(--ground) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%237c9099' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 9l7 7 7-7'/%3E%3C/svg%3E") no-repeat right 12px center; }
 ::placeholder { color: var(--soft); opacity: .85; } .hint { color: var(--soft); font-size: var(--small); }
