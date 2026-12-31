@@ -189,7 +189,7 @@ function Trip({ id, path }: { id: string; path: string[] }) {
   // Until there are dates, choosing them is what the Days tab is for.
   const at = page === "item" ? "" : page === "dates" && !trip.startsOn ? "days" : page === "print" ? (arg === "lists" ? "more" : "days") : UNDER[page] ?? page;
   const choosing = datesLeft(trip, me).length > 0;
-  const waiting: Record<string, boolean> = { days: choosing && !trip.startsOn, houses: waitingFor(trip.stays, me, true).length > 0, more: (choosing && !!trip.startsOn) || myQuestions(trip).length > 0 };
+  const waiting: Record<string, boolean> = { days: choosing && !trip.startsOn, houses: waitingFor(trip.stays, me, true, { startsOn: trip.startsOn, today }).length > 0, more: (choosing && !!trip.startsOn) || myQuestions(trip).length > 0 };
   const screen = {
     "": <Home />, days: <Days />, draft: <Draft />, dates: <Dates />, houses: <Houses />, house: <HousePage key={arg} id={arg} ask={path[2] === "show"} />, look: <Look key={`${arg} ${path[2]}`} id={arg} person={path[2]} />, edit: <EditHouse key={arg} id={arg} added={path[2] === "new"} />, ideas: <Ideas />, travel: <Travel />, taxis: <Taxis />,
     more: <More />, settings: me.planner ? <Settings /> : <More />, you: <You key={arg} first={arg} />, notes: <Notes />, packing: <Packing key={`${arg} ${path[2]}`} first={arg} whose={path[2]} />, costs: <Costs />, people: <People />, answer: <AnswerFor key={arg} id={arg} />, off: <TakeOff key={arg} id={arg} />, changes: <Changes />, wants: <WantsPage />, questions: <Questions />, claude: <Claude />, email: <Email />, notifications: <Notifications />, send: <SendIn />, print: <Print key={arg === "lists" ? arg : "plan"} what={arg} />,

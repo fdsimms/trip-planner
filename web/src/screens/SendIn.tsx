@@ -14,6 +14,7 @@ import { PlaceField } from "../PlaceField.tsx";
 import { addressOnly } from "../../../shared/places.ts";
 import { KeepFiles, worthKeeping } from "../Tickets.tsx";
 import { type FromEmail, ItemForm } from "./Days.tsx";
+import { KindOfPlace } from "../PlaceQuestions.tsx";
 import { iconOf } from "../../../shared/activities.ts";
 import { NumberField, useMapNumber } from "../Calling.tsx";
 
@@ -90,7 +91,7 @@ function Sent({ sent, add, place }: { sent: SentIn; add: (from: FromEmail) => vo
 function AddStay({ sent, start, onClose }: { sent: SentIn; start: StayDraft; onClose: () => void }) {
   const { trip, take, say, act } = useTrip();
   const [which, setWhich] = useState("");
-  const [f, setF] = useState({ title: start.title, checkIn: start.checkIn ?? "", checkOut: start.checkOut ?? "", total: centsText(start.totalCents), confirmation: start.confirmation, phone: start.phone ?? "", address: start.address, town: start.town, lat: null as number | null, lng: null as number | null });
+  const [f, setF] = useState({ kind: start.kind ?? "unknown", title: start.title, checkIn: start.checkIn ?? "", checkOut: start.checkOut ?? "", total: centsText(start.totalCents), confirmation: start.confirmation, phone: start.phone ?? "", address: start.address, town: start.town, lat: null as number | null, lng: null as number | null });
   const map = useMapNumber((next) => setF((now) => ({ ...now, phone: next(now.phone) })));
   const [keep, setKeep] = useState(() => worthKeeping(sent.files));
   const [, edited] = useOpened({ f, which, keep });
@@ -100,7 +101,7 @@ function AddStay({ sent, start, onClose }: { sent: SentIn; start: StayDraft; onC
     if (f.total.trim() && total == null) return say("Type the price as a number, such as 1200.50.", true);
     // Only what was read or typed is sent, so nothing already known about the place is wiped.
     const facts = Object.fromEntries(Object.entries({
-      title: which ? "" : f.title, checkIn: f.checkIn, checkOut: f.checkOut, totalCents: total, currency: total == null ? "" : start.currency, confirmation: f.confirmation, phone: f.phone, address: f.address,
+      title: which ? "" : f.title, kind: f.kind === "unknown" || (which && trip.stays.find((x) => x.id === which)?.kind !== "unknown") ? "" : f.kind, checkIn: f.checkIn, checkOut: f.checkOut, totalCents: total, currency: total == null ? "" : start.currency, confirmation: f.confirmation, phone: f.phone, address: f.address,
       town: f.town, lat: f.lat, lng: f.lng, ...(f.lat == null ? {} : { spot: "exact" }), url: start.url, via: start.via, cancelBy: start.cancelBy, arriveNote: start.arriveNote, doorCode: start.doorCode, booked: start.booked || "",
     }).filter(([, v]) => v !== "" && v != null));
     const body = { ...facts, sent: { id: sent.id, draft: start.id, keep } };
@@ -121,6 +122,7 @@ function AddStay({ sent, start, onClose }: { sent: SentIn; start: StayDraft; onC
   return (
     <Sheet title="Check the place" unsaved={edited} onClose={onClose}>
       {trip.stays.length > 0 && <label className="field"><span className="label">Which place is it?</span><select value={which} onChange={(e) => setWhich(e.target.value)}><option value="">A new one</option>{trip.stays.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}</select></label>}
+      {!which && <KindOfPlace value={f.kind} onChange={(kind) => setF({ ...f, kind })} />}
       {!which && <Field label="Name" value={f.title} onChange={set("title")} placeholder="e.g. The red cottage" />}
       <div className="two"><Field label="First night" optional type="date" value={f.checkIn} onChange={set("checkIn")} /><Field label="Day you leave" optional type="date" value={f.checkOut} onChange={set("checkOut")} /></div>
       <Field label={start.currency ? `Price (${start.currency})` : "Price"} optional inputMode="decimal" value={f.total} onChange={set("total")} placeholder="e.g. 1200" />

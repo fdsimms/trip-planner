@@ -9,13 +9,13 @@ import type { Item, Job, Person, Stay, TripView } from "./types.ts";
 type Asking = Pick<TripView, "stays" | "items" | "startsOn" | "endsOn" | "dates" | "questions" | "people" | "me" | "jobs">;
 export interface Waiting { dates: number; wants: boolean; stays: Stay[]; questions: number }
 /**
- * What someone still has to do. A house nobody can turn down anymore isn't asked about. Whoever is looking is asked for whatever they haven't
+ * What someone still has to do. A place nobody can turn down anymore isn't asked about (`stillAsked`). Whoever is looking is asked for whatever they haven't
  * answered themselves. About anyone else, it's what has no answer at all, so what a planner answered for them is dealt with.
  */
 export function waitingOn(trip: Asking, p: Person, today: string): Waiting {
   if (isOver(trip, today) || !isAsked(p)) return { dates: 0, wants: false, stays: [], questions: 0 };
   const own = p.id === trip.me;
-  return { dates: datesLeft(trip, p).length, wants: choosingPlaces(trip) && (!p.wants || (own && !!p.wantsBy)), stays: waitingFor(trip.stays, p, own).filter((s) => !s.checkIn || s.checkIn > today), questions: own ? myQuestions(trip).length : (p.unanswered ?? 0) };
+  return { dates: datesLeft(trip, p).length, wants: choosingPlaces(trip) && (!p.wants || (own && !!p.wantsBy)), stays: waitingFor(trip.stays, p, own, { startsOn: trip.startsOn, today }), questions: own ? myQuestions(trip).length : (p.unanswered ?? 0) };
 }
 export const isWaiting = (w: Waiting) => w.dates > 0 || w.wants || w.stays.length > 0 || w.questions > 0;
 /** How many things that is, all the dates being one. */

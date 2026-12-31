@@ -10,7 +10,7 @@ import { standing, staysHere } from "../../shared/rules.ts";
 import { ANSWERS } from "../../shared/rules.ts";
 import { partTitle } from "../../shared/parts.ts";
 import { isAsked } from "../../shared/asked.ts";
-import type { DateChoice, Part, Stay } from "../../shared/types.ts";
+import type { DateChoice, Part, Stay, StayFacts } from "../../shared/types.ts";
 
 /** What a planner hasn't seen yet, or all that still stands, without what they said for someone themselves. Nobody else is told any of it. */
 export function newsFor(db: DB, on: Me, stays: Pick<Stay, "id" | "answers" | "petPeople" | "who" | "checkIn" | "checkOut">[], dates: { asking: boolean; choices: DateChoice[] }, which: "new" | "all" = "new"): News[] {
@@ -56,9 +56,12 @@ export function sawNews(db: DB, on: Me, b: Body) {
  * that planner has looked at the place: going through all of it is one email. `unsent` takes it back if it didn't go out.
  * `pushed` is whether they get a notification about it.
  */
-export function problemMails(db: DB, on: Me, { person: who, by }: For, stayId: string, title: string, part: Part, url: string, at: string, pushed: (person: string) => boolean): { mail: Mail; unsent: () => void }[] {
-  const given = db.prepare("SELECT answer, note FROM answers WHERE stay_id = ? AND person_id = ? AND part = ?").get(stayId, who.id, part) as { answer: "unsure" | "no" | "works"; note: string } | undefined;
-  if (!given || given.answer === "works") return [];
+export function problemMails(db: DB, on: Me, { person: who, by }: For, stayId: string, { title, kind }: Pick<StayFacts, "title" | "kind">, parts: Part[], url: string, at: string, pushed: (person: string) => boolean): { mail: Mail; unsent: () => void }[] {
+  const of = db.prepare("SELECT part, answer, note FROM answers WHERE stay_id = ? AND person_id = ? AND part = ?");
+  // More than one is about a hotel, where they're all said at once.
+  const given = parts.flatMap((part) => { const a = of.get(stayId, who.id, part) as { part: Part; answer: "unsure" | "no" | "works"; note: string } | undefined; return a && a.answer !== "works" ? [{ ...a, answer: a.answer }] : []; });
+  const [first] = given;
+  if (!first) return [];
   const out: { mail: Mail; unsent: () => void }[] = [];
   for (const p of on.people) {
     if (!p.planner || p.id === on.me.id || p.id === who.id || !p.email || p.no_alerts || pushed(p.id)) continue;
@@ -69,7 +72,8 @@ export function problemMails(db: DB, on: Me, { person: who, by }: For, stayId: s
     db.prepare("INSERT INTO alerts_sent (planner_id, person_id, stay_id, at) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET at = excluded.at").run(...key, at);
     out.push({
       mail: problemMail(p.email, {
-        subject: problemLine(who.name, part, given.answer), trip: on.trip.title, place: title, answer: `${partTitle(part, who.name)}: ${ANSWERS[given.answer]}`, note: given.note, from: by ? `${on.me.name} answered for ${who.name}.` : "",
+        subject: given.length > 1 ? (first.answer === "unsure" ? `${who.name} isn't sure about ${title}` : `${title} doesn't work for ${who.name}`) : problemLine(who.name, first.part, first.answer, kind),
+        trip: on.trip.title, place: title, answers: given.map((a) => `${partTitle(a.part, kind, who.name)}: ${ANSWERS[a.answer]}`), note: given.map((a) => a.note).find(Boolean) ?? "", from: by ? `${on.me.name} answered for ${who.name}.` : "",
         link: `${url}/#/t/${on.trip.id}/house/${stayId}`, stop: `${url}/#/t/${on.trip.id}/email`,
       }),
       unsent: () => void db.prepare("DELETE FROM alerts_sent WHERE planner_id = ? AND person_id = ? AND stay_id = ? AND at = ?").run(...key, at),

@@ -1,3 +1,4 @@
+import { isHotel, whyNow, worksForYou } from "./hotel.ts";
 import { addDays, dayText, momentIn, nowIn, timeText, tripNow } from "./dates.ts";
 import { isAsked, myQuestions, usesApp } from "./asked.ts";
 import { affects, type Change, type DatesWas, type ItemWas, type JobWas } from "./changes.ts";
@@ -73,8 +74,8 @@ export function needsOf(trip: TripView, me: Person, today: string, day: string):
     need("wants", "What do you want in a place to stay?", [how], "wants", "Say what you want in a place to stay", how, "wants", null);
   }
   for (const s of stays) {
-    const again = s.answers.some((a) => a.personId === me.id && a.stale && !a.by), why = again ? "Something changed since you looked." : "See if it's right for you.", until = by(s.answerBy, today);
-    need(`stay ${s.id}`, again ? `Look at ${s.title} again` : `New place to look at: ${s.title}`, [why, until], `look/${s.id}`, again ? `Look at ${s.title} again` : `Look at ${s.title}`, until || why, `stay ${s.id}${again ? " again" : ""}`, s.answerBy);
+    const again = s.answers.some((a) => a.personId === me.id && a.stale && !a.by), why = whyNow(s, again, today), until = by(s.answerBy, today);
+    need(`stay ${s.id}`, again ? `Look at ${s.title} again` : isHotel(s) ? worksForYou(s) : `New place to look at: ${s.title}`, [why, until], `look/${s.id}`, again ? `Look at ${s.title} again` : `Look at ${s.title}`, until || why, `stay ${s.id}${again ? " again" : ""}`, s.answerBy);
   }
   if (questions) for (const q of myQuestions(trip)) need(`question ${q.id}`, q.title, ["One tap to answer.", by(q.answerBy, today)], "questions", q.title, by(q.answerBy, today) || "One tap to answer.", `question ${q.id}`, q.answerBy);
 

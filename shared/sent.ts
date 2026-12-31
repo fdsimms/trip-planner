@@ -1,6 +1,6 @@
 // What people send in by email, and what was read out of it (server/src/inbox.ts). Nothing here is on the trip until
 // a planner adds it.
-import type { Currency, ItemKind } from "./types.ts";
+import type { Currency, ItemKind, StayFacts } from "./types.ts";
 
 /** Something for the plan, as it was read. Null and "" mean the email didn't say. */
 export interface PlanDraft {
@@ -33,6 +33,8 @@ export interface StayDraft {
   id: string;
   what: "stay";
   title: string;
+  /** An email read before this was asked doesn't have it. */
+  kind?: StayFacts["kind"];
   town: string;
   address: string;
   url: string;

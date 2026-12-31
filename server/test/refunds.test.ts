@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { trip } from "./helpers.ts";
-import { compareCells, partText } from "../../shared/parts.ts";
-import { policiesFor, policyDays, refundLines } from "../../shared/refunds.ts";
+import { compareCells } from "../../shared/parts.ts";
+import { comesBack, policiesFor, policyDays, refundRows } from "../../shared/refunds.ts";
 import { BLANK } from "../src/stays.ts";
 
 const dates = { checkIn: "2027-07-10", checkOut: "2027-07-13" };
@@ -20,11 +20,25 @@ describe("refund policies", () => {
   });
   it("says nothing comes back, and marks it", () => {
     const stay = { ...BLANK, cancelPolicy: "none" as const };
-    expect(partText("cost", stay, null, null, null, null).flags.map((f) => f.title)).toContain("We can't get our money back");
+    expect(refundRows(stay, "2027-03-01")).toEqual([{ label: "Refund", value: "None", is: "off" }]);
     expect(compareCells(stay, null, null, null).cancel).toEqual({ text: "No refund", flag: "off" });
   });
   it("says how long before while there's no first night", () => {
-    expect(refundLines({ ...BLANK, cancelPolicy: "vrbo-moderate" })[0]).toBe("If we cancel at least 30 days before the first night, we get all of it back.");
+    expect(refundRows({ ...BLANK, cancelPolicy: "vrbo-moderate" }, "2027-03-01")[0]).toEqual({ label: "Full refund until", value: "30 days before the first night" });
+    expect(refundRows({ ...BLANK, cancelPolicy: "airbnb-flexible" }, "2027-03-01")[0].value).toBe("A day before the first night");
+  });
+  it("only says the days there still are", () => {
+    const stay = { ...BLANK, cancelPolicy: "custom" as const, cancelBy: "2027-05-07", partBy: "2027-05-10", partPercent: 50 }, on = (today: string) => refundRows(stay, today).map((r) => [r.label, r.value]);
+    expect(on("2027-05-07")).toEqual([["Full refund until", "May 7"], ["Half back until", "May 10"]]);
+    expect(on("2027-05-08")).toEqual([["Half back until", "May 10"]]);
+    expect(on("2027-05-11")).toEqual([["Refund", "None now"]]);
+    expect(refundRows({ ...BLANK, checkIn: "2027-07-10", cancelPolicy: "airbnb-flexible", ...policyDays("airbnb-flexible", "2027-07-10") }, "2027-03-01").map((r) => r.label)).toEqual(["Full refund until", "Refund after that", "Fees"]);
+  });
+  it("knows whether cancelling would still get anything back", () => {
+    const on = (over: object, today = "2027-05-08") => comesBack({ ...BLANK, ...over }, today);
+    expect([on({ cancelPolicy: "custom", cancelBy: "2027-05-08" }), on({ cancelPolicy: "custom", cancelBy: "2027-05-07" }), on({ cancelPolicy: "custom", cancelBy: "2027-05-07", partBy: "2027-05-09", partPercent: 50 }), on({ cancelPolicy: "none" })]).toEqual([true, false, true, false]);
+    // While nobody knows, it might. And some policies always give back all but a night.
+    expect([on({}), on({ cancelPolicy: "airbnb-flexible", cancelBy: "2027-05-01" })]).toEqual([true, true]);
   });
 });
 

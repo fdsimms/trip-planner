@@ -3,10 +3,11 @@ import { NO_PET, setup, trip } from "./helpers.ts";
 import { type Part, type TripView } from "../../shared/types.ts";
 import { datesLeft } from "../../shared/when.ts";
 import { toAnswer, waitingOn } from "../../shared/remind.ts";
-import { everyoneHappy, standing } from "../../shared/rules.ts";
+import { everyoneHappy, share, standing } from "../../shared/rules.ts";
 import { plannedLines } from "../../shared/costs.ts";
 import { withHeld } from "../../shared/held.ts";
-import { partText } from "../../shared/parts.ts";
+import { partFacts } from "../../shared/facts.ts";
+import { partTitle } from "../../shared/parts.ts";
 
 const WANTS = { around: "either", neighbors: "fine", stairs: "few", shower: "fine", more: "a quiet room" };
 const person = (v: TripView, id: string) => v.people.find((p) => p.id === id)!;
@@ -107,10 +108,9 @@ describe("a planner answering for someone", () => {
     const s = (await t.view(t.robin)).stays[0];
     expect(s.keysFor![t.ids.pat].room).not.toBe(s.keys.room);
     expect((await t.robin.call("PUT", `${t.T}/stays/${t.house}/answers`, { part: "room", answer: "works", key: s.keys.room, person: t.ids.pat })).status).toBe(409);
-    const said = partText("room", s, s.rooms[0], WANTS as never, null, null, "Pat");
-    expect([said.title, said.lines[0]]).toEqual(["Pat's bedroom", "Pat would be in Attic."]);
-    const stairs = partText("stairs", s, s.rooms[0], WANTS as never, null, null, "Pat");
-    expect(JSON.stringify(stairs)).not.toMatch(/\b[Yy]ou/);
+    const about = { room: s.rooms[0], wants: { ...WANTS, shower: "own" } as never, mine: share(s, (await t.view(t.robin)).people, t.ids.pat), pets: null, today: "2027-03-01", name: "Pat" };
+    expect([partTitle("room", s.kind, "Pat"), partFacts("room", s, about).rows[0]]).toEqual(["Pat's bedroom", { label: "Room", value: "Attic" }]);
+    expect(NO_PET.map((p) => JSON.stringify([partTitle(p, s.kind, "Pat"), partFacts(p, s, about), partFacts(p, s, { ...about, room: null })])).join()).not.toMatch(/\b[Yy]ou/);
   });
   it("is only for planners, and only for someone who's staying in a place everyone can see", async () => {
     const t = await asking(), lee = t.ids.lee;

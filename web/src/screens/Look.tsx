@@ -1,9 +1,11 @@
 import { wantsAt } from "../../../shared/wants.ts";
 import { useRef, useState } from "react";
 import { lastRefundDay } from "../../../shared/refunds.ts";
-import type { Answer, Part, Person, PhotoKind, Stay } from "../../../shared/types.ts";
+import type { Answer, Part, Person, PhotoKind, Room, Stay } from "../../../shared/types.ts";
 import { PARTS } from "../../../shared/types.ts";
-import { partText, partTitle } from "../../../shared/parts.ts";
+import { partTitle } from "../../../shared/parts.ts";
+import { partFacts, petTitle, type Looker } from "../../../shared/facts.ts";
+import { isHotel } from "../../../shared/hotel.ts";
 import { petsWith, theirPets } from "../../../shared/pets.ts";
 import { SittingPets } from "../petArt.tsx";
 import { isAsked } from "../../../shared/asked.ts";
@@ -15,18 +17,28 @@ import { Btn, Field, Nothing } from "../ui.tsx";
 import { same } from "../../../shared/edits.ts";
 import { useLeaving } from "../unsaved.ts";
 import { AroundArt, Face, RoomArt, StairsArt } from "../art.tsx";
-import { photoUrl } from "./Houses.tsx";
+import { Asked, Notes, Rows } from "../Facts.tsx";
+import { Pictures, picturesOf } from "../Pictures.tsx";
+import { HotelLook } from "./HotelLook.tsx";
 
 interface Said { answer: Answer; note: string; key: string }
 /** What was sent, or is on its way, so nothing goes twice and a change of mind arrives after what it changes. */
 type Sent = { said: Said & { part: Part }; done: Promise<boolean> };
 
+/** A hotel is one page with one answer (HotelLook.tsx), and everything else is looked at one part at a time. */
+export function Look({ id, person }: { id: string; person?: string }) {
+  const { trip } = useTrip();
+  const s = trip.stays.find((x) => x.id === id);
+  // A copy of the trip kept from before hotels had a page of their own has no name for it to answer with.
+  return s && isHotel(s) && s.whole ? <HotelLook stay={s} person={person} /> : <InParts id={id} person={person} />;
+}
+
 /**
  * A place to stay, one part at a time. There's no "looks good" for the whole of it: each part is shown, then answered.
  * With `person`, a planner goes through it with somebody, and sees what that person would be shown.
  */
-export function Look({ id, person }: { id: string; person?: string }) {
-  const { trip, me, planner, act } = useTrip();
+function InParts({ id, person }: { id: string; person?: string }) {
+  const { trip, me, planner, today, act } = useTrip();
   const s = trip.stays.find((x) => x.id === id);
   const who = person ? trip.people.find((p) => p.id === person) : me;
   const other = !!who && who.id !== me.id;
@@ -64,7 +76,11 @@ export function Look({ id, person }: { id: string; person?: string }) {
 
   const label = (a: Answer) => (other && a === "works" ? "Works" : ANSWERS[a]);
   const room = s.rooms.find((r) => r.people.includes(who.id)) ?? null;
-  const t = partText(part, s, room, wantsAt(who.wants, s, trip.stops), share(s, trip.people, who.id), theirPets(trip.pets, sleepers(s, trip.people), who.id, other ? who.name : undefined), other ? who.name : undefined);
+  const name = other ? who.name : undefined;
+  const looker: Looker = { room, wants: wantsAt(who.wants, s, trip.stops), mine: share(s, trip.people, who.id), pets: theirPets(trip.pets, sleepers(s, trip.people), who.id, name), today, name };
+  const t = partFacts(part, s, looker), pics = picturesOf(s, SHOWN[part], room?.id);
+  // With no picture of what's nearby, it's drawn as bars, which say the same as the rows would.
+  const bars = part === "nearby" && !pics.length && s.nearby.length > 0;
   const old = given(part), forYou = forMe(part), key = keys[part] ?? "";
   const d = draft[part]?.key === key ? draft[part] : old && !old.stale ? { answer: old.answer, note: old.note, key } : undefined;
   const set = (answer: Answer, note = d?.note ?? "") => {
@@ -79,12 +95,13 @@ export function Look({ id, person }: { id: string; person?: string }) {
     <>
       {top}
       <div className="look">
-        <Pictures key={part} stay={s} part={part} person={who.id} roomId={room?.id} />
+        <Pictures key={part} stay={s} pics={pics}>{bars ? <Bars stay={s} /> : <Drawing stay={s} part={part} person={who.id} room={room} />}</Pictures>
         <div className="lookside">
           {other && <p className="note"><b>You're answering for {who.name}.</b> Show {who.name} the pictures, or read this out.</p>}
-          <h1>{t.title}</h1>
-          {t.flags.map((f) => <p key={f.title} className={`note ${f.kind}`}><b>{f.title}</b><br />{f.text}</p>)}
-          <div>{t.lines.map((l) => <p key={l} className="pre">{l}</p>)}</div>
+          <h1>{part === "pets" && looker.pets ? petTitle(looker.pets) : partTitle(part, s.kind, name)}</h1>
+          <Asked rows={t.asked} name={name} />
+          {!bars && <Rows rows={t.rows} />}
+          <Notes notes={t.notes} />
           {part === "around" && s.spot === "exact" && (s.lat != null || s.address) && <div className="row">{s.lat != null ? <><a className="btn small" href={streetViewLink(s.lat, s.lng!)} target="_blank" rel="noreferrer">Walk down the street</a><a className="btn small" href={fromAboveLink(s.lat, s.lng!)} target="_blank" rel="noreferrer">Fly over it</a></> : <a className="btn small" href={mapOf(s.address)} target="_blank" rel="noreferrer">See it on a map</a>}</div>}
           <div className="answer">
             {forYou && !d && <SaidForYou by={forYou.by!} answer={ANSWERS[forYou.answer]} />}
@@ -98,30 +115,16 @@ export function Look({ id, person }: { id: string; person?: string }) {
   );
 }
 
-const LABELS: Record<PhotoKind, string> = { road: "From the road", above: "From above", listing: "Listing photo", room: "The room", stairs: "The stairs", nearby: "Nearby" };
 const SHOWN: Record<Part, PhotoKind[]> = { around: ["road", "above", "listing"], room: ["room"], stairs: ["stairs"], nearby: ["nearby"], pets: [], cost: [] };
-function Pictures({ stay, part, person, roomId }: { stay: Stay; part: Part; person: string; roomId?: string }) {
+function Bars({ stay }: { stay: Stay }) {
+  const most = Math.max(...stay.nearby.map((n) => n.minutes), 1);
+  return <div className="frame bars">{stay.nearby.map((n) => <div key={n.what}><p><span>{n.what}</span><b>{n.minutes} min {n.how}</b></p><i style={{ width: `${Math.max(4, (n.minutes / most) * 100)}%` }} /></div>)}</div>;
+}
+/** Where there's no picture. No caption saying it's a drawing (the owner's choice, 31 December 2026, over "A drawing, not the real place"). */
+function Drawing({ stay, part, person, room }: { stay: Stay; part: Part; person: string; room: Room | null }) {
   const { trip } = useTrip();
-  const pics = SHOWN[part].flatMap((k) => stay.photos.filter((p) => p.kind === k && (k !== "room" || p.roomId === roomId)));
-  const [at, setAt] = useState(0);
-  const now = pics[Math.min(at, pics.length - 1)];
-  if (!now) {
-    if (part === "nearby" && stay.nearby.length) {
-      const most = Math.max(...stay.nearby.map((n) => n.minutes), 1);
-      return <div className="frame bars">{stay.nearby.map((n) => <div key={n.what}><p><span>{n.what}</span><b>{n.minutes} min {n.how}</b></p><i style={{ width: `${Math.max(4, (n.minutes / most) * 100)}%` }} /></div>)}</div>;
-    }
-    if (part === "cost" || part === "nearby") return null;
-    const room = stay.rooms.find((r) => r.id === roomId);
-    // No caption saying it's a drawing (the owner's choice, 31 December 2026, over "A drawing, not the real place").
-    return <figure className="frame">{part === "around" ? <AroundArt around={stay.around} scene={trip.scene} /> : part === "pets" ? <AroundArt around={stay.around} scene={trip.scene}><SittingPets pets={petsWith(trip.pets, [{ id: person }])} /></AroundArt> : part === "room" ? <RoomArt /> : <StairsArt steps={room?.steps == null ? stay.doorSteps : room.steps + (stay.doorSteps ?? 0)} />}</figure>;
-  }
-  const count = (k: PhotoKind) => pics.filter((p) => p.kind === k).length;
-  return (
-    <figure className="frame">
-      <img key={now.id} src={photoUrl(trip.id, now.id)} alt={`${stay.title}: ${LABELS[now.kind].toLowerCase()}`} />
-      {pics.length > 1 && <div className="choice views">{pics.map((p, i) => <button type="button" key={p.id} aria-pressed={p === now} onClick={() => setAt(i)}>{LABELS[p.kind]}{count(p.kind) > 1 ? ` ${pics.slice(0, i + 1).filter((x) => x.kind === p.kind).length}` : ""}</button>)}</div>}
-    </figure>
-  );
+  if (part === "cost" || part === "nearby") return null;
+  return <figure className="frame">{part === "around" ? <AroundArt around={stay.around} scene={trip.scene} /> : part === "pets" ? <AroundArt around={stay.around} scene={trip.scene}><SittingPets pets={petsWith(trip.pets, [{ id: person }])} /></AroundArt> : part === "room" ? <RoomArt /> : <StairsArt steps={room?.steps == null ? stay.doorSteps : room.steps + (stay.doorSteps ?? 0)} />}</figure>;
 }
 
 function Done({ stay, who, parts, onOpen, back }: { stay: Stay; who: Person; parts: Part[]; onOpen: (step: number) => void; back: string }) {
@@ -134,7 +137,7 @@ function Done({ stay, who, parts, onOpen, back }: { stay: Stay; who: Person; par
     <div className="stack narrow done-page">
       {!worries && <span className="pop"><Face person={who} size={96} /></span>}
       {other ? <div><h1>{worries ? "Those are the answers" : `It works for ${who.name}`}</h1><p>{worries ? `What's bothering ${who.name} is on the place's page, for planners to see.` : `You answered for ${who.name}, and everyone who's planning can see that.`}</p></div> : <div><h1>{worries ? "Thanks for looking closely" : "You'd stay here"}</h1><p>{worries ? (planners.length ? `${planners.join(" and ")} will see what's bothering you${stay.booked && lastRefundDay(stay) ? ", and there's time to change it" : ""}.` : "It's on the place's page.") : "You looked at every part, and they all work for you."}</p></div>}
-      <ul className="rows">{parts.map((p, i) => { const a = mine.find((x) => x.part === p); return <li key={p}><button type="button" className="line" onClick={() => onOpen(i)}><span className="grow">{partTitle(p, other ? who.name : undefined)}</span><b className={`tag ${a?.answer ?? ""}`}>{a ? (a.stale ? "Look again" : other && a.answer === "works" ? "Works" : ANSWERS[a.answer]) : "Not looked at"}</b></button></li>; })}</ul>
+      <ul className="rows">{parts.map((p, i) => { const a = mine.find((x) => x.part === p); return <li key={p}><button type="button" className="line" onClick={() => onOpen(i)}><span className="grow">{partTitle(p, stay.kind, other ? who.name : undefined)}</span><b className={`tag ${a?.answer ?? ""}`}>{a ? (a.stale ? "Look again" : other && a.answer === "works" ? "Works" : ANSWERS[a.answer]) : "Not looked at"}</b></button></li>; })}</ul>
       <p className="soft">Tap any of these to change it.</p>
       <a className="btn main" href={back} data-back>Done</a>
     </div>

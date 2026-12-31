@@ -9,7 +9,7 @@ import { Field } from "./ui.tsx";
  * A field for where something is, with places suggested under it while somebody types (the owner's choice, 30 December 2026, over a box for finding a place
  * at the top of the form). Anything can still be typed, or a link pasted, and with no signal nothing is suggested.
  */
-export function PlaceField({ day, value, onType, onPick, hint, ...rest }: { label: string; optional?: boolean; placeholder: string; /** The day it's for, to look near where they are then. */ day?: string | null; value: string; onType: (e: { target: { value: string } }) => void; onPick: (f: Found) => void; hint?: ReactNode }) {
+export function PlaceField({ day, value, onType, onPick, hint, fills, ...rest }: { label: string; optional?: boolean; placeholder: string; /** The day it's for, to look near where they are then. */ day?: string | null; value: string; onType: (e: { target: { value: string } }) => void; onPick: (f: Found) => void; hint?: ReactNode; /** It fills in another field too, which says where that came from. */ fills?: boolean }) {
   const { trip } = useTrip();
   const [found, setFound] = useState<Found[]>([]);
   const [picked, setPicked] = useState(false);
@@ -28,7 +28,7 @@ export function PlaceField({ day, value, onType, onPick, hint, ...rest }: { labe
   const pick = (f: Found) => { setTyped(null); setFound([]); setPicked(true); onPick(f); };
   return (
     <div className="stack tight">
-      <Field {...rest} value={value} onChange={(e) => { setTyped(e.target.value); setPicked(false); onType(e); }} hint={picked && value ? "Filled in from the search. Change anything that isn't right." : found.length ? undefined : hint} />
+      <Field {...rest} value={value} onChange={(e) => { setTyped(e.target.value); setPicked(false); onType(e); }} hint={picked && value && !fills ? "Filled in from the search. Change anything that isn't right." : found.length ? undefined : hint} />
       {found.length > 0 && <ul className="rows found" aria-label="Places that match">
         {found.map((f, i) => <li key={i}><button type="button" className="line" onClick={() => pick(f)}><span className="grow"><b>{f.name}</b>{f.address && <span className="soft">{f.address}</span>}</span></button></li>)}
         <Credit inside="li" />

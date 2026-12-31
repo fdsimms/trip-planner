@@ -4,7 +4,7 @@ import { money } from "./parts.ts";
 import { isAsked, payers } from "./asked.ts";
 import { names as list } from "./names.ts";
 import { feePayers } from "./pets.ts";
-import { isIdea, isSkipped, namedOn, share, sleepers, staysHere } from "./rules.ts";
+import { isIdea, isSkipped, namedOn, share, sleepers, staysHere, stillAsked } from "./rules.ts";
 import type { Car, Cost, Currency, Item, PackItem, Person, TripView } from "./types.ts";
 
 // Someone who isn't coming anymore. What they still pay for is settled one cost at a time (the owner's choice, 30 December 2026, over one answer
@@ -87,7 +87,7 @@ export function whoIsIn<I extends Pick<Item, "kind" | "in" | "out" | "status" | 
 }
 
 /** What else changes when a planner takes someone off, beside the costs. The trip has to be a planner's, who's sent everyone's answers. */
-export function whatElse(trip: Pick<TripView, "people" | "pets" | "stays" | "cars" | "items" | "packing" | "jobs" | "souvenirs" | "planned" | "tickets">, p: Person): Change[] {
+export function whatElse(trip: Pick<TripView, "people" | "pets" | "stays" | "cars" | "items" | "packing" | "jobs" | "souvenirs" | "planned" | "tickets" | "startsOn">, p: Person, today: string): Change[] {
   const nameOf = (id: string) => trip.people.find((x) => x.id === id)?.name ?? "Someone";
   const rest = trip.people.filter((x) => x.id !== p.id), coming = new Set(rest.map((x) => x.id));
   const out: Change[] = [];
@@ -114,8 +114,8 @@ export function whatElse(trip: Pick<TripView, "people" | "pets" | "stays" | "car
     if (now.every(({ was, is }) => was?.cents === is?.cents)) continue;
     const [{ was, is }] = now, even = now.every((x) => !x.was!.uneven && !x.is!.uneven);
     // Everyone who had said the cost works is asked again, because it isn't the cost they said it about (`partKey`, server/src/stays.ts).
-    const again = s.shown && s.answers.some((a) => a.part === "cost" && !a.stale && a.personId !== p.id && rest.some((x) => x.id === a.personId && isAsked(x)));
-    out.push({ kind: "cost", title: even ? `${s.title} is ${amount(is!.cents, s.currency)} each` : `${s.title} costs everyone else more`, lines: [...(even ? [`It was ${amount(was!.cents, s.currency)}`] : []), ...(again ? ["Everyone is asked about the cost again"] : [])] });
+    const again = s.shown && stillAsked(s, { startsOn: trip.startsOn, today }) && s.answers.some((a) => a.part === "cost" && !a.stale && a.personId !== p.id && rest.some((x) => x.id === a.personId && isAsked(x)));
+    out.push({ kind: "cost", title: even ? `${s.title} is ${amount(is!.cents, s.currency)} each` : `${s.title} costs everyone else more`, lines: [...(even ? [`It was ${amount(was!.cents, s.currency)}`] : []), ...(again ? [s.kind === "hotel" ? "Everyone is asked about it again" : "Everyone is asked about the cost again"] : [])] });
   }
   for (const s of trip.stays.filter((x) => x.petFeeCents)) {
     const [was, is] = [trip.people, rest].map((people) => feePayers(trip.pets, sleepers(s, people)));

@@ -30,6 +30,7 @@ import { isAsked, myQuestions, usesApp } from "../../../shared/asked.ts";
 import { Offers } from "./Notifications.tsx";
 import { Tonight } from "./Houses.tsx";
 import { LeavingTonight } from "../Leaving.tsx";
+import { isHotel, whyNow, worksForYou } from "../../../shared/hotel.ts";
 import { dayAhead } from "../../../shared/tomorrow.ts";
 import { GetReady } from "../Tomorrow.tsx";
 import { WarningRows, warningsLeft } from "../Warnings.tsx";
@@ -90,7 +91,7 @@ function ForYou({ under }: { under: boolean }) {
     if (wants) todo.push({ title: `${me.name}, what do you want in a place to stay?`, text: me.wantsBy ? `${nameOf(trip, me.wantsBy)} answered this for you. See if it's right.` : "Four quick choices. We'll check every place for them.", label: "Say what you want", href: `${T}/wants` });
     for (const s of stays) {
       const again = s.answers.some((a) => a.personId === me.id && a.stale && !a.by);
-      todo.push({ title: s.title, text: `${again ? "Something changed since you looked." : "See if it's right for you."}${s.answerBy && s.answerBy >= today ? ` Please answer by ${dayText(s.answerBy)}.` : ""}`, label: again ? "Look again" : "Take a look", href: `${T}/look/${s.id}` });
+      todo.push({ title: isHotel(s) ? worksForYou(s) : s.title, text: <span className="pre">{[whyNow(s, again, today), s.answerBy && s.answerBy >= today && `Please answer by ${dayText(s.answerBy)}.`].filter(Boolean).join("\n")}</span>, label: again ? "Look again" : "Take a look", href: `${T}/look/${s.id}` });
     }
     const open = myQuestions(trip);
     if (open.length) todo.push({ title: open.length === 1 ? open[0].title : `${open.length} quick questions`, text: open.length === 1 ? "One tap." : "One tap each.", label: "Answer", href: `${T}/questions` });

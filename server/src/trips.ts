@@ -11,11 +11,13 @@ import { checksNow, fineOn } from "./drives.ts";
 import { HttpError } from "./errors.ts";
 import { type Body, clock, day, link, notPast, number, oneOf, text, whole, yes } from "./check.ts";
 import { sentOf } from "./inbox.ts";
-import { partKey, petPeopleAt, photosOf, roomsOf, staysOf } from "./stays.ts";
+import { openParts, petPeopleAt, photosOf, roomsOf, staysOf } from "./stays.ts";
+import { pageKey, partKey, stillTrue } from "./seen.ts";
+import { isHotel } from "../../shared/hotel.ts";
 import { cleanPets, petsOf } from "./pets.ts";
 import { keepsSomeone, saveRide, taxisOf } from "./taxis.ts";
 import { airportIn } from "./airports.ts";
-import { addDays, daysBetween } from "../../shared/dates.ts";
+import { addDays, dayKey, daysBetween } from "../../shared/dates.ts";
 import { dayNotesOf, stopsOf } from "./stops.ts";
 import { souvenirsOf } from "./souvenirs.ts";
 import { type Stop, type StopWants, type TimeChange, ACTIVITIES, ITEM_KINDS, SCENES, STATUSES, USES_APP, type Answer, type Cost, type Item, type Part, type Person, type PhoneBy, type Scene, type TripCard, type TripView, type UsesApp, type Wants } from "../../shared/types.ts";
@@ -416,19 +418,19 @@ export function tripView(db: DB, on: Me): TripView {
   // Everyone's answers, until the last line leaves out what this person isn't sent.
   const all = staysOf(db, trip.id).filter((s) => s.facts.shown || me.planner).map(({ id, facts }) => {
     const rooms = roomsOf(db, id);
-    const photos = photosOf(db, id);
-    const keyFor = (person: string, part: Part) => partKey(part, facts, rooms, photos, person, people, pets);
+    const photos = photosOf(db, id), there = { facts, rooms, photos, people, pets };
+    const keyFor = (person: string, part: Part) => partKey(part, there, person);
     const petPeople = petPeopleAt(facts, people, pets);
     const given = (db.prepare("SELECT person_id, part, answer, note, seen_key, by FROM answers WHERE stay_id = ? ORDER BY rowid").all(id) as { person_id: string; part: Part; answer: Answer; note: string; seen_key: string; by: string | null }[]).filter((a) => coming.has(a.person_id));
-    const answers = given.map((a) => ({ personId: a.person_id, part: a.part, answer: a.answer, note: a.note, stale: a.seen_key !== keyFor(a.person_id, a.part), by: a.by }));
-    // What a planner can answer for each person: every part they haven't answered themselves.
-    const openTo = (person: string) => partsFor({ petPeople }, person).filter((part) => !answers.some((a) => a.personId === person && a.part === part && !a.stale && !a.by));
+    const answers = given.map((a) => ({ personId: a.person_id, part: a.part, answer: a.answer, note: a.note, stale: !stillTrue(a.seen_key, a.part, there, a.person_id), by: a.by }));
+    const openTo = (person: string) => openParts(partsFor({ petPeople }, person), answers.filter((a) => a.personId === person));
     const forOthers = me.planner && facts.shown ? people.filter((p) => p.id !== me.id && isAsked(p) && staysHere(facts, p) && openTo(p.id).length) : [];
     return {
       ...facts, id, rooms, photos, answers, petPeople,
       talk: talk(id, mayTalk({ ...facts, answers, petPeople }, on.person)),
       keys: Object.fromEntries(partsFor({ petPeople }, me.id).map((p) => [p, keyFor(me.id, p)])),
       ...(me.planner ? { keysFor: Object.fromEntries(forOthers.map((p) => [p.id, Object.fromEntries(openTo(p.id).map((part) => [part, keyFor(p.id, part)]))])) } : {}),
+      ...(isHotel(facts) ? { whole: pageKey(partsFor({ petPeople }, me.id), there, me.id), ...(me.planner ? { wholeFor: Object.fromEntries(forOthers.map((p) => [p.id, pageKey(openTo(p.id), there, p.id)])) } : {}) } : {}),
     };
   });
   const counted = new Set(people.filter(isAsked).map((p) => p.id));
@@ -451,7 +453,7 @@ export function tripView(db: DB, on: Me): TripView {
     id: p.id, title: p.title, mine: !!p.owner_id, buy: !!p.buy, broughtBy: p.brought_by, leftBy: p.left_by, packed: !!p.packed }));
   const view: TripView = {
     id: trip.id, title: trip.title, scene: trip.scene, photo: tripPhotoOf(db, trip.id), startsOn: trip.starts_on || null, endsOn: trip.ends_on || null, dates, timeZone: trip.time_zone, currencies: JSON.parse(trip.currencies), timeChanges: JSON.parse(trip.time_changes) as TimeChange[], notes: trip.notes, stops: stopsOf(db, trip.id), dayNotes: dayNotesOf(db, trip.id), me: me.id, signedIn: !!on.person.account_id && on.account?.id === on.person.account_id,
-    people: people.map((p): Person => ({ id: p.id, name: p.name, purse: p.purse, color: p.color, planner: !!p.planner, joined: !!p.joined_at, app: p.app, pay: p.pay ? JSON.parse(p.pay) : {}, phone: p.phone, ...(sees(p.id) ? { phoneBy: phoneBy(p) } : {}), arrives: p.arrives, leaves: p.leaves, email: sees(p.id) ? p.email : null, ready: isReady(p, all, unanswered(p.id), datesLeft({ dates, me: "" }, p).length, choosing), wants: sees(p.id) && p.wants ? JSON.parse(p.wants) : null, wantsBy: sees(p.id) ? p.wants_by : null, ...(sees(p.id) ? { leaving: p.leaving } : {}), ...(me.planner ? { unanswered: unanswered(p.id), token: p.token, linkSent: p.link_sent_at, kept: isPartOfIt(db, p.id) } : {}) })),
+    people: people.map((p): Person => ({ id: p.id, name: p.name, purse: p.purse, color: p.color, planner: !!p.planner, joined: !!p.joined_at, app: p.app, pay: p.pay ? JSON.parse(p.pay) : {}, phone: p.phone, ...(sees(p.id) ? { phoneBy: phoneBy(p) } : {}), arrives: p.arrives, leaves: p.leaves, email: sees(p.id) ? p.email : null, ready: isReady(p, all, unanswered(p.id), datesLeft({ dates, me: "" }, p).length, choosing, { startsOn: trip.starts_on || null, today: dayKey(new Date()) }), wants: sees(p.id) && p.wants ? JSON.parse(p.wants) : null, wantsBy: sees(p.id) ? p.wants_by : null, ...(sees(p.id) ? { leaving: p.leaving } : {}), ...(me.planner ? { unanswered: unanswered(p.id), token: p.token, linkSent: p.link_sent_at, kept: isPartOfIt(db, p.id) } : {}) })),
     off: on.off.map((p) => ({ id: p.id, name: p.name, color: p.color, pay: p.pay ? JSON.parse(p.pay) : {} })), pets,
     stays: all.map((s) => ({ ...s, answers: s.answers.filter((a) => sees(a.personId)) })), items, questions, travel: travelOf(db, trip.id), cars: carsOf(db, trip.id), taxis: taxisOf(db, trip.id), packing, jobs: jobsFor(db, on), souvenirs: souvenirsOf(db, trip.id, me.id), costs: costsOf(db, trip.id), planned: plannedOf(db, on), sent: sentOf(db, on),
     draftDays: trip.starts_on ? 0 : Math.max(trip.draft_days, ...items.map((i) => i.draftDay ?? 0)),

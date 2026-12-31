@@ -137,7 +137,7 @@ describe("somebody who isn't coming anymore", () => {
     const [open, over] = [await t.add(t.robin, { who: pat, title: "Get the keys" }), await t.add(t.robin, { who: pat, title: "Ask about parking" })];
     await t.did(t.pat, over);
     const v = await t.view(t.robin);
-    expect(whatElse(v, v.people.find((p) => p.id === pat)!)).toContainEqual({ kind: "job", title: "Nobody is doing this: Get the keys", lines: ["Pat was"] });
+    expect(whatElse(v, v.people.find((p) => p.id === pat)!, "2027-03-01")).toContainEqual({ kind: "job", title: "Nobody is doing this: Get the keys", lines: ["Pat was"] });
     await t.robin.ok("POST", `${t.T}/people/${pat}/off`, {});
     expect(await t.one(open)).toMatchObject({ who: null, leftBy: pat });
     expect(await t.one(over)).toMatchObject({ who: pat, done: true });

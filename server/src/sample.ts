@@ -75,6 +75,11 @@ const h2 = await stay({
   nearby: [{ what: "Groceries", minutes: 20, how: "drive" }, { what: "The trail to the falls", minutes: 5, how: "walk" }], totalCents: 164000, cancelPolicy: "custom", cancelBy: d(-10), answerBy: from > today ? d(-25) : undefined, checkIn: d(3), checkOut: d(6),
   rooms: [room("the downstairs bedroom", "a king", 0, "own", [p, l]), room("the loft", "two singles", 11, "shared", [a, j]), room("the bunk room", "a queen", 0, "shared", [r, s])],
 });
+// Somewhere for the last night, which is a hotel: one page, with one answer.
+const h3 = await stay({
+  title: "The Runway Inn", kind: "hotel", town: "Gull Cove", shown: true, spot: "exact", address: "4 Airport Road, Gull Cove", around: "edge", totalCents: 42000, via: "Booking.com", cancelPolicy: "custom", cancelBy: d(3), checkIn: d(6), checkOut: d(7), checkInFrom: "15:00", checkOutBy: "11:00", phone: "709-555-0177",
+  pets: { dog: "yes" }, petFeeCents: 2500, rooms: [room("Room 4", "2 queens", 0, "own", [r, s]), room("Room 5", "2 queens", 0, "own", [p, l]), room("Room 6", "2 singles", 0, "own", [a, j])],
+});
 await stay({ title: "The red cottage", checkInFrom: "16:00", checkOutBy: "11:00", town: "Gull Cove", around: "edge", neighbors: "near", checkIn: d(3), checkOut: d(6) });
 
 const answers = async (b: typeof robin, h: string, over: Partial<Record<(typeof PARTS)[number], [string, string]>> = {}) => {
@@ -88,6 +93,9 @@ await answers(robin, h1);
 await answers(robin, h2);
 await answers(sam, h1);
 await answers(sam, h2);
+for (const [b, answer, bothers, note] of [[sam, "works", [], ""], [lee, "unsure", ["cost"], "Is there a cheaper one that's as close?"]] as const) {
+  await b("PUT", `${T}/stays/${h3}/answers`, { whole: true, key: ((await b("GET", T)) as TripView).stays.find((x) => x.id === h3)!.whole, answer, bothers, note });
+}
 await answers(lee, h1, { around: ["unsure", "I thought it would be on its own. Is the road loud at night?"] });
 
 const item = async (b: typeof robin, body: object) => b("POST", `${T}/items`, body);

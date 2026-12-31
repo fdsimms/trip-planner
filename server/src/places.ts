@@ -19,7 +19,7 @@ export type FindPlaces = (q: { text: string; near: Spot | null; towns?: boolean 
 /** Asks for a place's phone number, by the id it was found with. "" when the map doesn't have it. */
 export type FindNumber = (id: string) => Promise<string>;
 
-interface Answer { place_id?: unknown; name?: unknown; city?: unknown; town?: unknown; village?: unknown; lat?: unknown; lon?: unknown; formatted?: unknown; address_line1?: unknown; address_line2?: unknown; result_type?: unknown }
+interface Answer { place_id?: unknown; name?: unknown; city?: unknown; town?: unknown; village?: unknown; country_code?: unknown; lat?: unknown; lon?: unknown; formatted?: unknown; address_line1?: unknown; address_line2?: unknown; result_type?: unknown }
 const said = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const isPlaceId = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8,400}$/i.test(v);
 /** Its answer, held to what the app needs. An address has no name of its own, so it's called by its first line. */
@@ -30,7 +30,7 @@ export function foundIn(answer: unknown): Found[] {
     const whole = said(r.formatted), named = r.result_type === "amenity" || r.result_type === "unknown" ? said(r.name) : "";
     const first = named || said(r.address_line1) || whole.split(",")[0]!.trim(), rest = named || said(r.address_line1) ? said(r.address_line2) : whole.slice(first.length).replace(/^[,\s]+/, "");
     if (!first) return [];
-    return [{ name: first.slice(0, 80), named: !!named, address: rest.slice(0, 200), whole: (whole || [first, rest].filter(Boolean).join(", ")).slice(0, 200), town: (said(r.city) || said(r.town) || said(r.village)).slice(0, 80), lat: r.lat, lng: r.lon, ...(named && isPlaceId(r.place_id) ? { id: r.place_id } : {}) }];
+    return [{ name: first.slice(0, 80), named: !!named, address: rest.slice(0, 200), whole: (whole || [first, rest].filter(Boolean).join(", ")).slice(0, 200), town: (said(r.city) || said(r.town) || said(r.village)).slice(0, 80), lat: r.lat, lng: r.lon, ...(named && isPlaceId(r.place_id) ? { id: r.place_id } : {}), ...(/^[a-z]{2}$/i.test(said(r.country_code)) ? { country: said(r.country_code).toUpperCase() } : {}) }];
   });
 }
 /** Where to look near is sent to within a kilometer, since it can be the house they're in. */

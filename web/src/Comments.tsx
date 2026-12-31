@@ -6,18 +6,19 @@ import { api } from "./api.ts";
 import { Btn, Field, Remove } from "./ui.tsx";
 import { useUnsaved } from "./unsaved.ts";
 import { Face } from "./art.tsx";
+import { isHotel } from "../../shared/hotel.ts";
 
 /**
  * What people said about a place (stayId) or something on the plan (itemId). A trip kept on the phone from before there
  * were comments has no `talk`, so nothing shows.
  */
 export function Comments({ talk, about, placeholder }: { talk: Talk | undefined; about: { stayId: string } | { itemId: string }; placeholder: string }) {
-  const { act } = useTrip();
+  const { trip, act } = useTrip();
   const [text, setText] = useState("");
   const seen = useSeen(talk, about);
   useUnsaved(!!text.trim());
   if (!talk) return null;
-  if (!talk.comments) return talk.count ? <section><h2>Comments</h2><p className="note">{talk.count === 1 ? "1 comment. You'll see it" : `${talk.count} comments. You'll see them`} once you've answered all of its parts.</p></section> : null;
+  if (!talk.comments) return talk.count ? <section><h2>Comments</h2><p className="note">{talk.count === 1 ? "1 comment. You'll see it" : `${talk.count} comments. You'll see them`} {"stayId" in about && trip.stays.some((s) => s.id === about.stayId && isHotel(s)) ? "once you've answered" : "once you've answered all of its parts"}.</p></section> : null;
   const send = async () => { const t = text; if (t.trim() && (await act("POST", "/comments", { ...about, text: t }))) setText((now) => (now === t ? "" : now)); };
   return (
     <section className="stack tight" ref={seen}>

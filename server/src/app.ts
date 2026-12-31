@@ -214,9 +214,9 @@ export function createApp(db: DB, cfg: Config) {
   api.patch("/trips/:trip/stays/:id", change((o, b, c) => adding(db, T.planning(o), b.sent, "stay", null, () => saveStay(db, o.trip.id, id(c), b, ids(o), at()))));
   api.delete("/trips/:trip/stays/:id", change((o, _, c) => removeStay(db, T.planning(o).trip.id, id(c))));
   api.put("/trips/:trip/stays/:id/answers", change((o, b, c) => {
-    const when = at(), { part, whose } = saveAnswer(db, o, id(c), b, when);
+    const when = at(), { parts, whose } = saveAnswer(db, o, id(c), b, when);
     // Not waited for: their answer is saved whether or not anyone can be told.
-    for (const { mail, unsent } of problemMails(db, o, whose, id(c), stayIn(db, o.trip.id, id(c)).facts.title, part, cfg.url, when, pushed)) void cfg.send(mail).catch((e) => { console.error(e); unsent(); });
+    for (const { mail, unsent } of problemMails(db, o, whose, id(c), stayIn(db, o.trip.id, id(c)).facts, parts, cfg.url, when, pushed)) void cfg.send(mail).catch((e) => { console.error(e); unsent(); });
   }));
   api.put("/trips/:trip/news/seen", change((o, b) => sawNews(db, o, b)));
   api.get("/trips/:trip/changes", (c) => c.json(allChanges(db, on(c))));

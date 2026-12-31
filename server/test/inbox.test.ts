@@ -238,6 +238,11 @@ describe("flights and currencies read from an email", () => {
     expect(plan).toMatchObject({ from: "Halifax", to: "Gull Cove", airline: "Air Canada", flightNumber: "AC 123", daysLater: 1 });
     expect(stay).toMatchObject({ currency: "THB" });
   });
+  it("keeps what kind of place it is, when the email says", () => {
+    const place = { title: "Hotel Ribeira", town: null, address: null, link: null, bookedOn: null, firstNight: null, leaveDay: null, total: null, currency: null, confirmation: null, lastFreeCancel: null, arrival: null, doorCode: null, isBooked: true };
+    const kinds = draftsFrom({ plan: [], places: [{ ...place, kind: "hotel" }, { ...place, kind: "castle" }, place] as Read["places"] }, []).map((d) => (d.what === "stay" ? (d.kind ?? null) : ""));
+    expect(kinds).toEqual(["hotel", null, null]);
+  });
   it("has no flight details on anything else", () => {
     const [plan] = draftsFrom({ plan: [{ ...FLIGHT.plan[0], kind: "eat", from: "Halifax" }], places: [] }, []);
     expect(plan).not.toHaveProperty("from");
