@@ -323,7 +323,7 @@ dl > div { display: flex; justify-content: space-between; gap: var(--s3); paddin
 .sent { border: 1px solid var(--line); border-radius: var(--box); } .sent > * { padding: var(--s3) var(--s4); } .sent > * + * { border-top: 1px solid var(--line); }
 .sent .line { align-items: flex-start; min-height: 0; padding: 0; flex-wrap: wrap; }
 /* Under the words, past the picture: its 38px and the gap. */
-.sent-acts { padding: var(--s2) 0 0 calc(38px + var(--s3)); gap: var(--s2) var(--s4); } .sent-acts > .note { flex: 1; }
+.sent-acts { padding: var(--s2) 0 0 calc(38px + var(--s3)); gap: var(--s2) var(--s4); } .sent-acts > .note { flex: 0 0 calc(100% + 38px + var(--s3)); margin-left: calc(-38px - var(--s3)); }
 .sent-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--s3); font-size: var(--small); }
 .sent-foot summary { display: flex; align-items: center; min-height: 44px; list-style: none; cursor: pointer; color: var(--sea); } .sent-foot summary::-webkit-details-marker { display: none; }
 .sent-foot details[open] { flex-basis: 100%; } .sent-foot details > p { font-size: 1rem; padding-bottom: var(--s2); }
