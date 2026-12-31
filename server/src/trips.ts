@@ -12,6 +12,7 @@ import { sentOf } from "./inbox.ts";
 import { partKey, photosOf, roomsOf, staysOf } from "./stays.ts";
 import { addDays, daysBetween } from "../../shared/dates.ts";
 import { dayNotesOf, stopsOf } from "./stops.ts";
+import { souvenirsOf } from "./souvenirs.ts";
 import { type Stop, type StopWants, type TimeChange, ACTIVITIES, ITEM_KINDS, PARTS, SCENES, STATUSES, USES_APP, type Answer, type Cost, type Item, type Part, type Person, type Scene, type TripCard, type TripView, type UsesApp, type Wants } from "../../shared/types.ts";
 import { datesOf, setDates, span } from "./dates.ts";
 import { datesLeft } from "../../shared/when.ts";
@@ -372,7 +373,7 @@ export function itemsOf(db: DB, tripId: string): Omit<Item, "talk">[] {
 /**
  * Everything one person may see of a trip. THE RULES, each with a case in server/test/visibility.test.ts: what someone
  * wants and what they answered go to them and the planners, so they can be honest; a house still being filled in goes
- * only to planners; links go only to planners; someone's own packing goes only to them; and how others answered a
+ * only to planners; links go only to planners; someone's own packing and souvenirs go only to them; and how others answered a
  * question waits until you have, and what's said about a place until you've answered all of it (comments.ts). An answer a
  * planner gave for someone says so to everyone who's sent it, and isn't that person's own: it opens neither of those for them.
  * A ticket for one person goes to them, whoever added it and the planners (`mayOpen`, shared/tickets.ts), and which currency someone sees goes to them.
@@ -423,7 +424,7 @@ export function tripView(db: DB, on: Me): TripView {
     id: trip.id, title: trip.title, scene: trip.scene, photo: tripPhotoOf(db, trip.id), startsOn: trip.starts_on || null, endsOn: trip.ends_on || null, dates, timeZone: trip.time_zone, currencies: JSON.parse(trip.currencies), timeChanges: JSON.parse(trip.time_changes) as TimeChange[], notes: trip.notes, stops: stopsOf(db, trip.id), dayNotes: dayNotesOf(db, trip.id), me: me.id, signedIn: !!on.person.account_id && on.account?.id === on.person.account_id,
     people: people.map((p): Person => ({ id: p.id, name: p.name, purse: p.purse, color: p.color, planner: !!p.planner, joined: !!p.joined_at, app: p.app, pay: p.pay ? JSON.parse(p.pay) : {}, arrives: p.arrives, leaves: p.leaves, email: sees(p.id) ? p.email : null, ready: isReady(p, all, unanswered(p.id), datesLeft({ dates, me: "" }, p).length, choosing), wants: sees(p.id) && p.wants ? JSON.parse(p.wants) : null, wantsBy: sees(p.id) ? p.wants_by : null, ...(sees(p.id) ? { leaving: p.leaving } : {}), ...(me.planner ? { unanswered: unanswered(p.id), token: p.token, linkSent: p.link_sent_at, kept: isPartOfIt(db, p.id) } : {}) })),
     off: on.off.map((p) => ({ id: p.id, name: p.name, color: p.color, pay: p.pay ? JSON.parse(p.pay) : {} })),
-    stays: all.map((s) => ({ ...s, answers: s.answers.filter((a) => sees(a.personId)) })), items, questions, travel: travelOf(db, trip.id), cars: carsOf(db, trip.id), packing, costs: costsOf(db, trip.id), planned: plannedOf(db, on), sent: sentOf(db, on),
+    stays: all.map((s) => ({ ...s, answers: s.answers.filter((a) => sees(a.personId)) })), items, questions, travel: travelOf(db, trip.id), cars: carsOf(db, trip.id), packing, souvenirs: souvenirsOf(db, trip.id, me.id), costs: costsOf(db, trip.id), planned: plannedOf(db, on), sent: sentOf(db, on),
     draftDays: trip.starts_on ? 0 : Math.max(trip.draft_days, ...items.map((i) => i.draftDay ?? 0)),
     ...(me.planner ? { token: trip.token, news: newsFor(db, on, all, dates), alerts: !on.person.no_alerts } : {}),
     mine: mineOf(db, me.id), calendar: on.person.calendar, shownIn: on.person.shown_in, tickets: ticketsOf(db, on, new Set(all.map((s) => s.id))),

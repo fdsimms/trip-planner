@@ -531,6 +531,17 @@ describe("what Claude changes", () => {
     await ok("add_to_list", { list: "bring", things: ["Cooler"] });
     await ok("say_bringing", { thing_id: (await s.view(s.robin)).packing[0].id, bringing: true });
     expect((await s.view(s.pat)).packing[0].broughtBy).toBe(s.ids.robin);
+
+    const added = (await ok("save_souvenir", { for: "someone", who: "Grandpa", what: "Tea" })).data.thing_id;
+    await ok("save_souvenir", { thing_id: added, paid: 12.5, currency: "CAD" });
+    await ok("check_off", { thing_id: added, done: true });
+    expect((await ok("get_lists_and_costs", {})).data.yourSouvenirs).toMatchObject([{ for: "Grandpa", what: "Tea", paid: 12.5, got: true }]);
+    expect((await s.view(s.pat)).souvenirs).toEqual([]);
+    const magnet = (await ok("save_souvenir", { for: "everyone", what: "Magnet" })).data.thing_id;
+    await ok("say_bringing", { thing_id: magnet, bringing: true });
+    expect((await s.view(s.pat)).souvenirs).toMatchObject([{ what: "Magnet", getBy: s.ids.robin }]);
+    await ok("remove_from_list", { thing_id: magnet });
+    expect((await s.view(s.pat)).souvenirs).toEqual([]);
   });
 
   it("shows a place, moves people between rooms, and deletes it", async () => {
@@ -646,7 +657,7 @@ describe("what Claude changes", () => {
     const s = await trip();
     const c = await connect(s, s.robin);
     const { json } = await rpc(s, c.tokens.access_token, "tools/list");
-    expect(json.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(["add_comment", "add_cost", "add_dates", "add_good_to_know", "add_person", "add_picture", "add_planned_cost", "add_to_list", "answer_dates", "ask_dates_again", "ask_question", "change_cost", "change_good_to_know", "change_person", "change_planned_cost", "change_trip", "check_off", "delete_trip", "get_house", "get_lists_and_costs", "get_sent_in", "get_trip", "get_trips", "mark_changes", "pick_dates", "put_person_back", "remove_car", "remove_comment", "remove_cost", "remove_dates", "remove_from_list", "remove_house", "remove_person", "remove_picture", "remove_plan_item", "remove_planned_cost", "remove_question", "remove_sent_in", "remove_stop", "ride_in_car", "save_car", "save_house", "save_plan_item", "save_stop", "say_bringing", "say_not_coming", "set_coming", "set_day_note", "set_travel", "set_trip_photo", "set_wants", "settle_question", "share_money", "start_trip", "vote", "whats_changed", "whats_left"]);
+    expect(json.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(["add_comment", "add_cost", "add_dates", "add_good_to_know", "add_person", "add_picture", "add_planned_cost", "add_to_list", "answer_dates", "ask_dates_again", "ask_question", "change_cost", "change_good_to_know", "change_person", "change_planned_cost", "change_trip", "check_off", "delete_trip", "get_house", "get_lists_and_costs", "get_sent_in", "get_trip", "get_trips", "mark_changes", "pick_dates", "put_person_back", "remove_car", "remove_comment", "remove_cost", "remove_dates", "remove_from_list", "remove_house", "remove_person", "remove_picture", "remove_plan_item", "remove_planned_cost", "remove_question", "remove_sent_in", "remove_stop", "ride_in_car", "save_car", "save_house", "save_plan_item", "save_souvenir", "save_stop", "say_bringing", "say_not_coming", "set_coming", "set_day_note", "set_travel", "set_trip_photo", "set_wants", "settle_question", "share_money", "start_trip", "vote", "whats_changed", "whats_left"]);
   });
 });
 

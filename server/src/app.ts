@@ -11,6 +11,7 @@ import { addPhoto, MAX_PHOTO, removePhoto, removeStay, saveAnswer, saveStay, sta
 import * as T from "./trips.ts";
 import { nowUsesApp } from "./answering.ts";
 import * as S from "./stops.ts";
+import { addSouvenir, changeSouvenir, removeSouvenir } from "./souvenirs.ts";
 import * as V from "./travel.ts";
 import { removePlanned, savePlanned } from "./planned.ts";
 import { accountOf, askToSignIn, emailLimit, emailOf, signIn, signOut } from "./accounts.ts";
@@ -257,6 +258,9 @@ export function createApp(db: DB, cfg: Config) {
   api.post("/trips/:trip/packing", change((o, b) => T.addPacking(db, o, b)));
   api.patch("/trips/:trip/packing/:id", change((o, b, c) => T.changePacking(db, o, id(c), b)));
   api.delete("/trips/:trip/packing/:id", change((o, _, c) => T.removePacking(db, o, id(c))));
+  api.post("/trips/:trip/souvenirs", change((o, b) => addSouvenir(db, o, b)));
+  api.patch("/trips/:trip/souvenirs/:id", change((o, b, c) => changeSouvenir(db, o, id(c), b)));
+  api.delete("/trips/:trip/souvenirs/:id", change((o, _, c) => removeSouvenir(db, o, id(c))));
   api.put("/trips/:trip/pay", change((o, b) => T.setPay(db, o, b), onOrOff));
   api.post("/trips/:trip/costs", change((o, b) => T.saveCost(db, o, null, b), onOrOff));
   api.patch("/trips/:trip/costs/:id", change((o, b, c) => T.saveCost(db, o, id(c), b)));

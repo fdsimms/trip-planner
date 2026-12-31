@@ -366,3 +366,14 @@ it("shows the trip's photo to the people on it and nobody else", async () => {
   await t.robin.ok("DELETE", `${t.T}/people/${t.ids.pat}`);
   expect((await t.pat.call("GET", t.T)).json.photo).toBeUndefined();
 });
+
+it("sends someone's own souvenirs to them alone, planners included", async () => {
+  const t = await trip();
+  await t.pat.ok("POST", `${t.T}/souvenirs`, { id: "abcDEF123_-9", who: "Robin", what: "A scarf" });
+  await t.pat.ok("POST", `${t.T}/souvenirs`, { what: "Magnet", shared: true });
+  for (const b of [t.robin, t.lee]) {
+    expect((await t.view(b)).souvenirs.map((s) => s.what)).toEqual(["Magnet"]);
+    for (const [method, body] of [["PATCH", { got: true }], ["DELETE", undefined]] as const) expect((await b.call(method, `${t.T}/souvenirs/abcDEF123_-9`, body)).status).toBe(404);
+  }
+  expect((await t.view(t.pat)).souvenirs.map((s) => s.what)).toEqual(["A scarf", "Magnet"]);
+});

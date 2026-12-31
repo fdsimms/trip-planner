@@ -25,7 +25,7 @@ export function More() {
   const rows: { page: string; name: string; note?: string; yours?: boolean }[] = [
     ...(asked ? [{ page: "dates", name: "Trip dates", note: "Say which dates work for you", yours: true }] : []),
     { page: "questions", name: "Questions", note: open ? `${open} waiting for you` : "", yours: open > 0 },
-    { page: "packing", name: "Lists", note: needed ? `${needed} ${needed === 1 ? "thing" : "things"} nobody is bringing yet` : "To bring and to buy" },
+    { page: "packing", name: "Lists", note: needed ? `${needed} ${needed === 1 ? "thing" : "things"} nobody is bringing yet` : "To bring, to buy and souvenirs" },
     { page: "costs", name: "Costs", note: mine.length === 1 ? (mine[0].from === me.id ? `You owe ${money(mine[0].cents, mine[0].currency)}` : `You're owed ${money(mine[0].cents, mine[0].currency)}`) : mine.length ? "Not even yet" : "" },
     { page: "notes", name: "Good to know" },
     { page: "changes", name: "What changed", note: fresh ? `${fresh} new since you last looked` : "" },

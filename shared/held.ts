@@ -1,7 +1,7 @@
 import { alreadyPaid, leftOfPlanned } from "./costs.ts";
 import { pursesOf } from "./purse.ts";
 import { travelNow } from "./travel.ts";
-import type { Cost, How, PackItem, Planned, Travel, TripView, Way } from "./types.ts";
+import type { Cost, How, PackItem, Planned, Souvenir, Travel, TripView, Way } from "./types.ts";
 
 /** A change made with no signal. It shows at once on this device, and is sent when there's a connection. */
 export interface Held { method: string; path: string; body: Record<string, unknown> }
@@ -10,7 +10,7 @@ export interface Held { method: string; path: string; body: Record<string, unkno
  * Only what can't be wrong by the time it arrives: a list, a cost, saying "I'm in", how you're getting there. Answers about a house
  * need its latest pictures. A seat in a car can be taken first, and then they're told it's full (the owner's choice, 29 December 2026).
  */
-export const canHold = (method: string, path: string): boolean => /^(POST \/packing|PATCH \/packing\/[\w-]+|POST \/costs|PUT \/items\/[\w-]+\/coming|PUT \/travel\/[\w-]+|PUT \/cars\/[\w-]+\/riding)$/.test(`${method} ${path}`);
+export const canHold = (method: string, path: string): boolean => /^(POST \/packing|PATCH \/packing\/[\w-]+|POST \/souvenirs|PATCH \/souvenirs\/[\w-]+|POST \/costs|PUT \/items\/[\w-]+\/coming|PUT \/travel\/[\w-]+|PUT \/cars\/[\w-]+\/riding)$/.test(`${method} ${path}`);
 
 /** The trip as it will be once these are sent. */
 export function withHeld(trip: TripView, held: Held[]): TripView {
@@ -22,6 +22,27 @@ export function withHeld(trip: TripView, held: Held[]): TripView {
       return { ...t, packing: [...t.packing, one] };
     }
     if (what === "packing") return { ...t, packing: t.packing.map((p) => (p.id !== id ? p : "bring" in body ? { ...p, broughtBy: body.bring ? ((body.person as string | undefined) ?? t.me) : null, leftBy: body.bring ? null : p.leftBy, packed: false } : { ...p, packed: !!body.packed })) };
+    if (what === "souvenirs") {
+      const words = (v: unknown) => ((v as string | undefined) ?? "").trim();
+      const typed = { who: words(body.who), what: words(body.what), stopId: (body.stopId as string) || null, cents: (body.cents as number | null | undefined) ?? null };
+      const currency = typed.cents == null ? null : (body.currency as Souvenir["currency"]);
+      if (method === "POST") {
+        if (t.souvenirs.some((x) => x.id === body.id)) return t;
+        return { ...t, souvenirs: [...t.souvenirs, { id: body.id as string, mine: !body.shared, ...typed, currency, got: false, getBy: null, leftBy: null }] };
+      }
+      return { ...t, souvenirs: t.souvenirs.map((x) => {
+        if (x.id !== id) return x;
+        const sent = (Object.keys(typed) as (keyof typeof typed)[]).filter((k) => k in body);
+        const next: Souvenir = { ...x, ...Object.fromEntries(sent.map((k) => [k, typed[k]])) };
+        if ("cents" in body) next.currency = currency;
+        if ("get" in body) {
+          const getBy = body.get ? t.me : null;
+          if (getBy !== x.getBy) Object.assign(next, { getBy, got: false, leftBy: getBy ? null : x.leftBy });
+        }
+        if ("got" in body) next.got = !!body.got;
+        return next;
+      }) };
+    }
     if (what === "costs") {
       if (t.costs.some((c) => c.id === body.id)) return t;
       const { planned, moreToPay, ...cost } = body;

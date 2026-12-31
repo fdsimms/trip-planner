@@ -1,6 +1,6 @@
 import { StopHeading } from "../Stops.tsx";
 import { useState, type ReactNode } from "react";
-import type { Item, PackItem, Person, Travel, TripView } from "../../../shared/types.ts";
+import type { Item, PackItem, Person, Souvenir, Travel, TripView } from "../../../shared/types.ts";
 import { addDays, daysBetween, weekdayText, zoneCity } from "../../../shared/dates.ts";
 import { stillToBook } from "../../../shared/remind.ts";
 import { aboardDuring, nowhereToSleep, stayOn, thereOn, yourDay, landingsOn, continuingOn, spanText } from "../../../shared/rules.ts";
@@ -208,15 +208,22 @@ function Lists() {
     ["Nobody is bringing yet", group.filter((p) => !p.broughtBy)],
     ["To buy", trip.packing.filter((p) => p.buy)],
   ];
+  const souvenirs: [string, Souvenir[]][] = [
+    ["Your souvenirs", trip.souvenirs.filter((s) => s.mine)],
+    ["Souvenirs for everyone", trip.souvenirs.filter((s) => !s.mine)],
+  ];
   return (
     <>
       <Title title="Packing list" sub={<>{trip.title}<span className="block">For {me.name}</span></>} />
-      {!trip.packing.length && <p>Nothing is on the lists yet.</p>}
+      {!trip.packing.length && !trip.souvenirs.length && <p>Nothing is on the lists yet.</p>}
       {parts.filter(([, list]) => list.length).map(([title, list]) => (
         <Part key={title} title={title} short={false} rows={list.map((p) => {
             const theirs = title === "Others are bringing";
             return <li key={p.id}>{!theirs && <span className="box" role="img" aria-label={p.packed ? "Done" : "Not done"}>{p.packed ? "✓" : ""}</span>}<div>{p.title}{theirs && <span className="soft block">{nameOf(trip, p.broughtBy)}</span>}</div></li>;
         })} />
+      ))}
+      {souvenirs.filter(([, list]) => list.length).map(([title, list]) => (
+        <Part key={title} title={title} short={false} rows={list.map((s) => <li key={s.id}><span className="box" role="img" aria-label={s.got ? "Done" : "Not done"}>{s.got ? "✓" : ""}</span><div>{s.mine ? s.who || "Me" : s.what}{s.mine && s.what && <span className="soft block">{s.what}</span>}{s.getBy && <span className="soft block">{nameOf(trip, s.getBy)}</span>}</div></li>)} />
       ))}
     </>
   );
