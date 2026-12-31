@@ -1,8 +1,9 @@
+import { Who } from "./Who.tsx";
 import { useState } from "react";
 import type { Owes } from "../../shared/costs.ts";
 import { money } from "../../shared/parts.ts";
 import { PAY_KINDS, PAY_NAMES, payWays, type PayKind } from "../../shared/pay.ts";
-import { nameOf, personOf, useTrip } from "./ctx.ts";
+import { personOf, useTrip } from "./ctx.ts";
 import { settled } from "./settled.ts";
 import { Btn, Field, Sheet } from "./ui.tsx";
 import { useOpened } from "./unsaved.ts";
@@ -14,7 +15,7 @@ const EXAMPLES: Record<PayKind, string> = { venmo: "e.g. @robin", cashapp: "e.g.
 export function PaySheet({ owes, onClose }: { owes: Owes; onClose: () => void }) {
   const { trip, act, say } = useTrip();
   const { all, who } = settled(trip), several = all(owes.to).length > 1, name = who(owes.to);
-  const ways = all(owes.to).flatMap((id) => payWays(personOf(trip, id)?.pay).map((w) => ({ ...w, key: id + w.kind, name: several ? `${nameOf(trip, id)}, ${w.name}` : w.name })));
+  const ways = all(owes.to).flatMap((id) => payWays(personOf(trip, id)?.pay).map((w) => ({ ...w, key: id + w.kind, owner: id })));
   const copy = async (text: string) => {
     try { await navigator.clipboard.writeText(text); say("Copied"); } catch { say("Couldn't copy it. Press and hold to copy it yourself.", true); }
   };
@@ -23,7 +24,7 @@ export function PaySheet({ owes, onClose }: { owes: Owes; onClose: () => void })
     <Sheet title={`Pay ${name} ${money(owes.cents, owes.currency)}`} unsaved={false} onClose={onClose}>
       {!ways.length && <p>{name} {several ? "haven't" : "hasn't"} added a way to be paid. Ask how, and mark it here once you've paid.</p>}
       {ways.length > 0 && <><ul className="rows">{ways.map((w) => <li key={w.key} className="line">
-        <span className="grow"><b>{w.name}</b><span className="soft code">{w.text}</span></span>
+        <span className="grow"><b>{several && <><Who id={w.owner} />, </>}{w.name}</b><span className="soft code">{w.text}</span></span>
         {w.url ? <a className="btn small" href={w.url} target="_blank" rel="noreferrer">Open</a> : <Btn kind="small" onClick={() => copy(w.text)}>Copy</Btn>}
       </li>)}</ul><p className="hint">{WHO_SEES}</p></>}
       <Btn kind="main" onClick={paid}>I paid {name}</Btn>

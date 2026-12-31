@@ -1,3 +1,4 @@
+import { Who, Whos } from "../Who.tsx";
 import { useSawNews } from "../NewNews.tsx";
 import { wasText } from "../../../shared/changeWords.ts";
 import type { PlanDraft, SentIn } from "../../../shared/sent.ts";
@@ -17,7 +18,7 @@ import { aboardDuring, isIdea, isSkipped, needsBooking, notPicked, stayOn, yourD
 import { arrivesWord, duringText, endsAfter, isTravel } from "../../../shared/flights.ts";
 import { FlightLines } from "../Flight.tsx";
 import { directions, driveText, mapOf, names, nameOf, site, timeText, useTrip } from "../ctx.ts";
-import { BookIt, bookText, bookerText } from "../Booking.tsx";
+import { BookIt, Booker, bookText } from "../Booking.tsx";
 import { Dates } from "./Dates.tsx";
 import { DaysSwitch } from "../DaysSwitch.tsx";
 import { KindPick } from "../KindPick.tsx";
@@ -124,7 +125,7 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now,
           if (e.kind === "item") { const i = e.item, aboard = aboardDuring(items, me, trip.people, i); return (
           <li key={i.id} className={state}><button type="button" className={`line ${i.status}`} onClick={() => setOpen(i.id)}>
             <span className={`dot ${i.kind}`}><Icon name={i.kind} size={20} /></span>
-            <span className="grow"><b>{i.title}</b><FlightLines item={i} />{i.lastDay && <span className="soft">{spanText(i, day)}</span>}{i.place && <span className="soft">{i.place}</span>}{onNow && wasText(trip.changes, i.id) && <span className="tag no">{wasText(trip.changes, i.id)}</span>}<StatusTag item={i} />{aboard && <span className="tag no">{duringText(aboard.kind)}</span>}{e.next && <span className="tag next">Next</span>}{needsBooking(i) && <span className="tag no">{bookText(i, today)}</span>}{needsBooking(i) && i.booker && <span className="soft">{bookerText(i, trip)}</span>}</span>
+            <span className="grow"><b>{i.title}</b><FlightLines item={i} />{i.lastDay && <span className="soft">{spanText(i, day)}</span>}{i.place && <span className="soft">{i.place}</span>}{onNow && wasText(trip.changes, i.id) && <span className="tag no">{wasText(trip.changes, i.id)}</span>}<StatusTag item={i} />{aboard && <span className="tag no">{duringText(aboard.kind)}</span>}{e.next && <span className="tag next">Next</span>}{needsBooking(i) && <span className="tag no">{bookText(i, today)}</span>}{needsBooking(i) && i.booker && <span className="soft"><Booker item={i} /></span>}</span>
             {i.at && <time>{timeText(i.at)}</time>}
           </button>{now && !e.done && <OpenTicket itemId={i.id} />}</li>
           ); }
@@ -158,15 +159,14 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now,
           </a></li>;
         })}
         {others.map((i) => {
-          const going = i.in.map((p) => nameOf(trip, p));
           const at = i.at ? timeText(i.at) : "";
           return <li key={i.id} className="others"><button type="button" className={`line ${i.status}`} onClick={() => setOpen(i.id)}>
-            <span className="grow"><b>{going.length ? names(going) : i.title}</b><span className="soft">{going.length ? [i.title, at].filter(Boolean).join(", ") : at ? `Not for you, ${at}` : "Not for you"}</span><StatusTag item={i} /></span>
+            <span className="grow"><b>{i.title}</b>{i.in.length ? <Whos ids={i.in} className="soft" /> : <span className="soft">Not for you</span>}{at && <span className="soft">{at}</span>}<StatusTag item={i} /></span>
             <span className="see">See it</span>
           </button></li>;
         })}
         {sleep && trip.endsOn && day < trip.endsOn && (to || (!past && nowhereToSleep(trip, me, day))) && <li>{to ? <a className="line" href={`#/t/${trip.id}/house/${to.id}`}><span className="dot sleep"><Icon name="bed" size={20} /></span><span className="grow">{from && from !== to ? "Move to " : from ? "Another night at " : "Sleep at "}<b>{to.title}</b></span></a> : <a className="line soft" href={`#/t/${trip.id}/houses`}><span className="dot"><Icon name="bed" size={20} /></span><span className="grow">Nowhere to sleep yet</span></a>}</li>}
-        {sleep && elsewhere.map(({ stay: s, here }) => <li key={s.id} className="others"><a className="line" href={`#/t/${trip.id}/house/${s.id}`}><span className="grow"><b>{names(here.map((p) => p.name))}</b><span className="soft">At {s.title}</span></span><span className="see">See it</span></a></li>)}
+        {sleep && elsewhere.map(({ stay: s, here }) => <li key={s.id} className="others"><a className="line" href={`#/t/${trip.id}/house/${s.id}`}><span className="grow"><b>At {s.title}</b><Whos ids={here.map((p) => p.id)} className="soft" /></span><span className="see">See it</span></a></li>)}
         {!sleep && !away && !items.length && !rows.length && <li className="line soft">Nothing planned. Take it slow.</li>}
         {!sleep && !away && items.length > 0 && !rows.length && !others.length && <li className="line soft">Nothing firm yet.</li>}
       </ul>
@@ -206,7 +206,7 @@ export function ItemSheet({ item, onClose }: { item: Item; onClose: () => void }
       <Coming item={item} />
       {!tickets && !isIdea(item) && <AddTicket on={{ itemId: item.id }} label="Add a ticket or PDF" kind="ghost" />}
       {planner && trip.people.length > 1 && <ForOthers item={item} />}
-      {isIdea(item) && item.addedBy && <p className="soft">{nameOf(trip, item.addedBy)}'s idea</p>}
+      {isIdea(item) && item.addedBy && <p className="soft"><Who id={item.addedBy} />'s idea</p>}
       <Comments talk={item.talk} about={{ itemId: item.id }} placeholder="e.g. mornings are better" />
       {mine && <div className="row"><Btn onClick={() => setEditing(true)}>{!isIdea(item) ? "Change this" : planner ? "Put it on a day, or change it" : "Change this"}</Btn>{planner && !isIdea(item) && <Btn onClick={() => setMoving(true)}>Move to another day</Btn>}</div>}
     </Sheet>
@@ -220,7 +220,7 @@ export function Coming({ item }: { item: Item }) {
   return (
     <div className="stack tight">
       <div className="choice"><button type="button" aria-pressed={mine === true} onClick={() => say(true)}>I'm in</button><button type="button" aria-pressed={mine === false} onClick={() => say(false)}>Not for me</button></div>
-      {item.in.length > 0 && <p className="soft">In: {item.in.length === trip.people.length ? "everyone" : names(item.in.map((p) => nameOf(trip, p)))}</p>}
+      {item.in.length > 0 && (item.in.length === trip.people.length ? <p className="soft">In: everyone</p> : <div className="soft whos"><span>In:</span>{item.in.map((p) => <Who key={p} id={p} />)}</div>)}
     </div>
   );
 }
@@ -235,7 +235,7 @@ function ForOthers({ item }: { item: Item }) {
       {trip.people.filter((p) => p.id !== me.id).map((p) => {
         const theirs = item.in.includes(p.id) ? true : item.out.includes(p.id) ? false : null;
         const say = (coming: boolean) => act("PUT", `/items/${item.id}/coming`, { coming: theirs === coming ? null : coming, person: p.id });
-        return <div key={p.id} className="field" role="group" aria-label={p.name}><span className="label">{p.name}</span><div className="choice"><button type="button" aria-pressed={theirs === true} onClick={() => say(true)}>In</button><button type="button" aria-pressed={theirs === false} onClick={() => say(false)}>Not in</button></div></div>;
+        return <div key={p.id} className="field" role="group" aria-label={p.name}><span className="label"><Who id={p.id} /></span><div className="choice"><button type="button" aria-pressed={theirs === true} onClick={() => say(true)}>In</button><button type="button" aria-pressed={theirs === false} onClick={() => say(false)}>Not in</button></div></div>;
       })}
     </div>
   );
@@ -340,7 +340,7 @@ export function ItemForm({ item, day, draft, kind: first = "do", leg: asked, fro
         {!idea && <Field label="Minutes of driving" optional inputMode="numeric" value={f.drive} onChange={(e) => setF({ ...f, drive: e.target.value.replace(/\D/g, "") })} placeholder="e.g. 45" />}
       </> : <Btn kind="ghost" onClick={() => setMore(true)}>{idea ? "Add a link" : "Add a link, a confirmation number or driving time"}</Btn>}
       {outside && <p className="note">The email says {dayText(outside)}, which isn't one of the trip's days.</p>}
-      {from && <div className="field" role="group" aria-label="Who's on it?"><span className="label">Who's on it?</span><div className="choice wrap">{trip.people.map((p) => <button type="button" key={p.id} aria-pressed={who.includes(p.id)} onClick={() => setWho(who.includes(p.id) ? who.filter((x) => x !== p.id) : [...who, p.id])}>{p.name}</button>)}</div></div>}
+      {from && <div className="field" role="group" aria-label="Who's on it?"><span className="label">Who's on it?</span><div className="choice wrap">{trip.people.map((p) => <button type="button" key={p.id} aria-pressed={who.includes(p.id)} onClick={() => setWho(who.includes(p.id) ? who.filter((x) => x !== p.id) : [...who, p.id])}><Who id={p.id} /></button>)}</div></div>}
       {from && <KeepFiles files={from.files} kept={keep} onChange={setKeep} who={who.length === 1 ? who[0] : null} />}
       <Btn kind="main" onClick={save}>{item ? "Save" : from ? (idea ? "Add to Ideas" : "Add to the plan") : "Add"}</Btn>
       {item && <Remove label="Delete it" sure={`Delete "${item.title}"${ticketsOn(trip, { itemId: item.id }).length ? " and its tickets" : ""} for everyone?`} onRemove={async () => { if (await act("DELETE", `/items/${item.id}`, undefined, "Deleted")) onClose(); }} />}

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { Who } from "./Who.tsx";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { SentIn } from "../../shared/sent.ts";
 import { canKeep, carriedOn, isCarried, isPdf, MAX_TICKET, mayChange, mayOpen, sizeText, ticketsOn } from "../../shared/tickets.ts";
 import type { Ticket, TripView } from "../../shared/types.ts";
@@ -9,7 +10,10 @@ import { Btn, Choice, Field, Icon, Remove, Sheet } from "./ui.tsx";
 import { useOpened } from "./unsaved.ts";
 
 type On = { itemId: string } | { stayId: string };
-const forText = (trip: TripView, t: Pick<Ticket, "personId">) => (!t.personId ? "For everyone" : t.personId === trip.me ? "For you" : `For ${nameOf(trip, t.personId)}`);
+function ForLine({ ticket: t }: { ticket: Ticket }) {
+  const { trip } = useTrip();
+  return !t.personId ? <>For everyone</> : t.personId === trip.me ? <>For you</> : <>For <Who id={t.personId} /></>;
+}
 /** What it's saved on, for the line that says so. */
 const DEVICE = matchMedia("(pointer: coarse)").matches ? "phone" : "computer";
 
@@ -24,7 +28,7 @@ export function TicketRows({ on }: { on: On }) {
       <ul className="rows">{all.map((t) => (
         <li key={t.id}><button type="button" className="line" onClick={() => setOpen(t.id)}>
           <span className="dot"><Icon name="file" size={20} /></span>
-          <span className="grow"><b>{t.title}</b><span className="soft">{forText(trip, t)}</span></span>
+          <span className="grow"><b>{t.title}</b><span className="soft"><ForLine ticket={t} /></span></span>
           <Icon name="next" />
         </button></li>))}
       </ul>
@@ -58,7 +62,7 @@ function TicketSheet({ tickets, first, onClose }: { tickets: Ticket[]; first: st
   return (
     <Sheet title={t.title} unsaved={false} onClose={onClose}>
       {tickets.length > 1 && <div className="choice wrap" role="group" aria-label="Which one">{tickets.map((x) => <button type="button" key={x.id} aria-pressed={x === t} onClick={() => setId(x.id)}>{x.title}</button>)}</div>}
-      <div><p>{on}</p><p className="soft">{forText(trip, t)}</p></div>
+      <div><p>{on}</p><p className="soft"><ForLine ticket={t} /></p></div>
       <TheFile key={t.id} ticket={t} url={url} />
       <div className="row"><a className="btn" href={url} target="_blank" rel="noreferrer">Open the file</a>{mayChange(t, me) && <Btn onClick={() => setChanging(true)}>Change or remove</Btn>}</div>
     </Sheet>
@@ -133,7 +137,7 @@ function ForWhom({ value, addedBy, onChange }: { value: string | null; addedBy: 
   return (
     <div className="field" role="group" aria-label="Who's it for?">
       <span className="label">Who's it for?</span>
-      <div className="choice wrap">{[["", "Everyone"], [me.id, "Me"], ...trip.people.filter((p) => p.id !== me.id).map((p) => [p.id, p.name])].map(([id, text]) => <button type="button" key={id} aria-pressed={value === id} onClick={() => onChange(id)}>{text}</button>)}</div>
+      <div className="choice wrap">{([["", "Everyone"], [me.id, <Who id={me.id} you="Me" />], ...trip.people.filter((p) => p.id !== me.id).map((p) => [p.id, <Who id={p.id} />])] as [string, ReactNode][]).map(([id, text]) => <button type="button" key={id} aria-pressed={value === id} onClick={() => onChange(id)}>{text}</button>)}</div>
       {value !== null && <p className="hint">{whoOpens(trip, value || null, addedBy, "it")}</p>}
     </div>
   );

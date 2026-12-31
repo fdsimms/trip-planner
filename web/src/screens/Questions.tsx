@@ -1,8 +1,9 @@
+import { Whos } from "../Who.tsx";
 import { useState } from "react";
 import type { Question } from "../../../shared/types.ts";
 import { dayText } from "../../../shared/dates.ts";
 import { asked, isAsked } from "../../../shared/asked.ts";
-import { nameOf, names, useTrip } from "../ctx.ts";
+import { useTrip } from "../ctx.ts";
 import { Btn, Field, Head, Icon, Nothing, Remove, Sheet } from "../ui.tsx";
 import { AnsweredFor, Ballot, SaidForYou } from "../Answers.tsx";
 import { useOpened } from "../unsaved.ts";
@@ -30,8 +31,8 @@ function Ask({ q }: { q: Question }) {
     <li className="card stack">
       <div><h2>{q.title}</h2>{q.settled != null ? <p><b>Decided: {q.options[q.settled]}</b></p> : <p className="soft">{q.answered} of {total} answered{q.answerBy && <><br />Please answer by {dayText(q.answerBy)}</>}</p>}</div>
       <Ballot label={q.title} picked={q.mine} off={q.settled != null || !isAsked(me)} onPick={(option) => act("PUT", `/questions/${q.id}/vote`, { option })} options={q.options.map((text, i) => {
-        const who = q.votes?.filter((v) => v.option === i).map((v) => nameOf(trip, v.personId)) ?? [];
-        return { text, more: names(who), fill: q.votes ? who.length / total : undefined };
+        const who = q.votes?.filter((v) => v.option === i).map((v) => v.personId) ?? [];
+        return { text, more: who.length ? <Whos ids={who} /> : undefined, fill: q.votes ? who.length / total : undefined };
       })} />
       {q.forYou && q.settled == null && <SaidForYou by={q.forYou.by} answer={q.options[q.forYou.option]} />}
       {/* What you did for them shows even before the votes do. */}
