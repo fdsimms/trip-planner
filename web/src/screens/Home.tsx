@@ -9,6 +9,7 @@ import { draftLine } from "../../../shared/sent.ts";
 import { datesText, nameOf, names, personOf, useTrip } from "../ctx.ts";
 import { Icon } from "../ui.tsx";
 import { Face } from "../art.tsx";
+import { Whos } from "../Who.tsx";
 import { TripTop } from "../TripPhoto.tsx";
 import { DayPlan, ItemSheet } from "./Days.tsx";
 import { useState } from "react";
@@ -134,18 +135,22 @@ function Problems() {
   const night = nightNow(trip, me, there);
   const open = trip.startsOn && there.day >= trip.startsOn && trip.stays.length ? runs(openNights(trip).filter((n) => n >= night)).filter((r) => r.from !== night || !nowhereToSleep(trip, me, night)) : [];
   const coming = new Set(trip.people.map((p) => p.id));
-  const list = [
-    ...stayProblems(trip).map((p) => ({ text: p.text, href: `house/${p.stayId}` })),
-    ...open.map(({ from, to }) => ({ text: `Nowhere to sleep ${from === to ? "on " : ""}${rangeText(from, to)}.`, href: "houses" })),
+  const list: { title: string; facts?: string[]; who?: string[]; href: string }[] = [
+    ...stayProblems(trip).map((p) => ({ ...p, href: `house/${p.stayId}` })),
+    ...open.map(({ from, to }) => ({ title: `Nowhere to sleep ${from === to ? "on " : ""}${rangeText(from, to)}`, href: "houses" })),
     // What someone who isn't coming anymore was doing for the others.
-    ...(trip.cars ?? []).filter(noDriver).map((c) => ({ text: [`${c.title} has no driver.`, c.riders.length ? `${ridingText(c.riders.map((id) => nameOf(trip, id)))}.` : ""].filter(Boolean).join(" "), href: "travel" })),
-    ...trip.packing.filter(nobodyBrings).map((p) => ({ text: `Nobody is bringing ${p.title}.`, href: "packing" })),
-    ...trip.souvenirs.filter(nobodyGets).map((s) => ({ text: `Nobody is getting ${s.what}.`, href: "packing/souvenirs/all" })),
-    ...trip.items.filter((i) => onlyTheirs(i, coming) && (!i.day || i.day >= there.day)).map((i) => ({ text: `${names(i.in.map((id) => nameOf(trip, id)))} ${i.in.length === 1 ? "isn't" : "aren't"} coming, and nobody else is on ${i.title}.`, href: `item/${i.id}` })),
-    ...planProblems(trip).filter((p) => !p.day || p.day >= there.day).map((p) => ({ text: p.text, href: `item/${p.itemId}` })),
+    ...(trip.cars ?? []).filter(noDriver).map((c) => ({ title: `${c.title} has no driver`, facts: c.riders.length ? ["Riding in it:"] : [], who: c.riders, href: "travel" })),
+    ...trip.packing.filter(nobodyBrings).map((p) => ({ title: `Nobody is bringing ${p.title}`, href: "packing" })),
+    ...trip.souvenirs.filter(nobodyGets).map((s) => ({ title: `Nobody is getting ${s.what}`, href: "packing/souvenirs/all" })),
+    ...trip.items.filter((i) => onlyTheirs(i, coming) && (!i.day || i.day >= there.day)).map((i) => ({ title: `Nobody else is on ${i.title}`, facts: ["Not coming:"], who: i.in, href: `item/${i.id}` })),
+    ...planProblems(trip).filter((p) => !p.day || p.day >= there.day).map((p) => ({ ...p, href: `item/${p.itemId}` })),
   ];
   if (!list.length) return null;
-  return <section><h2>Check these</h2><ul className="rows">{list.map((p) => <li key={p.text}><a className="line" href={`#/t/${trip.id}/${p.href}`}><span className="grow">{p.text}</span><Icon name="next" /></a></li>)}</ul></section>;
+  return <section><h2>Check these</h2><ul className="rows">{list.map((p) => (
+    <li key={[p.href, p.title, ...(p.facts ?? []), ...(p.who ?? [])].join()}><a className="line" href={`#/t/${trip.id}/${p.href}`}>
+      <span className="grow"><b>{p.title}</b>{p.facts?.map((f) => <span key={f} className="soft">{f}</span>)}{!!p.who?.length && <Whos ids={p.who} />}</span><Icon name="next" />
+    </a></li>
+  ))}</ul></section>;
 }
 
 /** Who's on the trip, and for a planner, who hasn't done their part, in words. */
