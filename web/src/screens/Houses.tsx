@@ -19,6 +19,7 @@ import { AroundArt, Face } from "../art.tsx";
 import { linkFor } from "./People.tsx";
 import { answeredFor } from "../Answers.tsx";
 import { Comments } from "../Comments.tsx";
+import { leaveTo } from "../nav.ts";
 
 export const photoUrl = (trip: string, id: string) => `/api/trips/${trip}/photos/${id}`;
 export function Cover({ stay }: { stay: Stay }) {
@@ -182,7 +183,7 @@ export function HousePage({ id, ask = false }: { id: string; ask?: boolean }) {
         {toAnswer && !mine.left.length && (<section><h2>What you said</h2><ul className="rows">{s.answers.filter((a) => a.personId === me.id).map((a) => <li key={a.part} className="line"><span className="grow">{partTitle(a.part)}</span><b className={`tag ${a.answer}`}>{ANSWERS[a.answer]}</b></li>)}</ul><a className="btn" href={`${T}/look/${s.id}`}>Look again, or change an answer</a></section>)}
         {s.shown && <Comments key={s.id} talk={s.talk} about={{ stayId: s.id }} placeholder="e.g. I love the porch" />}
         {planner && s.shown && <section>
-          <h2>Who has looked at everything</h2>
+          <h2>Everyone's answers</h2>
           <ul className="rows">{others.map((o) => (
             <li key={o.person.id} className="looker"><div className="line"><Face person={o.person} />
               <span className="grow"><span className="named"><b>{o.person.name}</b>{!usesApp(o.person) && <span className="tag">Doesn't use the app</span>}</span><WhoSaid stay={s} person={o.person} /></span>
@@ -205,7 +206,7 @@ export function HousePage({ id, ask = false }: { id: string; ask?: boolean }) {
         <p>This tells everyone it's booked. You still book it on the listing's own site.</p>
         <Btn kind="main" onClick={book}>I've booked it</Btn>
       </Sheet>}
-      {asking && planner && s.booked && !s.shown && <AskToShow stay={s} onClose={() => { setAsking(false); if (ask) location.replace(`${T}/house/${s.id}`); }} />}
+      {asking && planner && s.booked && !s.shown && <AskToShow stay={s} onClose={() => { setAsking(false); if (ask) leaveTo(`${T}/house/${s.id}`); }} />}
     </>
   );
 }
