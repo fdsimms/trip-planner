@@ -16,9 +16,6 @@
       "config": {
         "usesNonExemptEncryption": false
       },
-      "entitlements": {
-        "aps-environment": "development"
-      },
       "associatedDomains": [
         "applinks:wanderment.frankiesimms.com"
       ],

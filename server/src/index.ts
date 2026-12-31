@@ -31,7 +31,7 @@ const inbox = env.INBOUND_DOMAIN && env.RESEND_WEBHOOK_SECRET && env.RESEND_READ
   ? { domain: env.INBOUND_DOMAIN, secret: env.RESEND_WEBHOOK_SECRET, fetch: resendInbox(env.RESEND_READ_KEY), read: env.ANTHROPIC_API_KEY ? claudeReader(env.ANTHROPIC_API_KEY) : undefined }
   : undefined;
 const db = openDb(path), url = env.WEB_URL ?? "http://localhost:5173", now = () => new Date();
-// Notifications in browsers need nothing set up. The iPhone app's take a key from an Apple developer account (README.md, "Notifications").
+// Notifications in browsers need nothing set up. The iPhone app's will take a key from an Apple developer account, once a version of it can get them (README.md, "Notifications").
 const apple = env.APPLE_KEY && env.APPLE_KEY_ID ? new Apple(env.APPLE_KEY, env.APPLE_KEY_ID) : undefined;
 // Apple doesn't take any from a site that isn't https, which only one on a computer of your own isn't.
 const push = pushSender(ownKeys(db), url.startsWith("https:") ? url : "mailto:nobody@example.com", apple);

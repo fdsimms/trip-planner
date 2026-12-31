@@ -33,8 +33,3 @@ it("opens every link that iOS hands to the app", () => {
 it("opens nothing else in the app", () => {
   for (const url of [null, "", web, `${web}/`, `${web}/#/`, `${web}/#/connect?state=1`, `${web}/oauth/authorize?x=1`, `${web}.example.com/#/t/a1`, "https://example.com/#/t/a1", `${scheme}://`, `${scheme}://t/a1");alert(1)//`, `${scheme}://t/../../x`]) expect(pageOf(url, web)).toBeNull();
 });
-it("says what the site listens for about notifications", () => {
-  const [phone, web] = ["phone/App.tsx", "web/src/phone.ts"].map((f) => readFileSync(f, "utf8"));
-  for (const word of ["wandermentNotifies", "wanderment-notify"]) { expect(phone).toContain(word); expect(web).toContain(word); }
-  expect(ios.entitlements["aps-environment"]).toBe("development");
-});
