@@ -124,33 +124,41 @@ export function leftOut<P extends Guest & { name: string }>(trip: Omit<Booked, "
   return out;
 }
 
+/** Something a planner should check. `text` says it in one sentence, for Claude. The app shows it in parts: what's wrong, the places or
+ *  things it's about one to a line, and the people, by id. */
+export type Problem = { text: string; title: string; facts: string[]; who: string[] };
+
 /** Booked places that don't add up: one that's hidden from everyone who'd sleep there, someone in two on the same night or in none while others have one, nights that aren't part of the trip, and people with no room. */
-export function stayProblems(trip: Omit<Booked, "stays"> & { stays: (Booking & Pick<Stay, "id" | "title" | "shown"> & { rooms: { people: string[] }[] })[] }): { stayId: string; text: string }[] {
+export function stayProblems(trip: Omit<Booked, "stays"> & { stays: (Booking & Pick<Stay, "id" | "title" | "shown"> & { rooms: { people: string[] }[] })[] }): (Problem & { stayId: string })[] {
   const booked = trip.stays.filter((s) => s.booked);
   const out = booked.flatMap((s, n) => {
-    const out: string[] = [];
+    const out: Problem[] = [];
     const { checkIn, checkOut } = s;
     const here = sleepers(s, trip.people);
-    if (!s.shown) out.push(`${s.title} is booked, but only planners can see it.`);
+    if (!s.shown) out.push({ text: `${s.title} is booked, but only planners can see it.`, title: "Booked, but only planners can see it", facts: [s.title], who: [] });
     if (checkIn && checkOut) {
       for (const o of booked.slice(n + 1)) {
         if (!o.checkIn || !o.checkOut || o.checkIn >= checkOut || checkIn >= o.checkOut) continue;
         const shared = daysBetween(checkIn > o.checkIn ? checkIn : o.checkIn, addDays(checkOut < o.checkOut ? checkOut : o.checkOut, -1));
         const both = sleepers(o, here).filter((p) => shared.some((n) => sleepsOn(p, n)));
         if (!both.length) continue;
-        const who = both.length < trip.people.length ? ` for ${both.map((p) => p.name).join(", ")}` : "";
-        out.push(`${s.title} and ${o.title} are both booked${who} for the night of ${dayText(checkIn > o.checkIn ? checkIn : o.checkIn)}.`);
+        const some = both.length < trip.people.length ? both : [];
+        const who = some.length ? ` for ${some.map((p) => p.name).join(", ")}` : "";
+        const night = dayText(checkIn > o.checkIn ? checkIn : o.checkIn);
+        out.push({ text: `${s.title} and ${o.title} are both booked${who} for the night of ${night}.`, title: `Two places booked on ${night}`, facts: [s.title, o.title], who: some.map((p) => p.id) });
       }
-      if (trip.startsOn && trip.endsOn && (checkIn < trip.startsOn || checkOut > trip.endsOn)) out.push(`${s.title} is booked for nights that aren't part of the trip.`);
+      if (trip.startsOn && trip.endsOn && (checkIn < trip.startsOn || checkOut > trip.endsOn)) out.push({ text: `${s.title} is booked for nights that aren't part of the trip.`, title: "Booked for nights that aren't part of the trip", facts: [s.title], who: [] });
     }
-    const without = here.filter((p) => !s.rooms.some((r) => r.people.includes(p.id))).map((p) => p.name);
+    const without = here.filter((p) => !s.rooms.some((r) => r.people.includes(p.id)));
     // No one in any room means rooms haven't been picked yet, which the app says elsewhere.
-    if (without.length && without.length < here.length) out.push(`No room yet at ${s.title}: ${without.join(", ")}.`);
-    return out.map((text) => ({ stayId: s.id, text }));
+    if (without.length && without.length < here.length) out.push({ text: `No room yet at ${s.title}: ${without.map((p) => p.name).join(", ")}.`, title: "No room yet", facts: [s.title], who: without.map((p) => p.id) });
+    return out.map((p) => ({ stayId: s.id, ...p }));
   });
   // Some have a bed and some don't, which "nothing booked" alone wouldn't show.
-  for (const { people, nights } of leftOut(trip)) for (const { from, to } of runs(nights))
-    out.push({ stayId: booked.find((s) => covers(s, from))!.id, text: `Nowhere to sleep ${from === to ? "on " : ""}${rangeText(from, to)}: ${people.map((p) => p.name).join(", ")}.` });
+  for (const { people, nights } of leftOut(trip)) for (const { from, to } of runs(nights)) {
+    const title = `Nowhere to sleep ${from === to ? "on " : ""}${rangeText(from, to)}`;
+    out.push({ stayId: booked.find((s) => covers(s, from))!.id, text: `${title}: ${people.map((p) => p.name).join(", ")}.`, title, facts: [], who: people.map((p) => p.id) });
+  }
   return out;
 }
 
@@ -198,10 +206,10 @@ export function aboardDuring<I extends Item>(items: I[], person: Guest, people: 
   return on(person);
 }
 /** For a planner: what's on the plan while whoever would do it is on a flight, a train, a bus or a boat. */
-export function planProblems(trip: { items: Item[]; people: Guest[] }): { itemId: string; day: string | null; text: string }[] {
+export function planProblems(trip: { items: Item[]; people: Guest[] }): (Problem & { itemId: string; day: string | null })[] {
   return trip.items.flatMap((i) => {
     const during = trip.people.map((p) => aboardDuring(trip.items, p, trip.people, i)).find((o) => o);
-    return during ? [{ itemId: i.id, day: i.day, text: `${i.title} is at the same time as ${during.title}.` }] : [];
+    return during ? [{ itemId: i.id, day: i.day, text: `${i.title} is at the same time as ${during.title}.`, title: "Two things at the same time", facts: [i.title, during.title], who: [] }] : [];
   });
 }
 /** The plan as it is for one person: what they're doing, and what's left to others. Something they said isn't for them is

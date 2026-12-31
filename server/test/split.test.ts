@@ -49,7 +49,7 @@ describe("splitting up", () => {
       const day = [flight(all), van()];
       expect(mine(day)).toEqual([2, 2, 2]);
       expect(aboardDuring(day, people[0], people, day[1])).toBe(day[0]);
-      expect(planProblems({ items: day, people })).toEqual([{ itemId: "Pick up the van", day: "2027-07-11", text: "Pick up the van is at the same time as Fly." }]);
+      expect(planProblems({ items: day, people })).toEqual([{ itemId: "Pick up the van", day: "2027-07-11", text: "Pick up the van is at the same time as Fly.", title: "Two things at the same time", facts: ["Pick up the van", "Fly"], who: [] }]);
       expect(planProblems({ items: [flight(all), { ...van(), at: "17:30" }], people })).toEqual([]);
     });
     it("leaves it to someone who's there and free", () => {
