@@ -1,16 +1,16 @@
 import { alreadyPaid, leftOfPlanned } from "./costs.ts";
 import { pursesOf } from "./purse.ts";
 import { travelNow } from "./travel.ts";
-import type { Cost, How, PackItem, Planned, Souvenir, Travel, TripView, Way } from "./types.ts";
+import type { Cost, How, Job, PackItem, Planned, Souvenir, Travel, TripView, Way } from "./types.ts";
 
 /** A change made with no signal. It shows at once on this device, and is sent when there's a connection. */
 export interface Held { method: string; path: string; body: Record<string, unknown> }
 
 /**
- * Only what can't be wrong by the time it arrives: a list, a cost, saying "I'm in", how you're getting there. Answers about a house
+ * Only what can't be wrong by the time it arrives: a list, a job that's done, a cost, saying "I'm in", how you're getting there. Answers about a house
  * need its latest pictures. A seat in a car can be taken first, and then they're told it's full (the owner's choice, 29 December 2026).
  */
-export const canHold = (method: string, path: string): boolean => /^(POST \/packing|PATCH \/packing\/[\w-]+|POST \/souvenirs|PATCH \/souvenirs\/[\w-]+|POST \/costs|PUT \/items\/[\w-]+\/coming|PUT \/travel\/[\w-]+|PUT \/cars\/[\w-]+\/riding)$/.test(`${method} ${path}`);
+export const canHold = (method: string, path: string): boolean => /^(POST \/jobs|PUT \/jobs\/[\w-]+\/done|POST \/packing|PATCH \/packing\/[\w-]+|POST \/souvenirs|PATCH \/souvenirs\/[\w-]+|POST \/costs|PUT \/items\/[\w-]+\/coming|PUT \/travel\/[\w-]+|PUT \/cars\/[\w-]+\/riding)$/.test(`${method} ${path}`);
 
 /** The trip as it will be once these are sent. */
 export function withHeld(trip: TripView, held: Held[]): TripView {
@@ -22,6 +22,13 @@ export function withHeld(trip: TripView, held: Held[]): TripView {
       return { ...t, packing: [...t.packing, one] };
     }
     if (what === "packing") return { ...t, packing: t.packing.map((p) => (p.id !== id ? p : "bring" in body ? { ...p, broughtBy: body.bring ? ((body.person as string | undefined) ?? t.me) : null, leftBy: body.bring ? null : p.leftBy, packed: false } : { ...p, packed: !!body.packed })) };
+    if (what === "jobs") {
+      if (method === "PUT") return { ...t, jobs: (t.jobs ?? []).map((j) => (j.id === id ? { ...j, done: !!body.done } : j)) };
+      if (t.jobs?.some((j) => j.id === body.id)) return t;
+      // Added with only what it is. Who does it and when is said once it's there.
+      const one: Job = { id: body.id as string, title: (body.title as string).trim(), day: null, at: null, note: "", who: null, done: false, addedBy: t.me, given: null, leftBy: null, ...(t.people.some((p) => p.id === t.me && p.planner) ? { seen: true, cant: null } : {}) };
+      return { ...t, jobs: [...(t.jobs ?? []), one] };
+    }
     if (what === "souvenirs") {
       const words = (v: unknown) => ((v as string | undefined) ?? "").trim();
       const typed = { who: words(body.who), what: words(body.what), stopId: (body.stopId as string) || null, cents: (body.cents as number | null | undefined) ?? null };

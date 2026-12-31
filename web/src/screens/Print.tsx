@@ -1,7 +1,7 @@
 import { StopHeading } from "../Stops.tsx";
 import { canComeText, petsOn } from "../../../shared/pets.ts";
 import { useState, type ReactNode } from "react";
-import type { Item, PackItem, Person, Souvenir, Travel, TripView } from "../../../shared/types.ts";
+import type { Item, Job, PackItem, Person, Souvenir, Travel, TripView } from "../../../shared/types.ts";
 import { addDays, daysBetween, weekdayText, zoneCity } from "../../../shared/dates.ts";
 import { stillToBook } from "../../../shared/remind.ts";
 import { aboardDuring, nowhereToSleep, stayOn, thereOn, yourDay, landingsOn, continuingOn, spanText } from "../../../shared/rules.ts";
@@ -16,6 +16,7 @@ import { STATUS_NAMES, type How } from "../../../shared/types.ts";
 import { drivingText, HOW_NAMES, legs, ownWay, stillIn } from "../../../shared/travel.ts";
 import { isFirm } from "../Status.tsx";
 import { bookerText } from "../Booking.tsx";
+import { inOrder, jobsOn, jobWhen, nobodyDoes } from "../../../shared/jobs.ts";
 import { print } from "../phone.ts";
 import { leaveTo } from "../nav.ts";
 
@@ -139,6 +140,10 @@ function Plan({ who, short, codes, call }: { who: Person; short: boolean; codes:
           const n = plan.findIndex((x) => x.id === l.itemId || (x.at && x.at > l.at));
           plan.splice(n < 0 ? 0 : n, 0, { at: l.at, row: <Row key={`leave-${l.itemId}`} time={`By ${timeText(l.at).replace(" ", "\u00a0")}`} icon="drive" name={`Leave for ${l.to}`}><span className="block">About {longText(l.minutes)} of driving</span></Row> });
         }
+        for (const j of trip.startsOn ? jobsOn(trip, me.id, key) : []) {
+          const n = j.at ? plan.findIndex((x) => !x.at || x.at > j.at!) : -1;
+          plan.splice(n < 0 ? plan.length : n, 0, { at: j.at, row: <Row key={`job-${j.id}`} time={j.at ? timeText(j.at) : ""} icon="check" name={j.title}><span className="block">Your job</span>{!short && j.note && <span className="block pre">{j.note}</span>}</Row> });
+        }
         place(there, false);
         place(home, true);
         const room = tonight?.rooms.find((r) => r.people.includes(me.id));
@@ -220,19 +225,27 @@ function Lists() {
     ["Nobody is bringing yet", group.filter((p) => !p.broughtBy)],
     ["To buy", trip.packing.filter((p) => p.buy)],
   ];
+  const jobs: [string, Job[]][] = [
+    ["Your jobs", inOrder((trip.jobs ?? []).filter((j) => j.who === me.id))],
+    ["What others are doing", inOrder((trip.jobs ?? []).filter((j) => j.who && j.who !== me.id))],
+    ["Nobody is doing yet", inOrder((trip.jobs ?? []).filter(nobodyDoes))],
+  ];
   const souvenirs: [string, Souvenir[]][] = [
     ["Your souvenirs", trip.souvenirs.filter((s) => s.mine)],
     ["Souvenirs for everyone", trip.souvenirs.filter((s) => !s.mine)],
   ];
   return (
     <>
-      <Title title="Packing list" sub={<>{trip.title}<span className="block">For {me.name}</span></>} />
-      {!trip.packing.length && !trip.souvenirs.length && <p>Nothing is on the lists yet.</p>}
+      <Title title="Lists" sub={<>{trip.title}<span className="block">For {me.name}</span></>} />
+      {!trip.packing.length && !trip.souvenirs.length && !trip.jobs?.length && <p>Nothing is on the lists yet.</p>}
       {parts.filter(([, list]) => list.length).map(([title, list]) => (
         <Part key={title} title={title} short={false} rows={list.map((p) => {
             const theirs = title === "Others are bringing";
             return <li key={p.id}>{!theirs && <span className="box" role="img" aria-label={p.packed ? "Done" : "Not done"}>{p.packed ? "✓" : ""}</span>}<div>{p.title}{theirs && <span className="soft block">{nameOf(trip, p.broughtBy)}</span>}</div></li>;
         })} />
+      ))}
+      {jobs.filter(([, list]) => list.length).map(([title, list]) => (
+        <Part key={title} title={title} short={false} rows={list.map((j) => <li key={j.id}>{j.who === me.id && <span className="box" role="img" aria-label={j.done ? "Done" : "Not done"}>{j.done ? "✓" : ""}</span>}<div>{j.title}{jobWhen(trip, j) && <span className="soft block">{jobWhen(trip, j)}</span>}{j.who && j.who !== me.id && <span className="soft block">{nameOf(trip, j.who)}</span>}{j.done && j.who !== me.id && <span className="soft block">Done</span>}</div></li>)} />
       ))}
       {souvenirs.filter(([, list]) => list.length).map(([title, list]) => (
         <Part key={title} title={title} short={false} rows={list.map((s) => <li key={s.id}><span className="box" role="img" aria-label={s.got ? "Done" : "Not done"}>{s.got ? "✓" : ""}</span><div>{s.mine ? s.who || "Me" : s.what}{s.mine && s.what && <span className="soft block">{s.what}</span>}{s.getBy && <span className="soft block">{nameOf(trip, s.getBy)}</span>}</div></li>)} />

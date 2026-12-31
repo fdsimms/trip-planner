@@ -17,7 +17,7 @@ export const isPartOfIt = (db: DB, id: string): boolean => {
   const own = ["answers", "votes", "date_answers", "comments", "item_people", "travel", "car_people", "room_people", "sent", "tickets", "pet_people"].map((t) => `EXISTS (SELECT 1 FROM ${t} WHERE person_id = p.id)`);
   return !!(db.prepare(`SELECT p.joined_at IS NOT NULL OR p.wants IS NOT NULL OR p.leaving IS NOT NULL OR ${own.join(" OR ")}
     OR EXISTS (SELECT 1 FROM cars WHERE driver_id = p.id) OR EXISTS (SELECT 1 FROM packing WHERE brought_by = p.id)
-    OR EXISTS (SELECT 1 FROM souvenirs WHERE get_by = p.id)
+    OR EXISTS (SELECT 1 FROM souvenirs WHERE get_by = p.id) OR EXISTS (SELECT 1 FROM jobs WHERE who = p.id) OR EXISTS (SELECT 1 FROM items WHERE booker = p.id)
     OR EXISTS (SELECT 1 FROM costs c WHERE c.trip_id = p.trip_id AND (c.paid_by = p.id OR EXISTS (SELECT 1 FROM json_each(c.split) j WHERE j.value = p.id))) AS part FROM people p WHERE p.id = ?`).get(id) as { part: number }).part;
 };
 
@@ -40,6 +40,7 @@ export function takeOff(db: DB, on: Me, id: string, b: Body, at: string) {
     db.prepare("UPDATE packing SET left_by = brought_by, brought_by = NULL, packed = 0 WHERE brought_by = ?").run(id);
     // One they already have stays theirs to have got.
     db.prepare("UPDATE souvenirs SET left_by = get_by, get_by = NULL WHERE get_by = ? AND got = 0").run(id);
+    db.prepare("UPDATE jobs SET left_by = who, who = NULL WHERE who = ? AND done = 0").run(id);
     db.prepare("UPDATE items SET booker = NULL WHERE booker = ?").run(id);
     db.prepare("UPDATE people SET off_at = ?, planner = 0, leaving = NULL WHERE id = ?").run(at, id);
   });
@@ -58,6 +59,7 @@ export function putBack(db: DB, on: Me, id: string) {
     db.prepare("UPDATE cars SET driver_id = left_by, left_by = NULL WHERE left_by = ? AND driver_id IS NULL AND seats > (SELECT COUNT(*) FROM car_people WHERE car_id = cars.id)").run(id);
     db.prepare("UPDATE packing SET brought_by = left_by, left_by = NULL WHERE left_by = ? AND brought_by IS NULL").run(id);
     db.prepare("UPDATE souvenirs SET get_by = left_by, left_by = NULL WHERE left_by = ? AND get_by IS NULL").run(id);
+    db.prepare("UPDATE jobs SET who = left_by, left_by = NULL WHERE left_by = ? AND who IS NULL").run(id);
   });
 }
 

@@ -54,8 +54,8 @@ Everyone else opens a link: no password, nothing to install, and an email addres
 - **Comments** go on a place to stay, and on anything on the plan or in Ideas. Whoever is staying somewhere sees what was said about it once they've
   answered every part. Home lists the ones you haven't seen.
 - **Icons** say what everything on the plan is. An activity's follows its name ("Lighthouse walk" is a hike) until somebody picks another with Change.
-- **Printing** (on Days, its draft included, and on Lists, in a browser) puts your own plan on paper, in full or as a short list of times and names, with an icon beside each thing, and a packing and shopping
-  list with boxes to check. Arrival notes and confirmation numbers are left off unless you tick them.
+- **Printing** (on Days, its draft included, and on Lists, in a browser) puts your own plan on paper, in full or as a short list of times and names, with an icon beside each thing, and your lists, jobs
+  included, with boxes to check. Arrival notes and confirmation numbers are left off unless you tick them.
   It can be anyone's plan, in larger text, with who to call at the top.
 - **Travel** is its own tab, in the order it happens: getting there, each move between stops, going home, then the cars and drives. Each flight, train, bus, boat and car (with company, number, from, to and the day it arrives) is there once, with who's on it and who hasn't said. You say your own, and a planner can say anyone's. Until someone says, a flight, train, bus or boat on the plan that arrives on their first day, or leaves on their last, fills it in. Cars and arrivals are on the printed plan, and your own are in your calendar file.
 - **Ideas**, under Days, come from anyone, and people say which ones they're in for. A link pasted from Google or Apple Maps fills in the name and the place when it has them. A planner puts them on a day.
@@ -64,8 +64,12 @@ Everyone else opens a link: no password, nothing to install, and an email addres
   at the same time can still be, and their own day says so.
 - **Deleting a trip** is at the bottom of the sheet where a planner changes its name and dates. It takes everything on it, for everyone, and there is no
   getting it back.
-- **Still to book**, on a planner's Home, is whatever on the plan or in Ideas isn't booked yet, soonest first. Each one has a name button: a planner picks who among the planners is booking it, or "Nobody yet".
-- **Remind** (More, Who's coming) writes one text with everything someone still has to do. The planner sends it from their own phone.
+- **Still to book**, on a planner's Home, is whatever on the plan or in Ideas isn't booked yet, soonest first. Each one has a name button: a planner picks who's booking it, which can be anyone but a child, or "Nobody yet".
+  Whoever it is finds it in their jobs, and can say that it's booked, with the confirmation number, or that they can't.
+- **Jobs**, on Lists, are things somebody has to do, such as asking the host about parking or making breakfast. Anyone can add one, with a day, a time and a note if it needs them. A planner
+  gives them to people, and everyone else can take one nobody is doing. Yours are on Home, where you check them off, with or without a signal, and one for a day of the trip is on your plan
+  that day. A planner sees who hasn't seen theirs yet, and if somebody says they can't do one, Home says so, with their reason. Everyone sees the list. Your own to-dos stay yours.
+- **Remind** (More, Who's coming) writes one text with everything someone still has to answer, and their jobs. The planner sends it from their own phone.
 - **What changed.** Home lists what others changed since you last looked, with what it was before and who changed it: the dates, a place being booked,
   the plan, rooms, cars, costs, and who isn't coming anymore. You get the ones that affect you, and planners get all of them. More, What changed keeps every one, by day,
   and a planner can send the group a text about what's for everyone from there. During the trip, something that moved says what time it was.
@@ -84,7 +88,7 @@ Everyone else opens a link: no password, nothing to install, and an email addres
   and shared by the people it's for.
 - **Part of a price**, such as a deposit, can be added to a booked place or to something planned. What's left stays under Planned until it's paid.
 - **People who share money**, such as a couple, can say so under Costs, or a planner can. They owe and are paid back together.
-- **More** has questions with a few choices, good-to-know notes, lists (to bring, to buy, and your own), who paid for what and who owes whom,
+- **More** has questions with a few choices, good-to-know notes, lists (to bring, to buy, jobs, and your own), who paid for what and who owes whom,
   and who's coming.
 - **Use it from Claude** (More) gives an address to add to Claude as a connector. Then Claude can add a flight from its confirmation email, fill in a
   house from its listing, say what's left to do and draft reminders, as whoever connected it. It can do what that person can in the app, saying
@@ -99,7 +103,7 @@ People see their own wishes and what they answered about houses, and planners se
 ## Your own to-dos and dundundun
 
 Each person has their own to-dos on a trip, which nobody else sees. dundundun, a to-do app, can be connected to it: it signs in the same way
-Claude does, and what it gets reaches only `/api/connected`. It reads what you have to do on a trip (a planner's bookings, and your answers)
+Claude does, and what it gets reaches only `/api/connected`. It reads what you have to do on a trip (your jobs, what you're booking, and your answers)
 and keeps your to-dos in step with the trip's project.
 
 ## Running it on a computer

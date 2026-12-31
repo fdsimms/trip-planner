@@ -53,6 +53,20 @@ it("shows who's in a ride the way the server will save it, and doesn't hold a ne
   expect([canHold("POST", "/items"), canHold("PATCH", `/items/${before.items[0].id}`), canHold("POST", "/taxis")]).toEqual([false, false, false]);
 });
 
+it("checks a job off, and adds one, the way the server will save it", async () => {
+  const t = await trip();
+  const { jobs } = await t.robin.ok("POST", `${t.T}/jobs`, { title: "Ask about parking", who: t.ids.pat });
+  const held = [{ method: "PUT", path: `/jobs/${jobs[0].id}/done`, body: { done: true } }, { method: "POST", path: "/jobs", body: { id: ID, title: " Get firewood " } }];
+  for (const b of [t.pat, t.robin]) {
+    const was = await t.view(b), mine = b === t.pat ? held : held.map((h) => ({ ...h, body: h.method === "PUT" ? { done: false } : { ...h.body, id: "zzzDEF123_-9" } }));
+    for (const h of mine) expect(canHold(h.method, h.path)).toBe(true);
+    const guess = withHeld(was, mine);
+    // Sent twice, as a bad signal might.
+    for (const h of [...mine, ...mine]) await b.ok(h.method, t.T + h.path, h.body);
+    expect(guess).toEqual(await t.view(b));
+  }
+});
+
 it("adds something once, however many times a bad signal sends it", async () => {
   const t = await trip();
   const cost = { id: ID, title: "Gas", cents: 5000, currency: "CAD", paidBy: t.ids.pat, split: [t.ids.lee] };
@@ -71,7 +85,7 @@ it("shows a payback once when the other person had already marked it", async () 
   expect([guess, guess.costs.length]).toEqual([await t.view(t.pat), 2]);
 });
 it("doesn't hold an answer about a house, or a change to the plan", () => {
-  for (const [m, p] of [["PUT", "/stays/x/answers"], ["POST", "/items"], ["PATCH", "/items/x"], ["DELETE", "/packing/x"], ["PATCH", ""], ["POST", "/cars"], ["DELETE", "/cars/x"]]) expect(canHold(m, p)).toBe(false);
+  for (const [m, p] of [["PUT", "/stays/x/answers"], ["POST", "/items"], ["PATCH", "/items/x"], ["DELETE", "/packing/x"], ["PATCH", ""], ["POST", "/cars"], ["DELETE", "/cars/x"], ["PATCH", "/jobs/x"], ["DELETE", "/jobs/x"], ["PUT", "/items/x/booked"], ["PUT", "/items/x/booker"]]) expect(canHold(m, p)).toBe(false);
 });
 it("lets only a planner say what needs booking, and forgets the day once it's booked", async () => {
   const t = await trip();

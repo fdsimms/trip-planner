@@ -2,6 +2,7 @@ import { comingText } from "../../../shared/pets.ts";
 import { PetFace } from "../petArt.tsx";
 import { settled } from "../settled.ts";
 import type { ReactNode } from "react";
+import type { Cant } from "../../../shared/types.ts";
 import { addDays, dayText, daysBetween, rangeText, runs, weekdayText } from "../../../shared/dates.ts";
 import { isIdea, leftOut, nightNow, nowhereToSleep, openNights, planProblems, stayProblems, hasPlan } from "../../../shared/rules.ts";
 import { bestFirst, datesLeft, isOver } from "../../../shared/when.ts";
@@ -21,6 +22,9 @@ import { nobodyGets } from "../../../shared/souvenirs.ts";
 import { StillToBook } from "../Booking.tsx";
 import { TripSwitch } from "../TripSwitch.tsx";
 import { YourTodos } from "../Todos.tsx";
+import { YourJobs } from "../Jobs.tsx";
+import { CantLine } from "../Cant.tsx";
+import { fellThrough, jobDue } from "../../../shared/jobs.ts";
 import { isWaiting, waitingOn } from "../../../shared/remind.ts";
 import { isAsked, myQuestions, usesApp } from "../../../shared/asked.ts";
 import { EmailOffer } from "./Email.tsx";
@@ -53,6 +57,7 @@ export function Home() {
           {ahead && <GetReady ahead={ahead} during={during} />}
           {during && !ahead && <><LeavingTonight /><DayPlan day={today} title="Today" moves now={there.time} /><Tonight /></>}
           <ForYou under={!!ahead} />
+          <YourJobs />
           <LastChance />
           <YourTodos />
           <NewNews />
@@ -142,11 +147,12 @@ function Problems() {
   const night = nightNow(trip, me, there);
   const open = trip.startsOn && there.day >= trip.startsOn && trip.stays.length ? runs(openNights(trip).filter((n) => n >= night)).filter((r) => r.from !== night || !nowhereToSleep(trip, me, night)) : [];
   const coming = new Set(trip.people.map((p) => p.id));
-  const list: { title: string; facts?: string[]; who?: string[]; href: string }[] = [
+  const list: { title: string; facts?: string[]; who?: string[]; cant?: Cant | null; href: string }[] = [
     ...stayProblems(trip).map((p) => ({ ...p, href: `house/${p.stayId}` })),
     ...open.map(({ from, to }) => ({ title: `Nowhere to sleep ${from === to ? "on " : ""}${rangeText(from, to)}`, href: "houses" })),
     // What someone who isn't coming anymore was doing for the others.
     ...(trip.cars ?? []).filter(noDriver).map((c) => ({ title: `${c.title} has no driver`, facts: c.riders.length ? ["Riding in it:"] : [], who: c.riders, href: "travel" })),
+    ...(trip.jobs ?? []).filter(fellThrough).map((j) => ({ title: `Nobody is doing this: ${j.title}`, facts: [jobDue(trip, j, today), ...(j.cant ? [] : ["Not coming:"])].filter(Boolean), who: j.leftBy && !j.cant ? [j.leftBy] : [], cant: j.cant, href: `packing/jobs/${j.id}` })),
     ...trip.packing.filter(nobodyBrings).map((p) => ({ title: `Nobody is bringing ${p.title}`, href: "packing" })),
     ...trip.souvenirs.filter(nobodyGets).map((s) => ({ title: `Nobody is getting ${s.what}`, href: "packing/souvenirs/all" })),
     ...trip.items.filter((i) => onlyTheirs(i, coming) && (!i.day || i.day >= there.day)).map((i) => ({ title: `Nobody else is on ${i.title}`, facts: ["Not coming:"], who: i.in, href: `item/${i.id}` })),
@@ -156,7 +162,7 @@ function Problems() {
   if (!list.length && !travel.length) return null;
   return <section><h2>Check these</h2><ul className="rows"><WarningRows list={travel} />{list.map((p) => (
     <li key={[p.href, p.title, ...(p.facts ?? []), ...(p.who ?? [])].join()}><a className="line" href={`#/t/${trip.id}/${p.href}`}>
-      <span className="grow"><b>{p.title}</b>{p.facts?.map((f) => <span key={f} className="soft">{f}</span>)}{!!p.who?.length && <Whos ids={p.who} />}</span><Icon name="next" />
+      <span className="grow"><b>{p.title}</b>{p.facts?.map((f) => <span key={f} className="soft">{f}</span>)}{!!p.who?.length && <Whos ids={p.who} />}{p.cant && <CantLine cant={p.cant} />}</span><Icon name="next" />
     </a></li>
   ))}</ul></section>;
 }

@@ -73,7 +73,7 @@ export function ownSums(costs: Cost[], person: string): { currency: Currency; pa
 }
 
 /** Something that's different once someone is off the trip, in the words the page and Claude say it in. */
-export interface Change { kind: "pet" | "room" | "car" | "bring" | "book" | "plan" | "ticket" | "cost" | "planned"; title: string; lines: string[] }
+export interface Change { kind: "pet" | "room" | "car" | "bring" | "job" | "book" | "plan" | "ticket" | "cost" | "planned"; title: string; lines: string[] }
 
 /** Whoever was driving it isn't coming, and nobody has taken over. */
 export const noDriver = (car: Pick<Car, "driver" | "leftBy">): boolean => !car.driver && !!car.leftBy;
@@ -87,7 +87,7 @@ export function whoIsIn<I extends Pick<Item, "kind" | "in" | "out" | "status" | 
 }
 
 /** What else changes when a planner takes someone off, beside the costs. The trip has to be a planner's, who's sent everyone's answers. */
-export function whatElse(trip: Pick<TripView, "people" | "pets" | "stays" | "cars" | "items" | "packing" | "souvenirs" | "planned" | "tickets">, p: Person): Change[] {
+export function whatElse(trip: Pick<TripView, "people" | "pets" | "stays" | "cars" | "items" | "packing" | "jobs" | "souvenirs" | "planned" | "tickets">, p: Person): Change[] {
   const nameOf = (id: string) => trip.people.find((x) => x.id === id)?.name ?? "Someone";
   const rest = trip.people.filter((x) => x.id !== p.id), coming = new Set(rest.map((x) => x.id));
   const out: Change[] = [];
@@ -102,6 +102,7 @@ export function whatElse(trip: Pick<TripView, "people" | "pets" | "stays" | "car
   }
   for (const x of trip.packing.filter((x) => x.broughtBy === p.id)) out.push({ kind: "bring", title: `Nobody is bringing ${x.title}`, lines: [`${p.name} was`] });
   for (const x of trip.souvenirs.filter((x) => x.getBy === p.id && !x.got)) out.push({ kind: "bring", title: `Nobody is getting ${x.what}`, lines: [`${p.name} was`] });
+  for (const x of (trip.jobs ?? []).filter((x) => x.who === p.id && !x.done)) out.push({ kind: "job", title: `Nobody is doing this: ${x.title}`, lines: [`${p.name} was`] });
   for (const i of trip.items.filter((x) => x.booker === p.id)) out.push({ kind: "book", title: `Nobody is booking ${i.title}`, lines: [`${p.name} was`] });
   for (const i of trip.items.filter((x) => onlyTheirs(x, coming) && x.in.includes(p.id))) out.push({ kind: "plan", title: `Nobody else is on ${i.title}`, lines: ["It stays on the plan until you take it off"] });
   for (const t of (trip.tickets ?? []).filter((x) => x.personId === p.id)) {

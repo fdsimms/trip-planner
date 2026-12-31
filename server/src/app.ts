@@ -15,6 +15,7 @@ import { addSouvenir, changeSouvenir, removeSouvenir } from "./souvenirs.ts";
 import * as V from "./travel.ts";
 import * as P from "./pets.ts";
 import * as R from "./taxis.ts";
+import * as J from "./jobs.ts";
 import { removePlanned, savePlanned } from "./planned.ts";
 import { accountOf, askToSignIn, emailLimit, emailOf, signIn, signOut } from "./accounts.ts";
 import type { Mail } from "./mail.ts";
@@ -258,7 +259,8 @@ export function createApp(db: DB, cfg: Config) {
   api.put("/trips/:trip/fine", change((o, b) => T.sayFine(db, T.planning(o), b)));
   api.patch("/trips/:trip/items/:id", change((o, b, c) => T.saveItem(db, o, id(c), b)));
   api.delete("/trips/:trip/items/:id", change((o, _, c) => T.removeItem(db, o, id(c))));
-  api.put("/trips/:trip/items/:id/booker", change((o, b, c) => T.setBooker(db, o, id(c), b)));
+  api.put("/trips/:trip/items/:id/booker", change((o, b, c) => J.setBooker(db, o, id(c), b)));
+  api.put("/trips/:trip/items/:id/booked", change((o, b, c) => J.sayBooked(db, o, id(c), b)));
   api.put("/trips/:trip/items/:id/coming", change((o, b, c) => T.setComing(db, o, id(c), b)));
   api.post("/trips/:trip/questions", change((o, b) => T.askQuestion(db, o, b, at())));
   api.put("/trips/:trip/questions/:id/vote", change((o, b, c) => T.vote(db, o, id(c), b)));
@@ -283,6 +285,11 @@ export function createApp(db: DB, cfg: Config) {
   api.post("/trips/:trip/packing", change((o, b) => T.addPacking(db, o, b)));
   api.patch("/trips/:trip/packing/:id", change((o, b, c) => T.changePacking(db, o, id(c), b)));
   api.delete("/trips/:trip/packing/:id", change((o, _, c) => T.removePacking(db, o, id(c))));
+  api.post("/trips/:trip/jobs", change((o, b) => J.addJob(db, o, b, at())));
+  api.put("/trips/:trip/jobs/seen", change((o, b) => J.sawJobs(db, o, b, at())));
+  api.patch("/trips/:trip/jobs/:id", change((o, b, c) => J.changeJob(db, o, id(c), b, at())));
+  api.put("/trips/:trip/jobs/:id/done", change((o, b, c) => J.doJob(db, o, id(c), b)));
+  api.delete("/trips/:trip/jobs/:id", change((o, _, c) => J.removeJob(db, o, id(c))));
   api.post("/trips/:trip/souvenirs", change((o, b) => addSouvenir(db, o, b)));
   api.patch("/trips/:trip/souvenirs/:id", change((o, b, c) => changeSouvenir(db, o, id(c), b)));
   api.delete("/trips/:trip/souvenirs/:id", change((o, _, c) => removeSouvenir(db, o, id(c))));
@@ -323,7 +330,7 @@ export function createApp(db: DB, cfg: Config) {
   api.get("/connected/trips", (c) => c.json({ trips: T.tripsAs(db, appKey(c)) }));
   // A POST because the app says which keys it already holds. `today` is the phone's own day.
   api.post("/connected/trips/:trip", async (c) => { appOn(c); const b = await body(c); return c.json(connectedTrip(db, appOn(c), b, typeof b.today === "string" ? b.today : dayKey(cfg.now()))); });
-  api.put("/connected/trips/:trip", async (c) => { appOn(c); saveConnected(db, appOn(c), await body(c)); return c.json({ saved: true }); });
+  api.put("/connected/trips/:trip", async (c) => { appOn(c); const b = await body(c), o = appOn(c); tracked(db, o, at(), () => saveConnected(db, o, b)); return c.json({ saved: true }); });
   api.delete("/connected/trips/:trip", (c) => { forgetConnected(db, appOn(c).me.id); return c.json({ disconnected: true }); });
 
   // Letting an app in (oauth.ts): what it's asking for, then Allow or Cancel, which both answer with where to go next.

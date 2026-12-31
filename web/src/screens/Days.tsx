@@ -19,7 +19,9 @@ import { aboardDuring, awayFor, doubleBooked, isIdea, isSkipped, needsBooking, n
 import { arrivesWord, duringText, endsAfter, isTaxi, isTravel } from "../../../shared/flights.ts";
 import { FlightLines } from "../Flight.tsx";
 import { directions, driveText, mapOf, names, nameOf, site, timeText, useTrip } from "../ctx.ts";
-import { BookIt, Booker, bookText } from "../Booking.tsx";
+import { BookIt, Booker, bookText, CantBook } from "../Booking.tsx";
+import { JobRow, JobSheet } from "../Jobs.tsx";
+import { jobsOn } from "../../../shared/jobs.ts";
 import { Dates } from "./Dates.tsx";
 import { DaysSwitch } from "../DaysSwitch.tsx";
 import { KindPick } from "../KindPick.tsx";
@@ -91,7 +93,7 @@ export function Draft() {
 /** One day: a date on the trip, or a day of the draft. */
 export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now, here, ready }: { /** It's tomorrow, and they're getting ready for it: tickets open from here, and what to do before they leave is said above. */ ready?: boolean; /** Opens the page here. */ here?: boolean; day?: string; draft?: number; title: string; past?: boolean; sleep?: boolean; /** Leaves out what isn't firm. */ firm?: boolean; /** Has checking out and arriving among the things that day. */ moves?: boolean; /** The time, when this day is today. */ now?: string }) {
   const { trip, me, planner, today, there } = useTrip();
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null), [job, setJob] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   // While the trip is on, the days start at today, with the ones before it above.
   const top = useRef<HTMLElement>(null);
@@ -113,7 +115,7 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now,
   const going = draft ? [] : continuingOn(trip.items, me, day);
   const ways = draft ? [] : WAYS.map((way) => ownWay(trip, me, way, day)).filter((w) => !!w);
   const leaving = day ? leavesOn(trip.leaves, me.id, day) : [];
-  const rows = timeline(mine, moving ? from : undefined, moving ? to : undefined, now ?? null, firm ? landed.filter(isFirm) : landed, firm ? going.filter(isFirm) : going, ways, leaving);
+  const rows = timeline(mine, moving ? from : undefined, moving ? to : undefined, now ?? null, firm ? landed.filter(isFirm) : landed, firm ? going.filter(isFirm) : going, ways, leaving, day ? jobsOn(trip, me.id, day) : []);
   const change = day ? trip.timeChanges?.find((c) => c.from === day) : undefined;
   const drive = mine.reduce((n, i) => n + (isSkipped(i) ? 0 : (i.driveMinutes ?? 0)), 0);
   const bed = (s: Stay | null | undefined) => (s ? s.address || (s.lat != null ? `${s.lat},${s.lng}` : "") : "");
@@ -160,6 +162,7 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now,
             {w.at && <time>{timeText(w.at)}</time>}
           </a></li>
           ); }
+          if (e.kind === "job") return <JobRow key={`job-${e.job.id}`} job={e.job} state={state} next={e.next} onOpen={() => setJob(e.job.id)} />;
           const [s, out] = [e.stay, e.kind === "out"];
           const note = out ? (ready ? "" : s.leaveNote) : s.address;
           // Whoever has to leave before then isn't told the later time.
@@ -190,6 +193,7 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now,
         {route && <a className="btn ghost" href={route} target="_blank" rel="noreferrer">See the day on a map</a>}
       </div>}
       {shown && <ItemSheet item={shown} onClose={() => setOpen(null)} />}
+      {trip.jobs?.filter((j) => j.id === job).map((j) => <JobSheet key={j.id} job={j} onClose={() => setJob(null)} />)}
       {adding && <ItemForm day={day || null} draft={draft} onClose={() => setAdding(false)} />}
     </section>
   );
@@ -203,13 +207,14 @@ export function ItemSheet(on: { item: Item; onClose: () => void }) {
 function PlanSheet({ item, onClose }: { item: Item; onClose: () => void }) {
   const { trip, planner, me, there } = useTrip();
   const [editing, setEditing] = useState(false);
-  const [moving, setMoving] = useState(false);
+  const [moving, setMoving] = useState(false), [cant, setCant] = useState(false);
   // Looking at it is what clears it, so it's kept from when this was opened.
   const [was] = useState(() => wasText(trip.changes, item.id));
   const papers = ticketsOn(trip, { itemId: item.id }), tickets = papers.length;
   useSawNews([item.id, ...papers.map((t) => t.id)]);
   if (editing) return <ItemForm item={item} day={item.day} draft={item.draftDay} onClose={() => setEditing(false)} />;
   if (moving) return <MoveDay item={item} onClose={() => setMoving(false)} />;
+  if (cant) return <CantBook item={item} onClose={() => setCant(false)} />;
   const mine = planner || (isIdea(item) && item.addedBy === me.id), at = pointOf(item);
   return (
     <Sheet title={item.title} unsaved={false} onClose={onClose}>
@@ -217,7 +222,7 @@ function PlanSheet({ item, onClose }: { item: Item; onClose: () => void }) {
       {was && <p><span className="tag no">{was}</span></p>}
       <LeaveBy item={item} />
       <RidesFor item={item} />
-      {stillToBook(item, there.day) && <BookIt item={item} />}
+      {stillToBook(item, there.day) && <BookIt item={item} onCant={() => setCant(true)} />}
       {tickets > 0 && <section className="stack tight"><h2>Tickets</h2><TicketRows on={{ itemId: item.id }} /><AddTicket on={{ itemId: item.id }} label="Add a ticket or PDF" /></section>}
       {item.note && <p className="pre">{item.note}</p>}
       {item.confirmation && <p>Confirmation number<br /><b className="code">{item.confirmation}</b></p>}

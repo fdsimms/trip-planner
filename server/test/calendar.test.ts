@@ -24,6 +24,18 @@ describe("the moment it is somewhere", () => {
 });
 
 describe("the calendar file, once the trip's time zone is known", () => {
+  it("has their own jobs on the trip's days, until they're done", async () => {
+    const t = await made(), add = (body: object) => t.robin.ok("POST", `${t.T}/jobs`, { who: t.ids.pat, ...body });
+    await add({ title: "Get the keys", day: "2027-07-10", at: "15:00", note: "At the office" });
+    await add({ title: "Ask about parking", day: "2027-06-01" });
+    const { jobs } = await add({ title: "Return the bikes", day: "2027-07-12" });
+    const keys = await t.of("Your job: Get the keys");
+    for (const line of ["DTSTART:20270710T140000Z", "DURATION:PT1H", "At the office"]) expect(keys).toContain(line);
+    expect(await t.of("Your job: Return the bikes")).toContain("DTSTART;VALUE=DATE:20270712");
+    expect([await t.of("Your job: Ask about parking"), await t.of("Your job: Get the keys", t.lee)]).toEqual(["", ""]);
+    await t.pat.ok("PUT", `${t.T}/jobs/${jobs[2].id}/done`, { done: true });
+    expect(await t.of("Your job: Return the bikes")).toBe("");
+  });
   it("has a ride for whoever is in it, and says what it is once", async () => {
     const t = await made();
     await t.add({ kind: "taxi", airline: "Bolt", to: "the ferry dock", place: "3 Wharf Street", day: "2027-07-11", at: "09:00", who: [t.ids.pat] });

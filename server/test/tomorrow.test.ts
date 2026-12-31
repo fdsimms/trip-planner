@@ -141,6 +141,13 @@ We're staying at Harbor cottage, 12 Harbor Road, Gull Cove. Check in is from 4:0
 
 The rest is in the app.`);
   });
+  it("has who's doing what that day, and not what's done or nobody's", () => {
+    const job = (id: string, more: object) => ({ id, title: id, day: "2027-06-13", at: null, note: "Ask Dee", who: "kit", done: false, addedBy: "noor", given: null, leftBy: null, cant: null, ...more });
+    const jobs = [job("Get the bikes", { at: "09:00" }), job("Get ice", { who: "noor" }), job("Done already", { done: true }), job("Nobody's", { who: null }), job("Another day", { day: "2027-06-12" })];
+    const text = says(trip({ jobs }), on("2027-06-12"));
+    expect(text).toContain("Who's doing what:\nNoor: Get ice.\nKit: Get the bikes at 9:00 AM.");
+    expect(text).not.toMatch(/Done already|Nobody's|Another day|Ask Dee/);
+  });
   it("never has a door code, a confirmation number, a place's note or a place only planners see", () => {
     for (const day of ["2027-06-10", "2027-06-12", "2027-06-13"]) expect(says(trip(), on(day))).not.toMatch(/4471|QX7R2P|HM-20418|key/);
     expect(says(trip({ stays: [{ ...cottage, shown: false }] }))).not.toContain("Harbor cottage");

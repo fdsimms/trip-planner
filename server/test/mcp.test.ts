@@ -653,11 +653,43 @@ describe("what Claude changes", () => {
     expect(s.db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE key_hash LIKE 'app:%'").get()).toMatchObject({ n: 0 });
   });
 
+  it("gives, takes and checks off jobs as the person it acts for", async () => {
+    const s = await trip(), [robins, pats] = [await connect(s, s.robin), await connect(s, s.pat)];
+    const ok = async (c: typeof robins, name: string, args: object) => { const r = await c.tool(name, { trip_id: s.id, ...args }); expect(r.error, r.text).toBe(false); return r.data; };
+    const { job_id } = await ok(robins, "save_job", { what: "Ask about parking", who: "Pat", day: "2027-06-01" });
+    expect((await ok(pats, "whats_left", { today: "2027-03-01" })).yourJobs).toEqual([{ job_id, what: "Ask about parking", day: "2027-06-01", who: "Pat", givenBy: "Robin" }]);
+    const waiting = (await ok(robins, "whats_left", { today: "2027-03-01" })).waitingForOthers.find((w: any) => w.person === "Pat");
+    expect([waiting.theirJobs, waiting.reminder]).toEqual([["Ask about parking"], expect.stringContaining("Your job by Tuesday, June 1: Ask about parking.")]);
+    expect((await ok(robins, "get_lists_and_costs", {})).jobs).toMatchObject([{ what: "Ask about parking", who: "Pat", hasNotSeenIt: true }]);
+    for (const args of [{ job_id, what: "Something else" }, { what: "Get ice", who: "Lee" }]) expect((await pats.tool("save_job", { trip_id: s.id, ...args })).error).toBe(true);
+    expect((await pats.tool("save_job", { trip_id: s.id, job_id, cannot_because: "Away" })).text).toContain("who: null");
+    await ok(pats, "save_job", { job_id, who: null, cannot_because: "Away that week" });
+    expect((await ok(robins, "whats_left", { today: "2027-03-01" })).jobsNobodyIsDoing).toMatchObject([{ who: "nobody", cannotDoIt: { who: "Pat", because: "Away that week" } }]);
+    expect(JSON.stringify(await ok(pats, "whats_left", { today: "2027-03-01" }))).not.toContain("Away that week");
+    await ok(pats, "save_job", { job_id, who: "me" });
+    await ok(pats, "check_off", { thing_id: job_id, done: true });
+    expect((await s.view(s.robin)).jobs).toMatchObject([{ who: s.ids.pat, done: true }]);
+    expect((await pats.tool("remove_from_list", { trip_id: s.id, thing_id: job_id })).error).toBe(true);
+    await ok(robins, "remove_from_list", { thing_id: job_id });
+    expect((await s.view(s.robin)).jobs).toEqual([]);
+  });
+  it("says something is booked, or that they can't, for whoever is down for it", async () => {
+    const s = await trip(), [robins, pats] = [await connect(s, s.robin), await connect(s, s.pat)];
+    const ok = async (c: typeof robins, name: string, args: object) => { const r = await c.tool(name, { trip_id: s.id, ...args }); expect(r.error, r.text).toBe(false); return r.data; };
+    await ok(robins, "save_plan_item", { items: [{ title: "Ferry", still_to_book: true, booked_by: "Pat" }] });
+    const item_id = (await s.view(s.robin)).items[0].id;
+    await ok(pats, "say_booked", { item_id, cannot_book: true, cannot_because: "No card" });
+    expect((await ok(robins, "whats_left", { today: "2027-03-01" })).stillToBook).toMatchObject([{ title: "Ferry", cannotBookIt: { who: "Pat", because: "No card" } }]);
+    for (const args of [{}, { cannot_book: true }]) expect((await pats.tool("say_booked", { trip_id: s.id, item_id, ...args })).error).toBe(true);
+    await ok(robins, "save_plan_item", { items: [{ item_id, booked_by: "Pat" }] });
+    await ok(pats, "say_booked", { item_id, confirmation: "HM-1" });
+    expect((await s.view(s.robin)).items[0]).toMatchObject({ book: false, booker: null, confirmation: "HM-1" });
+  });
   it("has no tool for answering about a house, or for links", async () => {
     const s = await trip();
     const c = await connect(s, s.robin);
     const { json } = await rpc(s, c.tokens.access_token, "tools/list");
-    expect(json.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(["add_comment", "add_cost", "add_dates", "add_good_to_know", "add_person", "add_picture", "add_planned_cost", "add_to_list", "answer_dates", "ask_dates_again", "ask_question", "change_cost", "change_good_to_know", "change_person", "change_planned_cost", "change_trip", "check_off", "delete_trip", "get_house", "get_lists_and_costs", "get_sent_in", "get_trip", "get_trips", "mark_changes", "pick_dates", "put_person_back", "remove_car", "remove_comment", "remove_cost", "remove_dates", "remove_from_list", "remove_house", "remove_person", "remove_pet", "remove_picture", "remove_plan_item", "remove_planned_cost", "remove_question", "remove_sent_in", "remove_stop", "remove_taxi", "ride_in_car", "save_car", "save_house", "save_pet", "save_plan_item", "save_ride", "save_souvenir", "save_stop", "save_taxi", "say_bringing", "say_fine", "say_not_coming", "set_coming", "set_day_note", "set_travel", "set_trip_photo", "set_wants", "settle_question", "share_money", "start_trip", "tomorrow", "vote", "whats_changed", "whats_left"]);
+    expect(json.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(["add_comment", "add_cost", "add_dates", "add_good_to_know", "add_person", "add_picture", "add_planned_cost", "add_to_list", "answer_dates", "ask_dates_again", "ask_question", "change_cost", "change_good_to_know", "change_person", "change_planned_cost", "change_trip", "check_off", "delete_trip", "get_house", "get_lists_and_costs", "get_sent_in", "get_trip", "get_trips", "mark_changes", "pick_dates", "put_person_back", "remove_car", "remove_comment", "remove_cost", "remove_dates", "remove_from_list", "remove_house", "remove_person", "remove_pet", "remove_picture", "remove_plan_item", "remove_planned_cost", "remove_question", "remove_sent_in", "remove_stop", "remove_taxi", "ride_in_car", "save_car", "save_house", "save_job", "save_pet", "save_plan_item", "save_ride", "save_souvenir", "save_stop", "save_taxi", "say_booked", "say_bringing", "say_fine", "say_not_coming", "set_coming", "set_day_note", "set_travel", "set_trip_photo", "set_wants", "settle_question", "share_money", "start_trip", "tomorrow", "vote", "whats_changed", "whats_left"]);
   });
 });
 

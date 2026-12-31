@@ -1,7 +1,8 @@
 import { arrivesWord, endsAfter, isTaxi, isTravel } from "../../shared/flights.ts";
-import { addDays, momentIn, timeText, weekdayText, zoneCity, zoneOn } from "../../shared/dates.ts";
+import { addDays, daysBetween, momentIn, timeText, weekdayText, zoneCity, zoneOn } from "../../shared/dates.ts";
 import { APP_NAME } from "../../shared/app.ts";
 import { isSkipped, staysHere, yourDay } from "../../shared/rules.ts";
+import { jobsOn } from "../../shared/jobs.ts";
 import { HOW_NAMES, onBoard } from "../../shared/travel.ts";
 import { STATUS_NAMES, type Item, type Person, type TripView } from "../../shared/types.ts";
 
@@ -61,6 +62,11 @@ export function calendarFile(trip: TripView, stamp: Date, /** A link leaves out 
     // Said in words too, because a calendar shows times on the clock of the phone it's on.
     const said = [start && `${timeText(i.at!)}, ${zoneCity(zone.from)} time`, isTravel(i.kind) && end && `${arrivesWord(i.kind)}s ${end.day === i.day ? "" : `${weekdayText(end.day)} `}at ${timeText(end.at)}`];
     lines.push(...ev(i.id, i.status === "firm" ? i.title : `${i.title} (${STATUS_NAMES[i.status].toLowerCase()})`, when, i.place, [...said, /* A ride's name says both already. */ ...(isTaxi(i.kind) ? [] : [[i.from, i.to].filter(Boolean).join(" to "), [i.airline, i.flightNumber].filter(Boolean).join(" ")]), i.note, secret && i.confirmation && `Confirmation: ${i.confirmation}`, i.url].filter(Boolean).join("\n")));
+  }
+  // Their jobs on a day of the trip.
+  for (const j of trip.startsOn && trip.endsOn ? daysBetween(trip.startsOn, trip.endsOn).flatMap((d) => jobsOn(trip, me.id, d)) : []) {
+    const zone = zoneOn(trip, j.day!), when = !j.at ? days(j.day!, addDays(j.day!, 1)) : [`DTSTART:${zone ? utc(momentIn(zone, j.day!, j.at)) : `${ymd(j.day!)}T${j.at.replace(":", "")}00`}`, "DURATION:PT1H"];
+    if (!j.done) lines.push(...ev(`job-${j.id}`, `Your job: ${j.title}`, when, "", [j.at && zone && `${timeText(j.at)}, ${zoneCity(zone)} time`, j.note].filter(Boolean).join("\n")));
   }
   // What they've said themselves. One read off the plan is in the calendar already, as that thing.
   for (const t of trip.travel ?? []) {

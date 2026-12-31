@@ -6,6 +6,7 @@ import { endsAfter, isTaxi, isTravel } from "./flights.ts";
 import { BEFORE_DAWN, cityOf, directionsText, EVENING, leavesOn, longText } from "./leaving.ts";
 import { names } from "./names.ts";
 import { toBook } from "./remind.ts";
+import { jobsOn } from "./jobs.ts";
 import { takesPlace } from "./rideApps.ts";
 import { isSkipped, landingsOn, namedOn, needsBooking, nowhereToSleep, sleepsOn, stayOn, theirTravel, thereOn } from "./rules.ts";
 import { beThereBy, nextTravel, rideCalled, rideTo, rideWith, stationOf, stationPlace, TAXI } from "./taxis.ts";
@@ -178,5 +179,6 @@ export function groupMessage(trip: TripView, ahead: Ahead): string {
     const some = people.filter((p) => i.in.includes(p.id));
     return `${i.at ? `${timeText(i.at)}: ` : ""}${i.title}${some.length && !all(some) ? `, for ${who(some)}` : ""}${i.status === "firm" ? "" : ` (${STATUS_NAMES[i.status].toLowerCase()})`}`;
   });
-  return [[`Tomorrow is ${weekdayText(day)}.`], own, [...out, ...into], plan, ["The rest is in the app."]].filter((x) => x.length).map((x) => x.join("\n")).join("\n\n");
+  const jobs = people.flatMap((p) => jobsOn(trip, p.id, day).filter((j) => !j.done).map((j) => `${p.name}: ${j.title}${j.at ? ` at ${timeText(j.at)}` : ""}.`));
+  return [[`Tomorrow is ${weekdayText(day)}.`], own, [...out, ...into], plan, jobs.length ? ["Who's doing what:", ...jobs] : [], ["The rest is in the app."]].filter((x) => x.length).map((x) => x.join("\n")).join("\n\n");
 }
