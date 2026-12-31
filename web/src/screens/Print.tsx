@@ -1,4 +1,3 @@
-import { Fragment } from "react";
 import { StopHeading } from "../Stops.tsx";
 import { useState, type ReactNode } from "react";
 import type { Item, PackItem, Person, Travel, TripView } from "../../../shared/types.ts";
@@ -57,6 +56,21 @@ const Row = ({ time, name, children }: { time?: string; name: string; children?:
   <li><span className="clock">{time}</span><div><b>{name}</b>{children}</div></li>
 );
 
+/**
+ * A heading and its rows. The heading, what's under it and the first row are one block, so a page never ends on a heading.
+ * It takes this: Safari, which is what an iPhone prints with, ignores `break-after: avoid`.
+ */
+function Part({ over, title, lead, short, rows }: { over?: ReactNode; title: string; lead?: ReactNode; short: boolean; rows: ReactNode[] }) {
+  const [first, ...rest] = rows.filter(Boolean);
+  const list = short ? "short" : "";
+  return (
+    <section>
+      <div className="kept">{over}<h2>{title}</h2>{lead}{first && <ul className={list}>{first}</ul>}</div>
+      {rest.length > 0 && <ul className={list}>{rest}</ul>}
+    </section>
+  );
+}
+
 function theirWay(trip: TripView, who: Person, way: Travel["way"], day: string) {
   const w = ownWay(trip, who, way, day);
   return w && { at: w.at, row: <Row key={way} time={w.at ? timeText(w.at) : ""} name={w.title}><span className="block">{w.how}</span>{w.note && <span className="block">{w.note}</span>}</Row> };
@@ -111,34 +125,32 @@ function Plan({ who, short, codes, call }: { who: Person; short: boolean; codes:
         place(there, false);
         place(home, true);
         const room = tonight?.rooms.find((r) => r.people.includes(me.id));
+        const rows = [
+          away && <li key="away"><span className="clock" /><div>{away}</div></li>,
+          ...landed.map((i) => <Row key={`land-${i.id}`} time={i.until ? timeText(i.until) : ""} name={i.to ? `${arrivesWord(i.kind)} in ${i.to}` : arrivesWord(i.kind)}><span className="block">{i.title}</span></Row>),
+          ...going.map((i) => <Row key={`more-${i.id}`} name={i.title}><span className="block">{spanText(i, key)}</span></Row>),
+          ...plan.map((x) => x.row),
+          tonight && <Row key="tonight" time="Tonight" name={tonight.title}>
+            {arriving && room && <span className="block"><b>Your room: {room.name}</b></span>}
+            {!short && arriving && <>
+              {(tonight.address || tonight.town) && <span className="block">{tonight.address || tonight.town}</span>}
+              {tonight.checkInFrom && <span className="block">Check in from {timeText(tonight.checkInFrom)}</span>}
+              {codes && tonight.doorCode && <span className="block">Door code: {tonight.doorCode}</span>}
+              {codes && tonight.arriveNote && <span className="block pre">{tonight.arriveNote}</span>}
+              {codes && tonight.confirmation && <span className="block">Confirmation: {tonight.confirmation}</span>}
+            </>}
+          </Row>,
+          noBed && <Row key="nobed" time="Tonight" name="Nowhere to sleep yet" />,
+          !plan.length && !going.length && !landed.length && !tonight && !noBed && !away && <li key="nothing"><span className="clock" /><div>Nothing planned</div></li>,
+        ];
         return (
-          <Fragment key={key}>
-          {trip.startsOn && <StopHeading days={days.map((d) => d.key)} at={n} />}
-          <section>
-            <h2>{title}</h2>
-            {note && <p className="pre">{note}</p>}
-            {moment && <p><b>{moment}</b></p>}
-            {zone && <p>Times from here are {zoneCity(zone)} time.</p>}
-            <ul className={short ? "short" : ""}>
-              {away && <li><span className="clock" /><div>{away}</div></li>}
-              {landed.map((i) => <Row key={`land-${i.id}`} time={i.until ? timeText(i.until) : ""} name={i.to ? `${arrivesWord(i.kind)} in ${i.to}` : arrivesWord(i.kind)}><span className="block">{i.title}</span></Row>)}
-              {going.map((i) => <Row key={`more-${i.id}`} name={i.title}><span className="block">{spanText(i, key)}</span></Row>)}
-              {plan.map((x) => x.row)}
-              {tonight && <Row time="Tonight" name={tonight.title}>
-                {arriving && room && <span className="block"><b>Your room: {room.name}</b></span>}
-                {!short && arriving && <>
-                  {(tonight.address || tonight.town) && <span className="block">{tonight.address || tonight.town}</span>}
-                  {tonight.checkInFrom && <span className="block">Check in from {timeText(tonight.checkInFrom)}</span>}
-                  {codes && tonight.doorCode && <span className="block">Door code: {tonight.doorCode}</span>}
-                  {codes && tonight.arriveNote && <span className="block pre">{tonight.arriveNote}</span>}
-                  {codes && tonight.confirmation && <span className="block">Confirmation: {tonight.confirmation}</span>}
-                </>}
-              </Row>}
-              {noBed && <Row time="Tonight" name="Nowhere to sleep yet" />}
-              {!plan.length && !going.length && !landed.length && !tonight && !noBed && !away && <li><span className="clock" /><div>Nothing planned</div></li>}
-            </ul>
-          </section>
-          </Fragment>
+          <Part key={key} short={short} title={title} rows={rows}
+            over={trip.startsOn && <StopHeading days={days.map((d) => d.key)} at={n} />}
+            lead={<>
+              {note && <p className="pre">{note}</p>}
+              {moment && <p><b>{moment}</b></p>}
+              {zone && <p>Times from here are {zoneCity(zone)} time.</p>}
+            </>} />
         );
       })}
       <GettingThere short={short} />
@@ -154,38 +166,28 @@ function GettingThere({ short }: { short: boolean }) {
   return (
     <>
       {ways.filter((w) => w.said.length).map(({ title, said }) => (
-        <section key={title}>
-          <h2>{title}</h2>
-          <ul className={short ? "short" : ""}>
-            {said.map((l) => (
-              <Row key={`${l.day} ${l.at} ${l.how} ${l.planned}`} time={l.at ? timeText(l.at) : ""} name={names(l.people.map((p) => p.name))}>
-                <span className="block">{HOW_NAMES[l.how]}</span>
-                {l.day && <span className="block">{weekdayText(l.day)}</span>}
-                {l.planned && <span className="block">From the plan</span>}
-                {!short && l.people.map((p) => {
-                  const note = trip.travel?.find((x) => x.personId === p.id && x.way === (title === "Going home" ? "home" : "there"))?.note;
-                  return note ? <span key={p.id} className="block">{l.people.length > 1 ? `${p.name}: ${note}` : note}</span> : null;
-                })}
-              </Row>
-            ))}
-          </ul>
-        </section>
+        <Part key={title} title={title} short={short} rows={said.map((l) => (
+          <Row key={`${l.day} ${l.at} ${l.how} ${l.planned}`} time={l.at ? timeText(l.at) : ""} name={names(l.people.map((p) => p.name))}>
+            <span className="block">{HOW_NAMES[l.how]}</span>
+            {l.day && <span className="block">{weekdayText(l.day)}</span>}
+            {l.planned && <span className="block">From the plan</span>}
+            {!short && l.people.map((p) => {
+              const note = trip.travel?.find((x) => x.personId === p.id && x.way === (title === "Going home" ? "home" : "there"))?.note;
+              return note ? <span key={p.id} className="block">{l.people.length > 1 ? `${p.name}: ${note}` : note}</span> : null;
+            })}
+          </Row>
+        ))} />
       ))}
-      {cars.length > 0 && <section>
-        <h2>Cars</h2>
-        <ul className={short ? "short" : ""}>
-          {cars.map((c) => {
-            const riders = stillIn({ driver: null, riders: c.riders }, trip.people, there.day).map((id) => nameOf(trip, id));
-            return (
-              <Row key={c.id} name={c.title}>
-                <span className="block">{drivingText(c, trip.people, there.day)}</span>
-                {riders.length > 0 && <span className="block">Riding: {names(riders)}</span>}
-                {!short && c.note && <span className="block">{c.note}</span>}
-              </Row>
-            );
-          })}
-        </ul>
-      </section>}
+      {cars.length > 0 && <Part title="Cars" short={short} rows={cars.map((c) => {
+        const riders = stillIn({ driver: null, riders: c.riders }, trip.people, there.day).map((id) => nameOf(trip, id));
+        return (
+          <Row key={c.id} name={c.title}>
+            <span className="block">{drivingText(c, trip.people, there.day)}</span>
+            {riders.length > 0 && <span className="block">Riding: {names(riders)}</span>}
+            {!short && c.note && <span className="block">{c.note}</span>}
+          </Row>
+        );
+      })} />}
     </>
   );
 }
@@ -205,13 +207,10 @@ function Lists() {
       <Title title="Packing list" sub={<>{trip.title}<span className="block">For {me.name}</span></>} />
       {!trip.packing.length && <p>Nothing is on the lists yet.</p>}
       {parts.filter(([, list]) => list.length).map(([title, list]) => (
-        <section key={title}>
-          <h2>{title}</h2>
-          <ul>{list.map((p) => {
+        <Part key={title} title={title} short={false} rows={list.map((p) => {
             const theirs = title === "Others are bringing";
             return <li key={p.id}>{!theirs && <span className="box" role="img" aria-label={p.packed ? "Done" : "Not done"}>{p.packed ? "✓" : ""}</span>}<div>{p.title}{theirs && <span className="soft block">{nameOf(trip, p.broughtBy)}</span>}</div></li>;
-          })}</ul>
-        </section>
+        })} />
       ))}
     </>
   );

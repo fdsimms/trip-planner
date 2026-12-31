@@ -272,7 +272,9 @@ dl > div { display: flex; justify-content: space-between; gap: var(--s3); paddin
 /* Printouts (screens/Print.tsx): the sheet as it'll come out, under the choices. */
 .tick { display: flex; gap: var(--s3); align-items: start; min-height: 44px; } .tick input { width: 22px; height: 22px; flex: none; margin: 2px 0 0; accent-color: var(--sea); }
 .paper { border: 1px solid var(--line); padding: var(--s6) var(--s4); display: grid; gap: var(--s4); grid-template-columns: minmax(0, 1fr); }
-.paper h2 { font-size: 1rem; border-bottom: 2px solid var(--ink); padding-bottom: 2px; break-after: avoid; }
+.paper h2 { font-size: 1rem; border-bottom: 2px solid var(--ink); padding-bottom: 2px; margin-bottom: var(--s2); break-after: avoid; }
+/* A heading with its first row (Part, screens/Print.tsx). */
+.paper .kept { break-inside: avoid; } .paper .kept > p { margin-bottom: var(--s2); } .paper .kept > .stophead { margin-bottom: var(--s4); } .paper .stophead h2 { margin-bottom: 0; }
 .paper li { display: flex; flex-wrap: wrap; column-gap: var(--s3); padding: var(--s2) 0; border-bottom: 1px solid var(--line); break-inside: avoid; } .paper li > div { flex: 1 1 8rem; min-width: 0; }
 .paper ul.short li { padding: 2px 0; border: 0; }
 .paper.large { zoom: 1.25; }
@@ -286,7 +288,8 @@ dl > div { display: flex; justify-content: space-between; gap: var(--s3); paddin
   body:has(.tabs) { padding-top: 0; }
   .tabs, .brand, .btn, .offline, .toasts, .noprint, .in-app body::before { display: none; } .in-app body .page { margin-top: 0 !important; }
   .page { padding: 0; max-width: none; display: block; } .day { break-inside: avoid; }
-  .paper { border: 0; padding: 0; max-width: none; }
+  /* A block on paper, since Safari doesn't keep things together inside a grid. */
+  .paper { border: 0; padding: 0; max-width: none; display: block; } .paper > * + * { margin-top: var(--s4); }
 }
 .rows .tag { display: inline-block; margin-top: var(--s1); } .message textarea { min-height: 13rem; }
 .plain { padding-left: 1.4em; display: grid; gap: var(--s2); } ul.plain { list-style: disc; } ol.plain { list-style: decimal; } .address { overflow-wrap: anywhere; font-weight: 700; }
