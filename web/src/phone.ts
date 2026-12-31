@@ -12,11 +12,16 @@ export const print = () => (app ? ask({ print: document.title }) : window.print(
 export const appNotifies = inApp && !!(window as { wandermentNotifies?: boolean }).wandermentNotifies;
 /** Where Apple takes this phone's notifications, or why there isn't one: they said no (`blocked`), they haven't been asked, or it didn't work. */
 export interface AppleSaid { token?: string; why?: "blocked" | "unasked" | "failed" }
-/** `ask` shows iOS's own question when it hasn't been answered. */
-export const askApple = (asking: boolean): Promise<AppleSaid> => new Promise((said) => {
-  addEventListener("wanderment-notify", (e) => said((e as CustomEvent<AppleSaid>).detail), { once: true });
-  ask({ notify: asking ? "ask" : "read" });
-});
+let answered: Promise<unknown> = Promise.resolve();
+/** `asking` shows iOS's own question when it hasn't been answered. One at a time, because an answer doesn't say which of them it's for. */
+export const askApple = (asking: boolean): Promise<AppleSaid> => {
+  const said = answered.then(() => new Promise<AppleSaid>((yes) => {
+    addEventListener("wanderment-notify", (e) => yes((e as CustomEvent<AppleSaid>).detail), { once: true });
+    ask({ notify: asking ? "ask" : "read" });
+  }));
+  answered = said;
+  return said;
+};
 
 const base64 = (file: Blob) => new Promise<string>((yes, no) => {
   const r = new FileReader();

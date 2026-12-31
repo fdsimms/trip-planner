@@ -1,0 +1,12 @@
+# Somebody's own link, which brings the trip. links.yaml does this too, and looks at more of it.
+appId: com.fdsimms.wanderment
+---
+- launchApp:
+    clearState: true
+- openLink: wanderment://${LINK}
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "Day 3 in.*"
+    timeout: 180000

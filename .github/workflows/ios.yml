@@ -30,25 +30,23 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npx expo export --platform ios
-  simulator:
+  build:
     runs-on: macos-26
-    # Counts time spent waiting for a Mac, which can be longer than a build.
-    timeout-minutes: 60
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            phone/package-lock.json
       # The same app isn't built again when only the check changed.
       - id: built
         uses: actions/cache/restore@v4
         with:
           path: phone/out/Wanderment.app
           key: app-${{ runner.os }}-${{ hashFiles('phone/*.json', 'phone/*.ts', 'phone/*.tsx', 'phone/assets/**', 'phone/modules/**') }}
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: phone/package-lock.json
       - name: Build the app
         if: steps.built.outputs.cache-hit != 'true'
         working-directory: phone
@@ -59,12 +57,37 @@ jobs:
           xcodebuild -workspace ios/Wanderment.xcworkspace -scheme Wanderment -configuration Release -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/build ARCHS=arm64 ONLY_ACTIVE_ARCH=NO | tail -n 200
           mkdir -p out && cp -R ios/build/Build/Products/Release-iphonesimulator/Wanderment.app out/
-      # Kept even when the check fails after it, or fixing the check would build it again each time.
       - if: steps.built.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: phone/out/Wanderment.app
           key: ${{ steps.built.outputs.cache-primary-key }}
+  # A few checks on each of several Macs at once. One after another they took half an hour, and most of that was waiting for a busy Mac.
+  simulator:
+    name: simulator ${{ matrix.part }}
+    needs: build
+    runs-on: macos-26
+    # Counts time spent waiting for a Mac.
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: links, checks: links files }
+          - { part: calendars, checks: calendar outside }
+          - { part: sharing, checks: print sharing }
+          - { part: notifications, checks: notify notified no-signal }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/cache/restore@v4
+        with:
+          path: phone/out/Wanderment.app
+          key: app-${{ runner.os }}-${{ hashFiles('phone/*.json', 'phone/*.ts', 'phone/*.tsx', 'phone/assets/**', 'phone/modules/**') }}
+          fail-on-cache-miss: true
       - name: Build the site
         run: npm ci && npx vite build
       - name: Get what presses the buttons
@@ -76,11 +99,11 @@ jobs:
         env:
           MAESTRO_CLI_NO_ANALYTICS: 1
           MAESTRO_DISABLE_UPDATE_CHECK: 1
-        run: phone/check/run.sh phone/out/Wanderment.app
+        run: phone/check/run.sh phone/out/Wanderment.app ${{ matrix.checks }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pictures
+          name: pictures-${{ matrix.part }}
           path: phone/check/out
       # Smaller ones in the log as well, for a Claude session, whose network has GitHub but not where it keeps files. phone/check/pictures.sh gets them out.
       - if: always()

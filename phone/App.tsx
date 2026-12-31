@@ -1,4 +1,5 @@
 import * as Linking from "expo-linking";
+import * as Notifications from "expo-notifications";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Pressable, StyleSheet, Text, View, useColorScheme } from "react-native";
@@ -6,7 +7,8 @@ import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { pageOf } from "./links.ts";
 import { PhoneSheets } from "./modules/sheets";
 
-// The site, full screen, and what a page can't do by itself in an app: open the links that iOS hands over, show a file, and print (web/src/phone.ts).
+// The site, full screen, and what a page can't do by itself in an app: open the links that iOS hands over, show a file, print, and get
+// notifications (web/src/phone.ts).
 // Everything else is the site's, so a change there is in the app without a new build.
 
 const WEB = (process.env.EXPO_PUBLIC_WEB_URL ?? "https://wanderment.frankiesimms.com").replace(/\/+$/, "");
@@ -17,10 +19,37 @@ const open = (url: string) => void Linking.openURL(url).catch(() => Alert.alert(
 /** The site's own page colors, light and dark (web/src/styles.css). */
 const GROUND = { light: "#ffffff", dark: "#0e1b21" }, INK = { light: "#13262d", dark: "#eef4f5" };
 
-/** What the site says. `up` is that it's there to be told things. `trouble` is something to say when there's no page of its own to say it on. */
-interface Asked { up?: true; file?: { name: string; data: string }; print?: string; trouble?: { title: string; why: string } }
+/** What the site says. `up` is that it's there to be told things. `trouble` is something to say when there's no page of its own to say it on.
+ *  `notify` is where this phone's notifications go, and with "ask" iOS asks first when it hasn't yet. */
+interface Asked { up?: true; file?: { name: string; data: string }; print?: string; notify?: "ask" | "read"; trouble?: { title: string; why: string } }
 
 void SplashScreen.preventAutoHideAsync();
+
+/** One that comes while the app is open is shown as well: somebody can be on another page. */
+Notifications.setNotificationHandler({ handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }) });
+/** Where Apple takes this phone's notifications, or why there isn't one (`AppleSaid`, web/src/phone.ts). */
+async function addressFor(ask: boolean): Promise<{ token: string } | { why: "blocked" | "unasked" | "failed" }> {
+  try {
+    const { granted, canAskAgain } = ask ? await Notifications.requestPermissionsAsync({ ios: { allowAlert: true, allowSound: true, allowBadge: false } }) : await Notifications.getPermissionsAsync();
+    if (!granted) return { why: canAskAgain ? "unasked" : "blocked" };
+    // With no internet, Apple doesn't answer at all.
+    const late = new Promise<never>((_, no) => setTimeout(() => no(new Error("Apple didn't answer")), 15_000));
+    return { token: String((await Promise.race([Notifications.getDevicePushTokenAsync(), late])).data) };
+  } catch {
+    return { why: "failed" };
+  }
+}
+/** The page that a tapped notification opens. The server sends its whole address (server/src/apple.ts). */
+const pageFor = ({ notification }: Notifications.NotificationResponse) => {
+  const url = notification.request.content.data?.url;
+  return pageOf(typeof url === "string" ? url : null, WEB);
+};
+/** The same for the one that started the app, once. */
+function tapped(): string | null {
+  const last = Notifications.getLastNotificationResponse();
+  Notifications.clearLastNotificationResponse();
+  return last && pageFor(last);
+}
 
 export function App() {
   const web = useRef<WebView<object>>(null);
@@ -32,21 +61,25 @@ export function App() {
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
 
   useEffect(() => {
-    const heard = Linking.addEventListener("url", ({ url }) => {
-      const page = pageOf(url, WEB);
+    const arrive = (page: string | null) => {
       if (!page) return;
       if (up.current) return go(page);
       // Loaded, in case nothing else is about to be, and said again once the page is up, in case something else was.
       late.current = page;
       setFirst(page);
-    });
-    // The link that started the app, or one that came while it was starting, before anything was listening.
-    setFirst((page) => page ?? pageOf(Linking.getLinkingURL(), WEB) ?? "/");
-    return () => heard.remove();
+    };
+    const heard = Linking.addEventListener("url", ({ url }) => arrive(pageOf(url, WEB)));
+    const tap = Notifications.addNotificationResponseReceivedListener((r) => arrive(pageFor(r)));
+    // The notification or the link that started the app, or one that came while it was starting, before anything was listening.
+    const start = tapped() ?? pageOf(Linking.getLinkingURL(), WEB) ?? "/";
+    setFirst((page) => page ?? start);
+    return () => (heard.remove(), tap.remove());
   }, []);
 
+  /** Tells the site something, as an event. */
+  const tell = (event: string, detail: unknown) => web.current?.injectJavaScript(`dispatchEvent(new CustomEvent(${JSON.stringify(event)}, { detail: ${JSON.stringify(detail)} })); true;`);
   /** The site goes there itself, so it can ask first about what isn't saved. */
-  const go = (page: string) => web.current?.injectJavaScript(`dispatchEvent(new CustomEvent("wanderment-open", { detail: ${JSON.stringify(page.slice(2))} })); true;`);
+  const go = (page: string) => tell("wanderment-open", page.slice(2));
   const again = () => { up.current = false; web.current?.reload(); };
 
   const onMessage = async ({ nativeEvent: { url, data } }: WebViewMessageEvent) => {
@@ -58,6 +91,7 @@ export function App() {
       late.current = null;
       return;
     }
+    if (asked.notify) return tell("wanderment-notify", await addressFor(asked.notify === "ask"));
     if (asked.trouble) return Alert.alert(asked.trouble.title, asked.trouble.why);
     try {
       if (asked.file) await PhoneSheets.show(asked.file.name, asked.file.data);
@@ -76,6 +110,8 @@ export function App() {
           source={{ uri: WEB + first }}
           style={{ backgroundColor: GROUND[scheme] }}
           onMessage={onMessage}
+          // Tells the site that this version can have notifications. One from before can't, and the site says to update it.
+          injectedJavaScriptBeforeContentLoaded="window.wandermentNotifies = true; true;"
           // What opens the trip with no signal is the site's service worker, which iOS runs in an app only for the site named in app.json
           // (WKAppBoundDomains), and only with this on. Then nothing else can load in here, which nothing does.
           limitsNavigationsToAppBoundDomains
