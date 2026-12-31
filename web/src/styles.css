@@ -94,7 +94,8 @@ section > h2 { margin-bottom: var(--s2); } section > h2 + p { margin-bottom: var
 
 /* The scene across the top */
 .banner { position: relative; margin: 0 calc(50% - 50vw); overflow: hidden; }
-.banner svg { display: block; overflow: visible; width: 100%; max-width: 1040px; height: clamp(190px, 28vw, 270px); margin: 0 auto; }
+.banner > svg { display: block; overflow: visible; width: 100%; max-width: 1040px; height: clamp(190px, 28vw, 270px); margin: 0 auto; }
+.banner .account { position: absolute; top: var(--s3); right: max(var(--s4), calc(50% - 520px + var(--s4))); box-shadow: 0 0 0 2px #fff; }
 .scenes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.4rem), 1fr)); gap: var(--s2); }
 .scenes button { display: grid; gap: var(--s1); padding: var(--s1) var(--s1) var(--s2); border-radius: var(--r); box-shadow: inset 0 0 0 1.5px var(--line); text-align: center; font-size: var(--small); } .scenes svg { display: block; width: 100%; aspect-ratio: 16 / 10; border-radius: 8px; }
 .scenes button[aria-pressed="true"] { box-shadow: inset 0 0 0 3px var(--sea); font-weight: 700; }
