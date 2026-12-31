@@ -1,5 +1,5 @@
 import { addDays } from "./dates.ts";
-import { endsAfter, isTravel } from "./flights.ts";
+import { endsAfter, isTaxi, isTravel } from "./flights.ts";
 import { isIdea, isSkipped } from "./rules.ts";
 import type { Item, ItemKind, Stop } from "./types.ts";
 
@@ -40,7 +40,8 @@ const says = (text: string, name: string) => !!name && text.toLowerCase().includ
 
 /** Whether something on the plan is for this leg: it goes on its days, and doesn't say it's between two other places. */
 export function isFor(leg: Leg, i: Moving) {
-  if (!moves(i.kind) || !i.day) return false;
+  // A taxi is for a leg only when it says it goes to that stop. Most only go to the airport.
+  if (!(moves(i.kind) || (isTaxi(i.kind) && says(i.to, leg.to))) || !i.day) return false;
   const lands = isTravel(i.kind) ? addDays(i.day, endsAfter(i)) : i.day;
   if (i.day > leg.last || lands < leg.first) return false;
   if (!i.from || !i.to || says(i.to, leg.to) || says(i.from, leg.from)) return true;

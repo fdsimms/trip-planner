@@ -24,6 +24,14 @@ describe("the moment it is somewhere", () => {
 });
 
 describe("the calendar file, once the trip's time zone is known", () => {
+  it("has a ride for whoever is in it, and says what it is once", async () => {
+    const t = await made();
+    await t.add({ kind: "taxi", airline: "Bolt", to: "the ferry dock", place: "3 Wharf Street", day: "2027-07-11", at: "09:00", who: [t.ids.pat] });
+    const e = await t.of("Bolt to the ferry dock");
+    expect(e).toContain("LOCATION:3 Wharf Street");
+    expect(e).toContain("DESCRIPTION:9:00 AM\\, Lisbon time\r\n");
+    expect(await t.of("Bolt to the ferry dock", t.lee)).toBe("");
+  });
   it("puts dinner at the moment it is there, and says so in words", async () => {
     const t = await made();
     await t.add({ title: "Dinner", day: "2027-07-11", at: "19:00", until: "21:00" });

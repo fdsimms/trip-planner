@@ -3,6 +3,11 @@ import type { Item, ItemKind } from "./types.ts";
 /** The kinds that leave one place and arrive at another. Each has a from, a to, a company, a number and the day it arrives. */
 export const TRAVELS: readonly ItemKind[] = ["flight", "train", "bus", "boat"];
 export const isTravel = (kind: ItemKind) => TRAVELS.includes(kind);
+/** A taxi or rideshare somebody planned. It's only for the people in it, and how long it takes isn't known, so it counts as the moment it picks them up. */
+export const isTaxi = (kind: ItemKind) => kind === "taxi";
+
+/** How many minutes before it leaves to be there. */
+export const EARLY: Partial<Record<ItemKind, number>> = { flight: 120, boat: 45, train: 20, bus: 20 };
 
 /** What arriving is called: a flight lands, and the rest arrive. */
 export const arrivesWord = (kind: ItemKind) => (kind === "flight" ? "Land" : "Arrive");

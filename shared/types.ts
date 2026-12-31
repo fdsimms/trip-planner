@@ -266,7 +266,8 @@ export interface Car {
 }
 
 export const ITEM_KINDS = ["do", "eat", "drive", "flight", "train", "bus", "boat", "car", "other"] as const;
-export type ItemKind = (typeof ITEM_KINDS)[number];
+/** What the plan's own form, Claude's and an email's can be, and a taxi or rideshare, which has a form of its own (shared/taxis.ts). */
+export type ItemKind = (typeof ITEM_KINDS)[number] | "taxi";
 
 /** What an activity's icon can be (shared/activities.ts). */
 export const ACTIVITIES = ["hike", "swim", "sail", "bike", "snow", "animals", "sights", "show", "game", "shop", "party", "rest", "star"] as const;
@@ -296,7 +297,8 @@ export interface Item {
   url: string;
   confirmation: string;
   driveMinutes: number | null;
-  /** Only a flight has these four: where it's from and to, and who flies it. */
+  /** Only a flight has these four: where it's from and to, and who flies it. A taxi or rideshare has where it goes in `to`, such as "the airport", and which one it is in
+   *  `airline`, such as "Uber". */
   from: string;
   to: string;
   airline: string;
@@ -317,7 +319,13 @@ export interface Item {
   lastDay: string | null;
   /** Which pets can come to it, by the pet's id. One that isn't here hasn't been said, and a copy kept from before has none. */
   pets?: Record<string, "yes" | "no">;
+  /** Only for a taxi or rideshare, once it's known: the exact spot it goes to, and what that's called, for an app that can be told. */
+  drop?: Drop;
 }
+export interface Drop { lat: number; lng: number; name: string }
+
+/** A taxi company, a driver or an app that somebody on the trip added for everyone. */
+export interface LocalTaxi { id: string; name: string; phone: string; url: string; note: string; addedBy: string | null }
 
 export interface Question {
   id: string;
@@ -544,6 +552,10 @@ export interface TripView {
   questions: Question[];
   travel: Travel[];
   cars: Car[];
+  /** Taxis and apps the group added. A copy kept on a phone from before has neither of these. */
+  taxis?: LocalTaxi[];
+  /** The time zone of each place that's booked, by its id, and of a flight's two airports, by its id with ":from" and ":to". It says which country they're in (shared/taxis.ts). */
+  zones?: Record<string, string>;
   packing: PackItem[];
   souvenirs: Souvenir[];
   costs: Cost[];

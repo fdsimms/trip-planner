@@ -19,7 +19,8 @@ export const goneBefore = (leaves: Pick<Leave, "at" | "stayId">[], checkOutBy: s
 
 /** Times up to here belong to the night before in people's heads, which is how "12:15 AM Sunday" gets missed. */
 export const BEFORE_DAWN = "05:00";
-const EVENING = "17:00";
+/** From here on, the day that matters is tomorrow. */
+export const EVENING = "17:00";
 /** What someone has to leave for in the middle of the night, from the evening before until it's time. `now` is the day and time where they are. */
 export const leavingTonight = (leaves: Leave[] | undefined, person: string, now: { day: string; time: string }): Leave | undefined =>
   (leaves ?? []).find((l) => l.who.includes(person) && l.at < BEFORE_DAWN && ((l.day === addDays(now.day, 1) && now.time >= EVENING) || (l.day === now.day && now.time <= l.at)));

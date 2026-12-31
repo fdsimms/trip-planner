@@ -1,5 +1,5 @@
 import { shares, unitOf } from "./costs.ts";
-import { isTravel } from "./flights.ts";
+import { isTaxi, isTravel } from "./flights.ts";
 import { money } from "./parts.ts";
 import { isAsked, payers } from "./asked.ts";
 import { names as list } from "./names.ts";
@@ -79,8 +79,8 @@ export interface Change { kind: "pet" | "room" | "car" | "bring" | "book" | "pla
 export const noDriver = (car: Pick<Car, "driver" | "leftBy">): boolean => !car.driver && !!car.leftBy;
 export const nobodyBrings = (p: Pick<PackItem, "broughtBy" | "leftBy">): boolean => !p.broughtBy && !!p.leftBy;
 export const ridingText = (riders: string[]): string => (riders.length ? `${list(riders)} ${riders.length === 1 ? "was" : "were"} riding in it` : "");
-/** A flight, train, bus or boat that only people who aren't coming were on. It stays theirs, because one with nobody on it is everyone's. */
-export const onlyTheirs = (i: Pick<Item, "kind" | "in" | "status" | "day" | "draftDay">, coming: ReadonlySet<string>): boolean => isTravel(i.kind) && !isIdea(i) && !isSkipped(i) && i.in.length > 0 && !i.in.some((p) => coming.has(p));
+/** A flight, train, bus, boat or taxi that only people who aren't coming were on. It stays theirs, because a flight with nobody on it is everyone's, and a taxi is always somebody's. */
+export const onlyTheirs = (i: Pick<Item, "kind" | "in" | "status" | "day" | "draftDay">, coming: ReadonlySet<string>): boolean => (isTravel(i.kind) || isTaxi(i.kind)) && !isIdea(i) && !isSkipped(i) && i.in.length > 0 && !i.in.some((p) => coming.has(p));
 /** Who has said they're in for something or not, of those who are coming. */
 export function whoIsIn<I extends Pick<Item, "kind" | "in" | "out" | "status" | "day" | "draftDay">>(i: I, coming: ReadonlySet<string>): Pick<I, "in" | "out"> {
   return { in: onlyTheirs(i, coming) ? i.in : i.in.filter((p) => coming.has(p)), out: i.out.filter((p) => coming.has(p)) };

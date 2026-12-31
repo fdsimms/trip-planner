@@ -40,6 +40,19 @@ it("shows a way there and a seat in a car the way the server will save them", as
     expect(guess).toEqual(await t.view(t.pat));
   }
 });
+it("shows who's in a ride the way the server will save it, and doesn't hold a new one or that it's booked", async () => {
+  const t = await trip();
+  await t.robin.ok("POST", `${t.T}/items`, { kind: "taxi", airline: "Uber", to: "the harbor", day: "2027-07-11", at: "09:00", book: true });
+  const before = await t.view(t.pat), path = `/items/${before.items[0].id}/coming`;
+  for (const coming of [true, null]) {
+    const was = await t.view(t.pat), held = { method: "PUT", path, body: { coming } };
+    expect(canHold(held.method, held.path)).toBe(true);
+    for (let n = 0; n < 2; n++) await t.pat.ok(held.method, t.T + held.path, held.body);
+    expect(withHeld(was, [held])).toEqual(await t.view(t.pat));
+  }
+  expect([canHold("POST", "/items"), canHold("PATCH", `/items/${before.items[0].id}`), canHold("POST", "/taxis")]).toEqual([false, false, false]);
+});
+
 it("adds something once, however many times a bad signal sends it", async () => {
   const t = await trip();
   const cost = { id: ID, title: "Gas", cents: 5000, currency: "CAD", paidBy: t.ids.pat, split: [t.ids.lee] };

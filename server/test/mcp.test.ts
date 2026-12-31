@@ -657,7 +657,7 @@ describe("what Claude changes", () => {
     const s = await trip();
     const c = await connect(s, s.robin);
     const { json } = await rpc(s, c.tokens.access_token, "tools/list");
-    expect(json.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(["add_comment", "add_cost", "add_dates", "add_good_to_know", "add_person", "add_picture", "add_planned_cost", "add_to_list", "answer_dates", "ask_dates_again", "ask_question", "change_cost", "change_good_to_know", "change_person", "change_planned_cost", "change_trip", "check_off", "delete_trip", "get_house", "get_lists_and_costs", "get_sent_in", "get_trip", "get_trips", "mark_changes", "pick_dates", "put_person_back", "remove_car", "remove_comment", "remove_cost", "remove_dates", "remove_from_list", "remove_house", "remove_person", "remove_pet", "remove_picture", "remove_plan_item", "remove_planned_cost", "remove_question", "remove_sent_in", "remove_stop", "ride_in_car", "save_car", "save_house", "save_pet", "save_plan_item", "save_souvenir", "save_stop", "say_bringing", "say_fine", "say_not_coming", "set_coming", "set_day_note", "set_travel", "set_trip_photo", "set_wants", "settle_question", "share_money", "start_trip", "vote", "whats_changed", "whats_left"]);
+    expect(json.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(["add_comment", "add_cost", "add_dates", "add_good_to_know", "add_person", "add_picture", "add_planned_cost", "add_to_list", "answer_dates", "ask_dates_again", "ask_question", "change_cost", "change_good_to_know", "change_person", "change_planned_cost", "change_trip", "check_off", "delete_trip", "get_house", "get_lists_and_costs", "get_sent_in", "get_trip", "get_trips", "mark_changes", "pick_dates", "put_person_back", "remove_car", "remove_comment", "remove_cost", "remove_dates", "remove_from_list", "remove_house", "remove_person", "remove_pet", "remove_picture", "remove_plan_item", "remove_planned_cost", "remove_question", "remove_sent_in", "remove_stop", "remove_taxi", "ride_in_car", "save_car", "save_house", "save_pet", "save_plan_item", "save_ride", "save_souvenir", "save_stop", "save_taxi", "say_bringing", "say_fine", "say_not_coming", "set_coming", "set_day_note", "set_travel", "set_trip_photo", "set_wants", "settle_question", "share_money", "start_trip", "tomorrow", "vote", "whats_changed", "whats_left"]);
   });
 });
 
@@ -833,4 +833,39 @@ it("adds a pet, says where it can stay and takes a pet fee", async () => {
   const saved = await c.tool("save_plan_item", { trip_id: s.id, items: [{ title: "Whale boat", day: "2027-07-11", pets_can_come: [{ pet: "Biscuit", can: "no" }] }] });
   expect(saved.error).toBe(false);
   expect((await s.view(s.robin)).items[0].pets).toEqual({ [pet]: "no" });
+});
+
+it("plans a ride for anyone, says which apps are used there, and keeps the group's own taxis", async () => {
+  const s = await trip(), c = await connect(s, s.pat), trip_id = s.id;
+  await s.robin.ok("PATCH", s.T, { timeZone: "America/Halifax" });
+  const added = await c.tool("save_ride", { trip_id, with: "uber", to: "the airport", address: "Toronto (YYZ)", day: "2027-07-10", picks_up_at: "07:45", who: ["me", "Lee"] });
+  expect(added.data).toMatchObject({ kind: "taxi", title: "Uber to the airport", rideWith: "Uber", at: "07:45", stillToBook: true, saidTheyreIn: ["Pat", "Lee"] });
+  expect((await c.tool("save_ride", { trip_id, ride_id: added.data.id, booked: true })).data.stillToBook).toBeUndefined();
+  const { text, error } = await c.tool("save_plan_item", { trip_id, items: [{ item_id: added.data.id, title: "A ride" }] });
+  expect([error, text]).toEqual([true, expect.stringContaining("save_ride")]);
+  const { taxi_id } = (await c.tool("save_taxi", { trip_id, name: "Cove Taxi", phone: "902-555-0142" })).data;
+  expect((await c.tool("get_trip", { trip_id })).data.taxisAndRideshares).toEqual({ checked: expect.any(String), byPlace: [{ in: "Canada", apps: ["Uber", "Lyft"] }], addedByTheGroup: [{ id: taxi_id, name: "Cove Taxi", phone: "902-555-0142", addedBy: "Pat" }] });
+  expect((await (await connect(s, s.lee)).tool("remove_taxi", { trip_id, taxi_id })).error).toBe(true);
+  expect((await c.tool("remove_taxi", { trip_id, taxi_id })).error).toBe(false);
+  // Somebody else's ride is theirs.
+  const theirs = (await (await connect(s, s.robin)).tool("save_ride", { trip_id, with: "Taxi", to: "the pier", day: "2027-07-11" })).data;
+  expect(theirs.saidTheyreIn).toEqual(["Robin"]);
+  expect((await c.tool("save_ride", { trip_id, ride_id: theirs.id, booked: true })).error).toBe(true);
+  expect((await c.tool("remove_plan_item", { trip_id, item_id: theirs.id })).error).toBe(true);
+});
+
+it("says what tomorrow needs, and gives only a planner the message for the group", async () => {
+  const s = await trip(), [pat, robin] = [await connect(s, s.pat), await connect(s, s.robin)], ask = { trip_id: s.id, today: "2027-07-09" };
+  await s.house({ title: "Harbor cottage", address: "12 Harbor Road", checkIn: "2027-07-10", checkOut: "2027-07-12", booked: true, shown: true, doorCode: "4471" });
+  await s.robin.ok("POST", `${s.T}/items`, { kind: "flight", title: "Fly out", day: "2027-07-10", at: "10:40", from: "Toronto (YYZ)", to: "Halifax (YHZ)", confirmation: "QX7R2P" });
+  await s.pat.ok("POST", `${s.T}/packing`, { title: "Rain jacket", mine: true, buy: false });
+  const { data } = await pat.tool("tomorrow", ask);
+  expect(data).toMatchObject({ day: "2027-07-10", first: { what: "Be at the airport by 8:40 AM" }, sleepingAt: "Harbor cottage", stillToPack: ["Rain jacket"], notKnownYet: ["When you can check in"] });
+  expect(data.messageForTheGroup).toBeUndefined();
+  const { messageForTheGroup } = (await robin.tool("tomorrow", ask)).data;
+  expect(messageForTheGroup).toContain("Everyone: be at the airport in Toronto by 8:40 AM.");
+  expect(messageForTheGroup).not.toMatch(/4471|QX7R2P/);
+  // Any day of the trip can be asked about, and none that isn't.
+  expect((await pat.tool("tomorrow", { ...ask, today: "2027-07-10" })).data).toMatchObject({ day: "2027-07-11", sleepingAt: "Harbor cottage" });
+  expect((await pat.tool("tomorrow", { ...ask, today: "2027-07-08" })).error).toBe(true);
 });

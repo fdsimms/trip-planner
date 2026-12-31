@@ -1,7 +1,7 @@
 // What a change is called on Home and on the What changed page, and the text a planner sends to the group about them.
 import { usedCurrencies, shares } from "./costs.ts";
 import { addDays, dayKey, dayText, daysBetween, rangeText, timeText, weekdayName, weekdayText } from "./dates.ts";
-import { arrivesWord, isTravel } from "./flights.ts";
+import { arrivesWord, isTaxi, isTravel } from "./flights.ts";
 import { amount } from "./off.ts";
 import { names } from "./names.ts";
 import { money } from "./parts.ts";
@@ -28,12 +28,25 @@ function itemWords(c: One<"item">, trip: Trip): Words {
   if (!a) return { title: `${title} is off the plan`, lines: [`It was on ${whenOf(b!)}`, ...(now && !now.day && !now.draftDay ? ["It's an idea again"] : [])], did: "took it off" };
   if (!b) return { title: `New on the plan: ${title}`, lines: [whenOf(a)], did: "added it" };
   if (a.skipped) return { title: `${title} is skipped`, lines: [`It was on ${whenOf(b)}`], did: "skipped it" };
+  const ride = isTaxi(a.kind) ? taxiWords(a, b, title, trip) : null;
+  if (ride) return ride;
   if (b.skipped) return { title: `${title} is back on`, lines: [whenOf(a)], did: "put it back on" };
   const place = movedPlace(a.place, b.place) ? [`Now: ${a.place}`, `Before: ${b.place}`] : [];
   if (dayMoved(a, b)) return { title: `${title} is on ${a.at !== b.at ? whenOf(a) : onDays(a)}`, lines: [`It was on ${a.at !== b.at ? whenOf(b) : onDays(b)}`, ...place], did: "moved it" };
-  if (a.at !== b.at) return { title: a.at ? `${title} ${isTravel(a.kind) ? "leaves" : "is"} at ${timeText(a.at)}` : `${title} has no time now`, lines: [b.at ? `It was at ${timeText(b.at)}` : "It had no time before", ...place], did: "changed it" };
+  if (a.at !== b.at) return { title: a.at ? `${title} ${isTravel(a.kind) ? "leaves" : isTaxi(a.kind) ? "comes" : "is"} at ${timeText(a.at)}` : `${title} has no time now`, lines: [b.at ? `It was at ${timeText(b.at)}` : "It had no time before", ...place], did: "changed it" };
   if (a.until && b.until && a.until !== b.until) return { title: `${title} ${isTravel(a.kind) ? `${arrivesWord(a.kind).toLowerCase()}s` : "ends"} at ${timeText(a.until)}`, lines: [`It was ${timeText(b.until)}`, ...place], did: "changed it" };
   return { title: `${title} is somewhere else now`, lines: place, did: "changed it" };
+}
+
+/** Another one instead, or somebody in or out of it. When it comes is said the way it is for anything else on the plan. */
+function taxiWords(a: ItemWas, b: ItemWas, title: string, trip: Trip): Words | null {
+  if (a.title !== b.title) return { title, lines: [whenOf(a), `Before: ${b.title}`], did: "changed it" };
+  if (dayMoved(a, b) || a.at !== b.at) return null;
+  const [on, off] = [a.in.filter((p) => !b.in.includes(p)), b.in.filter((p) => !a.in.includes(p))];
+  if (!on.length && !off.length) return null;
+  const it = /^The\b/.test(title) ? title.replace("The", "the") : `the ${title}`;
+  const mine = on.includes(trip.me) ? `You're in ${it}` : off.includes(trip.me) ? `You aren't in ${it} anymore` : "", all = a.in.map((p) => nameOf(trip, p)).filter((n) => !!n) as string[];
+  return { title: mine || `${title} has other people in it`, lines: [whenOf(a), ...(on.includes(trip.me) && all.length === 1 ? [] : [`In it now: ${names(all)}`])], did: "changed it" };
 }
 
 function stayWords(c: One<"stay">, trip: Trip): Words {

@@ -1,6 +1,6 @@
 import { payers } from "./asked.ts";
 import { addDays, dayText, daysBetween, momentIn, nowIn, rangeText, timeText, weekdayText, zoneOn } from "./dates.ts";
-import { arrivesWord, endsAfter, isTravel } from "./flights.ts";
+import { arrivesWord, EARLY, endsAfter, isTaxi, isTravel } from "./flights.ts";
 import { BEFORE_DAWN, cityOf, longText } from "./leaving.ts";
 import { isMapLink, spotIn } from "./maps.ts";
 import type { Spot } from "./places.ts";
@@ -33,8 +33,7 @@ const TOO_LATE = "01:00";
 const SMALL_HOURS = "04:00";
 /** The least time between two flights. */
 const CONNECTION = 60;
-/** How long before it leaves to be there, and how long it takes to get out of an airport. */
-const EARLY: Partial<Record<ItemKind, number>> = { flight: 120, boat: 45, train: 20, bus: 20 };
+/** How long it takes to get out of an airport. */
 const OUT = 45;
 const PLANE: Partial<Record<ItemKind, string>> = { flight: "plane", train: "train", bus: "bus", boat: "boat" };
 
@@ -58,7 +57,7 @@ const together = (a: Spot, b: Spot) => kilometers(a, b) < 3;
 const toFive = (n: number) => Math.max(5, Math.ceil(n / 5) * 5);
 const quarter = (at: number, to: (n: number) => number) => to(at / (15 * MINUTE)) * 15 * MINUTE;
 
-/** Something with a time that one person is doing. A drive says how long it takes and not where it goes, so where they are after one isn't known. */
+/** Something with a time that one person is doing. A drive says how long it takes and not where it goes, and a taxi when it comes and not how long it takes, so where they are after one isn't known. */
 interface Event { i: Item; from: Maybe; to: Maybe; start: number | null; end: number | null; ends: { day: string; time: string } }
 /** What's said differently for you, for one other person and for several. */
 interface Said { all: boolean; you: boolean; one: string | null }
@@ -115,7 +114,7 @@ export function travelChecks(trip: Trip, look: Lookups): { leaves: Leave[]; warn
     // In the order of the plan. Something over several days isn't somewhere they are at one time.
     const events = trip.items.filter((i) => on.has(i) && i.day && i.at && !i.lastDay && (i.status ?? "firm") === "firm").map((i): Event => {
       const ends = { day: addDays(i.day!, endsAfter(i)), time: i.until ?? i.at! }, go = isTravel(i.kind);
-      const from = go ? endOf(i, "from", near(addDays(i.day!, -1))) : i.kind === "drive" ? null : placeOf(i, near(i.day!)), to = go ? endOf(i, "to", near(ends.day)) : from;
+      const from = go ? endOf(i, "from", near(addDays(i.day!, -1))) : i.kind === "drive" || isTaxi(i.kind) ? null : placeOf(i, near(i.day!)), to = go ? endOf(i, "to", near(ends.day)) : from;
       const clock = (at: Maybe, day: string) => at?.zone ?? zoneOn(trip, day);
       const [a, b] = [clock(from, i.day!), clock(to, ends.day)];
       return { i, from, to, ends, start: a ? moment(a, i.day!, i.at!) : null, end: b ? moment(b, ends.day, ends.time) : null };
@@ -132,7 +131,7 @@ export function travelChecks(trip: Trip, look: Lookups): { leaves: Leave[]; warn
   /** The row that says when to leave, and a warning when that's in the middle of the night. */
   function leaveFor(who: Person[], y: Event, last: Event | undefined, bed: Stay | undefined) {
     // They've planned the drive there themselves.
-    if (last?.i.kind === "drive") return;
+    if (last && (last.i.kind === "drive" || isTaxi(last.i.kind))) return;
     const i = y.i, words = i.from;
     let origin: Maybe = null, stay: Stay | undefined, from = "";
     if (last && isTravel(last.i.kind)) {
@@ -173,8 +172,8 @@ export function travelChecks(trip: Trip, look: Lookups): { leaves: Leave[]; warn
   /** Getting to bed in the middle of the night, after a late landing or a long drive back. */
   function reaches(who: Person[], day: string, bed: Stay | undefined, events: Event[]) {
     const til = events.filter((e) => e.i.day! <= day && (e.ends.day === day || (e.ends.day === addDays(day, 1) && e.ends.time < SMALL_HOURS)));
-    // Picking up a car is on the way, wherever it is, and takes as long as it says.
-    const x = til.filter((e) => e.i.kind !== "car").at(-1), end = Math.max(...til.map((e) => e.end ?? 0));
+    // Picking up a car is on the way, wherever it is, and takes as long as it says. A taxi from the airport doesn't make a late landing any earlier.
+    const x = til.filter((e) => e.i.kind !== "car" && !isTaxi(e.i.kind)).at(-1), end = Math.max(...til.map((e) => e.end ?? 0));
     if (!bed || !x || x.i.kind === "drive" || !x.to || x.end == null) return;
     const to = bedOf(bed);
     if (!to) return;
