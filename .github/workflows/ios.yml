@@ -62,7 +62,7 @@ jobs:
         with:
           path: phone/out/Wanderment.app
           key: ${{ steps.built.outputs.cache-primary-key }}
-  # A few checks on each of several Macs at once. One after another they took half an hour, and most of that was waiting for a busy Mac.
+  # Half of the checks on each of two Macs. One after another they took half an hour. With more Macs than two, GitHub often had none free for the rest.
   simulator:
     name: simulator ${{ matrix.part }}
     needs: build
@@ -73,10 +73,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: links, checks: links files }
-          - { part: calendars, checks: calendar outside }
-          - { part: sharing, checks: print sharing }
-          - { part: notifications, checks: notify notified no-signal }
+          - { part: links, checks: links files calendar outside }
+          - { part: phone, checks: print sharing notify notified no-signal }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

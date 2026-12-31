@@ -259,7 +259,7 @@ People on your team in App Store Connect can have a build as soon as Apple has f
 take Apple a day. A link that's typed or pasted into Safari stays in Safari.
 
 **It's checked on GitHub** after any change to `phone/`: the iPhone app workflow builds it on a Mac, presses through a made-up trip in a simulator, with and without a signal, and
-keeps the pictures. `phone/check/run.sh` is what does it. It runs on four Macs at once, because one after another took half an hour.
+keeps the pictures. `phone/check/run.sh` is what does it. It runs on two Macs at once, because one after another took half an hour.
 
 ## How it's built
 

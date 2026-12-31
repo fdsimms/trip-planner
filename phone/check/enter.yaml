@@ -4,6 +4,10 @@ appId: com.fdsimms.wanderment
 - launchApp:
     clearState: true
 - openLink: wanderment://${LINK}
+# The first time, iOS asks whether to open it, and can take a while to.
+- extendedWaitUntil:
+    visible: "(Open|Day 3 in.*)"
+    timeout: 180000
 - tapOn:
     text: "Open"
     optional: true
