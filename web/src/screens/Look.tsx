@@ -53,7 +53,7 @@ export function Look({ id, person }: { id: string; person?: string }) {
   useLeaving(() => { for (const p of PARTS) { const d = unsaid(p); if (d) void send(p, d); } });
   if (!s) return <Nothing title="That place isn't here anymore"><a className="btn" href={`#/t/${trip.id}/houses`}>See the places</a></Nothing>;
   const back = `#/t/${trip.id}/house/${s.id}`;
-  const top = <header className="looktop"><div><b>{s.title}</b><a href={back}>Close</a></div><ol aria-label={`Part ${Math.min(step + 1, parts.length)} of ${parts.length}`}>{parts.map((p, i) => <li key={p} className={i <= step ? "on" : ""} />)}</ol></header>;
+  const top = <header className="looktop"><div><b>{s.title}</b><a href={back} data-back>Close</a></div><ol aria-label={`Part ${Math.min(step + 1, parts.length)} of ${parts.length}`}>{parts.map((p, i) => <li key={p} className={i <= step ? "on" : ""} />)}</ol></header>;
   if (!who || !isAsked(who) || (other && !planner)) return <>{top}<Nothing title="There's nothing to answer here" /></>;
   if (!staysHere(s, who)) return <>{top}<Nothing title={other ? `${who.name} isn't staying here` : "You aren't staying here"}><p>There's nothing to answer.</p></Nothing></>;
   if (!parts.length) return <>{top}<Nothing title={s.shown ? `${who.name} has answered everything here` : "Only planners see this place"}>{!s.shown && <p>Show it to everyone first.</p>}</Nothing></>;
@@ -133,7 +133,7 @@ function Done({ stay, who, parts, onOpen, back }: { stay: Stay; who: Person; par
       {other ? <div><h1>{worries ? "Those are the answers" : `It works for ${who.name}`}</h1><p>{worries ? `What's bothering ${who.name} is on the place's page, for planners to see.` : `You answered for ${who.name}, and everyone who's planning can see that.`}</p></div> : <div><h1>{worries ? "Thanks for looking closely" : "You'd stay here"}</h1><p>{worries ? (planners.length ? `${planners.join(" and ")} will see what's bothering you${stay.booked && lastRefundDay(stay) ? ", and there's time to change it" : ""}.` : "It's on the place's page.") : "You looked at all five parts, and they all work for you."}</p></div>}
       <ul className="rows">{parts.map((p, i) => { const a = mine.find((x) => x.part === p); return <li key={p}><button type="button" className="line" onClick={() => onOpen(i)}><span className="grow">{partTitle(p, other ? who.name : undefined)}</span><b className={`tag ${a?.answer ?? ""}`}>{a ? (a.stale ? "Look again" : other && a.answer === "works" ? "Works" : ANSWERS[a.answer]) : "Not looked at"}</b></button></li>; })}</ul>
       <p className="soft">Tap any of these to change it.</p>
-      <a className="btn main" href={back}>Done</a>
+      <a className="btn main" href={back} data-back>Done</a>
     </div>
   );
 }
