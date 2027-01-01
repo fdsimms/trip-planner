@@ -1,5 +1,5 @@
 import { addDays, timeText } from "./dates.ts";
-import type { ItemKind, Leave } from "./types.ts";
+import type { ItemKind, Leave, TripView } from "./types.ts";
 
 /** "2 hours 40 minutes". */
 export function longText(minutes: number): string {
@@ -11,6 +11,8 @@ export const cityOf = (words: string): string => words.replace(/\s*\([A-Z]{3}\)\
 /** What someone gets driven to, for a button. */
 export const directionsText = (kind: ItemKind): string => ({ flight: "Directions to the airport", train: "Directions to the station" } as Record<string, string>)[kind] ?? "Directions";
 
+/** A trip without where somebody sets out from, for anything that leaves their own page: the group's text, a printed plan and Claude (the owner's choice, 1 January 2027). */
+export const withoutHome = <T extends Pick<TripView, "leaves" | "home" | "homeLost">>(trip: T): T => ({ ...trip, home: undefined, homeLost: undefined, leaves: trip.leaves?.filter((l) => !l.home) });
 /** When one person has to leave on a day. */
 export const leavesOn = (leaves: Leave[] | undefined, person: string, day: string): Leave[] => (leaves ?? []).filter((l) => l.day === day && l.who.includes(person));
 

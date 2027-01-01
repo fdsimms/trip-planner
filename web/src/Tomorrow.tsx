@@ -4,6 +4,7 @@ import { needsBooking, yourDay } from "../../shared/rules.ts";
 import { type Ahead, aheadCard, type AheadCard, bookFor, groupMessage, leftToday, notKnown, toPack } from "../../shared/tomorrow.ts";
 import { BookList } from "./Booking.tsx";
 import { Credit } from "./Credit.tsx";
+import { AskHome } from "./LeavingFrom.tsx";
 import { directions, useTrip } from "./ctx.ts";
 import { MessageSheet } from "./Remind.tsx";
 import { BookedIt, type NewRide, OpenRide, RideForm } from "./RideSheet.tsx";
@@ -21,6 +22,7 @@ export function GetReady({ ahead, during }: { ahead: Ahead; /** The trip has sta
   return (
     <>
       {card && <First card={card} />}
+      <AskHome ahead={ahead} />
       <DayPlan key={ahead.day} day={ahead.day} title="Tomorrow" moves ready />
       {ahead.why === "start" && <StillToPack />}
       <BookList tomorrow list={bookFor(trip, me, ahead, card)} />

@@ -124,7 +124,7 @@ export function createApp(db: DB, cfg: Config) {
     // Nobody waits for a drive to be looked up. The page asks again in a moment (`looking`).
     const looking = !o.person.off_at && drives.ready() && checksNow(db, v, cfg.now()).missing.length > 0;
     if (looking) void drives.look(v);
-    return { ...v, looking, ...(cfg.maps ? {} : { unsure: undefined }) };
+    return { ...v, looking, ...(cfg.maps ? {} : { unsure: undefined, home: undefined }) };
   };
   /** A change to a trip, answered with the trip as it is now, so the screen always shows what was saved. */
   const change = (fn: (on: T.Me, b: Body, c: Context) => unknown, who = on) => async (c: Context) => {
@@ -185,7 +185,7 @@ export function createApp(db: DB, cfg: Config) {
   api.post("/trips/:trip/dates", change((o, b) => addDates(db, T.planning(o), b, at())));
   api.put("/trips/:trip/dates/answers", change((o, b) => answerDates(db, o, b, at())));
   api.post("/trips/:trip/dates/again", change((o) => askAgain(db, T.planning(o))));
-  api.post("/trips/:trip/dates/:id/pick", change((o, _, c) => pickDates(db, T.planning(o), id(c))));
+  api.post("/trips/:trip/dates/:id/pick", change((o, b, c) => pickDates(db, T.planning(o), id(c), b.movePlan === true)));
   api.delete("/trips/:trip/dates/:id", change((o, _, c) => removeDates(db, T.planning(o), id(c))));
 
   api.post("/trips/:trip/people", change((o, b) => T.addPerson(db, T.planning(o), b)));

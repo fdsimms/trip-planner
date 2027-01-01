@@ -42,7 +42,7 @@ export function takeOff(db: DB, on: Me, id: string, b: Body, at: string) {
     db.prepare("UPDATE souvenirs SET left_by = get_by, get_by = NULL WHERE get_by = ? AND got = 0").run(id);
     db.prepare("UPDATE jobs SET left_by = who, who = NULL WHERE who = ? AND done = 0").run(id);
     db.prepare("UPDATE items SET booker = NULL WHERE booker = ?").run(id);
-    db.prepare("UPDATE people SET off_at = ?, planner = 0, leaving = NULL WHERE id = ?").run(at, id);
+    db.prepare("UPDATE people SET off_at = ?, planner = 0, leaving = NULL, home = '' WHERE id = ?").run(at, id);
   });
 }
 

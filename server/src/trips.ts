@@ -21,7 +21,7 @@ import { addDays, dayKey, daysBetween } from "../../shared/dates.ts";
 import { dayNotesOf, stopsOf } from "./stops.ts";
 import { souvenirsOf } from "./souvenirs.ts";
 import { type Stop, type StopWants, type TimeChange, ACTIVITIES, ITEM_KINDS, SCENES, STATUSES, USES_APP, type Answer, type Cost, type Item, type Part, type Person, type PhoneBy, type Scene, type TripCard, type TripView, type UsesApp, type Wants } from "../../shared/types.ts";
-import { datesOf, setDates, span } from "./dates.ts";
+import { datesOf, movePlan, setDates, span } from "./dates.ts";
 import { datesLeft } from "../../shared/when.ts";
 import { type Account, accountOf, keep } from "./accounts.ts";
 import { choosingPlaces, inOrder, isIdea, isReady, isSkipped, partsFor, staysHere } from "../../shared/rules.ts";
@@ -40,7 +40,7 @@ import { jobsFor } from "./jobs.ts";
 import { addComment, mayTalk, removeComment, sawComments, talkOf, type Thing } from "./comments.ts";
 
 export interface TripRow { id: string; title: string; /** '' for both until the dates are picked. */ starts_on: string; ends_on: string; asking: number; dates_by: string | null; token: string; notes: string; scene: Scene; draft_days: number; time_zone: string; time_changes: string; currencies: string; /** When the group was last sent what changed (changes.ts). */ told: string | null }
-export interface PersonRow { id: string; phone: string; phone_by: string | null; phone_at: string | null; purse: string | null; shown_in: Currency | null; calendar: string | null; trip_id: string; name: string; color: number; planner: number; token: string; app: UsesApp; wants: string | null; wants_by: string | null; joined_at: string | null; dates_note: string; account_id: string | null; link_sent_at: string | null; email: string | null; arrives: string | null; leaves: string | null; pay: string | null; no_alerts: number; no_daily: number; /** When they were taken off the trip (off.ts). */ off_at: string | null; leaving: string | null }
+export interface PersonRow { id: string; phone: string; phone_by: string | null; phone_at: string | null; purse: string | null; shown_in: Currency | null; calendar: string | null; trip_id: string; name: string; color: number; planner: number; token: string; app: UsesApp; wants: string | null; wants_by: string | null; joined_at: string | null; dates_note: string; account_id: string | null; link_sent_at: string | null; email: string | null; arrives: string | null; leaves: string | null; pay: string | null; /** Where they set out from, or "". Only they are ever sent it. */ home: string; no_alerts: number; no_daily: number; /** When they were taken off the trip (off.ts). */ off_at: string | null; leaving: string | null }
 export interface Me { trip: TripRow; me: { id: string; name: string; planner: boolean }; person: PersonRow; /** Everyone who's coming. */ people: PersonRow[]; /** Who isn't anymore (off.ts). */ off: PersonRow[]; /** Who this browser is signed in as, if anyone. */ account?: Account; /** Which browser, app or connected app is asking. */ keyHash?: string }
 
 const NOT_ON_IT = "You can't open this trip here. Your link may have been replaced, so ask whoever is planning it for the new one.";
@@ -170,7 +170,10 @@ export function changeTrip(db: DB, on: Me, b: Body): number | void {
     db.prepare("UPDATE trips SET title = ?, scene = ?, time_zone = ?, time_changes = ? WHERE id = ?").run(title, scene, zone, changes, on.trip.id);
     if (b.photoAt !== undefined) moveTripPhoto(db, on.trip.id, b.photoAt);
     // The same dates again is only a new name, so people who are being asked still are.
-    return from !== on.trip.starts_on || to !== on.trip.ends_on ? setDates(db, on.trip.id, from, to) : 0;
+    if (from === on.trip.starts_on && to === on.trip.ends_on) return 0;
+    // A page from before this was asked doesn't say, and then the plan stays where it is.
+    if (b.movePlan === true) movePlan(db, on, from, b.timeChanges !== undefined);
+    return setDates(db, on.trip.id, from, to);
   });
 }
 
@@ -303,6 +306,10 @@ export function changePerson(db: DB, on: Me, id: string, b: Body, at: string) {
   if ("name" in b) db.prepare("UPDATE people SET name = ? WHERE id = ?").run(nameOf(b.name, [...on.people, ...on.off], id), id);
   if ("color" in b) db.prepare("UPDATE people SET color = ? WHERE id = ?").run(whole(b.color, "The color", 7) ?? 0, id);
   if ("phone" in b) setNumber(db, on, p, number(b.phone), at);
+  if ("home" in b) {
+    if (p.id !== on.me.id) throw new HttpError(403, "Only they can say where they're leaving from.");
+    db.prepare("UPDATE people SET home = ? WHERE id = ?").run(text(b.home, "Where you're leaving from", 200), id);
+  }
   if ("alerts" in b) {
     if (p.id !== on.me.id) throw new HttpError(403, "Only they can change which emails they get.");
     db.prepare("UPDATE people SET no_alerts = ? WHERE id = ?").run(yes(b.alerts) ? 0 : 1, id);
@@ -406,6 +413,7 @@ export const phoneBy = (p: Pick<PersonRow, "phone_by" | "phone_at">): PhoneBy | 
  * planner gave for someone says so to everyone who's sent it, and isn't that person's own: it opens neither of those for them.
  * Everyone sees who has which job, and only that person and the planners whether they've seen it. Why somebody can't do one goes to the planners.
  * People's phone numbers and a place's go to everyone who's coming, and to nobody who isn't anymore. Which planner put somebody's in goes to that person and the planners.
+ * Where somebody sets out from, and when to leave there, goes to them alone: not to planners, Claude or the group's text (`withoutHome`, shared/leaving.ts).
  * A ticket for one person goes to them, whoever added it and the planners (`mayOpen`, shared/tickets.ts), and which currency someone sees goes to them.
  * Someone who isn't coming anymore only gets what they owe (`offView`), and nothing they said or were down for counts for anyone else.
  */
@@ -458,11 +466,11 @@ export function tripView(db: DB, on: Me): TripView {
     stays: all.map((s) => ({ ...s, answers: s.answers.filter((a) => sees(a.personId)) })), items, questions, travel: travelOf(db, trip.id), cars: carsOf(db, trip.id), taxis: taxisOf(db, trip.id), packing, jobs: jobsFor(db, on), souvenirs: souvenirsOf(db, trip.id, me.id), costs: costsOf(db, trip.id), planned: plannedOf(db, on), sent: sentOf(db, on),
     draftDays: trip.starts_on ? 0 : Math.max(trip.draft_days, ...items.map((i) => i.draftDay ?? 0)),
     ...(me.planner ? { token: trip.token, news: newsFor(db, on, all, dates), alerts: !on.person.no_alerts } : {}),
-    daily: !on.person.no_daily, mine: mineOf(db, me.id), calendar: on.person.calendar, shownIn: on.person.shown_in, tickets: ticketsOf(db, on, new Set(all.map((s) => s.id))),
+    daily: !on.person.no_daily, mine: mineOf(db, me.id), calendar: on.person.calendar, home: on.person.home, shownIn: on.person.shown_in, tickets: ticketsOf(db, on, new Set(all.map((s) => s.id))),
   };
   // Worked out from what this person is sent, so a place only planners see isn't in anyone else's.
-  const { leaves, warnings, unsure, zones } = checksNow(db, view, new Date()), fine = me.planner ? fineOn(db, trip.id) : null;
-  return { ...view, leaves, zones, ...(fine ? { warnings: warnings.filter((w) => !fine.has(w.key)), unsure } : {}), changes: newFor(db, on, view) };
+  const { leaves, warnings, unsure, homeLost, zones } = checksNow(db, view, new Date()), fine = me.planner ? fineOn(db, trip.id) : null;
+  return { ...view, leaves, homeLost, zones, ...(fine ? { warnings: warnings.filter((w) => !fine.has(w.key)), unsure } : {}), changes: newFor(db, on, view) };
 }
 /** Takes something that looked like a mistake off every planner's list. */
 export function sayFine(db: DB, on: Me, b: Body) {

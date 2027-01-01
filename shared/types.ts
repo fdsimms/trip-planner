@@ -480,6 +480,8 @@ export interface Leave {
   who: string[];
   /** The time zone they're leaving from, whose clock `at` is on. */
   zone?: string;
+  /** It's from where they set out from (`TripView.home`), so nobody else is told. */
+  home?: true;
 }
 /** Something about getting around that looks like a mistake. Only planners are sent one, and any of them can say it's fine. */
 export interface Warning {
@@ -508,6 +510,10 @@ export interface TripView {
   warnings?: Warning[];
   /** For a planner: why it isn't known when to leave for something, by its id. */
   unsure?: Record<string, string>;
+  /** Where you set out from, in your own words, or "" when you haven't said. Nobody else is sent it. Missing when drives can't be looked up here. */
+  home?: string;
+  /** Why it isn't known when to leave there, in one sentence, or "". */
+  homeLost?: string;
   /** Places or drives are still being looked up, so it's worth asking again in a moment. */
   looking?: boolean;
   /** Only the ones this person can open (shared/tickets.ts). A copy kept on a phone from before doesn't have them. */

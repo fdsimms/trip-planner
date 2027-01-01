@@ -10,6 +10,7 @@ import { Btn, Choice, Field, Head, Icon, Nothing, Remove, Sheet } from "../ui.ts
 import { Face } from "../art.tsx";
 import { Calendar } from "../Calendar.tsx";
 import { useLeaving, useOpened } from "../unsaved.ts";
+import { MovePlan, movesAtFirst, toMove } from "../MovePlan.tsx";
 import { DateSpan } from "../DateSpan.tsx";
 import { AnsweredFor, DateCards } from "../Answers.tsx";
 
@@ -111,6 +112,8 @@ function OneDate({ choice: c, asking, onClose }: { choice: DateChoice; asking: b
   const { trip, planner, act, today } = useTrip();
   const w = whoSaid(c, trip.people);
   const { stays, plans } = upsets(trip, c);
+  // Dates can be picked again on a trip that has some, with a plan on them.
+  const [moves, setMoves] = useState(movesAtFirst(trip, c.from, c.to)), asks = !!toMove(trip, c.from, c.to);
   const rows = ([["Works", w.works], ["Could make it work", w.maybe], ["Can't", w.no], ["Hasn't answered", w.quiet]] as const).filter(([, l]) => l.length);
   return (
     <Sheet title={rangeText(c.from, c.to)} unsaved={false} onClose={onClose}>
@@ -119,9 +122,10 @@ function OneDate({ choice: c, asking, onClose }: { choice: DateChoice; asking: b
       <AnsweredFor given={c.answers} />
       {planner && asking && <>
         {stays.map((s) => <p key={s.id} className="note off"><b>{s.title} is booked for {rangeText(s.checkIn!, s.checkOut!)}.</b> That isn't all inside these dates.{cancelNote(s, today)}</p>)}
-        {plans > 0 && <p className="note off">{plans === 1 ? "1 thing is" : `${plans} things are`} planned outside these dates. {plans === 1 ? "It" : "They"} will go back to Ideas.</p>}
+        {asks && <MovePlan trip={trip} from={c.from} to={c.to} moves={moves} named={stays.map((s) => s.id)} onChange={setMoves} />}
+        {!asks && plans > 0 && <p className="note off">{plans === 1 ? "1 thing is" : `${plans} things are`} planned outside these dates. {plans === 1 ? "It" : "They"} will go back to Ideas.</p>}
         {w.no.length + w.quiet.length > 0 && <p className="note off">{[w.no.length ? `${names(w.no.map((p) => p.name))} can't come on these dates.` : "", w.quiet.length ? `${names(w.quiet.map((p) => p.name))} ${w.quiet.length === 1 ? "hasn't" : "haven't"} answered.` : ""].filter(Boolean).join(" ")}</p>}
-        <Btn kind="main" onClick={async () => { if (await act("POST", `/dates/${c.id}/pick`, {}, "The dates are picked")) go(`/t/${trip.id}`); }}>{w.no.length ? "Pick these dates anyway" : "Pick these dates"}</Btn>
+        <Btn kind="main" onClick={async () => { if (await act("POST", `/dates/${c.id}/pick`, { movePlan: asks && moves }, "The dates are picked")) go(`/t/${trip.id}`); }}>{w.no.length ? "Pick these dates anyway" : "Pick these dates"}</Btn>
         <Remove label="Take these dates off the list" sure="Take them off, with everyone's answers?" onRemove={async () => { if (await act("DELETE", `/dates/${c.id}`, undefined, "Taken off")) onClose(); }} />
       </>}
     </Sheet>

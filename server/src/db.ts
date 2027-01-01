@@ -610,6 +610,8 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE people ADD COLUMN phone_at TEXT;
   ALTER TABLE items ADD COLUMN phone TEXT NOT NULL DEFAULT '';
   `,
+  // Where someone sets out from, in their own words. Only they are ever sent it.
+  `ALTER TABLE people ADD COLUMN home TEXT NOT NULL DEFAULT '';`,
 ];
 
 export function openDb(path: string): DB {
