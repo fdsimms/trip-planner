@@ -82,6 +82,9 @@ without asking the owner:
 - **When the trip's first day changes, a planner is asked what happens to the plan, before they save** (`movedTo`, `shared/moving.ts`, `web/src/MovePlan.tsx`; the owner's choice, 1 January 2027, over always leaving it where it was and over asking
   after they've saved). The page and the server both ask `movedTo`, so what's said is what happens. Something new that has a day of the trip goes in there. What's booked keeps its days: every place to stay, and whatever on the plan has a
   confirmation number or a ticket. A page that doesn't send `movePlan` moves nothing. `server/test/moving.test.ts`.
+- **Where somebody sets out from is theirs alone** (`people.home`, `TripView.home`; the owner's choice, 1 January 2027): each person puts in their own, for one trip, and it's never sent to planners, Claude, the group's text or a printed
+  plan (`withoutHome`, `shared/leaving.ts`), so it has no tool. It only says when to leave for the first thing they travel on (`leavesHome`), and it's offered on Home the day before (`askHome`; the owner's pick, over a row under Travel
+  from the start), then changed under Travel. `server/test/home.test.ts`.
 - **A pet belongs to the people bringing it, and their days and places are its own** (`shared/pets.ts`): it's never counted as a person, in a cost, a car or a room. Whether it can stay is a part
   of its own that only they are asked about (`partsFor`), so never write how many parts there are, and the pet fee goes to them alone (`feePayers`; a cost for one has `petFee`). Pets have their own list
   under the people, and something on the plan can say if one can come, which is only a note and never a warning (the owner's choices, 31 December 2026, over a line in "What it costs", a

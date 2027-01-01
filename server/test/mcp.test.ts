@@ -947,3 +947,23 @@ it("saves a place's phone number, and is never given a person's", async () => {
   for (const said of answers) expect(said).not.toContain("555-09");
   expect(answers.filter((a) => a.startsWith("whats_changed")).map((a) => a.includes("Robin added your phone number"))).toEqual([false, true]);
 });
+
+describe("moving dates and leaving home, through Claude", () => {
+  it("moves the plan only when it's told to", async () => {
+    const s = await trip(), c = await connect(s, s.robin);
+    const day = async () => (await s.view(s.robin)).items[0]!.day;
+    await s.robin.ok("POST", `${s.T}/items`, { kind: "do", title: "Kayaks", day: "2027-07-11" });
+    await c.tool("change_trip", { trip_id: s.id, starts_on: "2027-07-11", ends_on: "2027-07-18" });
+    expect(await day()).toBe("2027-07-11");
+    await c.tool("change_trip", { trip_id: s.id, starts_on: "2027-07-21", ends_on: "2027-07-28", move_plan: true });
+    expect(await day()).toBe("2027-07-21");
+  });
+  it("is never told where somebody sets out from, their own included", async () => {
+    const s = await trip({ maps: { find: async () => ({ lat: 43.45, lng: -79.68, zone: "America/Toronto" }), zone: async () => "America/Toronto", drive: async () => 43 } }), c = await connect(s, s.robin);
+    await s.robin.ok("POST", `${s.T}/items`, { kind: "flight", title: "Fly out", day: "2027-07-10", at: "10:40", from: "Toronto (YYZ)", to: "Halifax (YHZ)" });
+    await s.robin.ok("PATCH", `${s.T}/people/${s.ids.robin}`, { home: "12 Maple Lane, Oakville" });
+    for (let n = 0; n < 10 && (await s.view(s.robin)).looking; n++) await new Promise((r) => setTimeout(r, 0));
+    expect((await s.view(s.robin)).leaves).toHaveLength(1);
+    for (const [name, more] of [["get_trip", {}], ["whats_left", { today: "2027-07-09" }], ["tomorrow", { today: "2027-07-09" }]] as const) { const { text, error } = await c.tool(name, { trip_id: s.id, ...more }); expect([name, error, /Maple|7:45|07:45/.test(text)]).toEqual([name, false, false]); }
+  });
+});

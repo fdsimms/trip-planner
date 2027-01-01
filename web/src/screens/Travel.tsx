@@ -9,6 +9,7 @@ import { travelParts } from "../../../shared/rides.ts";
 import { hasLeft } from "../../../shared/rules.ts";
 import { HOW_NAMES, drivingText, going, mayChangeCar, mayPickDriver, seatsLeft, stillIn } from "../../../shared/travel.ts";
 import { useTrip } from "../ctx.ts";
+import { HomeRow } from "../LeavingFrom.tsx";
 import { newAbout, useSawNews } from "../NewNews.tsx";
 import { Part, RideRow, Riders } from "../Rides.tsx";
 import { RideForm } from "../RideSheet.tsx";
@@ -39,6 +40,7 @@ export function Travel() {
         {list.length > 0 && <div className="stack">{list}</div>}
         <section><h2>Getting around</h2>
           <ul className="rows">
+            <HomeRow />
             {around.map((r) => <RideRow key={r.key} ride={r} day={null} onOpen={setOpen} onSay={() => {}} />)}
             {cars.map((c) => <CarRow key={c.id} car={c} onChange={() => setCar(c.id)} />)}
             <li><a className="line" href={`#/t/${trip.id}/taxis`}><span className="dot taxi"><Icon name="taxi" size={20} /></span><span className="grow"><b>Taxis and rideshares</b><span className="soft">What people use there</span></span><Icon name="next" /></a></li>

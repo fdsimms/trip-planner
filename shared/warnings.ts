@@ -4,7 +4,7 @@ import { arrivesWord, EARLY, endsAfter, isTaxi, isTravel } from "./flights.ts";
 import { BEFORE_DAWN, cityOf, longText } from "./leaving.ts";
 import { isMapLink, spotIn } from "./maps.ts";
 import type { Spot } from "./places.ts";
-import { inOrder, nightAboard, sameTime, share, sleepers, sleepsOn, stayOn, theirTravel, yourDay } from "./rules.ts";
+import { inOrder, leavesHome, nightAboard, sameTime, share, sleepers, sleepsOn, stayOn, theirTravel, yourDay } from "./rules.ts";
 import type { Item, ItemKind, Leave, Person, Stay, TripView, Warning } from "./types.ts";
 
 // When to leave for a flight, and what looks like a mistake about getting around (design A and 1, web/src/Warnings.tsx and
@@ -21,7 +21,7 @@ export interface Lookups {
   /** Minutes of driving. */
   drive: (from: Spot, to: Spot) => number | null | undefined;
 }
-type Trip = Pick<TripView, "me" | "startsOn" | "endsOn" | "people" | "stays" | "items" | "timeZone" | "timeChanges" | "dates" | "costs" | "planned">;
+type Trip = Pick<TripView, "me" | "startsOn" | "endsOn" | "people" | "stays" | "items" | "timeZone" | "timeChanges" | "dates" | "costs" | "planned" | "home">;
 type Maybe = Place | null | undefined;
 type Near = Spot | null | undefined;
 
@@ -62,9 +62,10 @@ interface Event { i: Item; from: Maybe; to: Maybe; start: number | null; end: nu
 /** What's said differently for you, for one other person and for several. */
 interface Said { all: boolean; you: boolean; one: string | null }
 
-export function travelChecks(trip: Trip, look: Lookups): { leaves: Leave[]; warnings: Warning[]; unsure: Record<string, string> } {
+export function travelChecks(trip: Trip, look: Lookups): { leaves: Leave[]; warnings: Warning[]; unsure: Record<string, string>; /** Why it isn't known when whoever is looking has to leave home, or "". */ homeLost: string } {
   const { startsOn, endsOn, people } = trip;
-  if (!startsOn || !endsOn) return { leaves: [], warnings: [], unsure: {} };
+  if (!startsOn || !endsOn) return { leaves: [], warnings: [], unsure: {}, homeLost: "" };
+  let homeLost = "";
   const leaves = new Map<string, Leave>(), unsure: Record<string, string> = {};
   const found = new Map<string, { who: Person[]; say: (s: Said) => Omit<Warning, "key" | "who"> }>();
   const add = (key: (string | number | null)[], who: Person[], say: (s: Said) => Omit<Warning, "key" | "who">) => {
@@ -141,7 +142,7 @@ export function travelChecks(trip: Trip, look: Lookups): { leaves: Leave[]; warn
     } else if (last?.from) [origin, from] = [last.from, last.i.title];
     else if (last?.from === undefined && last) return;
     else if (bed) [origin, stay, from] = [bedOf(bed), bed, bed.title];
-    else return;
+    else return fromHome(who, y);
     const why = (reason: string) => { unsure[i.id] ??= `${reason} so we can't say when to leave.`; };
     if (!words) return why("The plan doesn't say where it leaves from,");
     if (y.from === null) { unsure[i.id] ??= i.kind === "flight" ? `We don't know which airport “${words}” is, so we can't say when to leave. Add its code, like this: Las Vegas (LAS).` : `We couldn't find “${words}”, so we can't say when to leave. Try its full name and the town.`; return; }
@@ -167,6 +168,19 @@ export function travelChecks(trip: Trip, look: Lookups): { leaves: Leave[]; warn
       ],
       brief: `It's about ${longText(minutes)} of driving from ${s.title}, where ${you ? "you" : "they"} are the night before.`,
     }));
+  }
+
+  /** Only for whoever is looking, who's the only one that's sent where they set out from. */
+  function fromHome(who: Person[], y: Event) {
+    const me = who.find((p) => p.id === trip.me), i = y.i;
+    if (!trip.home || !me || !i.from || !leavesHome(trip, me, i) || !y.from || y.start == null) return;
+    const origin = look.place(trip.home, y.from);
+    if (origin === null) { homeLost = `We couldn't find “${trip.home}”. Try the full address, with the town.`; return; }
+    const drive = origin && look.drive(origin, y.from);
+    if (drive === null) { homeLost = `We couldn't find a way to drive from there to ${i.from}.`; return; }
+    if (!origin || drive === undefined) return;
+    const minutes = toFive(drive), leave = nowIn(origin.zone, new Date(quarter(y.start - (minutes + EARLY[i.kind]!) * MINUTE, Math.floor)));
+    leaves.set(`home ${i.id}`, { itemId: i.id, day: leave.day, at: leave.time, to: i.from, from: trip.home, stayId: null, minutes, point: y.from.name, who: [me.id], zone: origin.zone, home: true });
   }
 
   /** Getting to bed in the middle of the night, after a late landing or a long drive back. */
@@ -277,7 +291,7 @@ export function travelChecks(trip: Trip, look: Lookups): { leaves: Leave[]; warn
     const w = say({ all, you: all || who.some((p) => p.id === trip.me), one: who.length === 1 ? who[0]!.name : null });
     return { key, ...w, who: all || w.personId ? [] : who.map((p) => p.id) };
   });
-  return { leaves: [...leaves.values()], warnings: warnings.sort((a, b) => (a.day ?? "").localeCompare(b.day ?? "")), unsure };
+  return { leaves: [...leaves.values()], warnings: warnings.sort((a, b) => (a.day ?? "").localeCompare(b.day ?? "")), unsure, homeLost };
 }
 
 /** Why the clock times don't add up, when two places aren't on the same one. `a` is null when it's something they do, which isn't the name of a place. */

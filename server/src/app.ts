@@ -124,7 +124,7 @@ export function createApp(db: DB, cfg: Config) {
     // Nobody waits for a drive to be looked up. The page asks again in a moment (`looking`).
     const looking = !o.person.off_at && drives.ready() && checksNow(db, v, cfg.now()).missing.length > 0;
     if (looking) void drives.look(v);
-    return { ...v, looking, ...(cfg.maps ? {} : { unsure: undefined }) };
+    return { ...v, looking, ...(cfg.maps ? {} : { unsure: undefined, home: undefined }) };
   };
   /** A change to a trip, answered with the trip as it is now, so the screen always shows what was saved. */
   const change = (fn: (on: T.Me, b: Body, c: Context) => unknown, who = on) => async (c: Context) => {

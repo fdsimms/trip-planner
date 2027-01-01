@@ -10,7 +10,7 @@ import { FlightLines } from "../Flight.tsx";
 import { datesText, driveText, names, nameOf, timeText, useTrip } from "../ctx.ts";
 import { Btn, Choice, Field, Head, Icon, type IconName, Nothing } from "../ui.tsx";
 import { iconOf } from "../../../shared/activities.ts";
-import { leavesOn, longText } from "../../../shared/leaving.ts";
+import { leavesOn, longText, withoutHome } from "../../../shared/leaving.ts";
 import { Credit } from "../Credit.tsx";
 import { STATUS_NAMES, type How } from "../../../shared/types.ts";
 import { drivingText, HOW_NAMES, legs, ownWay, stillIn } from "../../../shared/travel.ts";
@@ -92,7 +92,7 @@ function theirWay(trip: TripView, who: Person, way: Travel["way"], day: string) 
 function Plan({ who, short, codes, numbers, call }: { who: Person; short: boolean; codes: boolean; numbers: Person[]; call: string }) {
   const { trip: all, me: reader, there } = useTrip();
   // Somebody else's says what they'd see in the app, so a place only planners see isn't on it.
-  const trip = who === reader ? all : { ...all, stays: all.stays.filter((s) => s.shown) }, me = who;
+  const trip = who === reader ? withoutHome(all) : { ...withoutHome(all), stays: all.stays.filter((s) => s.shown) }, me = who;
   const aboard = (i: Item) => aboardDuring(trip.items, me, trip.people, i);
   const row = (i: Item) => (
     <Row key={i.id} time={i.at ? timeText(i.at) : ""} icon={iconOf(i)} name={i.title}>

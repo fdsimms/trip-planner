@@ -294,6 +294,9 @@ export function yourDay<I extends Item>(items: I[], person: Guest, people: Guest
  *  there can leave before they count as there, and what leaves after they've gone home isn't theirs. */
 export const theirTravel = <I extends Item>(items: I[], person: Guest): I[] =>
   items.filter((i) => doing(items, person, i) && isTravel(i.kind) && !isSkipped(i) && !!i.day);
+/** Whether this is what someone leaves home for: they haven't traveled yet, or slept anywhere on the trip. */
+export const leavesHome = (trip: { startsOn: string | null; stays: Booking[]; items: Item[] }, person: Guest, i: Item): boolean =>
+  !!trip.startsOn && !!i.day && isTravel(i.kind) && inOrder(theirTravel(trip.items, person))[0]?.id === i.id && !daysBetween(addDays(trip.startsOn, -1), addDays(i.day, -1)).some((n) => stayOn(trip.stays, n, person));
 /** Who still has to say which way they're going where there's a choice: things at the same time, none of which they're in for,
  *  and at least one of which they haven't turned down. A flight and what's on the ground aren't a choice (`aboardDuring`), and a child isn't asked. */
 export function notPicked<P extends Guest>(items: Item[], people: P[]): P[] {
