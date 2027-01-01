@@ -6,6 +6,9 @@ appId: com.fdsimms.wanderment
     permissions:
       contacts: unset
 - openLink: wanderment://t/${TRIP}/send
+- extendedWaitUntil:
+    visible: "Copy the address"
+    timeout: 180000
 - tapOn: "Copy the address"
 # iOS can take a minute to bring its panel up on a busy Mac.
 - extendedWaitUntil:

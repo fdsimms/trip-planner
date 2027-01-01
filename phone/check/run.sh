@@ -69,6 +69,7 @@ press() {
   for flow in "$@"; do
     passed "$first" "$flow" && continue
     again="$(mktemp -d "$WORK/tries.XXXXXX")"
+    if [ "$flow" = notified ]; then rm -f "$WORK/quiet"; else touch "$WORK/quiet"; fi
     at "$flow once more"
     maestro_on "$again" "$flow" || true
     passed "$again" "$flow" && continue
@@ -86,8 +87,9 @@ has() { [[ " ${FLOWS[*]} " == *" $1 "* ]]; }
 
 if has notified; then
   # One like the server sends, once iOS lets them through. Again and again, because a banner is only there for a few seconds and Maestro can take longer than that to look.
+  # None while another check is tried again ("quiet"): a banner covers the buttons at the top, such as the one that saves a contact.
   echo "{\"aps\":{\"alert\":{\"title\":\"Your job: Get groceries\",\"body\":\"By tonight\"},\"sound\":\"default\"},\"body\":{\"url\":\"https://$SITE/#/t/$TRIP/packing\"}}" > "$WORK/one.json"
-  { until find "$WORK" -name "17-*.png" | grep -q .; do sleep 2; done; while sleep 8; do xcrun simctl push "$PHONE" com.fdsimms.wanderment "$WORK/one.json" > /dev/null 2>&1 || true; done; } &
+  { until find "$WORK" -name "17-*.png" | grep -q .; do sleep 2; done; while sleep 8; do [ -e "$WORK/quiet" ] || xcrun simctl push "$PHONE" com.fdsimms.wanderment "$WORK/one.json" > /dev/null 2>&1 || true; done; } &
   SENDING=$!
 fi
 # The first link opens the trip, which the rest start from. links does that too.
