@@ -20,8 +20,9 @@ const open = (url: string) => void Linking.openURL(url).catch(() => Alert.alert(
 const GROUND = { light: "#ffffff", dark: "#0e1b21" }, INK = { light: "#13262d", dark: "#eef4f5" };
 
 /** What the site says. `up` is that it's there to be told things. `trouble` is something to say when there's no page of its own to say it on.
+ *  `share` is what the card in the share sheet sends things in with, or "" once nobody is on a trip here.
  *  `notify` is where this phone's notifications go, and with "ask" iOS asks first when it hasn't yet. */
-interface Asked { up?: true; file?: { name: string; data: string }; print?: string; notify?: "ask" | "read"; trouble?: { title: string; why: string } }
+interface Asked { up?: true; file?: { name: string; data: string }; print?: string; notify?: "ask" | "read"; share?: string; trouble?: { title: string; why: string } }
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -92,6 +93,8 @@ export function App() {
       return;
     }
     if (asked.notify) return tell("wanderment-notify", await addressFor(asked.notify === "ask"));
+    // When it can't be kept, the card says to open a trip first, which tries again.
+    if (asked.share !== undefined) return void PhoneSheets.share(asked.share, WEB).catch(() => {});
     if (asked.trouble) return Alert.alert(asked.trouble.title, asked.trouble.why);
     try {
       if (asked.file) await PhoneSheets.show(asked.file.name, asked.file.data);
@@ -110,8 +113,8 @@ export function App() {
           source={{ uri: WEB + first }}
           style={{ backgroundColor: GROUND[scheme] }}
           onMessage={onMessage}
-          // Tells the site that this version can have notifications. One from before can't, and the site says to update it.
-          injectedJavaScriptBeforeContentLoaded="window.wandermentNotifies = true; true;"
+          // Tells the site what this version can do. One from before can't have notifications, and the site says to update it, or isn't in the share sheet.
+          injectedJavaScriptBeforeContentLoaded="window.wandermentNotifies = true; window.wandermentShares = true; true;"
           // What opens the trip with no signal is the site's service worker, which iOS runs in an app only for the site named in app.json
           // (WKAppBoundDomains), and only with this on. Then nothing else can load in here, which nothing does.
           limitsNavigationsToAppBoundDomains

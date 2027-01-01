@@ -11,7 +11,8 @@ import { type Inbox, MAX_FILE, MAX_FILES, MAX_TEXT, takeIn } from "./inbox.ts";
 import { typeOf } from "./tickets.ts";
 import { onTripAs, tripsAs } from "./trips.ts";
 import { APP_NAME } from "../../shared/app.ts";
-import { inOrder, linkAlone, sharedName, type ShareTrip } from "../../shared/sharing.ts";
+import { rangeText } from "../../shared/dates.ts";
+import { inOrder, linkAlone, sharedName } from "../../shared/sharing.ts";
 import { sizeText } from "../../shared/tickets.ts";
 
 const OPEN_FIRST = `Open ${APP_NAME} and go to your trip. Then come back and share this again.`;
@@ -33,10 +34,11 @@ export function sharer(db: DB, header: string | undefined): string {
   return r.key_hash;
 }
 
-export function shareTrips(db: DB, keyHash: string, today: string): ShareTrip[] {
+/** With each trip's dates in words, and what can be sent at once, so the card needs no copy of either. */
+export function shareTrips(db: DB, keyHash: string, today: string) {
   const trips = inOrder(tripsAs(db, keyHash).map(({ id, title, startsOn, endsOn }) => ({ id, title, startsOn, endsOn })), today);
   if (!trips.length) throw new HttpError(401, OPEN_FIRST);
-  return trips;
+  return { trips: trips.map(({ id, title, startsOn, endsOn }) => ({ id, title, when: startsOn && endsOn ? rangeText(startsOn, endsOn) : "No dates yet" })), most: { files: MAX_FILES, bytes: MAX_FILE, size: sizeText(MAX_FILE) } };
 }
 
 /** `id` is the phone's own name for it, so pressing Try again doesn't send it twice. Anything that can't be kept is refused, never left out. */

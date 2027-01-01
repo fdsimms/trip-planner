@@ -40,7 +40,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: phone/out/Wanderment.app
-          key: app-${{ runner.os }}-${{ hashFiles('phone/*.json', 'phone/*.ts', 'phone/*.tsx', 'phone/assets/**', 'phone/modules/**') }}
+          key: app-${{ runner.os }}-${{ hashFiles('phone/*.json', 'phone/*.ts', 'phone/*.tsx', 'phone/assets/**', 'phone/modules/**', 'phone/plugins/**', 'phone/targets/**') }}
       - if: steps.built.outputs.cache-hit != 'true'
         uses: actions/setup-node@v5
         with:
@@ -73,7 +73,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: links, checks: links files calendar outside }
+          - { part: links, checks: links files shared calendar outside }
           - { part: phone, checks: print sharing notify notified no-signal }
     steps:
       - uses: actions/checkout@v5
@@ -84,7 +84,7 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: phone/out/Wanderment.app
-          key: app-${{ runner.os }}-${{ hashFiles('phone/*.json', 'phone/*.ts', 'phone/*.tsx', 'phone/assets/**', 'phone/modules/**') }}
+          key: app-${{ runner.os }}-${{ hashFiles('phone/*.json', 'phone/*.ts', 'phone/*.tsx', 'phone/assets/**', 'phone/modules/**', 'phone/plugins/**', 'phone/targets/**') }}
           fail-on-cache-miss: true
       - name: Build the site
         run: npm ci && npx vite build

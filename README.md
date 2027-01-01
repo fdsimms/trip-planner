@@ -234,6 +234,7 @@ It's the same site, full screen, with an icon of its own (`phone/`). A change to
 - It opens on the trip you had open last.
 - With no signal, it opens the trip and your tickets, as the site does.
 - It gets notifications, once the key below is set.
+- It's in the share sheet of other apps, for sending a picture, a PDF or a link to a trip (`phone/targets/share`), once sending things in is set up.
 
 The app and Safari each keep their own copy of who you are. So the first time, open your own link in the app, or sign in with your email.
 
@@ -262,7 +263,7 @@ npx eas-cli@latest submit --platform ios --path <the .ipa>
 ```
 
 `npm run build:ios` works at the top of the repository too. The first build asks you to sign in to your Apple account, then makes a certificate and a profile. It can't ask with `--non-interactive`, so leave that off the first time. The first upload makes the
-app in App Store Connect.
+app in App Store Connect. The card in the share sheet needs a signing profile of its own, so the first build that has it asks you to sign in to your Apple account again.
 
 People on your team in App Store Connect can have a build as soon as Apple has finished with it. Anybody else has to wait until Apple has reviewed the first one. A build stops opening
 90 days after it's uploaded, so upload a new one before then.

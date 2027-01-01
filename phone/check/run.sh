@@ -6,7 +6,7 @@ set -euo pipefail
 APP="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 shift
 FLOWS=("$@")
-[ $# -gt 0 ] || FLOWS=(links files calendar outside print sharing notify notified no-signal)
+[ $# -gt 0 ] || FLOWS=(links files shared calendar outside print sharing notify notified no-signal)
 cd "$(dirname "$0")"
 SITE=wanderment.frankiesimms.com
 CHECKS="$PWD" ROOT="$PWD/../.." OUT="$PWD/out" WORK="$(mktemp -d)"

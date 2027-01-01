@@ -27,6 +27,12 @@ public class PhoneSheetsModule: Module {
       screen.present(look, animated: true)
     }.runOnQueue(.main)
 
+    // The card in the share sheet (targets/share) is a program of its own, which can't ask the page who this is.
+    AsyncFunction("share") { (key: String, site: URL) in
+      if key.isEmpty { return ShareKey.forget() }
+      guard ShareKey(key: key, site: site).keep() else { throw CouldNot("iOS didn't keep it.") }
+    }
+
     AsyncFunction("print") { (title: String, promise: Promise) in
       guard let window = self.appContext?.utilities?.currentViewController()?.view.window, let page = Self.page(in: window) else {
         return promise.reject(CouldNot("There's no page to print."))

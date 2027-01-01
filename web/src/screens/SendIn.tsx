@@ -35,7 +35,7 @@ export function SendIn() {
       <div className="stack narrow">
         {trip.sendsIn && appShares && <section className="stack tight">
           <h2>From another app</h2>
-          <ol className="plain"><li>Open the email, picture or PDF.</li><li>Tap Share.</li><li>Pick {APP_NAME}.</li></ol>
+          <ol className="plain"><li>Open the picture or PDF. For an email, take a screenshot of it.</li><li>Tap Share.</li><li>Pick {APP_NAME}.</li></ol>
           <p className="soft">If you don't see {APP_NAME}, tap More at the end of the row of apps.</p>
         </section>}
         {trip.sendsIn && <section className="stack tight">

@@ -1,0 +1,48 @@
+# The card in the share sheet, over a ticket that's open as a file. The share sheet is the same one that other apps have.
+appId: com.fdsimms.wanderment
+---
+- launchApp
+- openLink: wanderment://t/${TRIP}/days
+- extendedWaitUntil:
+    visible: "See the day on a map"
+    timeout: 180000
+- scrollUntilVisible:
+    element: "Whale boat.*"
+- tapOn: "Whale boat.*"
+- scrollUntilVisible:
+    element: "Boat tickets.*"
+- tapOn: "Boat tickets.*"
+- extendedWaitUntil:
+    visible: "Open the file"
+    timeout: 90000
+- tapOn: "Open the file"
+- extendedWaitUntil:
+    visible: "(Share|share)"
+    timeout: 90000
+- tapOn:
+    text: "(Share|share)"
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible: "Wanderment"
+    timeout: 90000
+- takeScreenshot: 30-the-share-sheet
+- tapOn: "Wanderment"
+- extendedWaitUntil:
+    visible: "Send to a trip"
+    timeout: 90000
+- extendedWaitUntil:
+    visible: "Send"
+    timeout: 60000
+- takeScreenshot: 31-the-share-card
+- tapOn: "Send"
+- extendedWaitUntil:
+    visible: "Sent to The North Shore"
+    timeout: 60000
+- takeScreenshot: 32-sent-to-the-trip
+- tapOn: "Done"
+- launchApp
+- openLink: wanderment://t/${TRIP}/send
+- scrollUntilVisible:
+    element: "Shared by.*"
+    timeout: 120000
+- takeScreenshot: 33-waiting-to-be-added

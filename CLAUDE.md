@@ -95,7 +95,8 @@ without asking the owner:
   line under whoever is bringing one, and leaving pets off the plan). A missing answer or weight is said, never guessed. `server/test/pets.test.ts`.
 - **What's shared from another app on an iPhone waits with what's emailed in** (`server/src/sharing.ts`, `shared/sharing.ts`): whoever shares it picks the trip and presses Send (the owner's choice, 1 January 2027, over
   sending it to the next trip right away, where the wrong trip's planners could see it first). The card is a program of its own on the phone, and its key (`share_keys`) can only list their trips and send
-  something in. Never let it read more of a trip. What can't be kept is refused with the reason, never left out, and a link alone isn't read, because nothing opens links. `server/test/sharing.test.ts`.
+  something in. Never let it read more of a trip. What can't be kept is refused with the reason, never left out, and a link alone isn't read, because nothing opens links. The card is `phone/targets/share`, and a phone keeps an old one for months, so what it
+  sends and reads can't be renamed. `server/test/sharing.test.ts`.
 - **What can be changed with no signal is `canHold`** (`shared/held.ts`), and `withHeld` shows it until it's sent. Add only what can't be wrong by the
   time it arrives, never an answer about a house, and make sending it twice harmless. Getting into a car is held though the seat can go first: the refusal says so (the owner's choice, 29 December 2026). `server/test/held.test.ts` checks both against the server.
 - **A form sends only what was changed on it** (`useOpened`, `web/src/unsaved.ts`, and `changed`, `shared/edits.ts`), because somebody else may have changed the rest since
@@ -168,6 +169,8 @@ without asking the owner:
 - **An app from months ago shows today's site.** So the site asks the app only for what that version can do, and what an old one doesn't know about needs another way.
 - **What works with no signal in Safari needs two things in the app**: the address in `WKAppBoundDomains` (`phone/app.json`), and `limitsNavigationsToAppBoundDomains`. Nothing from another
   address can load inside it.
+- **The card in the share sheet is a program of its own** (`phone/targets/share`, put into the project by `phone/plugins/withShareExtension.js`), with no page, cookie or JavaScript. What it knows is in `ShareKey.swift`,
+  which the app and the card both compile. `phone/plugins/lib/nativeTarget.js` is the same file as in the owner's other apps, so fix a problem in it there too.
 - **A link to a file starts with `/api/`**, which is how the app knows to open it over the page. Anything else that leaves the site opens in its own app.
 - **Nothing in Test compiles the Swift.** The iPhone app workflow does, and presses through the app in a simulator, on Macs at GitHub that are slow and often taken.
 - **Open a PR that changes `phone/` once `npm run verify` passes, without waiting for that workflow** (the owner's choice, 31 December 2026, over waiting for it: that took three hours, and nothing was
