@@ -4,6 +4,7 @@ import { money } from "../../shared/parts.ts";
 import { payWays } from "../../shared/pay.ts";
 import { PaySheet } from "./Pay.tsx";
 import { personOf, useTrip } from "./ctx.ts";
+import { SendOwes } from "./Sending.tsx";
 import { settled } from "./settled.ts";
 import { Btn } from "./ui.tsx";
 
@@ -33,6 +34,7 @@ export function OwesList() {
         <li key={key(o)} className="line"><span className="grow">{who(o.from, true)} {owe(o.from)} {who(o.to)}<b className="block">{money(o.cents, o.currency)}</b></span>
           {o.from === me.id && waysFor(o.to).length ? <Btn kind="small dark" onClick={() => setSending(o)}>Pay</Btn> : (mine(o) || planner) && <Btn kind="small" onClick={() => setPaying(key(o))}>Mark as paid</Btn>}</li>
       ))}</ul>
+      {owes.length > 0 && <div className="row links"><SendOwes /></div>}
       {sending && <PaySheet owes={sending} onClose={() => setSending(null)} />}
     </section>
   );

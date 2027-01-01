@@ -40,6 +40,8 @@ import { Comments } from "../Comments.tsx";
 import { AddCalendar } from "../AddCalendar.tsx";
 import { ItemDays } from "../ItemDays.tsx";
 import { RideForm, RideLines, RideSheet, RidesFor } from "../RideSheet.tsx";
+import { SendDay, SendItem, sendLabel } from "../Sending.tsx";
+import { dayMessage, stillSend } from "../../../shared/sending.ts";
 import { Btn, Choice, Field, Head, Icon, Remove, Sheet } from "../ui.tsx";
 import { changed } from "../../../shared/edits.ts";
 import { useOpened } from "../unsaved.ts";
@@ -122,7 +124,7 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now,
   const bed = (s: Stay | null | undefined) => (s ? s.address || (s.lat != null ? `${s.lat},${s.lng}` : "") : "");
   // What's on the way to somewhere else isn't a place to be, and nobody drives back to the airport they left from.
   const route = past || !day ? null : dayRoute(bed(from), mine.filter((i) => !isSkipped(i) && !isTravel(i.kind)).map(pointOf), bed(to));
-  const waiting = planner ? notPicked(items, trip.people) : [];
+  const waiting = planner ? notPicked(items, trip.people) : [], message = ready ? "" : dayMessage(trip, day, there.day);
   // While the trip is on, something that moved says what it was on the day itself, for whoever goes by that and not by Home.
   const onNow = !!trip.startsOn && !!trip.endsOn && there.day >= trip.startsOn && there.day <= trip.endsOn;
   return (
@@ -189,9 +191,10 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now,
       </ul>
       {leaving.length > 0 && <Credit />}
       {waiting.length > 0 && <p className="soft">{names(waiting.map((p) => p.name))} {waiting.length === 1 ? "hasn't" : "haven't"} picked yet.</p>}
-      {(planner || route) && <div className="row links">
+      {(planner || route || message) && <div className="row links">
         {planner && <Btn kind="ghost" onClick={() => setAdding(true)}><Icon name="plus" size={20} />Add to this day</Btn>}
         {route && <a className="btn ghost" href={route} target="_blank" rel="noreferrer">See the day on a map</a>}
+        <SendDay text={message} />
       </div>}
       {shown && <ItemSheet item={shown} onClose={() => setOpen(null)} />}
       {trip.jobs?.filter((j) => j.id === job).map((j) => <JobSheet key={j.id} job={j} onClose={() => setJob(null)} />)}
@@ -208,7 +211,7 @@ export function ItemSheet(on: { item: Item; onClose: () => void }) {
 function PlanSheet({ item, onClose }: { item: Item; onClose: () => void }) {
   const { trip, planner, me, there } = useTrip();
   const [editing, setEditing] = useState(false);
-  const [moving, setMoving] = useState(false), [cant, setCant] = useState(false);
+  const [moving, setMoving] = useState(false), [cant, setCant] = useState(false), [sending, setSending] = useState(false);
   // Looking at it is what clears it, so it's kept from when this was opened.
   const [was] = useState(() => wasText(trip.changes, item.id));
   const papers = ticketsOn(trip, { itemId: item.id }), tickets = papers.length;
@@ -216,6 +219,7 @@ function PlanSheet({ item, onClose }: { item: Item; onClose: () => void }) {
   if (editing) return <ItemForm item={item} day={item.day} draft={item.draftDay} onClose={() => setEditing(false)} />;
   if (moving) return <MoveDay item={item} onClose={() => setMoving(false)} />;
   if (cant) return <CantBook item={item} onClose={() => setCant(false)} />;
+  if (sending) return <SendItem item={item} onClose={() => setSending(false)} />;
   const mine = planner || (isIdea(item) && item.addedBy === me.id), at = pointOf(item);
   // Whoever is booking it has the number in the card about that.
   const phone = stillToBook(item, there.day) && (planner || item.booker === me.id) ? "" : item.phone;
@@ -225,6 +229,7 @@ function PlanSheet({ item, onClose }: { item: Item; onClose: () => void }) {
       {was && <p><span className="tag no">{was}</span></p>}
       <LeaveBy item={item} />
       <RidesFor item={item} />
+      {stillSend(item, there.day) && <div className="row links"><Btn kind="ghost" onClick={() => setSending(true)}><Icon name="share" size={20} />{sendLabel(item)}</Btn></div>}
       {stillToBook(item, there.day) && <BookIt item={item} onCant={() => setCant(true)} />}
       {tickets > 0 && <section className="stack tight"><h2>Tickets</h2><TicketRows on={{ itemId: item.id }} /><AddTicket on={{ itemId: item.id }} label="Add a ticket or PDF" /></section>}
       {item.note && <p className="pre">{item.note}</p>}

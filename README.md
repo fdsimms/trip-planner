@@ -52,6 +52,9 @@ Everyone else opens a link: no password, nothing to install, and an email addres
 - **The day before** you travel or change places, Home starts with the first thing to know: when to be at the airport, when your ride comes, or when to check out and what to do before you leave.
   Under it are tomorrow's plan, what you still have to pack, what's still to book and what nobody has said yet. It's there all day before the trip starts, and from 5 PM during it. A planner can
   send everyone tomorrow's plan as a text from their own phone, with door codes and confirmation numbers left out.
+- **Sending the plan to people**, for somebody who won't open the app or isn't on the trip. "Send this day" is under each day, "Send the address" on tonight's card, "Send this list" under who owes whom, and "Send this flight"
+  on a flight, train or activity, with a file that puts it in somebody's calendar. The app writes the message, you change what you like, and it goes from your own phone. Confirmation numbers and notes are left out, and
+  the door code is only in it if you say so.
 - **Phone numbers.** A hotel, a host or a restaurant can have one, with a Call button on the day and beside anything still to book. It's filled in from the map when the map has it. Who's coming has a Call and a Text button beside
   everyone who has added a number. Nobody is asked for theirs, a planner can add one for somebody (who is told, and can change it or take it off), and everyone on the trip can see it. People's numbers are never in notifications, emails,
   calendars or the text to the group, Claude isn't given them, and they're only printed when a box is checked.

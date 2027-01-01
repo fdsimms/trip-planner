@@ -47,6 +47,7 @@ import { isPdf, ticketsOn } from "../../shared/tickets.ts";
 import type { Found } from "../../shared/places.ts";
 import { EVENING, leavesOn, longText, withoutHome } from "../../shared/leaving.ts";
 import { isLate, jobsLeft, jobsOn, nobodyDoes } from "../../shared/jobs.ts";
+import { addressMessage, beds, dayMessage, howToGetIn, itemMessage, owesMessage } from "../../shared/sending.ts";
 import { aheadCard, bookFor, dayAhead, groupMessage, notKnown, toPack } from "../../shared/tomorrow.ts";
 import { keepFiles } from "./tickets.ts";
 import { ANSWERS, doubleBooked, isIdea, leftOut, openNights, partsFor, planProblems, share, sleepers, stayProblems, stayOn as bedOn, hasPlan, needsBooking, yourDay } from "../../shared/rules.ts";
@@ -326,6 +327,27 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
       yourJobs: jobsOn(t, me.id, day).filter((j) => !j.done).map((j) => jobLine(t, j, today)), stillToPack: ahead.why === "start" ? toPack(t, t.me).map((x) => x.title) : null, stillToBook: bookFor(t, me, ahead, null).map((i) => i.title), notKnownYet: unknown.map((x) => x.title),
       messageForTheGroup: me.planner ? groupMessage(t, ahead) : null,
     }));
+  });
+
+  tool("message_to_send", "Write a message to send", "A text written out the way the app does it, for the person to send from their own phone to anyone, on the trip or not: one day's plan, tonight's address, who owes whom, or one flight, train or activity. Confirmation numbers and notes are never in it. Show them the text, and change what they ask. Nothing is sent from here.", read, {
+    trip_id: TRIP, what: z.enum(["day", "tonights_address", "who_owes_whom", "one_thing"]), today: DAY.describe("Today's date where the person is, YYYY-MM-DD"), day: DAY.optional().describe("For a day: which one"), item_id: z.string().optional().describe("For one thing: its id, from get_trip"),
+    how_to_get_in: z.boolean().optional().describe("For tonight's address: puts in the door code and the note about arriving. Only when the person has said to, because a text can be passed on to anyone"),
+  }, ({ trip_id, what, today, day, item_id, how_to_get_in }) => {
+    const t = see(trip_id), me = t.people.find((p) => p.id === t.me)!;
+    for (const d of [today, day]) if (d !== undefined && !isDay(d)) throw new HttpError(400, `"${d}" isn't a date.`);
+    const nothing = (why: string): never => { throw new HttpError(400, why); };
+    if (what === "day") {
+      if (!day) nothing("Say which day.");
+      if (day! < today || !tripDays(t).includes(day!)) nothing("That isn't one of the trip's days from today on.");
+      return json({ message: dayMessage(t, day!, today) || nothing("There's nothing on that day yet.") });
+    }
+    if (what === "tonights_address") {
+      const { from, to } = beds(t, me, today), s = to ?? nothing("They have no place to stay tonight.");
+      return json({ message: `${addressMessage(s, from?.id !== s.id) || nothing("Nobody has put in where that place is, or only planners can see it.")}${how_to_get_in ? howToGetIn(s) : ""}` });
+    }
+    if (what === "who_owes_whom") return json({ message: owesMessage(t) || nothing("Everyone is even.") });
+    const i = t.items.find((x) => x.id === item_id) ?? nothing("That isn't on the plan.");
+    return json({ message: itemMessage(t, i) || nothing("It isn't on a day, or it's a ride or skipped, so there's nothing to send.") });
   });
 
   tool("whats_changed", "What's changed", "What other people changed since the person you act for last looked: the dates, places booked, the plan, rooms, cars, costs and who isn't coming, each with what it was before. Someone who isn't planning the trip gets what affects them. A planner gets all of it, with a text for the group about what's for everyone. everything: true gives every change there's been, theirs too.", read, { trip_id: TRIP, everything: z.boolean().optional() }, ({ trip_id, everything }) => {

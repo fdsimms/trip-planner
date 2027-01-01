@@ -705,7 +705,7 @@ describe("what Claude changes", () => {
     const s = await trip();
     const c = await connect(s, s.robin);
     const { json } = await rpc(s, c.tokens.access_token, "tools/list");
-    expect(json.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(["add_comment", "add_cost", "add_dates", "add_good_to_know", "add_person", "add_picture", "add_planned_cost", "add_to_list", "answer_dates", "ask_dates_again", "ask_question", "change_cost", "change_good_to_know", "change_person", "change_planned_cost", "change_trip", "check_off", "delete_trip", "get_house", "get_lists_and_costs", "get_sent_in", "get_trip", "get_trips", "mark_changes", "pick_dates", "put_person_back", "remove_car", "remove_comment", "remove_cost", "remove_dates", "remove_from_list", "remove_house", "remove_person", "remove_pet", "remove_picture", "remove_plan_item", "remove_planned_cost", "remove_question", "remove_sent_in", "remove_stop", "remove_taxi", "ride_in_car", "save_car", "save_house", "save_job", "save_pet", "save_plan_item", "save_ride", "save_souvenir", "save_stop", "save_taxi", "say_booked", "say_bringing", "say_fine", "say_not_coming", "set_coming", "set_day_note", "set_travel", "set_trip_photo", "set_wants", "settle_question", "share_money", "start_trip", "tomorrow", "vote", "whats_changed", "whats_left"]);
+    expect(json.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(["add_comment", "add_cost", "add_dates", "add_good_to_know", "add_person", "add_picture", "add_planned_cost", "add_to_list", "answer_dates", "ask_dates_again", "ask_question", "change_cost", "change_good_to_know", "change_person", "change_planned_cost", "change_trip", "check_off", "delete_trip", "get_house", "get_lists_and_costs", "get_sent_in", "get_trip", "get_trips", "mark_changes", "message_to_send", "pick_dates", "put_person_back", "remove_car", "remove_comment", "remove_cost", "remove_dates", "remove_from_list", "remove_house", "remove_person", "remove_pet", "remove_picture", "remove_plan_item", "remove_planned_cost", "remove_question", "remove_sent_in", "remove_stop", "remove_taxi", "ride_in_car", "save_car", "save_house", "save_job", "save_pet", "save_plan_item", "save_ride", "save_souvenir", "save_stop", "save_taxi", "say_booked", "say_bringing", "say_fine", "say_not_coming", "set_coming", "set_day_note", "set_travel", "set_trip_photo", "set_wants", "settle_question", "share_money", "start_trip", "tomorrow", "vote", "whats_changed", "whats_left"]);
   });
 });
 
@@ -944,6 +944,18 @@ it("says what tomorrow needs, and gives only a planner the message for the group
   // Any day of the trip can be asked about, and none that isn't.
   expect((await pat.tool("tomorrow", { ...ask, today: "2027-07-10" })).data).toMatchObject({ day: "2027-07-11", sleepingAt: "Harbor cottage" });
   expect((await pat.tool("tomorrow", { ...ask, today: "2027-07-08" })).error).toBe(true);
+});
+it("writes what the app would send, with how to get in only when it's asked for", async () => {
+  const s = await trip(), pat = await connect(s, s.pat), ask = (what: string, more: object = {}) => pat.tool("message_to_send", { trip_id: s.id, what, today: "2027-07-10", ...more });
+  await s.house({ title: "Harbor cottage", address: "12 Harbor Road", checkIn: "2027-07-10", checkOut: "2027-07-12", checkInFrom: "16:00", booked: true, doorCode: "4471", confirmation: "HM-20418" });
+  const { items } = await s.robin.ok("POST", `${s.T}/items`, { title: "Boat tour", day: "2027-07-11", at: "09:00", place: "The pier", confirmation: "GC2291" });
+  expect((await ask("day", { day: "2027-07-11" })).data.message).toBe("Sunday, July 11\n\n9:00 AM: Boat tour\nThe pier\n\nThat night: Harbor cottage\n12 Harbor Road");
+  const tonight = "Tonight: Harbor cottage\n\nAddress: 12 Harbor Road\nCheck in from: 4:00 PM";
+  expect((await ask("tonights_address")).data.message).toBe(tonight);
+  expect((await ask("tonights_address", { how_to_get_in: true })).data.message).toBe(`${tonight}\nDoor or lockbox code: 4471`);
+  expect((await ask("one_thing", { item_id: items[0].id })).data.message).toBe("Boat tour\nSunday, July 11\n\nStarts: 9:00 AM\nPlace: The pier");
+  // Nothing to write is said, never an empty text.
+  for (const [what, more] of [["who_owes_whom", {}], ["one_thing", {}], ["day", {}], ["day", { day: "2027-07-09" }], ["tonights_address", { today: "2027-07-20" }]] as const) expect([what, (await ask(what, more)).error]).toEqual([what, true]);
 });
 it("turns someone's own daily email off, and nobody else's", async () => {
   const s = await trip(), [lee, robin] = [await connect(s, s.lee), await connect(s, s.robin)], daily = async () => (await s.view(s.lee)).daily;
