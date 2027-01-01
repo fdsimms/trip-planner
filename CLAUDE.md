@@ -79,6 +79,9 @@ without asking the owner:
   Which apps are used where is `shared/rideApps.ts`, from each app's own site, with what the group adds beside it (the owner's choice, 31 December 2026, over only what the group adds). A country that isn't
   there is said to be unknown. Change `CHECKED` only after checking every line. An app is given only where a ride is going (`openLink`), only once somebody opens it and only until it's booked.
   `server/test/taxis.test.ts`, `rideApps.test.ts`.
+- **When the trip's first day changes, a planner is asked what happens to the plan, before they save** (`movedTo`, `shared/moving.ts`, `web/src/MovePlan.tsx`; the owner's choice, 1 January 2027, over always leaving it where it was and over asking
+  after they've saved). The page and the server both ask `movedTo`, so what's said is what happens. Something new that has a day of the trip goes in there. What's booked keeps its days: every place to stay, and whatever on the plan has a
+  confirmation number or a ticket. A page that doesn't send `movePlan` moves nothing. `server/test/moving.test.ts`.
 - **A pet belongs to the people bringing it, and their days and places are its own** (`shared/pets.ts`): it's never counted as a person, in a cost, a car or a room. Whether it can stay is a part
   of its own that only they are asked about (`partsFor`), so never write how many parts there are, and the pet fee goes to them alone (`feePayers`; a cost for one has `petFee`). Pets have their own list
   under the people, and something on the plan can say if one can come, which is only a note and never a warning (the owner's choices, 31 December 2026, over a line in "What it costs", a

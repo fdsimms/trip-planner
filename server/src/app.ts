@@ -185,7 +185,7 @@ export function createApp(db: DB, cfg: Config) {
   api.post("/trips/:trip/dates", change((o, b) => addDates(db, T.planning(o), b, at())));
   api.put("/trips/:trip/dates/answers", change((o, b) => answerDates(db, o, b, at())));
   api.post("/trips/:trip/dates/again", change((o) => askAgain(db, T.planning(o))));
-  api.post("/trips/:trip/dates/:id/pick", change((o, _, c) => pickDates(db, T.planning(o), id(c))));
+  api.post("/trips/:trip/dates/:id/pick", change((o, b, c) => pickDates(db, T.planning(o), id(c), b.movePlan === true)));
   api.delete("/trips/:trip/dates/:id", change((o, _, c) => removeDates(db, T.planning(o), id(c))));
 
   api.post("/trips/:trip/people", change((o, b) => T.addPerson(db, T.planning(o), b)));

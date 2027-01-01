@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { offeredCurrencies, usedCurrencies } from "../../../shared/costs.ts";
+import { MovePlan, movesAtFirst, toMove } from "../MovePlan.tsx";
 import { outsideDays } from "../../../shared/rules.ts";
 import { CURRENCIES, CURRENCY_NAMES, type Currency } from "../../../shared/types.ts";
 import { api } from "../api.ts";
@@ -24,7 +25,7 @@ export function Settings() {
       <Head title="Trip settings" back={`${T}/more`} />
       <div className="stack narrow">
         <ul className="rows">
-          <li><LineButton name="Name, photo and drawing" note={trip.title} onClick={() => setSheet("trip")} /></li>
+          <li><LineButton name="Name, dates, photo and drawing" note={trip.title} onClick={() => setSheet("trip")} /></li>
           <li><LineLink href={`${T}/dates`} name="Trip dates" note={datesText(trip)} /></li>
           <li><LineButton name="Time zone" note={trip.timeZone ? [trip.timeZone, ...(trip.timeChanges ?? []).map((c) => c.zone)].map(zoneCity).join(", then ") : "Each phone's own"} onClick={() => setSheet("zone")} /></li>
           <li><LineButton name="Stops" note={trip.stops?.length ? trip.stops.map((s) => s.name).join(", ") : "For a trip that moves around"} onClick={() => setSheet("stops")} /></li>
@@ -71,6 +72,9 @@ function TripSheet({ onClose }: { onClose: () => void }) {
   const body = { ...f, scene, photoAt };
   const [was, edited] = useOpened(body);
   const clears = !trip.startsOn && !f.startsOn && !f.endsOn;
+  // What they picked, or what fits how the dates changed until they have.
+  const [picked, setPicked] = useState<boolean | null>(null);
+  const asks = !!toMove(trip, f.startsOn, f.endsOn), moves = asks && (picked ?? movesAtFirst(trip, f.startsOn, f.endsOn));
   const lost = f.startsOn && f.endsOn ? outsideDays(trip.items, f.startsOn, f.endsOn).length : 0;
   return (
     <Sheet title="Change the trip" unsaved={edited || !!photo} onClose={onClose}>
@@ -80,13 +84,14 @@ function TripSheet({ onClose }: { onClose: () => void }) {
       {(photo instanceof Blob || (!photo && trip.photo)) && <p className="hint">With a photo at the top, this is still used for the drawings of places with no pictures.</p>}
       <div className="two"><Field label="First day" type="date" clearable={!trip.startsOn} value={f.startsOn} onChange={(e) => setF({ ...f, startsOn: e.target.value })} /><Field label="Last day" type="date" clearable={!trip.startsOn} min={f.startsOn} value={f.endsOn} onChange={(e) => setF({ ...f, endsOn: e.target.value })} /></div>
       {clears && <p className="hint">Leave the days empty while you're still choosing dates.</p>}
-      {lost > 0 && <p className="note off">{lost === 1 ? "1 thing is" : `${lost} things are`} planned outside these days. {lost === 1 ? "It" : "They"} will go back to Ideas, keeping {lost === 1 ? "its" : "their"} times.</p>}
+      {asks && <MovePlan trip={trip} from={f.startsOn} to={f.endsOn} moves={moves} onChange={setPicked} />}
+      {!asks && lost > 0 && <p className="note off">{lost === 1 ? "1 thing is" : `${lost} things are`} planned outside these days. {lost === 1 ? "It" : "They"} will go back to Ideas, keeping {lost === 1 ? "its" : "their"} times.</p>}
       <Btn kind="main" onClick={async () => {
         if (photo instanceof Blob && !(await act("POST", `/photo?at=${photoAt}`, photo))) return;
         if (photo === "off" && !(await act("DELETE", "/photo"))) return;
         // Sent, so a second try after a refusal below doesn't send it again.
         setPhoto(null);
-        if (await act("PATCH", "", changed(was, body, [["startsOn", "endsOn"]]), "Saved")) onClose();
+        if (await act("PATCH", "", { ...changed(was, body, [["startsOn", "endsOn"]]), ...(moves ? { movePlan: true } : {}) }, "Saved")) onClose();
       }}>Save</Btn>
     </Sheet>
   );

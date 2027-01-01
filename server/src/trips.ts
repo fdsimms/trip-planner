@@ -21,7 +21,7 @@ import { addDays, dayKey, daysBetween } from "../../shared/dates.ts";
 import { dayNotesOf, stopsOf } from "./stops.ts";
 import { souvenirsOf } from "./souvenirs.ts";
 import { type Stop, type StopWants, type TimeChange, ACTIVITIES, ITEM_KINDS, SCENES, STATUSES, USES_APP, type Answer, type Cost, type Item, type Part, type Person, type PhoneBy, type Scene, type TripCard, type TripView, type UsesApp, type Wants } from "../../shared/types.ts";
-import { datesOf, setDates, span } from "./dates.ts";
+import { datesOf, movePlan, setDates, span } from "./dates.ts";
 import { datesLeft } from "../../shared/when.ts";
 import { type Account, accountOf, keep } from "./accounts.ts";
 import { choosingPlaces, inOrder, isIdea, isReady, isSkipped, partsFor, staysHere } from "../../shared/rules.ts";
@@ -170,7 +170,10 @@ export function changeTrip(db: DB, on: Me, b: Body): number | void {
     db.prepare("UPDATE trips SET title = ?, scene = ?, time_zone = ?, time_changes = ? WHERE id = ?").run(title, scene, zone, changes, on.trip.id);
     if (b.photoAt !== undefined) moveTripPhoto(db, on.trip.id, b.photoAt);
     // The same dates again is only a new name, so people who are being asked still are.
-    return from !== on.trip.starts_on || to !== on.trip.ends_on ? setDates(db, on.trip.id, from, to) : 0;
+    if (from === on.trip.starts_on && to === on.trip.ends_on) return 0;
+    // A page from before this was asked doesn't say, and then the plan stays where it is.
+    if (b.movePlan === true) movePlan(db, on, from, b.timeChanges !== undefined);
+    return setDates(db, on.trip.id, from, to);
   });
 }
 

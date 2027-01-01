@@ -2,7 +2,11 @@ import { type DB, newId, tx } from "./db.ts";
 import { HttpError } from "./errors.ts";
 import { type Body, day, notPast, oneOf, text } from "./check.ts";
 import { addDays } from "../../shared/dates.ts";
-import type { Me } from "./trips.ts";
+import { movedTo } from "../../shared/moving.ts";
+import { itemsOf, type Me } from "./trips.ts";
+import { allJobs } from "./jobs.ts";
+import { dayNotesOf, stopsOf } from "./stops.ts";
+import { allTickets } from "./tickets.ts";
 import { answeringFor, theyAnswered } from "./answering.ts";
 import type { DateAnswer, TripView } from "../../shared/types.ts";
 import { MOST_CHOICES, tooLong } from "../../shared/when.ts";
@@ -17,6 +21,19 @@ export function span(b: Body): [string, string] {
   if (to < from) throw new HttpError(400, "The last day has to be after the first.");
   if (tooLong({ from, to })) throw new HttpError(400, "A trip can be up to 90 days.");
   return [from, to];
+}
+/** Moves what's on the plan to the same day of the trip, for when it starts on `from`. Before `setDates`, which takes care of what's past the last day. */
+export function movePlan(db: DB, on: Me, from: string, /** Somebody is setting when the clock changes at the same time, on the new days. */ zonesSaid = false) {
+  const id = on.trip.id;
+  const m = movedTo({ startsOn: on.trip.starts_on || null, endsOn: on.trip.ends_on || null, items: itemsOf(db, id), stops: stopsOf(db, id), dayNotes: dayNotesOf(db, id), jobs: allJobs(db, id), people: [...on.people, ...on.off], timeChanges: JSON.parse(on.trip.time_changes), tickets: allTickets(db, id) }, from);
+  if (!m) return;
+  for (const i of m.items) db.prepare("UPDATE items SET day = ?, last_day = ? WHERE id = ?").run(i.day, i.lastDay ?? null, i.id);
+  for (const s of m.stops) db.prepare("UPDATE stops SET first_day = ?, last_day = ? WHERE id = ?").run(s.firstDay, s.lastDay, s.id);
+  for (const j of m.jobs) db.prepare("UPDATE jobs SET day = ? WHERE id = ?").run(j.day, j.id);
+  for (const p of m.people) db.prepare("UPDATE people SET arrives = ?, leaves = ? WHERE id = ?").run(p.arrives, p.leaves, p.id);
+  db.prepare("DELETE FROM day_notes WHERE trip_id = ? AND day BETWEEN ? AND ?").run(id, on.trip.starts_on, on.trip.ends_on);
+  for (const [day, note] of Object.entries(m.notes)) db.prepare("INSERT INTO day_notes (trip_id, day, note) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET note = excluded.note").run(id, day, note);
+  if (!zonesSaid) db.prepare("UPDATE trips SET time_changes = ? WHERE id = ?").run(JSON.stringify(m.changes), id);
 }
 /** The trip is on these days now, and nobody is being asked anymore. */
 export function setDates(db: DB, tripId: string, from: string, to: string): number {
@@ -96,9 +113,9 @@ export function answerDates(db: DB, on: Me, b: Body, at: string) {
     if ("note" in b) db.prepare("UPDATE people SET dates_note = ? WHERE id = ?").run(text(b.note, "Your note", 300), on.me.id);
   });
 }
-export function pickDates(db: DB, on: Me, id: string): number {
+export function pickDates(db: DB, on: Me, id: string, /** Whether the plan moves with it. */ moves: boolean): number {
   const c = choiceIn(db, on, id);
-  return tx(db, () => setDates(db, on.trip.id, c.starts_on, c.ends_on));
+  return tx(db, () => { if (moves) movePlan(db, on, c.starts_on); return setDates(db, on.trip.id, c.starts_on, c.ends_on); });
 }
 /** Everyone's answers are kept, so only what changed has to be said again. */
 export const askAgain = (db: DB, on: Me) => void db.prepare("UPDATE trips SET asking = 1 WHERE id = ?").run(on.trip.id);

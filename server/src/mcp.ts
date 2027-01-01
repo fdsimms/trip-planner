@@ -660,8 +660,8 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     return done("Saved.");
   });
 
-  tool("pick_dates", "Pick the trip's dates", "Sets the trip to one of the choices and stops asking. Anything planned on a day outside it goes back to the ideas. Only planners can, and only when they've said which.", destructive, { trip_id: TRIP, choice_id: z.string().describe("From get_trip's datesPeopleAreChoosingFrom") }, ({ trip_id, choice_id }) => {
-    const moved = pickDates(db, T.planning(on(trip_id)), choice_id);
+  tool("pick_dates", "Pick the trip's dates", "Sets the trip to one of the choices and stops asking. Anything planned on a day outside it goes back to the ideas. Only planners can, and only when they've said which.", destructive, { trip_id: TRIP, choice_id: z.string().describe("From get_trip's datesPeopleAreChoosingFrom"), move_plan: z.boolean().optional().describe("When the first day changes: true moves the plan, stops, day notes, jobs and people's own days by the same number of days, and false leaves them on their dates. What's booked never moves. Ask which they want. Without it nothing moves") }, ({ trip_id, choice_id, move_plan }) => {
+    const moved = pickDates(db, T.planning(on(trip_id)), choice_id, !!move_plan);
     return done(`Picked.${backToIdeas(moved)}`);
   });
 
@@ -724,7 +724,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     return done(a.others?.length ? `Started. ${NOT_SEEN}` : "Started.", { trip_id: id });
   });
 
-  tool("change_trip", "Rename the trip, set its dates, time zone, drawing, currencies or draft days", "Only planners can. Anything planned on a day outside new dates goes back to the ideas, and new dates stop anyone being asked about them.", destructive, { trip_id: TRIP, title: z.string().optional(), starts_on: DAY.optional(), ends_on: DAY.optional(), scene: SCENE, time_zone: z.string().optional().describe('The time zone where the trip is, like America/Halifax. It sets which day and time the app takes it to be. "" uses each phone\'s own'), currencies: z.array(z.enum(CURRENCIES)).min(1).optional().describe("Which currencies the app's money forms offer. It replaces the list. One already in use stays offered. Send it by itself"), time_changes: z.array(z.object({ from: DAY.describe("The first day on the new time: the day they land or cross over"), time_zone: z.string() }).strict()).max(10).optional().describe("Where the clock changes partway through the trip, all of them: it replaces what's there, and [] takes them off. time_zone is the one the trip starts in"), draft_days: z.number().int().min(0).max(90).optional().describe("How many days the draft has, while there are no dates. Putting something on a draft_day adds it, so this is for empty days. Send it by itself") }, (a) => {
+  tool("change_trip", "Rename the trip, set its dates, time zone, drawing, currencies or draft days", "Only planners can. Anything planned on a day outside new dates goes back to the ideas, and new dates stop anyone being asked about them.", destructive, { trip_id: TRIP, title: z.string().optional(), starts_on: DAY.optional(), ends_on: DAY.optional(), move_plan: z.boolean().optional().describe("When the first day changes: true moves the plan, stops, day notes, jobs and people's own days by the same number of days, and false leaves them on their dates. What's booked never moves. Ask which they want. Without it nothing moves"), scene: SCENE, time_zone: z.string().optional().describe('The time zone where the trip is, like America/Halifax. It sets which day and time the app takes it to be. "" uses each phone\'s own'), currencies: z.array(z.enum(CURRENCIES)).min(1).optional().describe("Which currencies the app's money forms offer. It replaces the list. One already in use stays offered. Send it by itself"), time_changes: z.array(z.object({ from: DAY.describe("The first day on the new time: the day they land or cross over"), time_zone: z.string() }).strict()).max(10).optional().describe("Where the clock changes partway through the trip, all of them: it replaces what's there, and [] takes them off. time_zone is the one the trip starts in"), draft_days: z.number().int().min(0).max(90).optional().describe("How many days the draft has, while there are no dates. Putting something on a draft_day adds it, so this is for empty days. Send it by itself") }, (a) => {
     const o = T.planning(on(a.trip_id));
     if (a.currencies !== undefined) {
       if (a.title ?? a.starts_on ?? a.ends_on ?? a.scene ?? a.time_zone ?? a.time_changes ?? a.draft_days) throw new HttpError(400, "Send currencies by itself.");
@@ -736,7 +736,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
       T.changeTrip(db, o, { draftDays: a.draft_days });
       return done("Saved.");
     }
-    const moved = T.changeTrip(db, o, { title: a.title ?? o.trip.title, startsOn: a.starts_on ?? o.trip.starts_on, endsOn: a.ends_on ?? o.trip.ends_on, scene: a.scene, timeZone: a.time_zone, timeChanges: a.time_changes?.map((c) => ({ from: c.from, zone: c.time_zone })) });
+    const moved = T.changeTrip(db, o, { title: a.title ?? o.trip.title, startsOn: a.starts_on ?? o.trip.starts_on, endsOn: a.ends_on ?? o.trip.ends_on, movePlan: a.move_plan, scene: a.scene, timeZone: a.time_zone, timeChanges: a.time_changes?.map((c) => ({ from: c.from, zone: c.time_zone })) });
     return done(`Saved.${backToIdeas(moved)}`);
   });
 
