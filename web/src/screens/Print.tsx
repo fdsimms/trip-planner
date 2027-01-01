@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import type { Item, Job, PackItem, Person, Souvenir, Travel, TripView } from "../../../shared/types.ts";
 import { addDays, daysBetween, weekdayText, zoneCity } from "../../../shared/dates.ts";
 import { stillToBook } from "../../../shared/remind.ts";
-import { aboardDuring, nowhereToSleep, stayOn, thereOn, yourDay, landingsOn, continuingOn, spanText } from "../../../shared/rules.ts";
+import { aboardDuring, bedOn, nowhereToSleep, thereOn, yourDay, landingsOn, continuingOn, spanText } from "../../../shared/rules.ts";
 import { arrivesWord, duringText, endsAfter, isTravel } from "../../../shared/flights.ts";
 import { FlightLines } from "../Flight.tsx";
 import { datesText, driveText, names, nameOf, timeText, useTrip } from "../ctx.ts";
@@ -116,8 +116,8 @@ function Plan({ who, short, codes, numbers, call }: { who: Person; short: boolea
   // Dates when there are some, and otherwise the draft's days, which have nowhere to sleep yet.
   const days = first && last
     ? daysBetween(first, last).map((day) => {
-      const tonight = day < last ? stayOn(trip.stays, day, me) : undefined;
-      return { key: day, title: weekdayText(day), on: (i: Item) => i.day === day, tonight, arriving: !!tonight && (day === first || stayOn(trip.stays, addDays(day, -1), me) !== tonight),
+      const tonight = day < last ? bedOn(trip, me, day) : undefined;
+      return { key: day, title: weekdayText(day), on: (i: Item) => i.day === day, tonight, arriving: !!tonight && (day === first || bedOn(trip, me, addDays(day, -1)) !== tonight),
         // What the Days tab says to someone who isn't there the whole trip.
         away: thereOn(me, day) ? "" : me.arrives && day < me.arrives ? "You're not there yet" : "You've left",
         zone: trip.timeChanges?.find((c) => c.from === day)?.zone, moment: day === me.arrives ? "You arrive" : day === me.leaves ? "You leave" : "",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aboardDuring, doubleBooked, notPicked, planProblems, sameTime, yourDay } from "../../shared/rules.ts";
+import { aboardDuring, doubleBooked, landingsOn, notPicked, planProblems, sameTime, yourDay } from "../../shared/rules.ts";
 import { withHeld } from "../../shared/held.ts";
 import type { Away, Item } from "../../shared/types.ts";
 import { trip, guest } from "./helpers.ts";
@@ -41,6 +41,16 @@ describe("splitting up", () => {
     // Turning both down is an answer.
     expect(notPicked([item("Hockey", "19:00", ["robin"], ["lee"]), item("Dog", "19:00", ["pat"], ["lee"])], people)).toEqual([]);
   });
+  it("leaves a flight, a train, a bus or a boat to whoever is in for it, and where it lands", () => {
+    for (const kind of ["flight", "train", "bus", "boat"] as const) {
+      const home = { ...item("Home", "12:20", ["robin"], [], "16:50"), kind, daysLater: 1 }, { mine, others } = yourDay([home], people[1], people);
+      expect([titles(mine), titles(others)]).toEqual([[], ["Home"]]);
+      expect([people[0], people[1]].map((p) => landingsOn([home], p, { day: "2027-07-12" }).length)).toEqual([1, 0]);
+      // Nobody has said, so it's everyone's. Something that isn't travel stays everyone's whoever is in for it.
+      expect(titles(yourDay([{ ...home, in: [] }], people[1], people).mine)).toEqual(["Home"]);
+      expect(titles(yourDay([{ ...home, kind: "do", daysLater: 0 }], people[1], people).mine)).toEqual(["Home"]);
+    }
+  });
   describe("when a flight is late", () => {
     const all = ["robin", "pat", "lee"];
     const flight = (inFor: string[], kind: Item["kind"] = "flight") => ({ ...item("Fly", "12:20", inFor, [], "16:50"), kind });
@@ -56,7 +66,8 @@ describe("splitting up", () => {
     });
     it("leaves it to someone who's there and free", () => {
       const day = [flight(["robin", "pat"]), van()];
-      expect(mine(day)).toEqual([1, 1, 2]);
+      // The flight is only Robin's and Pat's, and the van is Lee's.
+      expect(mine(day)).toEqual([1, 1, 1]);
       expect(planProblems({ items: day, people })).toEqual([]);
       // Lee gets there the day after, so nobody is.
       const late = [people[0], people[1], { ...people[2], arrives: "2027-07-12" }];
@@ -65,7 +76,7 @@ describe("splitting up", () => {
     });
     it("says so about something they're in for, whoever else is free", () => {
       expect(planProblems({ items: [flight(["robin", "pat"]), van(["robin"])], people })).toHaveLength(1);
-      expect(mine([flight(["robin", "pat"]), van(["robin"])])).toEqual([2, 1, 2]);
+      expect(mine([flight(["robin", "pat"]), van(["robin"])])).toEqual([2, 1, 1]);
     });
     it("takes being in for both a train and lunch as lunch on the train", () => {
       const lunch = (inFor: string[] = []) => ({ ...item("Lunch", "13:00", inFor), kind: "eat" as const });

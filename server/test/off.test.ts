@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { settleUp, shares } from "../../shared/costs.ts";
-import { costsFor, noDriver, nobodyBrings, othersPay, ownLines, ownSums, whatElse, without } from "../../shared/off.ts";
+import { afterTheyGo, costsFor, noDriver, nobodyBrings, othersPay, ownLines, ownSums, whatElse, without } from "../../shared/off.ts";
 import type { Cost, TripView } from "../../shared/types.ts";
 import { type Browser, trip } from "./helpers.ts";
 
@@ -206,5 +206,30 @@ describe("saying it yourself", () => {
     await t.robin.ok("POST", `${t.T}/people/${t.ids.pat}/off`, {});
     await t.robin.ok("POST", `${t.T}/people/${t.ids.pat}/back`, {});
     expect((await t.view(t.robin)).people[1].leaving).toBeNull();
+  });
+});
+
+describe("what somebody has to do after they've gone home", () => {
+  const at = async () => {
+    const t = await trip();
+    await t.robin.ok("PATCH", `${t.T}/people/${t.ids.pat}`, { leaves: "2027-07-13" });
+    for (const [title, day] of [["Get ice", "2027-07-14"], ["Pack the car", "2027-07-13"], ["Send the pictures", "2027-07-25"]]) await t.robin.ok("POST", `${t.T}/jobs`, { title, day, who: t.ids.pat });
+    await t.robin.ok("POST", `${t.T}/cars`, { title: "The van", seats: 5, driver: t.ids.pat });
+    await t.lee.ok("PUT", `${t.T}/cars/${(await t.view(t.lee)).cars[0].id}/riding`, { riding: true });
+    return t;
+  };
+  it("is a job on a later day of the trip, and a car others are still in", async () => {
+    const t = await at(), v = await t.view(t.robin);
+    expect(afterTheyGo(v, "2027-07-01")).toMatchObject([
+      { title: "Pat has a job after they leave", facts: ["Get ice", "Wednesday, July 14"], text: "Pat has a job after they leave: Get ice, on Wednesday, July 14. They leave Tuesday, July 13." },
+      { title: "The van has no driver after July 13", facts: ["Pat is driving, and leaves that day", "Still riding in it:"], who: [t.ids.lee] },
+    ]);
+  });
+  it("is nothing once it's done, its day has passed, they stay, or everyone in the car has left too", async () => {
+    const t = await at(), v = await t.view(t.robin), job = v.jobs!.find((j) => j.title === "Get ice")!;
+    const jobs = (x: TripView, today = "2027-07-01") => afterTheyGo(x, today).filter((c) => c.href !== "travel");
+    expect([jobs({ ...v, jobs: [{ ...job, done: true }] }), jobs(v, "2027-07-15"), jobs({ ...v, people: v.people.map((p) => ({ ...p, leaves: null })) })]).toEqual([[], [], []]);
+    expect(afterTheyGo({ ...v, jobs: [], people: v.people.map((p) => ({ ...p, leaves: "2027-07-13" })) }, "2027-07-01")).toEqual([]);
+    expect(afterTheyGo({ ...v, jobs: [], cars: v.cars.map((c) => ({ ...c, riders: [] })) }, "2027-07-01")).toEqual([]);
   });
 });

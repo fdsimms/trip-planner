@@ -1,7 +1,7 @@
 import { changed } from "./edits.ts";
 import { addDays } from "./dates.ts";
 import { endsAfter } from "./flights.ts";
-import { hasLeft, sameTime, theirTravel } from "./rules.ts";
+import { hasLeft, inOrder, sameTime, theirTravel } from "./rules.ts";
 import type { Away, Car, How, Item, Travel, Way } from "./types.ts";
 
 export const HOW_NAMES: Record<How, string> = { fly: "Flying", drive: "Driving", ride: "Getting a ride", train: "By train", bus: "By bus", ferry: "By ferry", other: "Another way" };
@@ -59,8 +59,8 @@ export function going(trip: Trip, person: Away & { id: string }, way: Way): Goin
   const lands = (i: Item) => addDays(i.day!, endsAfter(i));
   // There, it's the day and time it arrives. Home, it's when it leaves. With a connection, it's the last one in and the first one out.
   const dayOf = (i: Item) => (there ? lands(i) : i.day!);
-  const order = (i: Item) => `${dayOf(i)} ${(there ? i.until : i.at) ?? ""}`;
-  const pick = (from: Item[]) => from.sort((a, b) => order(a).localeCompare(order(b))).at(there ? -1 : 0);
+  const order = (i: Item) => `${lands(i)} ${i.until ?? ""}`;
+  const pick = (from: Item[]) => (there ? [...from].sort((a, b) => order(a).localeCompare(order(b))).at(-1) : inOrder(from)[0]);
   let one = pick(taken.filter((i) => dayOf(i) === edge));
   if (!own) {
     // They haven't said which day, so it can be an overnight one that leaves on the trip's first day, or that lands on its last. After a flight in,

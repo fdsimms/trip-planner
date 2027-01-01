@@ -15,7 +15,7 @@ import { STATUSES, STATUS_NAMES, WAYS, type Item, type ItemKind, type Status, ty
 import { dayRoute, isMapLink, placeFrom, pointOf } from "../../../shared/maps.ts";
 import { MoveDay } from "../MoveDay.tsx";
 import { addDays, daysBetween, weekdayText, dayText, zoneCity } from "../../../shared/dates.ts";
-import { aboardDuring, awayFor, doubleBooked, isIdea, isSkipped, needsBooking, notPicked, stayOn, yourDay, sleepsOn, thereOn, sleepers, landingsOn, continuingOn, nowhereToSleep, spanText } from "../../../shared/rules.ts";
+import { aboardDuring, awayFor, doubleBooked, isIdea, isSkipped, needsBooking, nightAboard, notPicked, bedOn, wokeIn, yourDay, sleepsOn, thereOn, sleepers, landingsOn, continuingOn, nowhereToSleep, spanText } from "../../../shared/rules.ts";
 import { arrivesWord, duringText, endsAfter, isTaxi, isTravel } from "../../../shared/flights.ts";
 import { FlightLines } from "../Flight.tsx";
 import { directions, driveText, mapOf, names, nameOf, site, timeText, useTrip } from "../ctx.ts";
@@ -100,10 +100,10 @@ export function DayPlan({ day = "", draft, title, past, sleep, firm, moves, now,
   const top = useRef<HTMLElement>(null);
   useEffect(() => { if (here) top.current?.scrollIntoView(); }, []);
   const items = trip.items.filter((i) => (draft ? i.draftDay === draft : i.day === day));
-  const [from, to] = [stayOn(trip.stays, daysBetween(trip.startsOn ?? day, day).at(-2) ?? "", me), stayOn(trip.stays, day, me)];
+  const [from, to] = day ? [day === trip.startsOn ? undefined : wokeIn(trip, me, day), bedOn(trip, me, day)] : [];
   // The rest of the group's places that night, when it's split.
   const elsewhere = trip.stays.filter((s) => s.booked && s.checkIn && s.checkOut && s.checkIn <= day && day < s.checkOut && s !== to)
-    .map((s) => ({ stay: s, here: sleepers(s, trip.people).filter((p) => sleepsOn(p, day)) })).filter((e) => e.here.length);
+    .map((s) => ({ stay: s, here: sleepers(s, trip.people).filter((p) => sleepsOn(p, day) && !nightAboard(trip.items, p, day)) })).filter((e) => e.here.length);
   const shown = trip.items.find((i) => i.id === open);
   // Who's doing what is worked out from the whole day, and only then is anything left out.
   const split = yourDay(items, me, trip.people);

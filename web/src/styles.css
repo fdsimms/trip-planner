@@ -199,6 +199,8 @@ li.line > .grow:has(+ .round:last-child) { min-width: 0; }
 .per > .open { flex: 1 1 9.5rem; min-width: 0; display: flex; align-items: center; gap: var(--s3); color: inherit; text-align: left; } .per > .acts { gap: 6px; } .per > .acts > .icon { color: var(--soft); }
 /* A time goes under the words before it splits one of them. */
 .line:has(> time) { flex-wrap: wrap; } .line:has(> time) > .grow { min-width: min(6rem, 60%); } .line > time { margin-left: auto; }
+/* A sum goes under its words when there isn't room beside them. */
+.line:has(> .sum) { flex-wrap: wrap; } .line:has(> .sum) > .grow { min-width: min(8rem, 60%); } .line > .sum { margin-left: auto; }
 /* A long word still fits beside the back button on a small phone with large text. */
 .head > .grow { min-width: min(8rem, 100%); } .head h1 { font-size: min(var(--title), 9.4vw); }
 .line b { font-weight: 700; }

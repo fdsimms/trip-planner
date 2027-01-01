@@ -24,7 +24,7 @@ import { type Stop, type StopWants, type TimeChange, ACTIVITIES, ITEM_KINDS, SCE
 import { datesOf, setDates, span } from "./dates.ts";
 import { datesLeft } from "../../shared/when.ts";
 import { type Account, accountOf, keep } from "./accounts.ts";
-import { choosingPlaces, isIdea, isReady, isSkipped, partsFor, staysHere } from "../../shared/rules.ts";
+import { choosingPlaces, inOrder, isIdea, isReady, isSkipped, partsFor, staysHere } from "../../shared/rules.ts";
 import { isAsked } from "../../shared/asked.ts";
 import { answeringFor, theyAnswered } from "./answering.ts";
 import { plannedOf } from "./planned.ts";
@@ -384,7 +384,7 @@ export const costsOf = (db: DB, tripId: string): Cost[] =>
 export function itemsOf(db: DB, tripId: string): Omit<Item, "talk">[] {
   const who = db.prepare("SELECT ip.* FROM item_people ip JOIN items i ON i.id = ip.item_id WHERE i.trip_id = ? ORDER BY ip.rowid").all(tripId) as { item_id: string; person_id: string; coming: number }[];
   const rows = db.prepare("SELECT * FROM items WHERE trip_id = ? ORDER BY day IS NULL, day, draft_day, at IS NULL, at, rowid").all(tripId) as unknown as (Omit<Item, "talk" | "draftDay" | "driveMinutes" | "addedBy" | "in" | "out" | "book" | "bookBy" | "bookerSeen" | "cant" | "from" | "to" | "flightNumber" | "daysLater" | "lastDay" | "pets" | "drop"> & { pets: string; lat: number | null; lng: number | null; last_day: string | null; from_place: string; to_place: string; flight_number: string; days_later: number; draft_day: number | null; drive_minutes: number | null; added_by: string | null; book: number; book_by: string | null; booker_seen: number; cant: string | null })[];
-  return rows.map((r) => ({
+  return inOrder(rows.map((r) => ({
     id: r.id, kind: r.kind, activity: r.activity, title: r.title, day: r.day, draftDay: r.draft_day, at: r.at, until: r.until, place: r.place, note: r.note, url: r.url, confirmation: r.confirmation, phone: r.phone,
     lastDay: r.last_day, pets: JSON.parse(r.pets), from: r.from_place, to: r.to_place, airline: r.airline, flightNumber: r.flight_number, daysLater: r.days_later,
     // What was said about it on a day doesn't follow it back to the ideas.
@@ -392,7 +392,7 @@ export function itemsOf(db: DB, tripId: string): Omit<Item, "talk">[] {
     in: who.filter((w) => w.item_id === r.id && w.coming).map((w) => w.person_id),
     out: who.filter((w) => w.item_id === r.id && !w.coming).map((w) => w.person_id),
     ...(r.lat != null && r.lng != null ? { drop: { lat: r.lat, lng: r.lng, name: r.place || r.to_place } } : {}),
-  }));
+  })));
 }
 
 /** Who put somebody's number in for them, or null when it's their own. */

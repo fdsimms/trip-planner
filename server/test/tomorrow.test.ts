@@ -34,6 +34,13 @@ describe("which days have a day before", () => {
     const late = person("kit", "Kit", { arrives: "2027-06-12", leaves: "2027-06-13" });
     expect([why(late, "2027-06-10"), why(late, "2027-06-11", "09:00"), why(late, "2027-06-12", "18:00"), why(late, "2027-06-13", "18:00")]).toEqual([null, "start", "home", null]);
   });
+  it("starts with the overnight flight that gets somebody there late", () => {
+    const over = item({ id: "over", kind: "flight", title: "Overnight", day: "2027-06-12", at: "20:15", until: "09:30", daysLater: 1, from: "Oslo (OSL)", to: "Halifax (YHZ)", in: ["kit"] });
+    const late = person("kit", "Kit", { arrives: "2027-06-13" }), t = trip({ items: [over], people: [noor, late, lou] });
+    expect([why(late, "2027-06-10", "18:00", t), why(late, "2027-06-11", "09:00", t), why(late, "2027-06-12", "18:00", t), why(late, "2027-06-12", "20:30", t)]).toEqual([null, "start", null, "move"]);
+    expect(card(t, late, on("2027-06-11"))!.title).toBe("Be at the airport by 6:15 PM");
+    expect(card(t, late, on("2027-06-12", "20:30"))!.title).toBe("You land in Halifax at 9:30 AM");
+  });
   it("waits for what leaves tonight, and needs dates", () => {
     const night = item({ id: "night", kind: "flight", title: "Night flight", day: "2027-06-12", at: "22:00", until: "06:00" }), t = trip({ items: [night] });
     expect([why(kit, "2027-06-12", "18:00", t), why(kit, "2027-06-12", "22:30", t)]).toEqual([null, "move"]);
@@ -168,6 +175,21 @@ The rest is in the app.`);
   it("asks whoever hasn't said, and says who's at which place", () => {
     const t = trip({ items: [], travel: [drives], stays: [{ ...cottage, who: ["noor", "kit"] }, { ...cabin, checkIn: "2027-06-11", who: ["lou"], checkInFrom: "" }] });
     expect(says(t)).toContain("Kit and Lou: how are you getting there?\n\nNoor and Kit are staying at Harbor cottage, 12 Harbor Road, Gull Cove. Check in is from 4:00 PM.\nLou is staying at Dune cabin, 3 Dune Lane, Pine Point.");
+  });
+  it("has nothing for somebody who has gone home, unless they're in for it", () => {
+    const train = item({ id: "train", kind: "train", title: "Train on", day: "2027-06-13", at: "09:00", from: "Gull Cove Station" });
+    const t = trip({ items: [train], people: [noor, kit, person("lou", "Lou", { leaves: "2027-06-12" })] });
+    expect(says(t, on("2027-06-12"))).toContain("Everyone: be at Gull Cove Station by 8:40 AM. Your train leaves at 9:00 AM.");
+    expect(says(t, on("2027-06-12"))).not.toContain("Lou");
+    expect(says({ ...t, items: [{ ...train, in: ["lou"] }] }, on("2027-06-12"))).toContain("Lou: be at Gull Cove Station by 8:40 AM.");
+  });
+  it("leaves out when to check out for whoever has to leave before then, and says who lands", () => {
+    const train = item({ id: "train", kind: "train", title: "Train on", day: "2027-06-13", at: "09:00", from: "Gull Cove Station" });
+    const over = item({ id: "over", kind: "flight", title: "Overnight", day: "2027-06-12", at: "20:15", until: "09:30", daysLater: 1, to: "Halifax (YHZ)", in: ["lou"] });
+    const leaves = [{ itemId: "train", day: "2027-06-13", at: "08:10", to: "Gull Cove Station", from: "Harbor cottage", stayId: cottage.id, minutes: 30, point: "x", who: ["kit"], zone: "America/Halifax" }];
+    const text = says(trip({ items: [{ ...train, in: ["kit"] }, over], leaves, people: [noor, kit, person("lou", "Lou", { arrives: "2027-06-13" })] }), on("2027-06-12"));
+    expect(text).toContain("Kit: leave by 8:10 AM. Your train leaves at 9:00 AM.\nLou: landing in Halifax at 9:30 AM.");
+    expect(text).toContain("\nNoor: check out of Harbor cottage by 10:00 AM.");
   });
 });
 
