@@ -30,7 +30,7 @@ export { timeText } from "../../shared/dates.ts";
 export const driveText = (n: number) => (n < 60 ? `${n} min` : `${Math.floor(n / 60)} hr${n % 60 ? ` ${n % 60} min` : ""}`);
 export const centsText = (n: number | null) => (n == null ? "" : (n / 100).toFixed(n % 100 ? 2 : 0));
 export const directions = (place: string) => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(place)}`;
-export const mapOf = (place: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`;
+export { mapOf } from "../../shared/maps.ts";
 export const site = (url: string) => new URL(url).hostname.replace(/^www\./, "");
 /** Copies something short, such as an address, to paste in another app. */
 export async function copyText(text: string, say: Ctx["say"]) {

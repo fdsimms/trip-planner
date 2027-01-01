@@ -25,6 +25,7 @@ export function spotIn(text: string): { lat: number; lng: number } | null {
   const [lat, lng] = [Number(m[1]), Number(m[2])];
   return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
 }
+export const mapOf = (place: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`;
 export const streetViewLink = (lat: number, lng: number) => `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat},${lng}`;
 export const fromAboveLink = (lat: number, lng: number) => `https://www.google.com/maps/@?api=1&map_action=map&center=${lat},${lng}&zoom=18&basemap=satellite`;
 

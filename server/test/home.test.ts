@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { type Browser, trip } from "./helpers.ts";
 import type { Maps } from "../src/drives.ts";
 import { aheadCard, askHome, dayAhead, groupMessage } from "../../shared/tomorrow.ts";
+import { dayMessage, itemMessage } from "../../shared/sending.ts";
 import type { TripView } from "../../shared/types.ts";
 
 const HOME = "12 Maple Lane, Oakville";
@@ -42,6 +43,9 @@ describe("where somebody sets out from", () => {
     await t.say(t.robin, t.ids.robin, HOME);
     const v = await t.settled(t.robin), { card, ahead } = t.eve(v), said = groupMessage(v, ahead);
     expect([card, said.includes("Maple"), said.includes("7:45"), said.includes("be at the airport in Toronto by 8:40 AM")]).toEqual(["Leave by 7:45 AM", false, false, true]);
+    // Nor in what anybody sends about that day or that flight.
+    const day = dayMessage(v, ahead.day, ahead.day), one = itemMessage(v, v.items.find((i) => i.kind === "flight")!);
+    for (const text of [day, one]) expect([text.includes("Toronto (YYZ)"), /Maple|7:45/.test(text)]).toEqual([true, false]);
   });
   it("is only theirs to say, and goes when they're taken off the trip", async () => {
     const t = await flying();

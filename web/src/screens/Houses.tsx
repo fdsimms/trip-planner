@@ -16,6 +16,7 @@ import { petCell, type Cell } from "../../../shared/parts.ts";
 import { petDoubts, petGroups, petNames, petsWith } from "../../../shared/pets.ts";
 import { PetsHere } from "../PetRules.tsx";
 import { ANSWERS, everyoneHappy, nightNow, noBedFrom, ownStanding, partsFor, share, sleepers, standing, stayOn, staysHere, stillAsked, type Standing } from "../../../shared/rules.ts";
+import { SendAddress } from "../Sending.tsx";
 import { go, nameOf, names, send, site, useTrip } from "../ctx.ts";
 import { Btn, Head, Icon, Nothing, Sheet } from "../ui.tsx";
 import { plannedLines, type PlannedLine } from "../../../shared/costs.ts";
@@ -127,7 +128,7 @@ export function Tonight() {
       <a className="btn dark" href={`#/t/${trip.id}/${planner ? "edit/new" : "houses"}`}>{planner ? "Add a place to stay" : "See the places to stay"}</a>
     </section>;
   }
-  return <section className="call calm"><h2>Tonight: {s.title}</h2><Arriving stay={s} /></section>;
+  return <section className="call calm"><h2>Tonight: {s.title}</h2><Arriving stay={s}><SendAddress stay={s} night={night} /></Arriving></section>;
 }
 /** What counts of someone's answers. */
 const said = (s: Stay, p: Person) => s.answers.filter((a) => a.personId === p.id && !a.stale);

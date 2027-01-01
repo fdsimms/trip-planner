@@ -79,6 +79,9 @@ without asking the owner:
 - **The day before is `shared/tomorrow.ts`**, for Home, the text to everyone and Claude. It's at the top of Home only before a day somebody travels or changes places: all day before the trip, and from 5 PM during it
   (`dayAhead`; the owner's choices, 31 December 2026, over a page of its own and over every evening). It has one yellow card, so what else is waiting goes under it as rows. What isn't known is on a list
   (`notKnown`), and the text (`groupMessage`) never has a door code, a confirmation number or what someone wants. `server/test/tomorrow.test.ts`.
+- **What somebody sends from their own phone is `shared/sending.ts`**: a day, tonight's address, who owes whom, or one thing on the plan, from a button on the thing itself (the owner's choice, 1 January 2027, over one page for
+  all of them). Anyone can send one, to anyone, so a confirmation number, a note (people put codes in them) and where a ride picks somebody up are never in it, and how to get in only once they tap Yes (the owner's choice,
+  the same day, over having it in from the start). `groupMessage` says the plan with the same pieces. One thing's calendar file (`oneEvent`, `server/src/calendar.ts`) leaves out the same. `server/test/sending.test.ts`.
 - **A ride is an item of kind `taxi`** (`shared/taxis.ts`), and always somebody's: anyone can add one, whoever is in it can change it, and one with nobody in it isn't everyone's the way a flight is.
   Which apps are used where is `shared/rideApps.ts`, from each app's own site, with what the group adds beside it (the owner's choice, 31 December 2026, over only what the group adds). A country that isn't
   there is said to be unknown. Change `CHECKED` only after checking every line. An app is given only where a ride is going (`openLink`), only once somebody opens it and only until it's booked.

@@ -12,6 +12,12 @@ export const EARLY: Partial<Record<ItemKind, number>> = { flight: 120, boat: 45,
 /** What arriving is called: a flight lands, and the rest arrive. */
 export const arrivesWord = (kind: ItemKind) => (kind === "flight" ? "Land" : "Arrive");
 
+/** Where it goes and who runs it. */
+export const routeLines = (i: Pick<Item, "from" | "to" | "airline" | "flightNumber">): string[] => [
+  i.from && i.to ? `${i.from} to ${i.to}` : i.from ? `From ${i.from}` : i.to ? `To ${i.to}` : "",
+  [i.airline, i.flightNumber].filter(Boolean).join(" "),
+];
+
 /** Said of something else on the plan at the same time. */
 export const duringText = (kind: ItemKind) => `During your ${{ flight: "flight", train: "train ride", bus: "bus ride", boat: "boat ride" }[kind as string] ?? "trip"}`;
 

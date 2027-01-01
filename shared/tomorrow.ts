@@ -3,15 +3,15 @@
 // over every evening of the trip). What isn't known is said, and a planner can send the group tomorrow's plan as a message.
 import { addDays, timeText, weekdayText } from "./dates.ts";
 import { endsAfter, isTaxi, isTravel } from "./flights.ts";
-import { BEFORE_DAWN, cityOf, directionsText, EVENING, goneBefore, leavesOn, longText, withoutHome } from "./leaving.ts";
+import { BEFORE_DAWN, cityOf, directionsText, EVENING, leavesOn, longText, withoutHome } from "./leaving.ts";
 import { names } from "./names.ts";
 import { toBook } from "./remind.ts";
-import { jobsOn } from "./jobs.ts";
 import { takesPlace } from "./rideApps.ts";
-import { bedOn, isSkipped, landingsOn, leavesHome, needsBooking, nowhereToSleep, theirTravel, thereOn, wokeIn, yourDay } from "./rules.ts";
+import { isSkipped, landingsOn, leavesHome, needsBooking, nowhereToSleep, theirTravel, yourDay } from "./rules.ts";
+import { beds, checkOuts, jobLines, peopleOn, planLine } from "./sending.ts";
 import { beThereBy, nextTravel, rideCalled, rideTo, rideWith, stationOf, stationPlace, TAXI } from "./taxis.ts";
 import { going, ownWay } from "./travel.ts";
-import { type Item, type PackItem, type Person, type Stay, STATUS_NAMES, type TripView } from "./types.ts";
+import { type Item, type PackItem, type Person, type Stay, type TripView } from "./types.ts";
 
 type Now = { day: string; time: string };
 /** Why tomorrow matters: it's their first day, or they travel, change places or go home. */
@@ -21,8 +21,6 @@ export interface Ahead { day: string; why: "start" | "travel" | "move" | "home" 
 const firstDay = (trip: Pick<TripView, "startsOn" | "items">, p: Person) =>
   p.arrives ? theirTravel(trip.items, p).filter((i) => addDays(i.day!, endsAfter(i)) === p.arrives).reduce((first, i) => (i.day! < first ? i.day! : first), p.arrives) : trip.startsOn;
 const lastDay = (trip: Pick<TripView, "endsOn">, p: Person) => p.leaves ?? trip.endsOn;
-/** Where they wake up on a day, and where they go to bed. */
-const beds = (trip: Pick<TripView, "stays" | "items">, p: Person, day: string) => ({ from: wokeIn(trip, p, day), to: bedOn(trip, p, day) });
 
 /** Tomorrow, when somebody needs to get ready for it. Null on any other day. */
 export function dayAhead(trip: Pick<TripView, "startsOn" | "endsOn" | "stays" | "items">, p: Person, now: Now): Ahead | null {
@@ -179,22 +177,16 @@ function together(said: [Person, string][]): [Person[], string][] {
  */
 export function groupMessage(view: TripView, ahead: Ahead): string {
   const trip = withoutHome(view);
-  const { day } = ahead, people = trip.people.filter((p) => thereOn(p, day) || theirTravel(trip.items, p).some((i) => i.day === day));
+  const { day } = ahead, people = peopleOn(trip, day);
   const all = (some: Person[]) => some.length === people.length, who = (some: Person[]) => names(some.map((p) => p.name));
   const own = together(people.map((p) => [p, theirPart(trip, p, ahead)] as [Person, string]).filter(([, words]) => words)).map(([some, words]) => (all(some) && people.length > 1 ? `Everyone: ${words}` : `${who(some)}: ${words}`));
-    const stays = trip.stays.filter((s) => s.shown && s.booked), bed = new Map(people.map((p) => [p, beds(trip, p, day)]));
-  // Whoever has to leave before then isn't told the later time.
-  const goneBy = (p: Person, s: Stay) => leavesOn(trip.leaves, p.id, addDays(day, -1)).some((l) => l.stayId === s.id && l.day < day) || !!goneBefore(leavesOn(trip.leaves, p.id, day).filter((l) => l.stayId === s.id), s.checkOutBy);
-  const out = stays.flatMap((s) => { const some = people.filter((p) => { const { from, to } = bed.get(p)!; return from?.id === s.id && to !== s && !!from.checkOutBy && !goneBy(p, s); }); return some.length ? [`${all(some) ? "Check" : `${who(some)}: check`} out of ${s.title} by ${timeText(s.checkOutBy)}.`] : []; });
+  const stays = trip.stays.filter((s) => s.shown && s.booked), bed = new Map(people.map((p) => [p, beds(trip, p, day)]));
+  const out = checkOuts(trip, people, day).map(({ stay: x, some }) => `${all(some) ? "Check" : `${who(some)}: check`} out of ${x.title} by ${timeText(x.checkOutBy)}.`);
   const into = stays.flatMap((s) => {
     const some = people.filter((p) => bed.get(p)!.to === s);
     if (!some.some((p) => bed.get(p)!.from !== s)) return [];
     return [`${all(some) ? "We're" : `${who(some)} ${some.length === 1 ? "is" : "are"}`} staying at ${[s.title, s.address].filter(Boolean).join(", ")}.${s.checkInFrom ? ` Check in is from ${timeText(s.checkInFrom)}.` : ""}`];
   });
-  const plan = trip.items.filter((i) => i.day === day && !isSkipped(i) && !isTravel(i.kind) && !isTaxi(i.kind)).map((i) => {
-    const some = people.filter((p) => i.in.includes(p.id));
-    return `${i.at ? `${timeText(i.at)}: ` : ""}${i.title}${some.length && !all(some) ? `, for ${who(some)}` : ""}${i.status === "firm" ? "" : ` (${STATUS_NAMES[i.status].toLowerCase()})`}`;
-  });
-  const jobs = people.flatMap((p) => jobsOn(trip, p.id, day).filter((j) => !j.done).map((j) => `${p.name}: ${j.title}${j.at ? ` at ${timeText(j.at)}` : ""}.`));
-  return [[`Tomorrow is ${weekdayText(day)}.`], own, [...out, ...into], plan, jobs.length ? ["Who's doing what:", ...jobs] : [], ["The rest is in the app."]].filter((x) => x.length).map((x) => x.join("\n")).join("\n\n");
+  const plan = trip.items.filter((i) => i.day === day && !isSkipped(i) && !isTravel(i.kind) && !isTaxi(i.kind)).map((i) => planLine(i, people));
+  return [[`Tomorrow is ${weekdayText(day)}.`], own, [...out, ...into], plan, jobLines(trip, people, day), ["The rest is in the app."]].filter((x) => x.length).map((x) => x.join("\n")).join("\n\n");
 }

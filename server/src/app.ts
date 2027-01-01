@@ -24,7 +24,7 @@ import { APP_NAME } from "../../shared/app.ts";
 import { addDates, answerDates, askAgain, pickDates, removeDates } from "./dates.ts";
 import { mountConnect } from "./connect.ts";
 import { checkAuthorize, connectionsOf, denyRedirect, disconnect, issueCode, OAuthError } from "./oauth.ts";
-import { calendarFile } from "./calendar.ts";
+import { calendarFile, oneEvent } from "./calendar.ts";
 import { problemMails, sawNews } from "./news.ts";
 import { allChanges, toldGroup, tracked } from "./changes.ts";
 import { adding, addressOf, fileOf, type Inbox, receive, removeSent } from "./inbox.ts";
@@ -34,6 +34,7 @@ import { type FindNumber, type FindPlaces, numberFinder, placeFinder } from "./p
 import { type GetRates, ratesOn } from "./lookups.ts";
 import { checksNow, looker, type Maps } from "./drives.ts";
 import { MAX_TICKET } from "../../shared/tickets.ts";
+import { canSend } from "../../shared/sending.ts";
 import { addTodo, checkTodo, connectedTrip, forgetConnected, removeTodo, saveConnected } from "./todos.ts";
 import { putBack, sayLeaving, takeOff } from "./off.ts";
 import { deviceHere, isPushed, pushHere, type Sender, setKind, turnOff, turnOn } from "./push.ts";
@@ -178,6 +179,12 @@ export function createApp(db: DB, cfg: Config) {
     return c.body(calendarFile(trip, cfg.now(), "file"), 200, { "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": 'attachment; filename="trip.ics"' });
   });
 
+  // One thing on it, for somebody who may not be on the trip.
+  api.get("/trips/:trip/items/:id/calendar.ics", (c) => {
+    const trip = view(on(c)), item = trip.items.find((i) => i.id === id(c));
+    if (!item || !canSend(item)) throw new HttpError(404, "That isn't on the plan anymore.");
+    return c.body(oneEvent(trip, item, cfg.now()), 200, { "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": `attachment; filename="calendar.ics"; filename*=UTF-8''${encodeURIComponent(`${item.title}.ics`)}` });
+  });
   api.put("/trips/:trip/calendar", change((o, b) => T.setCalendar(db, o, b.on === true)));
   // The one link of somebody's own that's in an address, because that's all a calendar can read. It only shows their days, without what gets anyone in.
   api.get("/calendar/:file{[\\w-]+\\.ics}", (c) => c.body(calendarFile(view(T.onTripByCalendar(db, c.req.param("file").slice(0, -4))), cfg.now(), "link"), 200, { "Content-Type": "text/calendar; charset=utf-8" }));

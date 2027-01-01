@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { bothersOf, hotelAnswer, isHotel, noNeed, whyNow, worksForYou } from "../../shared/hotel.ts";
 import { arrivalRows, placeRows } from "../../shared/facts.ts";
 import { partTitle } from "../../shared/parts.ts";
@@ -22,7 +23,7 @@ export function AtTheTop({ stay: s, paid, unpaid }: { stay: Stay; paid: boolean;
 }
 
 /** Everything needed to get in the door. `times` is for its page, where when to be there and when to be out go with it. */
-export function Arriving({ stay: s, times = false }: { stay: Stay; times?: boolean }) {
+export function Arriving({ stay: s, times = false, children }: { stay: Stay; times?: boolean; /** More to do there, beside the directions. */ children?: ReactNode }) {
   const place = s.address || (s.lat != null ? `${s.lat},${s.lng}` : "");
   return (
     <div className="stack tight">
@@ -30,7 +31,7 @@ export function Arriving({ stay: s, times = false }: { stay: Stay; times?: boole
       <Notes notes={s.arriveNote ? [s.arriveNote] : []} />
       {times && s.leaveNote && <p className="pre"><b>Before you leave</b><br />{s.leaveNote}</p>}
       <TicketRows on={{ stayId: s.id }} />
-      {(place || s.phone) && <div className="row">{place && <a className="btn dark" href={directions(place)} target="_blank" rel="noreferrer">Directions</a>}{s.phone && <CallLink phone={s.phone} name={s.title} kind="lined" />}</div>}
+      {(place || s.phone) && <div className="row">{place && <a className="btn dark" href={directions(place)} target="_blank" rel="noreferrer">Directions</a>}{s.phone && <CallLink phone={s.phone} name={s.title} kind="lined" />}{children}</div>}
     </div>
   );
 }
