@@ -15,11 +15,14 @@ export interface Leg {
   day: string;
   first: string;
   last: string;
+  /** For going home from a trip that goes on after its last stop: from this day until it's due, something is a day out and not the way home. */
+  idle?: string;
   /** For getting to the first stop and going home, which can start or end anywhere else: the stops it isn't between. */
   stops?: string[];
 }
 
-export function stopLegs(stops: Stop[] | undefined): Leg[] {
+/** `endsOn` is the trip's last day, which can be after the last stop's. */
+export function stopLegs(stops: Stop[] | undefined, endsOn: string | null): Leg[] {
   const s = [...(stops ?? [])].sort((a, b) => a.firstDay.localeCompare(b.firstDay));
   if (!s.length) return [];
   const names = s.map((x) => x.name);
@@ -28,8 +31,8 @@ export function stopLegs(stops: Stop[] | undefined): Leg[] {
     // Getting to the first one can leave up to two days ahead.
     return { key: to.id, ...(from ? {} : { stops: names }), title: from ? `${from.name} to ${to.name}` : `Getting to ${to.name}`, from: from?.name ?? "", to: to.name, day: to.firstDay, first: from ? from.lastDay : addDays(to.firstDay, -2), last: to.firstDay };
   });
-  const end = s[s.length - 1]!;
-  return [...into, { key: "home", stops: names, title: `Going home from ${end.name}`, from: end.name, to: "", day: end.lastDay, first: end.lastDay, last: addDays(end.lastDay, 1) }];
+  const end = s[s.length - 1]!, after = addDays(end.lastDay, 1), day = endsOn && endsOn > end.lastDay ? endsOn : end.lastDay;
+  return [...into, { key: "home", stops: names, title: `Going home from ${end.name}`, from: end.name, to: "", day, first: end.lastDay, last: addDays(day, 1), ...(day > after ? { idle: addDays(after, 1) } : {}) }];
 }
 
 /** What can get someone from one stop to another. A rental car is picked up, so it isn't a leg of its own. */
@@ -43,7 +46,7 @@ export function isFor(leg: Leg, i: Moving) {
   // A taxi is for a leg only when it says it goes to that stop. Most only go to the airport.
   if (!(moves(i.kind) || (isTaxi(i.kind) && says(i.to, leg.to))) || !i.day) return false;
   const lands = isTravel(i.kind) ? addDays(i.day, endsAfter(i)) : i.day;
-  if (i.day > leg.last || lands < leg.first) return false;
+  if (i.day > leg.last || lands < leg.first || (leg.idle && i.day >= leg.idle && lands < leg.day)) return false;
   if (!i.from || !i.to || says(i.to, leg.to) || says(i.from, leg.from)) return true;
   // The flight home can leave from another city than the last stop, and the one there can land in another than the first.
   const outside = (text: string) => !!leg.stops && !leg.stops.some((name) => says(text, name));
