@@ -1,11 +1,13 @@
+import { same } from "./edits.ts";
 import { staysHere } from "./rules.ts";
+import { money } from "./parts.ts";
 import { stopOn } from "./stops.ts";
 import type { Person, StayFacts, Stop, StopWants, TripView, Wants } from "./types.ts";
 
 // What someone wants in a place to stay. They answer once for the whole trip, and can change it for one stop, since a city and a week by the sea
 // aren't the same (the owner's choice, 30 December 2026, over a switch and answering one stop at a time).
 
-export const WANT_KEYS = ["around", "neighbors", "stairs", "shower"] as const;
+export const WANT_KEYS = ["around", "neighbors", "stairs", "shower", "spend"] as const;
 
 type Where = Pick<StayFacts, "checkIn" | "town">;
 /** The stop a place is at: the one its first night is part of. A place with no days yet goes by its town's name. */
@@ -27,7 +29,7 @@ export function wantsAt(wants: Wants | null, stay: Where, stops: Stop[] | undefi
 
 /** Only what isn't the same as everywhere. */
 export const onlyDifferent = (everywhere: Partial<Wants>, there: StopWants | undefined): StopWants =>
-  Object.fromEntries(WANT_KEYS.filter((k) => there?.[k] && there[k] !== everywhere[k]).map((k) => [k, there![k]]));
+  Object.fromEntries(WANT_KEYS.filter((k) => there?.[k] && !same(there[k], everywhere[k])).map((k) => [k, there![k]]));
 
 /** The stops to ask about. One where they have a booked place is settled, and with one stop left there's nothing for it to be different from, unless they've already said. */
 export function stopsToAsk(trip: Pick<TripView, "stops" | "stays">, person: Person, wants: Partial<Wants> | null = person.wants): Stop[] {
@@ -40,7 +42,11 @@ const SAID = {
   neighbors: { far: "Not close to other houses", fine: "Neighbors are fine" },
   stairs: { few: "As few stairs as possible", fine: "Stairs are fine" },
   shower: { own: "My own shower", fine: "Sharing a shower is fine" },
+  spend: { any: "Any price is fine", private: "I'd rather not say what I can spend" },
 } as const;
 /** What's different at a stop, a line for each, said so that it makes sense with no question above it. `theirs` is for somebody else's. */
 export const differsText = (there: StopWants, theirs: boolean): string[] =>
-  WANT_KEYS.flatMap((k) => { const said = there[k] && (SAID[k] as Record<string, string>)[there[k]!]; return said ? [theirs ? said.replace("My own", "Their own") : said] : []; });
+  WANT_KEYS.flatMap((k) => {
+    const v = there[k], said = v && (typeof v === "object" ? `Up to ${money(v.max, v.currency)} a night` : (SAID[k] as Record<string, string>)[v]);
+    return said ? [theirs ? said.replace("My own", "Their own").replace(/^I'd rather not say what I /, "Would rather not say what they ") : said] : [];
+  });

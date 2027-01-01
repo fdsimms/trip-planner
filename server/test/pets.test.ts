@@ -16,7 +16,7 @@ const [kit, lou, noor] = ["Kit", "Lou", "Noor"].map((name) => ({ ...guest(name.t
 const place = (facts: Partial<StayFacts> = {}): StayFacts => ({ ...BLANK, title: "Harbor cottage", currency: "USD", ...facts });
 const people = [noor, kit, lou];
 const says = (facts: Partial<StayFacts>, pets = [biscuit], who = "kit", name?: string) => {
-  const theirs = theirPets(pets, people, who, name), about: Looker = { room: null, wants: null, mine: null, pets: theirs, today: "2027-03-01", name }, { rows, notes } = partFacts("pets", place(facts), about);
+  const theirs = theirPets(pets, people, who, name), about: Looker = { room: null, wants: null, mine: null, pets: theirs, today: "2027-03-01", rates: null, name }, { rows, notes } = partFacts("pets", place(facts), about);
   return { title: petTitle(theirs), rows: rows.map((r) => [r.label, r.value]), notes, off: rows.filter((r) => r.is === "off").map((r) => r.label), unknown: rows.filter((r) => r.is === "unknown").map((r) => r.label) };
 };
 
@@ -47,7 +47,7 @@ describe("whether a pet can stay", () => {
     expect(cell({ pets: { dog: "yes" } }).flag).toBe("unknown");
     expect(cell({ pets: { dog: "no" } })).toEqual({ text: "Not allowed", flag: "off" });
     expect(cell({})).toEqual({ text: "Don't know yet", flag: "unknown" });
-    expect(Object.keys(compareCells(place(), null, null, null))).not.toContain("pets");
+    expect(Object.keys(compareCells(place(), null, null, null, null))).not.toContain("pets");
   });
   it("gives everyone who's reading the place's page the same facts", () => {
     expect(petRows(place({ pets: { dog: "yes" }, petFeeCents: 7500 }), petsThere([biscuit], people, "noor"), 2500).map((r) => r.value)).toEqual(["Yes", "$75 USD", "Kit and Lou", "$25 USD"]);

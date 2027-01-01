@@ -3,6 +3,7 @@ import { toCents } from "../../../shared/costs.ts";
 import { priceStarts } from "../../../shared/countries.ts";
 import { AROUND, AskHost, KindOfPlace } from "../PlaceQuestions.tsx";
 import { PriceFields } from "../PriceFields.tsx";
+import { TooMuch } from "../Spending.tsx";
 import { NewPlace } from "./NewPlace.tsx";
 import { changed } from "../../../shared/edits.ts";
 import { useRef, useState, type ReactNode } from "react";
@@ -143,6 +144,7 @@ function Edit({ stay, added }: { stay: Stay; added: boolean }) {
         <Part title="Dates and cost">
           <div className="two"><Field label="First night" optional type="date" value={f.checkIn ?? ""} onChange={set("checkIn")} /><Field label="Day you leave" optional type="date" min={f.checkIn ?? undefined} value={f.checkOut ?? ""} onChange={set("checkOut")} /></div>
           <PriceFields hotel={hotel} price={f.price} onPrice={(price) => setF({ ...f, price })} currency={f.currency} starts={stay.totalCents == null ? starts : { currency: stay.currency, why: "" }} onCurrency={(currency) => setF({ ...f, currency })} />
+          <TooMuch stay={{ who: f.who, checkIn: f.checkIn || null, checkOut: f.checkOut || null, town: f.town, totalCents: toCents(f.price), currency: f.currency }} can="save" />
           <RefundPicker hotel={hotel} value={f} via={f.via} url={f.url} checkIn={f.checkIn} onChange={(v) => setF({ ...f, ...v })} />
           <Field label="When should people answer by?" optional type="date" value={f.answerBy ?? ""} onChange={set("answerBy")} hint="Leave a few days before you'd have to cancel." />
           {text("costNote", "Note", "e.g. Half is due in May", true)}

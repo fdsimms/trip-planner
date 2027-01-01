@@ -20,7 +20,7 @@ import { airportIn } from "./airports.ts";
 import { addDays, dayKey, daysBetween } from "../../shared/dates.ts";
 import { dayNotesOf, stopsOf } from "./stops.ts";
 import { souvenirsOf } from "./souvenirs.ts";
-import { type Stop, type StopWants, type TimeChange, ACTIVITIES, ITEM_KINDS, SCENES, STATUSES, USES_APP, type Answer, type Cost, type Item, type Part, type Person, type PhoneBy, type Scene, type TripCard, type TripView, type UsesApp, type Wants } from "../../shared/types.ts";
+import { type TimeChange, ACTIVITIES, ITEM_KINDS, SCENES, STATUSES, USES_APP, type Answer, type Cost, type Item, type Part, type Person, type PhoneBy, type Scene, type TripCard, type TripView, type UsesApp } from "../../shared/types.ts";
 import { datesOf, movePlan, setDates, span } from "./dates.ts";
 import { datesLeft } from "../../shared/when.ts";
 import { type Account, accountOf, keep } from "./accounts.ts";
@@ -30,7 +30,7 @@ import { answeringFor, theyAnswered } from "./answering.ts";
 import { plannedOf } from "./planned.ts";
 import { isPartOfIt, offView } from "./off.ts";
 import { ticketsOf } from "./tickets.ts";
-import { onlyDifferent } from "../../shared/wants.ts";
+import { setSpend, setWants, wantsOf } from "./wants.ts";
 import { whoIsIn } from "../../shared/off.ts";
 import { carsOf, travelOf } from "./travel.ts";
 import { newsFor } from "./news.ts";
@@ -271,28 +271,6 @@ export const personIn = (on: Me, id: string) => {
   if (!p) throw new HttpError(404, "They aren't on this trip anymore.");
   return p;
 };
-const WANTED = {
-  around: (v: unknown) => oneOf(v, ["nature", "town", "either"], "What's around it"),
-  neighbors: (v: unknown) => oneOf(v, ["far", "fine"], "The neighbors"),
-  stairs: (v: unknown) => oneOf(v, ["few", "fine"], "The stairs"),
-  shower: (v: unknown) => oneOf(v, ["own", "fine"], "The shower"),
-};
-/** What's different at each stop there is, and only what's different. */
-function wantsAtStops(sent: unknown, everywhere: Wants, stops: Stop[]): NonNullable<Wants["at"]> {
-  const all = (sent && typeof sent === "object" ? sent : {}) as Record<string, Body | undefined>;
-  return Object.fromEntries(stops.flatMap(({ id }) => {
-    const w = all[id];
-    if (!w || typeof w !== "object") return [];
-    const said: StopWants = {};
-    if (w.around != null) said.around = WANTED.around(w.around);
-    if (w.neighbors != null) said.neighbors = WANTED.neighbors(w.neighbors);
-    if (w.stairs != null) said.stairs = WANTED.stairs(w.stairs);
-    if (w.shower != null) said.shower = WANTED.shower(w.shower);
-    const there = onlyDifferent(everywhere, said);
-    return Object.keys(there).length ? [[id, there]] : [];
-  }));
-}
-
 export function changePerson(db: DB, on: Me, id: string, b: Body, at: string) {
   const p = personIn(on, id);
   if (p.id !== on.me.id) planning(on);
@@ -319,19 +297,8 @@ export function changePerson(db: DB, on: Me, id: string, b: Body, at: string) {
     db.prepare("UPDATE people SET no_daily = ? WHERE id = ?").run(yes(b.daily) ? 0 : 1, id);
   }
   if ("arrives" in b || "leaves" in b) setDays(db, on, p, b);
-  if ("wants" in b) {
-    const w = (b.wants ?? {}) as Body;
-    const wants: Wants = {
-      around: WANTED.around(w.around), neighbors: WANTED.neighbors(w.neighbors), stairs: WANTED.stairs(w.stairs), shower: WANTED.shower(w.shower),
-      more: text(w.more, "What else you want", 400),
-    };
-    const whose = answeringFor(db, on, { person: id });
-    // A page from before there were these sends nothing about stops, so what was said about those stays, unless a planner said it and now they're saying it themselves.
-    const before = p.wants && (whose.by || !p.wants_by) ? (JSON.parse(p.wants) as Wants).at : undefined;
-    const at = wantsAtStops("at" in w ? w.at : before, wants, stopsOf(db, on.trip.id));
-    if (Object.keys(at).length) wants.at = at;
-    if (!db.prepare("UPDATE people SET wants = ?, wants_by = ? WHERE id = ? AND (? IS NULL OR wants IS NULL OR wants_by IS NOT NULL)").run(JSON.stringify(wants), whose.by, id, whose.by).changes) throw theyAnswered(whose);
-  }
+  if ("wants" in b) setWants(db, on, p, (b.wants ?? {}) as Body);
+  else if ("spend" in b) setSpend(db, on, p, b.spend);
   if ("shownIn" in b) {
     if (p.id !== on.me.id) throw new HttpError(403, "Everyone picks the currency they see the total in for themselves.");
     db.prepare("UPDATE people SET shown_in = ? WHERE id = ?").run(oneOf(b.shownIn, CURRENCIES, "The currency"), id);
@@ -461,7 +428,7 @@ export function tripView(db: DB, on: Me): TripView {
     id: p.id, title: p.title, mine: !!p.owner_id, buy: !!p.buy, broughtBy: p.brought_by, leftBy: p.left_by, packed: !!p.packed }));
   const view: TripView = {
     id: trip.id, title: trip.title, scene: trip.scene, photo: tripPhotoOf(db, trip.id), startsOn: trip.starts_on || null, endsOn: trip.ends_on || null, dates, timeZone: trip.time_zone, currencies: JSON.parse(trip.currencies), timeChanges: JSON.parse(trip.time_changes) as TimeChange[], notes: trip.notes, stops: stopsOf(db, trip.id), dayNotes: dayNotesOf(db, trip.id), me: me.id, signedIn: !!on.person.account_id && on.account?.id === on.person.account_id,
-    people: people.map((p): Person => ({ id: p.id, name: p.name, purse: p.purse, color: p.color, planner: !!p.planner, joined: !!p.joined_at, app: p.app, pay: p.pay ? JSON.parse(p.pay) : {}, phone: p.phone, ...(sees(p.id) ? { phoneBy: phoneBy(p) } : {}), arrives: p.arrives, leaves: p.leaves, email: sees(p.id) ? p.email : null, ready: isReady(p, all, unanswered(p.id), datesLeft({ dates, me: "" }, p).length, choosing, { startsOn: trip.starts_on || null, today: dayKey(new Date()) }), wants: sees(p.id) && p.wants ? JSON.parse(p.wants) : null, wantsBy: sees(p.id) ? p.wants_by : null, ...(sees(p.id) ? { leaving: p.leaving } : {}), ...(me.planner ? { unanswered: unanswered(p.id), token: p.token, linkSent: p.link_sent_at, kept: isPartOfIt(db, p.id) } : {}) })),
+    people: people.map((p): Person => ({ id: p.id, name: p.name, purse: p.purse, color: p.color, planner: !!p.planner, joined: !!p.joined_at, app: p.app, pay: p.pay ? JSON.parse(p.pay) : {}, phone: p.phone, ...(sees(p.id) ? { phoneBy: phoneBy(p) } : {}), arrives: p.arrives, leaves: p.leaves, email: sees(p.id) ? p.email : null, ready: isReady({ ...p, wants: wantsOf(p) }, all, unanswered(p.id), datesLeft({ dates, me: "" }, p).length, choosing, { startsOn: trip.starts_on || null, today: dayKey(new Date()) }), wants: sees(p.id) ? wantsOf(p) : null, wantsBy: sees(p.id) ? p.wants_by : null, ...(sees(p.id) ? { leaving: p.leaving } : {}), ...(me.planner ? { unanswered: unanswered(p.id), token: p.token, linkSent: p.link_sent_at, kept: isPartOfIt(db, p.id) } : {}) })),
     off: on.off.map((p) => ({ id: p.id, name: p.name, color: p.color, pay: p.pay ? JSON.parse(p.pay) : {} })), pets,
     stays: all.map((s) => ({ ...s, answers: s.answers.filter((a) => sees(a.personId)) })), items, questions, travel: travelOf(db, trip.id), cars: carsOf(db, trip.id), taxis: taxisOf(db, trip.id), packing, jobs: jobsFor(db, on), souvenirs: souvenirsOf(db, trip.id, me.id), costs: costsOf(db, trip.id), planned: plannedOf(db, on), sent: sentOf(db, on),
     draftDays: trip.starts_on ? 0 : Math.max(trip.draft_days, ...items.map((i) => i.draftDay ?? 0)),

@@ -1,4 +1,6 @@
 import { wantsAt } from "../../../shared/wants.ts";
+import { needsRate } from "../../../shared/spend.ts";
+import { useRates } from "../rates.ts";
 import { useRef, useState } from "react";
 import { lastRefundDay } from "../../../shared/refunds.ts";
 import type { Answer, Part, Person, PhotoKind, Room, Stay } from "../../../shared/types.ts";
@@ -41,6 +43,7 @@ function InParts({ id, person }: { id: string; person?: string }) {
   const { trip, me, planner, today, act } = useTrip();
   const s = trip.stays.find((x) => x.id === id);
   const who = person ? trip.people.find((p) => p.id === person) : me;
+  const { rates } = useRates(!!s && needsRate(wantsAt(who?.wants ?? null, s, trip.stops)?.spend, s.currency));
   const other = !!who && who.id !== me.id;
   const keys: Partial<Record<Part, string>> = (other ? s?.keysFor?.[who.id] : s?.keys) ?? {};
   // Someone else's own answers stay theirs, so only the parts they haven't answered are gone through.
@@ -77,7 +80,7 @@ function InParts({ id, person }: { id: string; person?: string }) {
   const label = (a: Answer) => (other && a === "works" ? "Works" : ANSWERS[a]);
   const room = s.rooms.find((r) => r.people.includes(who.id)) ?? null;
   const name = other ? who.name : undefined;
-  const looker: Looker = { room, wants: wantsAt(who.wants, s, trip.stops), mine: share(s, trip.people, who.id), pets: theirPets(trip.pets, sleepers(s, trip.people), who.id, name), today, name };
+  const looker: Looker = { room, wants: wantsAt(who.wants, s, trip.stops), mine: share(s, trip.people, who.id), pets: theirPets(trip.pets, sleepers(s, trip.people), who.id, name), today, rates, name };
   const t = partFacts(part, s, looker), pics = picturesOf(s, SHOWN[part], room?.id);
   // With no picture of what's nearby, it's drawn as bars, which say the same as the rows would.
   const bars = part === "nearby" && !pics.length && s.nearby.length > 0;

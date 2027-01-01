@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Person, Stop, StopWants, Wants } from "../../shared/types.ts";
 import { differsText, onlyDifferent, stopsToAsk, WANT_KEYS } from "../../shared/wants.ts";
 import { useTrip } from "./ctx.ts";
-import { WantsChoices } from "./screens/WantsPage.tsx";
+import { leftText, WANTS_LEFT, WantsChoices } from "./screens/WantsPage.tsx";
 import { Btn, Sheet } from "./ui.tsx";
 import { useOpened } from "./unsaved.ts";
 
@@ -31,12 +31,12 @@ export function StopRows({ person, w, onChange }: { person: Person; w: Partial<W
 
 function AtStop({ stop, person, theirs, w, onSave, onClose }: { stop: Stop; person: Person; theirs: boolean; w: Partial<Wants>; onSave: (there: StopWants) => void; onClose: () => void }) {
   const [there, setThere] = useState<Partial<Wants>>(() => ({ ...Object.fromEntries(WANT_KEYS.map((k) => [k, w[k]])), ...w.at?.[stop.id] }));
-  const [, edited] = useOpened(there);
+  const [, edited] = useOpened(there), left = WANTS_LEFT(there, true);
   return (
     <Sheet title={theirs ? `What does ${person.name} want in ${stop.name}?` : `What do you want in ${stop.name}?`} unsaved={edited} onClose={onClose}>
       <p>Change only what's different there.</p>
-      <WantsChoices w={there} theirs={theirs} onChange={setThere} />
-      <Btn kind="main" onClick={() => onSave(there)}>Save</Btn>
+      <WantsChoices w={there} person={person} stop={stop} onChange={setThere} />
+      <Btn kind="main" disabled={left > 0} onClick={() => onSave(there)}>{left ? leftText(there, left) : "Save"}</Btn>
       {Object.keys(onlyDifferent(w, w.at?.[stop.id])).length > 0 && <Btn kind="ghost" onClick={() => onSave({})}>Same as everywhere</Btn>}
     </Sheet>
   );

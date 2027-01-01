@@ -143,14 +143,14 @@ describe("what Claude sees", () => {
     const s = await trip();
     const id = await s.house();
     const hidden = await s.house({ title: "Secret cabin", shown: false });
-    await s.pat.ok("PATCH", `${s.T}/people/${s.ids.pat}`, { wants: { around: "nature", neighbors: "far", stairs: "few", shower: "own", more: "Somewhere wild" } });
+    await s.pat.ok("PATCH", `${s.T}/people/${s.ids.pat}`, { wants: { around: "nature", neighbors: "far", stairs: "few", shower: "own", more: "Somewhere wild", spend: { max: 4700, currency: "CAD" } } });
     await s.answer(s.pat, id, "around", "no", "Too close to the road");
     await s.pat.ok("POST", `${s.T}/packing`, { title: "Sleeping pills", mine: true });
     const [robin, lee, pat] = [await connect(s, s.robin), await connect(s, s.lee), await connect(s, s.pat)];
     const everything = async (c: typeof lee) => (await Promise.all([c.tool("get_trip", { trip_id: s.id }), c.tool("get_house", { trip_id: s.id, house_id: id }), c.tool("whats_left", { trip_id: s.id, today: "2027-03-01" }), c.tool("get_lists_and_costs", { trip_id: s.id })])).map((r) => r.text).join();
     const [leeSees, robinSees, patSees] = [await everything(lee), await everything(robin), await everything(pat)];
-    for (const x of ["Too close to the road", "Somewhere wild", "Secret cabin", "Sleeping pills", "waitingForOthers"]) expect(leeSees).not.toContain(x);
-    for (const x of ["Too close to the road", "Somewhere wild", "Secret cabin", "waitingForOthers"]) expect(robinSees).toContain(x);
+    for (const x of ["Too close to the road", "Somewhere wild", "Secret cabin", "Sleeping pills", "waitingForOthers", "upToANight", "moreThanTheyCanSpend"]) expect(leeSees).not.toContain(x);
+    for (const x of ["Too close to the road", "Somewhere wild", "Secret cabin", "waitingForOthers", '"upToANight": 47'.replaceAll(" ", "")]) expect(robinSees.replaceAll(" ", "")).toContain(x.replaceAll(" ", ""));
     expect(robinSees).not.toContain("Sleeping pills");
     expect(patSees).toContain("Sleeping pills");
     expect((await lee.tool("get_house", { trip_id: s.id, house_id: hidden })).error).toBe(true);
@@ -479,7 +479,9 @@ describe("what Claude changes", () => {
     await ok("answer_dates", { person: "Lee", ...dates });
     await ok("vote", { person: "Lee", ...dinner });
     expect((await c.tool("set_wants", { trip_id: s.id, person: "Lee", around: "town" })).text).toContain("neighbors, stairs, shower");
-    await ok("set_wants", { person: "Lee", around: "town", neighbors: "fine", stairs: "few", shower: "own" });
+    expect((await ok("set_wants", { person: "Lee", around: "town", neighbors: "fine", stairs: "few", shower: "own" })).stillToAsk).toContain("What they can spend");
+    expect((await c.tool("set_wants", { trip_id: s.id, person: "Lee", most_a_night: 90 })).text).toContain("currency together");
+    await ok("set_wants", { person: "Lee", most_a_night: 90, currency: "CAD" });
     await ok("say_bringing", { person: "Lee", thing_id: thing, bringing: true });
     const t = await ok("get_trip", {});
     expect(t.people.slice(2)).toMatchObject([{ name: "Lee", usesTheApp: false, wantsSaidBy: "Robin" }, { name: "Bo", child: true }]);
@@ -842,6 +844,34 @@ describe("tickets, stops, a rough total and places from Claude", () => {
     expect((await me()).wantsDifferentAtAStop).toEqual([{ stop: "Gull Cove", stairs: "fine" }]);
     await set({ stop: "Gull Cove", stairs: "few" });
     expect((await me()).wantsDifferentAtAStop).toBeUndefined();
+  });
+
+  it("saves what somebody can spend, and tells only a planner who a place is too much for", async () => {
+    const s = await trip({ rates: async () => ({ day: "2027-02-28", per: { USD: 1, CAD: 1.25 } }) }), [c, pats] = [await connect(s, s.robin), await connect(s, s.pat)];
+    const set = (by: typeof c, args: object) => by.tool("set_wants", { trip_id: s.id, ...args }), pat = async (by = c) => (await by.tool("get_trip", { trip_id: s.id })).data.people[1];
+    await s.robin.ok("POST", `${s.T}/stops`, { name: "Gull Cove", firstDay: "2027-07-10", lastDay: "2027-07-12" });
+    await set(pats, { around: "nature", neighbors: "far", stairs: "few", shower: "own" });
+    expect((await pats.tool("whats_left", { trip_id: s.id, today: "2027-03-01" })).data.waitingForYou).toMatchObject({ sayWhatYouCanSpendOnAPlace: true });
+    // A planner can say this part for Pat, who said the rest, and the rest is still Pat's.
+    await set(c, { person: "Pat", most_a_night: 100, currency: "CAD" });
+    expect(await pat()).toMatchObject({ canSpendOnAPlace: { upToANight: 100, currency: "CAD" }, canSpendSaidBy: "Robin" });
+    expect((await pat()).wantsInAHouse).toEqual({ around: "nature", neighbors: "far", stairs: "few", shower: "own", more: "" });
+    // Changing the rest, or one stop, doesn't make it Pat's own.
+    await set(pats, { stairs: "fine" });
+    await set(pats, { stop: "Gull Cove", most_a_night: 150, currency: "CAD" });
+    expect(await pat(pats)).toMatchObject({ canSpendSaidBy: "Robin", wantsDifferentAtAStop: [{ stop: "Gull Cove", canSpendOnAPlace: { upToANight: 150 } }] });
+    await set(pats, { most_a_night: 120, currency: "CAD" });
+    expect((await pat()).canSpendSaidBy).toBeUndefined();
+    expect((await set(c, { person: "Pat", spend: "any" })).text).toContain("only Pat can change it");
+    expect((await set(pats, { spend: "any", most_a_night: 5, currency: "CAD" })).text).toContain("not both");
+    // In another currency it's about.
+    const made = (await c.tool("save_house", { trip_id: s.id, title: "Cliff house", total: 2100, currency: "USD", check_in: "2027-07-13", check_out: "2027-07-17", shown: true })).data;
+    expect(made.moreThanTheyCanSpend).toEqual([{ person: "Pat", theirPartANight: 175, currency: "USD", aboutInWhatTheySaidItIn: 219, theyCanSpend: { upToANight: 120, currency: "CAD", whatFor: "their own part" } }]);
+    const read = async (by: typeof c) => (await by.tool("get_house", { trip_id: s.id, house_id: made.id })).data;
+    expect((await read(c)).moreThanTheyCanSpend).toHaveLength(1);
+    expect([(await read(pats)).moreThanTheyCanSpend, (await read(await connect(s, s.lee))).moreThanTheyCanSpend]).toEqual([undefined, undefined]);
+    await set(pats, { spend: "private" });
+    expect([(await pat()).canSpendOnAPlace, (await read(c)).moreThanTheyCanSpend]).toEqual(["would rather not say", undefined]);
   });
 
   it("adds up what the trip comes to, and leaves what people owe as it was paid", async () => {

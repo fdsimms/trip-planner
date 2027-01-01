@@ -7,24 +7,25 @@ import { names } from "./names.ts";
 import type { Item, Job, Person, Stay, TripView } from "./types.ts";
 
 type Asking = Pick<TripView, "stays" | "items" | "startsOn" | "endsOn" | "dates" | "questions" | "people" | "me" | "jobs">;
-export interface Waiting { dates: number; wants: boolean; stays: Stay[]; questions: number }
+export interface Waiting { dates: number; wants: boolean; /** Only what they can spend, from somebody who has said the rest. */ spend: boolean; stays: Stay[]; questions: number }
 /**
  * What someone still has to do. A place nobody can turn down anymore isn't asked about (`stillAsked`). Whoever is looking is asked for whatever they haven't
  * answered themselves. About anyone else, it's what has no answer at all, so what a planner answered for them is dealt with.
  */
 export function waitingOn(trip: Asking, p: Person, today: string): Waiting {
-  if (isOver(trip, today) || !isAsked(p)) return { dates: 0, wants: false, stays: [], questions: 0 };
-  const own = p.id === trip.me;
-  return { dates: datesLeft(trip, p).length, wants: choosingPlaces(trip) && (!p.wants || (own && !!p.wantsBy)), stays: waitingFor(trip.stays, p, own, { startsOn: trip.startsOn, today }), questions: own ? myQuestions(trip).length : (p.unanswered ?? 0) };
+  if (isOver(trip, today) || !isAsked(p)) return { dates: 0, wants: false, spend: false, stays: [], questions: 0 };
+  const own = p.id === trip.me, choosing = choosingPlaces(trip), wants = choosing && (!p.wants || (own && !!p.wantsBy));
+  return { dates: datesLeft(trip, p).length, wants, spend: choosing && !wants && (!p.wants?.spend || (own && !!p.wants.spendBy)), stays: waitingFor(trip.stays, p, own, { startsOn: trip.startsOn, today }), questions: own ? myQuestions(trip).length : (p.unanswered ?? 0) };
 }
-export const isWaiting = (w: Waiting) => w.dates > 0 || w.wants || w.stays.length > 0 || w.questions > 0;
+export const isWaiting = (w: Waiting) => w.dates > 0 || w.wants || w.spend || w.stays.length > 0 || w.questions > 0;
 /** How many things that is, all the dates being one. */
-export const toAnswer = (w: Waiting): number => Number(w.dates > 0) + Number(w.wants) + w.stays.length + w.questions;
+export const toAnswer = (w: Waiting): number => Number(w.dates > 0) + Number(w.wants || w.spend) + w.stays.length + w.questions;
 export const waitingLines = (w: Waiting): string[] => [
   w.dates ? "Which dates work" : "",
   w.stays.length ? `${w.stays.length} ${w.stays.length === 1 ? "place" : "places"} to stay to look at` : "",
   w.questions ? `${w.questions} ${w.questions === 1 ? "question" : "questions"} to answer` : "",
   w.wants ? "What they want in a place to stay" : "",
+  w.spend ? "What they can spend on places to stay" : "",
 ].filter(Boolean);
 
 /** A text from the planner, to change or send as it is. */
@@ -33,6 +34,7 @@ export function reminder(trip: Asking, p: Person, today: string, link?: string):
   const what = [
     w.dates ? "say which dates work for you" : "",
     w.wants ? "say what you'd like in a place to stay" : "",
+    w.spend ? "say what you can spend on places to stay" : "",
     w.stays.length ? `look at ${w.stays.length === 1 ? w.stays[0].title : `${w.stays.length} places to stay`}` : "",
     w.questions ? `answer ${w.questions === 1 ? "a quick question" : `${w.questions} quick questions`}` : "",
   ].filter(Boolean);

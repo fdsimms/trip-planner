@@ -1,13 +1,13 @@
 import type { ReactNode } from "react";
 import type { Row } from "../../shared/facts.ts";
-import { Whos } from "./Who.tsx";
+import { Labeled, Whos } from "./Who.tsx";
 
 // Facts about a place are a label and a value to a line (shared/facts.ts). What isn't known has a line too, and yellow is what they didn't ask for or won't want.
 
 /** `byName` is for a page a planner shows somebody else, where "You" would be the wrong person. */
 export const Rows = ({ rows, byName }: { rows: Row[]; byName?: boolean }) => (rows.length ? (
   <dl className="facts">{rows.map((r) => (
-    <div key={r.label} className={[r.is === "unknown" && "unknown", r.big && "big"].filter(Boolean).join(" ") || undefined}><dt>{r.label}</dt>
+    <div key={r.label} className={[r.is === "unknown" && "unknown", r.big && "big"].filter(Boolean).join(" ") || undefined}><dt>{r.who ? <Labeled id={r.who}>{r.label}</Labeled> : r.label}</dt>
       <dd>{r.people ? <Whos ids={r.people} you={byName ? undefined : "You"} /> : r.is === "off" ? <mark>{r.value}</mark> : r.code ? <span className="code">{r.value}</span> : r.value}</dd></div>
   ))}</dl>
 ) : null);

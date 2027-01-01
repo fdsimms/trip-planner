@@ -64,13 +64,14 @@ export function needsOf(trip: TripView, me: Person, today: string, day: string):
   const out: Need[] = [];
   const need = (key: string, title: string, lines: string[], page: string, row: string, under: string, asked: string, when: string | null, more: Partial<Notice> = {}) =>
     out.push({ notice: { key, kind: "you", title, lines: lines.filter(Boolean), page, ...more }, row, under, asked, day: when });
+  // Only what they can spend, from somebody who has said the rest, is asked on Home and nowhere else: it's one question, and it was added after many had answered.
   const { dates, wants, stays, questions } = waitingOn(trip, me, today);
   if (dates) {
     const sets = dates === 1 ? "1 set of dates to answer." : `${dates} sets of dates. One tap each.`, until = by(trip.dates.answerBy, today);
     need("dates", "Which dates work for you?", [sets, until], "dates", "Say which dates work for you", until || sets, `dates ${datesLeft(trip, me).map((c) => c.id).join()}`, trip.dates.answerBy);
   }
   if (wants) {
-    const how = me.wantsBy ? `${name(me.wantsBy)} answered this for you. See if it's right.` : "Four quick choices.";
+    const how = me.wantsBy ? `${name(me.wantsBy)} answered this for you. See if it's right.` : "Five quick choices.";
     need("wants", "What do you want in a place to stay?", [how], "wants", "Say what you want in a place to stay", how, "wants", null);
   }
   for (const s of stays) {

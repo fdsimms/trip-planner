@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { trip } from "./helpers.ts";
 import { ratesFrom } from "../src/lookups.ts";
-import { eachIn, rateText, type Rates, shownIn, totalIn } from "../../shared/total.ts";
+import type { Rates } from "../../shared/rates.ts";
+import { eachIn, rateText, shownIn, totalIn } from "../../shared/total.ts";
 import type { Cost, TripView } from "../../shared/types.ts";
 
 const RATES: Rates = { day: "2027-05-12", per: { USD: 1, EUR: 0.9, CAD: 1.4, VND: 25_400, JPY: 150 } };

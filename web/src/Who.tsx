@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Face } from "./art.tsx";
 import { nameOf, personOf, useTrip } from "./ctx.ts";
 
@@ -9,6 +10,13 @@ export function Who({ id, you }: { id: string | null; you?: "You" | "Me" | "you"
   const { trip } = useTrip();
   const person = personOf(trip, id);
   return <span className="who1">{person && <Face person={person} size={22} />}<span>{you && id === trip.me ? you : nameOf(trip, id)}</span></span>;
+}
+
+/** Their circle before a label that isn't only their name, such as "Kit said". */
+export function Labeled({ id, children }: { id: string; children: ReactNode }) {
+  const { trip } = useTrip();
+  const person = personOf(trip, id);
+  return <span className="who1">{person && <Face person={person} size={22} />}<span>{children}</span></span>;
 }
 
 /** Several of them, each after their own circle (the owner's choice, the same day, over the circles overlapping and then the names). */

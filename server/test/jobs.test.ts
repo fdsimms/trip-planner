@@ -161,7 +161,7 @@ describe("being reminded of a job", () => {
   const link = "https://trips.example.com/#/p/x";
   it("is in the text with whatever else they still have to answer, and by itself", async () => {
     const t = await going(), text = async (today = "2027-03-01") => { const v = await t.view(t.robin); return reminder(v, v.people.find((p) => p.id === t.ids.pat)!, today, link); };
-    await t.pat.ok("PATCH", `${t.T}/people/${t.ids.pat}`, { wants: { around: "town", neighbors: "fine", stairs: "few", shower: "own", more: "" } });
+    await t.pat.ok("PATCH", `${t.T}/people/${t.ids.pat}`, { wants: { around: "town", neighbors: "fine", stairs: "few", shower: "own", more: "", spend: "any" } });
     await t.add(t.robin, { who: t.ids.pat, day: "2027-06-01" });
     expect(await text()).toBe(`Hi Pat! A quick reminder about our trip.\n\nYour job by Tuesday, June 1: Ask about parking.\n\nThis is your link: ${link}`);
     expect(await text("2027-06-05")).toContain("Your job: Ask about parking. It was due June 1.");

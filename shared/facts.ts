@@ -1,9 +1,11 @@
 import { dayText, nightsBetween, rangeText, timeText } from "./dates.ts";
-import { AROUND, bookedOn, CLOSE, KIND_TEXT, climbing, closeness, isPlaced, money, showering, steps, stepsToBed, surroundings, UNKNOWN, type Is } from "./parts.ts";
+import { AROUND, bookedOn, CLOSE, KIND_TEXT, climbing, closeness, costing, isPlaced, money, short, showering, steps, stepsToBed, surroundings, UNKNOWN, type Is } from "./parts.ts";
 import { allowedAt, notUnder, petGroups, petNames, weighs, weightText, type TheirPets } from "./pets.ts";
 import { names } from "./names.ts";
 import { refundRows, termsKnown } from "./refunds.ts";
+import type { Rates } from "./rates.ts";
 import type { Share } from "./rules.ts";
+import { beside, maxOf, needsRate, perNight } from "./spend.ts";
 import type { Part, Room, StayFacts, Wants } from "./types.ts";
 
 // What's known about a place, as labels and values (the owner's choice, 31 December 2026, over sentences). What nobody has added is a row too, that says so.
@@ -15,6 +17,8 @@ export interface Row {
   is?: Is;
   /** Who it names, by id, to show each with their initial. */
   people?: string[];
+  /** Whose line it is, by id, for their circle before the label. */
+  who?: string;
   big?: true;
   /** Something to copy or read out, such as a door code. */
   code?: true;
@@ -26,8 +30,8 @@ export interface Facts {
   notes: string[];
 }
 
-/** Who it's for, and what's worked out for them. `name` is for a planner who's going through it with somebody else. */
-export interface Looker { room: Room | null; wants: Wants | null; mine: Share | null; pets: TheirPets | null; today: string; name?: string }
+/** Who it's for, and what's worked out for them. `rates` is only for a place in another currency than what they can spend is in. `name` is for a planner who's going through it with somebody else. */
+export interface Looker { room: Room | null; wants: Wants | null; mine: Share | null; pets: TheirPets | null; today: string; rates: Rates | null; name?: string }
 
 export const row = (label: string, value: string | null | undefined, is: Is = null): Row => (value ? { label, value, ...(is ? { is } : {}) } : { label, value: UNKNOWN, is: "unknown" });
 const count = (n: number | null) => (n == null ? null : n ? String(n) : "None");
@@ -35,9 +39,17 @@ const kept = (all: (Row | false | null | "")[]): Row[] => all.filter((r): r is R
 /** "Your part", or "Kit's part". */
 export const whose = (name: string | undefined, what: string): string => `${name ? `${name}'s` : "Your"} ${what}`;
 
-const ASKED_IN: Partial<Record<Part, ("around" | "neighbors" | "stairs" | "shower")[]>> = { around: ["around", "neighbors"], stairs: ["stairs", "shower"] };
+const ASKED_IN: Partial<Record<Part, ("around" | "neighbors" | "stairs" | "shower" | "spend")[]>> = { around: ["around", "neighbors"], stairs: ["stairs", "shower"], cost: ["spend"] };
+/** "Up to $120 a night", and what it would be. In another currency it's rough, and while there are no rates it's only what the place says. */
+function spendRow(stay: StayFacts, { wants, mine, rates }: Looker): Row | null {
+  const max = maxOf(wants?.spend), b = beside(wants?.spend, mine, stay.currency, rates), write = needsRate(wants?.spend, stay.currency) ? money : short;
+  if (!max) return null;
+  const night = !b ? null : b.at == null ? money(b.night, stay.currency) : `${b.about ? "About " : ""}${write(b.at, max.currency)}`;
+  return { ...row(`Up to ${write(max.max, max.currency)} a night`, night), ...(night ? { is: costing(stay, wants, mine, rates) } : {}) };
+}
 /** What somebody asked for that one of these parts answers. What they said doesn't matter to them isn't there. */
-export function askedRows(parts: Part[], stay: StayFacts, { room, wants, name }: Looker): Row[] {
+export function askedRows(parts: Part[], stay: StayFacts, looker: Looker): Row[] {
+  const { room, wants, name } = looker;
   const n = stepsToBed(stay, room), on = parts.flatMap((p) => ASKED_IN[p] ?? []);
   const does = (label: string, is: Is, value: string) => row(label, is === "unknown" ? null : is ? value : "Yes", is);
   return kept([
@@ -46,6 +58,7 @@ export function askedRows(parts: Part[], stay: StayFacts, { room, wants, name }:
     on.includes("neighbors") && wants?.neighbors === "far" && does("Not close to other houses", closeness(stay, wants), CLOSE[stay.neighbors]),
     on.includes("stairs") && wants?.stairs === "few" && row("Few stairs", n == null ? null : n ? steps(n) : "No steps", climbing(stay, room, wants)),
     on.includes("shower") && wants?.shower === "own" && does(name ? "Their own shower" : "Your own shower", showering(room, wants), "Shared"),
+    on.includes("spend") && spendRow(stay, looker),
   ]);
 }
 
@@ -54,10 +67,10 @@ const showerText = (room: Room | null, name?: string) => (!room || room.shower =
 
 const wholeOf = (stay: StayFacts) => (stay.kind === "hotel" ? "All the rooms" : "The whole place");
 function costRows(stay: StayFacts, { mine, name, today }: Looker): Row[] {
-  const cents = (n: number) => money(n, stay.currency);
+  const cents = (n: number) => money(n, stay.currency), night = perNight(mine);
   return kept([
     ...(mine
-      ? [{ ...row(whose(name, "part"), cents(mine.cents)), big: true as const }, mine.of > 0 && (mine.uneven ? row(whose(name, "nights"), `${mine.nights} of ${mine.of}`) : row("Nights", String(mine.of))),
+      ? [{ ...row(whose(name, "part"), cents(mine.cents)), big: true as const }, night != null && mine.nights > 1 && row(`For ${name ?? "you"}, a night`, cents(night)), mine.of > 0 && (mine.uneven ? row(whose(name, "nights"), `${mine.nights} of ${mine.of}`) : row("Nights", String(mine.of))),
           mine.uneven && row("How it's split", "Night by night"), !!mine.children && row("Children", "Don't pay"), row(wholeOf(stay), cents(stay.totalCents!))]
       : [row("Price", stay.totalCents == null ? null : cents(stay.totalCents))]),
     ...refunds(stay, today),
@@ -104,7 +117,7 @@ export function hotelPage(stay: StayFacts, looker: Looker, me: string): { asked:
   const { room, pets, name } = looker, sharing = room?.people.filter((p) => p !== me) ?? [], notes = (...all: (string | undefined)[]) => all.filter((n): n is string => !!n?.trim());
   const dates = stay.checkIn && stay.checkOut ? [row("Dates", rangeText(stay.checkIn, stay.checkOut)), row("Nights", String(nightsBetween(stay.checkIn, stay.checkOut)))] : stay.checkIn ? [row("First night", dayText(stay.checkIn))] : [row("Dates", null)];
   return {
-    asked: askedRows(["around", "stairs"], stay, looker),
+    asked: askedRows(["around", "stairs", "cost"], stay, looker),
     sections: [
       { title: "", rows: dates, notes: [] },
       { title: "Where it is", part: "around", notes: notes(stay.aroundNote, stay.nearbyNote), rows: kept([

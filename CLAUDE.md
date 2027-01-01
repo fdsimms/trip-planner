@@ -56,7 +56,7 @@ without asking the owner:
 - **Days are "2027-07-10"** and go through `shared/dates.ts`. Never cut one out of `toISOString()` (UTC). Times on the plan have no zone: 9:00 is
   9:00 wherever they are. Only the calendar file turns one into a moment, where the trip's time zone is known (`zonesOf`, `server/src/calendar.ts`).
 - **Money is whole cents**, and different currencies are never added together, except in the one rough total at the top of Costs (`shared/total.ts`; the owner's choice, 30 December
-  2026, over a line under each sum), which says "About" and which day its rates are from. Nothing anybody owes ever goes through a rate. There are no coins smaller than a yen (`unitOf`, `shared/costs.ts`).
+  2026, over a line under each sum), which says "About" and which day its rates are from. Nothing anybody owes ever goes through a rate. Checking a place against what somebody can spend (below) is the only other use of one. There are no coins smaller than a yen (`unitOf`, `shared/costs.ts`).
   Money that came back is a cost below zero, typed amounts included, so shares and balances need nothing extra, but words do ("got back $50", never "paid −$50"). A cost with a `stayId` pays for
   that place, and what's left of its price is `leftToPay`. Whoever shares money (`Person.purse`) settles as one, so `settleUp` and `alreadyPaid` always take `pursesOf`, and a screen gets
   who owes whom from `settled` (`web/src/settled.ts`).
@@ -65,6 +65,10 @@ without asking the owner:
   (`web/src/carried.ts`), and only say one is saved once it is. A PDF is drawn by `web/src/pdf.ts`, which is loaded with `import()` and nowhere else, since it's bigger than the app.
 - **What someone wants in a place is asked through `wantsAt`** (`shared/wants.ts`), never `Person.wants` alone: it can be different at one stop (the owner's choice, 30 December 2026,
   over answering one stop at a time).
+- **What someone can spend on a place is part of what they want** (`Wants.spend`, `shared/spend.ts`): the most for their own part, a night, which they type (the owner's choice, 31 December 2026, over picking from a few amounts).
+  They and the planners see it, and planners see who said what, over only the amount that works for everyone (the owner's choice, the same day; `shared/spending.ts`). Nobody else is told that a place is more than somebody can
+  spend: not on its page, in a notification or in a text. Comparing it with a place in another currency goes through a rate, says "About", and is never guessed without one. Somebody who said the rest before this was part of it
+  is asked only this, on Home, and never in a notification or an email (the owner's choice, the same day, over leaving it until they change something), so `noticesFor` leaves it out. `server/test/spend.test.ts`.
 - **Places are looked for by the server** (`server/src/places.ts`), with Geoapify (the owner's choice, 30 December 2026: Google doesn't allow keeping names and addresses, and Apple doesn't
   allow keeping results or showing them without its map). Its credit and OpenStreetMap's stay under the suggestions. It isn't told who's asking, and without a key nothing is offered.
 - **When to leave and what looks like a mistake about getting around is `travelChecks`** (`shared/warnings.ts`), a pure rule over places and drives that `server/src/drives.ts` looks up and

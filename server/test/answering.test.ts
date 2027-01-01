@@ -9,7 +9,7 @@ import { withHeld } from "../../shared/held.ts";
 import { partFacts } from "../../shared/facts.ts";
 import { partTitle } from "../../shared/parts.ts";
 
-const WANTS = { around: "either", neighbors: "fine", stairs: "few", shower: "fine", more: "a quiet room" };
+const WANTS = { around: "either", neighbors: "fine", stairs: "few", shower: "fine", more: "a quiet room", spend: "any" };
 const person = (v: TripView, id: string) => v.people.find((p) => p.id === id)!;
 /** Robin plans the trip. Pat is the one who's asked. */
 async function asking() {
@@ -108,7 +108,7 @@ describe("a planner answering for someone", () => {
     const s = (await t.view(t.robin)).stays[0];
     expect(s.keysFor![t.ids.pat].room).not.toBe(s.keys.room);
     expect((await t.robin.call("PUT", `${t.T}/stays/${t.house}/answers`, { part: "room", answer: "works", key: s.keys.room, person: t.ids.pat })).status).toBe(409);
-    const about = { room: s.rooms[0], wants: { ...WANTS, shower: "own" } as never, mine: share(s, (await t.view(t.robin)).people, t.ids.pat), pets: null, today: "2027-03-01", name: "Pat" };
+    const about = { room: s.rooms[0], wants: { ...WANTS, shower: "own" } as never, mine: share(s, (await t.view(t.robin)).people, t.ids.pat), pets: null, today: "2027-03-01", rates: null, name: "Pat" };
     expect([partTitle("room", s.kind, "Pat"), partFacts("room", s, about).rows[0]]).toEqual(["Pat's bedroom", { label: "Room", value: "Attic" }]);
     expect(NO_PET.map((p) => JSON.stringify([partTitle(p, s.kind, "Pat"), partFacts(p, s, about), partFacts(p, s, { ...about, room: null })])).join()).not.toMatch(/\b[Yy]ou/);
   });

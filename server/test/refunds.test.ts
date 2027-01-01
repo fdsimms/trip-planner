@@ -21,7 +21,7 @@ describe("refund policies", () => {
   it("says nothing comes back, and marks it", () => {
     const stay = { ...BLANK, cancelPolicy: "none" as const };
     expect(refundRows(stay, "2027-03-01")).toEqual([{ label: "Refund", value: "None", is: "off" }]);
-    expect(compareCells(stay, null, null, null).cancel).toEqual({ text: "No refund", flag: "off" });
+    expect(compareCells(stay, null, null, null, null).cancel).toEqual({ text: "No refund", flag: "off" });
   });
   it("says how long before while there's no first night", () => {
     expect(refundRows({ ...BLANK, cancelPolicy: "vrbo-moderate" }, "2027-03-01")[0]).toEqual({ label: "Full refund until", value: "30 days before the first night" });
