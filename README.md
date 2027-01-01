@@ -178,6 +178,9 @@ PDF to. What arrives is read with Claude and waits for a planner to check it. Un
    ```
 
 What's forwarded goes to Resend and to Anthropic, and is billed by them. Each address has at most 30 emails a day read, and the whole app at most 50.
+
+**From another app on an iPhone** (`server/src/sharing.ts`): a picture, a PDF, a link or some words can be shared to a trip, and wait with the rest. It needs the same settings, doesn't go through Resend,
+and counts toward the same limits. The app needs a version that's in the share sheet. Until somebody has one, nothing on the site mentions it.
 The text and attachments are deleted from the app once they're added or removed.
 
 ## Finding places and driving times

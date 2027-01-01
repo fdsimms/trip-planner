@@ -93,6 +93,9 @@ without asking the owner:
   of its own that only they are asked about (`partsFor`), so never write how many parts there are, and the pet fee goes to them alone (`feePayers`; a cost for one has `petFee`). Pets have their own list
   under the people, and something on the plan can say if one can come, which is only a note and never a warning (the owner's choices, 31 December 2026, over a line in "What it costs", a
   line under whoever is bringing one, and leaving pets off the plan). A missing answer or weight is said, never guessed. `server/test/pets.test.ts`.
+- **What's shared from another app on an iPhone waits with what's emailed in** (`server/src/sharing.ts`, `shared/sharing.ts`): whoever shares it picks the trip and presses Send (the owner's choice, 1 January 2027, over
+  sending it to the next trip right away, where the wrong trip's planners could see it first). The card is a program of its own on the phone, and its key (`share_keys`) can only list their trips and send
+  something in. Never let it read more of a trip. What can't be kept is refused with the reason, never left out, and a link alone isn't read, because nothing opens links. `server/test/sharing.test.ts`.
 - **What can be changed with no signal is `canHold`** (`shared/held.ts`), and `withHeld` shows it until it's sent. Add only what can't be wrong by the
   time it arrives, never an answer about a house, and make sending it twice harmless. Getting into a car is held though the seat can go first: the refusal says so (the owner's choice, 29 December 2026). `server/test/held.test.ts` checks both against the server.
 - **A form sends only what was changed on it** (`useOpened`, `web/src/unsaved.ts`, and `changed`, `shared/edits.ts`), because somebody else may have changed the rest since

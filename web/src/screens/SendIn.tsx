@@ -4,7 +4,9 @@ import { APP_NAME } from "../../../shared/app.ts";
 import { dayText } from "../../../shared/dates.ts";
 import { money } from "../../../shared/parts.ts";
 import { draftLine, subjectLine, type SentIn, type StayDraft } from "../../../shared/sent.ts";
+import { linkAlone } from "../../../shared/sharing.ts";
 import { api } from "../api.ts";
+import { appShares } from "../phone.ts";
 import { toCents } from "../../../shared/costs.ts";
 import { centsText, go, nameOf, send, timeText, useTrip } from "../ctx.ts";
 import type { TripView } from "../../../shared/types.ts";
@@ -31,7 +33,13 @@ export function SendIn() {
     <>
       <Head title="Send things in" back={`#/t/${trip.id}/more`} />
       <div className="stack narrow">
+        {trip.sendsIn && appShares && <section className="stack tight">
+          <h2>From another app</h2>
+          <ol className="plain"><li>Open the email, picture or PDF.</li><li>Tap Share.</li><li>Pick {APP_NAME}.</li></ol>
+          <p className="soft">If you don't see {APP_NAME}, tap More at the end of the row of apps.</p>
+        </section>}
         {trip.sendsIn && <section className="stack tight">
+          {appShares && <h2>By email</h2>}
           <p>Forward a booking email, a screenshot or a PDF to your own address.{planner ? " It waits here until you add it." : " Someone planning the trip checks it and adds it."}</p>
           {address ? <>
             <p className="address">{address}</p>
@@ -51,18 +59,18 @@ export function SendIn() {
 /** One email, with each thing read from it. */
 function Sent({ sent, add, place }: { sent: SentIn; add: (from: FromEmail) => void; place: (d: StayDraft) => void }) {
   const { trip, me, planner, act } = useTrip();
-  const by = nameOf(trip, sent.personId);
+  const by = nameOf(trip, sent.personId), link = linkAlone(sent);
   const drop = (draft?: string) => act("DELETE", `/sent/${sent.id}${draft ? `?draft=${draft}` : ""}`, undefined, "Removed");
   // With one thing read from it, not adding that is removing the whole email, so there's one button for both.
   const only = planner && sent.drafts.length === 1;
   const remove = (label: string) => <Remove label={label} sure="Remove this and what was sent with it? It can't be brought back." onRemove={() => drop()} />;
   return (
     <li className="sent">
-      <div><b>{subjectLine(sent.subject)}</b><p className="soft">From <Who id={sent.personId} you="you" /></p></div>
+      <div><b>{subjectLine(sent.subject)}</b><p className="soft">{sent.shared ? "Shared by" : "From"} <Who id={sent.personId} you="you" /></p></div>
       {sent.reading && <p className="soft">Being read. Look again in a minute.</p>}
       {!sent.reading && !sent.drafts.length && <div className="stack tight">
-        <p>This couldn't be read.</p>
-        {planner && <Btn onClick={() => add({ id: sent.id, by, files: sent.files })}>Add it to the plan yourself</Btn>}
+        <p>{link ? "Only a link was sent." : "This couldn't be read."}</p>
+        {planner && <Btn onClick={() => add({ id: sent.id, by, files: sent.files, link })}>Add it to the plan yourself</Btn>}
       </div>}
       {sent.drafts.map((d) => <div key={d.id}>
         <div className="line">

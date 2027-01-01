@@ -1,6 +1,7 @@
 // Sending things in by email. Each person has an address of their own on each trip, so forwarding works from any account,
 // and so does a mail rule that forwards by itself, where the sender shows as the airline. What arrives waits for a planner:
 // nothing gets onto the trip unseen. Only that person and the planners see what they sent (server/test/inbox.test.ts).
+// What's shared from an iPhone (sharing.ts) is taken in here as well.
 // The owner's choice, 29 December 2026: a planner says yes before anything is added (over adding it straight away with an
 // undo), and everyone has a secret address of their own (over one shared address that knows people by their email).
 import { randomInt } from "node:crypto";
@@ -48,7 +49,7 @@ export interface Inbox {
   read?: (email: Email, about: About) => Promise<Read>;
 }
 
-const MAX_TEXT = 20_000, MAX_FILE = 4 * 1024 * 1024, MAX_FILES = 3;
+export const MAX_TEXT = 20_000, MAX_FILE = 4 * 1024 * 1024, MAX_FILES = 3;
 /** Each reading costs money, so past either of these in a day they arrive unread: one person's, and the whole app's. */
 export const READS_A_DAY = 30, ALL_READS_A_DAY = 50;
 /** After this long, something still unread isn't going to be. */
@@ -120,24 +121,27 @@ export async function receive(db: DB, inbox: Inbox, emailId: string, o: { url: s
   const email = await inbox.fetch(emailId);
   const locals = [...new Set(email.to.map((a) => a.toLowerCase().match(/([^\s<>"]+)@([^\s<>"]+)/)).filter((m) => m && m[2] === inbox.domain.toLowerCase()).map((m) => m![1]))];
   const found = locals.flatMap((local) => db.prepare("SELECT p.id, p.trip_id, p.name, a.email FROM people p LEFT JOIN accounts a ON a.id = p.account_id WHERE (p.inbox = ? OR p.inbox_was = ?) AND p.off_at IS NULL").all(local, local) as unknown as Who[]);
-  const jobs = found.map((who) => {
-    const since = new Date(o.now.getTime() - 86_400_000).toISOString();
-    const lately = db.prepare("SELECT COUNT(*) AS everyone, COALESCE(SUM(person_id = ?), 0) AS theirs FROM sent WHERE asked = 1 AND at > ?").get(who.id, since) as { everyone: number; theirs: number };
-    const mayRead = !!inbox.read && lately.theirs < READS_A_DAY && lately.everyone < ALL_READS_A_DAY;
-    const id = newId();
-    const files = email.files.filter((f) => FILE_TYPES.includes(f.type) && f.bytes.length <= MAX_FILE).slice(0, MAX_FILES);
-    const added = tx(db, () => {
-      const r = db.prepare("INSERT OR IGNORE INTO sent (id, trip_id, person_id, email_id, at, subject, body) VALUES (?, ?, ?, ?, ?, ?, ?)").run(id, who.trip_id, who.id, email.id, o.now.toISOString(), words(email.subject, 200), email.text.trim().slice(0, MAX_TEXT));
-      if (r.changes) for (const f of files) db.prepare("INSERT INTO sent_files (id, sent_id, name, type, bytes) VALUES (?, ?, ?, ?, ?)").run(newId(), id, words(f.name, 120) || "Attachment", f.type, f.bytes);
-      if (r.changes && mayRead) db.prepare("UPDATE sent SET asked = 1 WHERE id = ?").run(id);
-      return !!r.changes;
-    });
-    return added ? () => readOne(db, inbox, email, who, id, mayRead, o) : null;
-  });
-  return { reading: Promise.all(jobs.map((j) => j?.())).then(() => {}) };
+  return { reading: Promise.all(found.map((who) => takeIn(db, inbox, email, who, { ...o, read: true }))).then(() => {}) };
 }
 
-async function readOne(db: DB, inbox: Inbox, email: Email, who: Who, id: string, mayRead: boolean, o: { url: string; send: (mail: Mail) => Promise<unknown> }) {
+interface How { url: string; now: Date; /** Null when nobody has to be told that it arrived. */ send: ((mail: Mail) => Promise<unknown>) | null; /** Whether there's anything in it to read. */ read: boolean }
+/** Saves one thing for one person, right away, and then reads it. The same one again is ignored. */
+export function takeIn(db: DB, inbox: Inbox, email: Email, who: Who, o: How): Promise<void> {
+  const since = new Date(o.now.getTime() - 86_400_000).toISOString();
+  const lately = db.prepare("SELECT COUNT(*) AS everyone, COALESCE(SUM(person_id = ?), 0) AS theirs FROM sent WHERE asked = 1 AND at > ?").get(who.id, since) as { everyone: number; theirs: number };
+  const mayRead = o.read && !!inbox.read && lately.theirs < READS_A_DAY && lately.everyone < ALL_READS_A_DAY;
+  const id = newId();
+  const files = email.files.filter((f) => FILE_TYPES.includes(f.type) && f.bytes.length <= MAX_FILE).slice(0, MAX_FILES);
+  const added = tx(db, () => {
+    const r = db.prepare("INSERT OR IGNORE INTO sent (id, trip_id, person_id, email_id, at, subject, body) VALUES (?, ?, ?, ?, ?, ?, ?)").run(id, who.trip_id, who.id, email.id, o.now.toISOString(), words(email.subject, 200), email.text.trim().slice(0, MAX_TEXT));
+    if (r.changes) for (const f of files) db.prepare("INSERT INTO sent_files (id, sent_id, name, type, bytes) VALUES (?, ?, ?, ?, ?)").run(newId(), id, words(f.name, 120) || "Attachment", f.type, f.bytes);
+    if (r.changes && mayRead) db.prepare("UPDATE sent SET asked = 1 WHERE id = ?").run(id);
+    return !!r.changes;
+  });
+  return added ? readOne(db, inbox, email, who, id, mayRead, o) : Promise.resolve();
+}
+
+async function readOne(db: DB, inbox: Inbox, email: Email, who: Who, id: string, mayRead: boolean, o: How) {
   const trip = db.prepare("SELECT title, NULLIF(starts_on, '') AS startsOn, NULLIF(ends_on, '') AS endsOn FROM trips WHERE id = ?").get(who.trip_id) as { title: string; startsOn: string | null; endsOn: string | null };
   const people = db.prepare("SELECT id, name, planner FROM people WHERE trip_id = ? AND off_at IS NULL ORDER BY rowid").all(who.trip_id) as { id: string; name: string; planner: number }[];
   let drafts: Draft[] = [];
@@ -146,6 +150,7 @@ async function readOne(db: DB, inbox: Inbox, email: Email, who: Who, id: string,
     catch (e) { console.error(e); }
   }
   db.prepare("UPDATE sent SET drafts = ? WHERE id = ? AND done = 0").run(JSON.stringify(drafts), id);
+  if (!o.send) return;
   // To the address they added here. Without one, to whoever sent it, but never back to an airline or a no-reply.
   const to = who.email ?? (email.forwardedByRule ? null : replyTo(email.from));
   if (!to) return;
@@ -158,12 +163,12 @@ const replyTo = (from: string) => {
   return a && !/no-?reply|mailer-daemon|postmaster/.test(a) ? a : null;
 };
 
-interface Row { id: string; person_id: string; at: string; subject: string; body: string; drafts: string | null }
+interface Row { id: string; person_id: string; email_id: string; at: string; subject: string; body: string; drafts: string | null }
 /** What's waiting that this person may see: everyone's for a planner, their own otherwise. */
 export function sentOf(db: DB, on: Me, now = new Date()): SentIn[] {
-  const rows = db.prepare("SELECT id, person_id, at, subject, body, drafts FROM sent WHERE trip_id = ? AND done = 0 ORDER BY rowid DESC").all(on.trip.id) as unknown as Row[];
+  const rows = db.prepare("SELECT id, person_id, email_id, at, subject, body, drafts FROM sent WHERE trip_id = ? AND done = 0 ORDER BY rowid DESC").all(on.trip.id) as unknown as Row[];
   return rows.filter((r) => on.me.planner || r.person_id === on.me.id).map((r) => ({
-    id: r.id, personId: r.person_id, at: r.at, subject: r.subject, text: r.body,
+    id: r.id, personId: r.person_id, at: r.at, subject: r.subject, text: r.body, ...(r.email_id.startsWith("share:") && { shared: true }),
     files: db.prepare("SELECT id, name, type FROM sent_files WHERE sent_id = ? ORDER BY rowid").all(r.id) as SentIn["files"],
     drafts: r.drafts ? (JSON.parse(r.drafts) as Draft[]) : [],
     reading: !r.drafts && now.getTime() - Date.parse(r.at) < READING_MS,

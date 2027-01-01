@@ -1,4 +1,5 @@
 // The iPhone app (phone/) is this site with what a page can't do by itself in an app: links open in it, files open over it with a way back, and it prints.
+import { api } from "./api.ts";
 
 /** The iPhone app, when this is open in it. */
 const app = (window as { ReactNativeWebView?: { postMessage(text: string): void } }).ReactNativeWebView;
@@ -10,6 +11,18 @@ export const print = () => (app ? ask({ print: document.title }) : window.print(
 
 /** Whether this version of the app can have notifications. Ones from before can't. */
 export const appNotifies = inApp && !!(window as { wandermentNotifies?: boolean }).wandermentNotifies;
+/** Whether this version of the app is in the iPhone's share sheet. */
+export const appShares = inApp && !!(window as { wandermentShares?: boolean }).wandermentShares;
+let shares: string | null | undefined;
+/** Gives the share sheet's card what it sends things in with, or takes it away once nobody is on a trip here (server/src/sharing.ts). */
+async function letShare() {
+  if (!appShares) return;
+  try {
+    const { key } = await api<{ key: string | null }>("PUT", "/share-key");
+    if (key !== shares) ask({ share: key ?? "" });
+    shares = key;
+  } catch { /* Without a signal it keeps what it had. */ }
+}
 /** Where Apple takes this phone's notifications, or why there isn't one: they said no (`blocked`), they haven't been asked, or it didn't work. */
 export interface AppleSaid { token?: string; why?: "blocked" | "unasked" | "failed" }
 let answered: Promise<unknown> = Promise.resolve();
@@ -56,6 +69,7 @@ const LAST = "last-trip";
 /** The trip that's open, or null once it can't be opened anymore. The app starts on it, because iOS often closes an app that isn't being looked at. */
 export function lastTrip(id: string | null) {
   if (!app) return;
+  if (!id || !shares) void letShare();
   try { if (id) localStorage.setItem(LAST, id); else localStorage.removeItem(LAST); } catch { /* Then it starts on the list of trips. */ }
 }
 
@@ -70,6 +84,7 @@ export function startInApp() {
   // A link can come before anything here is drawn, and it's kept until something can go there.
   addEventListener("wanderment-open", (e) => { const to = String((e as CustomEvent).detail); if (goes) goes(to); else late = to; });
   ask({ up: true });
+  void letShare();
   document.addEventListener("click", (e) => {
     const link = (e.target as Element).closest?.<HTMLAnchorElement>('a[href^="/api/"]');
     if (!link) return;
