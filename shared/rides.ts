@@ -43,7 +43,7 @@ type Trip<P> = { startsOn: string | null; endsOn: string | null; draftDays?: num
 /** Everything on the Travel page, in the order it happens. `around` is what's neither getting there, between two stops, nor going home. */
 export function travelParts<P extends Someone>(trip: Trip<P>, me: string): { parts: TravelPart<P>[]; around: Ride<P>[] } {
   const { startsOn, endsOn, people } = trip;
-  const legs = stopLegs(trip.stops);
+  const legs = stopLegs(trip.stops, endsOn);
   const planned = trip.items.filter((i) => !isIdea(i) && !isSkipped(i) && (moves(i.kind) || i.kind === "car" || isTaxi(i.kind)));
   const lands = (i: Item) => (isTravel(i.kind) ? addDays(i.day!, endsAfter(i)) : i.day!);
   // Words to sort by. A connection over the date line leaves at an earlier time than the flight it comes after, and is still after it.

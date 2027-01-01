@@ -238,7 +238,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
       nightsWithNothingBooked: openNights(t),
       nowhereToSleepWhenOthersDo: withoutBed(t, ""),
       stops: t.stops?.length ? t.stops : undefined,
-      legs: t.stops?.length ? stopLegs(t.stops).map((l) => ({ leg: l.title, day: l.day, onThePlan: onLeg(l, t.items).map((i) => ({ id: i.id, title: i.title })) })) : undefined,
+      legs: t.stops?.length ? stopLegs(t.stops, t.endsOn).map((l) => ({ leg: l.title, day: l.day, onThePlan: onLeg(l, t.items).map((i) => ({ id: i.id, title: i.title })) })) : undefined,
       days: tripDays(t).map((day) => ({ day, note: t.dayNotes?.[day], plan: t.items.filter((i) => i.day === day).map((i) => planItem(t, i)) })),
       draft: t.draftDays ? Array.from({ length: t.draftDays }, (_, i) => ({ draftDay: i + 1, plan: t.items.filter((x) => x.draftDay === i + 1).map((x) => planItem(t, x)) })) : undefined,
       ideas: t.items.filter(isIdea).map((i) => planItem(t, i)),

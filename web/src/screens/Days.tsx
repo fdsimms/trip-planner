@@ -278,7 +278,7 @@ export function ItemForm({ item, day, draft, kind: first = "do", leg: asked, fro
   const { trip, planner, act } = useTrip();
   // Something new can start from what was read out of an email.
   const was = item ?? from?.start;
-  const legs = stopLegs(trip.stops);
+  const legs = stopLegs(trip.stops, trip.endsOn);
   // The leg it's for: the one asked for, or the one its day and places fit. What comes from an email says its own.
   const [legKey, setLegKey] = useState(() => asked?.key ?? (from || (item && !item.day) ? "" : (legs.find((l) => isFor(l, { kind: was && moves(was.kind) ? was.kind : "drive", day: day ?? "", from: was?.from ?? "", to: was?.to ?? "", at: was?.at ?? null, until: was?.until ?? null, daysLater: item?.daysLater ?? 0 }))?.key ?? "")));
   // A new one for a leg starts between its places.
