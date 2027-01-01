@@ -1,5 +1,5 @@
 import type { DB } from "./db.ts";
-import type { Rates } from "../../shared/total.ts";
+import type { Rates } from "../../shared/rates.ts";
 import { CURRENCIES, type Currency } from "../../shared/types.ts";
 
 // What other services answered, kept so they're asked as little as possible: here exchange rates, and where a town is in places.ts.

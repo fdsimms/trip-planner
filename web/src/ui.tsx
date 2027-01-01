@@ -49,10 +49,10 @@ export function Field({ label, optional, clearable = optional, hint, area, ...re
 }
 
 /** One choice out of a few, all in sight. */
-export function Choice<T extends string | number | null>({ label, value, options, onChange }: { label?: string; value: T | undefined; options: readonly (readonly [T, ReactNode])[]; onChange: (v: T) => void }) {
+export function Choice<T extends string | number | null>({ label, named, value, options, onChange }: { label?: string; /** What it is, for a screen reader, where the page says it already. */ named?: string; value: T | undefined; options: readonly (readonly [T, ReactNode])[]; onChange: (v: T) => void }) {
   const id = useId();
   return (
-    <div className="field" role="group" aria-labelledby={label ? id : undefined}>
+    <div className="field" role="group" aria-labelledby={label ? id : undefined} aria-label={label ? undefined : named}>
       {label && <span className="label" id={id}>{label}</span>}
       <div className="choice">{options.map(([v, text]) => <button type="button" key={String(v)} aria-pressed={value === v} onClick={() => onChange(v)}>{text}</button>)}</div>
     </div>

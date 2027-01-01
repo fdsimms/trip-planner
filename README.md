@@ -13,6 +13,9 @@ Everyone else opens a link: no password, nothing to install, and an email addres
 - **Stays** are looked at one part at a time, unless it's a hotel: what's around it, your bedroom, stairs and showers, what's nearby, what it costs, and for anyone bringing a pet, whether it can stay. Each part
   gets its own answer. What you said you want is checked against every place, and what nobody knows is said out loud.
   If a part changes after you answered, you're asked again. Everything known about a place is a list of labels and values. What you want can be different at one stop: a place is checked against what you said for the stop it's at.
+- **What people can spend** is part of what they want in a place: the most for their own part, a night, or that any price is fine, or that they'd rather not say. Only they and the planners see it. A place that's
+  more is marked for them, and a planner is told who it's too much for while typing the price. Nobody else is told. On Stays, planners see what everyone said and the most that works for all of them.
+  An amount in another currency is compared using the day's rate, and says "About".
 - **Hotels** are one page and one answer. Everything is on the page: where it is, your room, whether a pet can stay, what it costs and how long you can still cancel. If it doesn't work for you, you pick what
   bothers you. Adding one takes a short form, and its price starts in the currency used there. Once a booked hotel can't be refunded nobody is asked about it anymore, though they can still say. Once
   the trip has started, that goes for every place.

@@ -1,6 +1,8 @@
 import type { Share } from "./rules.ts";
 import { refundShort, termsKnown } from "./refunds.ts";
 import { allowedAt, notUnder, weightText, type PetGroup } from "./pets.ts";
+import type { Rates } from "./rates.ts";
+import { beside, maxOf, perNight } from "./spend.ts";
 import type { Part, Room, StayFacts, Wants } from "./types.ts";
 import { WHOLE_ONLY } from "./types.ts";
 
@@ -50,6 +52,9 @@ export const money = (cents: number, currency: string): string => {
   return `${currency === "CAD" || currency === "USD" ? "$" : ""}${text} ${currency}`;
 };
 
+/** "$120", where what it's in is said beside it. Only dollars have a sign, so everything else keeps its letters. */
+export const short = (cents: number, currency: string): string => money(cents, currency).replace(/^(\$.*) [A-Z]{3}$/, "$1");
+
 /** Steps from outside to their bed, or null while either count is missing. */
 export const stepsToBed = (stay: Pick<StayFacts, "doorSteps">, room: Room | null) => (stay.doorSteps == null || room?.steps == null ? null : stay.doorSteps + room.steps);
 
@@ -64,6 +69,12 @@ export const climbing = (stay: Pick<StayFacts, "doorSteps">, room: Room | null, 
   return n == null ? "unknown" : wants?.stairs === "few" && n >= MANY_STEPS ? "off" : null;
 };
 export const showering = (room: Room | null, wants: Wants | null): Is => (!room || room.shower === "unknown" ? "unknown" : wants?.shower === "own" && room.shower === "shared" ? "off" : null);
+/** Whether somebody's own part is more than they can spend. It isn't known without a price and dates, or in another currency while there are no rates. */
+export const costing = (stay: Pick<StayFacts, "currency">, wants: Wants | null, mine: Share | null, rates: Rates | null): Is => {
+  if (!maxOf(wants?.spend)) return null;
+  const b = beside(wants?.spend, mine, stay.currency, rates);
+  return !b || b.at == null ? "unknown" : b.over ? "off" : null;
+};
 /** Whether it's known where a place is. A hotel's address is always its real one. A house's can be the rough area, until it's booked. */
 export const isPlaced = (stay: Pick<StayFacts, "spot" | "kind" | "address">): boolean => stay.spot === "exact" || (stay.kind === "hotel" && !!stay.address);
 export const cancelling = (stay: StayFacts): Is => (stay.cancelPolicy === "none" ? "off" : termsKnown(stay) ? null : "unknown");
@@ -91,14 +102,16 @@ export function petCell(stay: Pick<StayFacts, "pets" | "petFeeCents" | "petLimit
 }
 
 /** One house's column in the table that compares them, for one person. */
-export function compareCells(stay: StayFacts, room: Room | null, wants: Wants | null, mine: Share | null): Record<"around" | "neighbors" | "spot" | "steps" | "shower" | "cost" | "cancel", Cell> {
+export function compareCells(stay: StayFacts, room: Room | null, wants: Wants | null, mine: Share | null, rates: Rates | null): Record<"around" | "neighbors" | "spot" | "steps" | "shower" | "cost" | "cancel", Cell> {
+  const night = perNight(mine);
   return {
     around: cell(AROUND[stay.around], surroundings(stay, wants)),
     neighbors: cell(CLOSE[stay.neighbors], closeness(stay, wants)),
     spot: isPlaced(stay) ? cell("Known") : { text: "Only the rough area", flag: "unknown" },
     steps: cell(String(stepsToBed(stay, room) || "None"), climbing(stay, room, wants)),
     shower: cell(room?.shower === "own" ? "Your own" : "Shared", showering(room, wants)),
-    cost: !mine ? { text: UNKNOWN, flag: "unknown" } : cell(money(mine.cents, stay.currency)),
+    // While it can't be compared with what they can spend, it's still what it costs.
+    cost: !mine ? { text: UNKNOWN, flag: "unknown" } : { text: [money(mine.cents, stay.currency), night != null && mine.nights > 1 && `${short(night, stay.currency)} a night`].filter(Boolean).join("\n"), flag: costing(stay, wants, mine, rates) === "off" ? "off" : null },
     cancel: cell(refundShort(stay), cancelling(stay)),
   };
 }

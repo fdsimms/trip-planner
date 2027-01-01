@@ -1,21 +1,11 @@
 import { plannedLines, plannedShare, usedCurrencies } from "./costs.ts";
 import { ownSums } from "./off.ts";
 import { money } from "./parts.ts";
+import { convert, whole, type Rates } from "./rates.ts";
 import { CURRENCIES, type Cost, type Currency, type TripView } from "./types.ts";
 
 // What the trip comes to in one currency: one total at the top of Costs (the owner's choice, 30 December 2026, over a line under each sum). It's rough on
 // purpose, because rates change every day. What people owe each other never goes through a rate: that's settled in each currency by itself (settleUp).
-
-/** How many of each currency one US dollar is, and the day that's from. */
-export interface Rates { day: string; per: Partial<Record<Currency, number>> }
-
-const convert = (cents: number, from: Currency, to: Currency, rates: Rates | null): number | null => {
-  if (from === to) return cents;
-  const [a, b] = [rates?.per[from], rates?.per[to]];
-  return a && b ? (cents / a) * b : null;
-};
-/** Dollars and not cents, because a rate from yesterday doesn't know the cents. */
-const whole = (cents: number) => Math.round(cents / 100) * 100;
 
 export interface TotalLine { currency: Currency; cents: number; /** The same in the currency it's shown in, rounded. */ about: number }
 export interface Total {

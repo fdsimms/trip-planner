@@ -121,7 +121,7 @@ export function wokeIn<S extends Booking & Pick<StayFacts, "checkOutBy">>(trip: 
 }
 
 type Booked = { startsOn: string | null; endsOn: string | null; people: (Guest & { name: string })[]; stays: Booking[]; items: Item[] };
-const tripNights = (trip: Pick<Booked, "startsOn" | "endsOn">) => (!trip.startsOn || !trip.endsOn || trip.startsOn >= trip.endsOn ? [] : daysBetween(trip.startsOn, addDays(trip.endsOn, -1)));
+export const tripNights = (trip: Pick<Booked, "startsOn" | "endsOn">) => (!trip.startsOn || !trip.endsOn || trip.startsOn >= trip.endsOn ? [] : daysBetween(trip.startsOn, addDays(trip.endsOn, -1)));
 /** Whether someone is there on a night with nothing booked for them and isn't traveling through it. */
 export const nowhereToSleep = (trip: Pick<Booked, "stays" | "items">, person: Guest, night: string): boolean => sleepsOn(person, night) && !stayOn(trip.stays, night, person) && !nightAboard(trip.items, person, night);
 /** Someone's nights with nowhere to sleep, from this one to the end of the trip. */
@@ -203,8 +203,8 @@ export const ANSWERS: Record<Answer, string> = { works: "Works for me", unsure: 
 /** Whether what people want in a place to stay still matters. It doesn't on a trip with no nights, or once a place is booked for every one of them. */
 export const choosingPlaces = (trip: Booked): boolean => !trip.startsOn || !trip.endsOn || openNights(trip).length > 0;
 
-/** Whether nothing is waiting for someone: they've said what they want, if it still matters, looked at every house, and answered every open question and set of dates. */
-export const isReady = (person: Guest & { wants: Wants | string | null }, stays: Stay[], openQuestions: number, dates: number, choosing: boolean, asOf: AsOf): boolean => !isAsked(person) || ((!choosing || !!person.wants) && !waitingFor(stays, person, false, asOf).length && !openQuestions && !dates);
+/** Whether nothing is waiting for someone: they've said what they want and can spend, if it still matters, looked at every house, and answered every open question and set of dates. */
+export const isReady = (person: Guest & { wants: Wants | null }, stays: Stay[], openQuestions: number, dates: number, choosing: boolean, asOf: AsOf): boolean => !isAsked(person) || ((!choosing || !!person.wants?.spend) && !waitingFor(stays, person, false, asOf).length && !openQuestions && !dates);
 
 // Splitting up. A split is only two things on the plan at the same time with different people in them.
 

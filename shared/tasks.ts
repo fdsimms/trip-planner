@@ -38,6 +38,7 @@ export function tripTasks(trip: TripView, today: string): TripTask[] {
   for (const s of w.stays) out.push({ key: `look:${s.id}`, title: `Look at ${s.title}`, due: s.answerBy, note: "", path: `look/${s.id}`, canCheck: false });
   for (const q of myQuestions(trip)) out.push({ key: `question:${q.id}`, title: `Answer: ${q.title}`, due: q.answerBy, note: "", path: "questions", canCheck: false });
   if (w.wants) out.push({ key: "wants", title: `Say what you want in a place to stay for ${trip.title}`, due: null, note: "", path: "wants", canCheck: false });
+  if (w.spend) out.push({ key: "spend", title: `Say what you can spend on places to stay for ${trip.title}`, due: null, note: "", path: "spend", canCheck: false });
   return out;
 }
 
@@ -53,5 +54,6 @@ export function doneOrGone(trip: TripView, key: string): "done" | "gone" {
   if (kind === "look") return trip.stays.some((s) => s.id === id && s.answers.some((a) => a.personId === me.id)) ? "done" : "gone";
   if (kind === "question") return trip.questions.some((q) => q.id === id && q.mine != null) ? "done" : "gone";
   if (kind === "dates") return trip.dates.choices.length ? "done" : "gone";
+  if (kind === "spend") return me.wants?.spend ? "done" : "gone";
   return kind === "wants" && me.wants ? "done" : "gone";
 }

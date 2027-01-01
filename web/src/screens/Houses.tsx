@@ -4,6 +4,9 @@ import { useSawNews } from "../NewNews.tsx";
 import { AddTicket } from "../Tickets.tsx";
 import { ticketsOn } from "../../../shared/tickets.ts";
 import { wantsAt } from "../../../shared/wants.ts";
+import { needsRate } from "../../../shared/spend.ts";
+import { useRates } from "../rates.ts";
+import { Spending } from "../Spending.tsx";
 import { AskToShow, OnlyPlanners } from "../ShowIt.tsx";
 import type { Person, Stay } from "../../../shared/types.ts";
 import { dayText, rangeText, runs } from "../../../shared/dates.ts";
@@ -58,9 +61,11 @@ export function Houses() {
   return (
     <>
       <Head title="Stays">{planner && add}</Head>
+      {!trip.stays.length && <Spending />}
       {!trip.stays.length && <Nothing title="No places to stay yet"><p>{planner ? "Add one you've booked, or one you're thinking about." : "You'll see them here as soon as there's one to look at."}</p>{planner && <a className="btn main" href={`${T}/edit/new`}>Add a place</a>}</Nothing>}
       {booked.length > 0 && <section><h2>Booked</h2><ul className="grid">{booked.map(card)}</ul></section>}
       {ideas.length > 0 && <section><h2>Thinking about</h2><ul className="grid">{ideas.map(card)}</ul></section>}
+      {trip.stays.length > 0 && <Spending />}
       {rivals(trip.stays.filter((s) => staysHere(s, me))).map((g) => <Compare key={g[0].id} stays={g} />)}
       {trip.stays.length > 0 && isAsked(me) && <a href={`${T}/wants`}>Change what you want in a place to stay</a>}
     </>
@@ -90,8 +95,9 @@ function rivals(stays: Stay[]): Stay[][] {
 const ROWS = [["around", "Around it"], ["neighbors", "Nearest house"], ["spot", "Exact address"], ["steps", "Steps to your bed"], ["shower", "Shower"], ["cost", "Cost for you"], ["cancel", "Money back"]] as const;
 function Compare({ stays }: { stays: Stay[] }) {
   const { trip, me } = useTrip();
+  const { rates } = useRates(stays.some((s) => needsRate(wantsAt(me.wants, s, trip.stops)?.spend, s.currency)));
   // Whether their own pet can stay, after where it is.
-  const pets = petGroups(petsWith(trip.pets, [me])), cells = stays.map((s) => compareCells(s, roomOf(s, me.id), wantsAt(me.wants, s, trip.stops), share(s, trip.people, me.id)));
+  const pets = petGroups(petsWith(trip.pets, [me])), cells = stays.map((s) => compareCells(s, roomOf(s, me.id), wantsAt(me.wants, s, trip.stops), share(s, trip.people, me.id), rates));
   return (
     <section>
       <h2>Compared for you</h2>

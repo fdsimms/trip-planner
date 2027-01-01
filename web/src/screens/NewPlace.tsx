@@ -11,6 +11,7 @@ import { leaveTo } from "../nav.ts";
 import { PlaceField } from "../PlaceField.tsx";
 import { PriceFields } from "../PriceFields.tsx";
 import { RefundPicker } from "../RefundPicker.tsx";
+import { TooMuch } from "../Spending.tsx";
 import { Btn, Choice, Field, Head } from "../ui.tsx";
 import { useOpened, useUnsaved } from "../unsaved.ts";
 
@@ -68,6 +69,7 @@ export function NewPlace() {
           {isBooked}
           <div className="two"><Field label="First night" optional type="date" value={f.checkIn} onChange={set("checkIn")} /><Field label="Day you leave" optional type="date" min={f.checkIn || undefined} value={f.checkOut} onChange={set("checkOut")} /></div>
           <PriceFields hotel price={f.price} onPrice={(price) => setF({ ...f, price })} currency={f.currency} starts={starts} onCurrency={(currency) => setF({ ...f, currency })} />
+          <TooMuch stay={{ who: [], checkIn: f.checkIn || null, checkOut: f.checkOut || null, town: f.town, totalCents: toCents(f.price), currency: f.currency ?? starts.currency }} can="add" />
           <RefundPicker brief hotel value={{ cancelPolicy: f.cancelPolicy, cancelBy: f.cancelBy, partBy: null, percent: "" }} via={f.via} url={f.url} checkIn={f.checkIn || null} onChange={({ cancelPolicy = f.cancelPolicy, cancelBy = f.cancelBy }) => setF({ ...f, cancelPolicy, cancelBy })} />
           {booked && <Field label="Confirmation number" optional value={f.confirmation} onChange={set("confirmation")} placeholder="e.g. AB12CD" />}
           <Choice label="Who can see it?" value={(f.shown ?? true) ? "yes" : "no"} options={[["yes", "Everyone"], ["no", "Only planners"]]} onChange={(v) => setF({ ...f, shown: v === "yes" })} />

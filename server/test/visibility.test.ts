@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { device, fakePush, HOST, PNG, setup, trip } from "./helpers.ts";
 import { teller } from "../src/notify.ts";
 
-const NATURE = { around: "nature", neighbors: "far", stairs: "few", shower: "own", more: "no hot tub, please" };
+const NATURE = { around: "nature", neighbors: "far", stairs: "few", shower: "own", more: "no hot tub, please", spend: { max: 12300, currency: "CAD" } };
 
 describe("getting in", () => {
   it("shows nothing to a browser that hasn't opened a link, and doesn't say the trip exists", async () => {
@@ -111,6 +111,19 @@ describe("what each person is sent", () => {
     expect(await ready()).toEqual([false, false, false]);
     for (const p of ["around", "room", "stairs", "nearby", "cost"] as const) await t.answer(t.pat, h, p, "no");
     expect(await ready()).toEqual([false, true, false]);
+  });
+  it("tells only them and the planners what somebody can spend, and nobody else that a place is more", async () => {
+    const t = await trip(), { pat, lee } = t.ids;
+    await t.pat.ok("PATCH", `${t.T}/people/${pat}`, { wants: NATURE });
+    await t.lee.ok("PATCH", `${t.T}/people/${lee}`, { wants: { ...NATURE, more: "", spend: "private" } });
+    const without = JSON.stringify((await t.view(t.lee)).people.map((p) => [p.id, p.wants]));
+    await t.house({ totalCents: 900000, currency: "CAD", checkIn: "2027-07-10", checkOut: "2027-07-17" });
+    const seen = async (b: typeof t.pat) => (await t.view(b)).people.map((p) => p.wants?.spend);
+    expect([await seen(t.robin), await seen(t.pat), await seen(t.lee)]).toEqual([[undefined, NATURE.spend, "private"], [undefined, NATURE.spend, undefined], [undefined, undefined, "private"]]);
+    // $428 a night each is a lot more than Pat said. Lee's page is the same as if it weren't.
+    const lees = await t.view(t.lee);
+    expect(JSON.stringify(lees.people.map((p) => [p.id, p.wants]))).toBe(without);
+    expect(JSON.stringify(lees)).not.toMatch(/12300|123\b/);
   });
   it("hides a house, and its pictures, until it's shown", async () => {
     const t = await trip();
@@ -245,7 +258,7 @@ it("shows what a planner answered for somebody to whoever would see that person'
   await t.robin.ok("PUT", `${t.T}/stays/${id}/answers`, { part: "cost", answer: "no", note: "more than Pat wants to pay", key, person: pat });
   // Lee isn't a planner and hasn't voted: only that somebody answered the question.
   const lee = await t.view(t.lee);
-  expect(JSON.stringify(lee)).not.toMatch(/hot tub|more than Pat|keysFor|"said"/);
+  expect(JSON.stringify(lee)).not.toMatch(/hot tub|12300|more than Pat|keysFor|"said"/);
   expect(lee.people.map((p) => [p.wants, p.wantsBy])).toEqual([[null, null], [null, null], [null, null]]);
   expect(lee.stays[0].answers).toEqual([]);
   expect(lee.questions[0]).toMatchObject({ answered: 1, votes: null, forYou: null });

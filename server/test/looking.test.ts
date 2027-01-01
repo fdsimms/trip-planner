@@ -10,7 +10,7 @@ const wants: Wants = { around: "nature", neighbors: "far", stairs: "few", shower
 const room: Room = { id: "r", name: "the front room", bed: "a queen", steps: 13, shower: "shared", note: "", people: [] };
 const six = ["a", "b", "c", "d", "e", "f"].map(guest);
 const each = (facts: object) => share({ ...BLANK, ...facts }, six, "a");
-const facts = (part: Part, over: Partial<StayFacts>, r: Room | null = room, w: Wants | null = wants) => partFacts(part, { ...BLANK, ...over }, { room: r, wants: w, mine: each(over), pets: null, today: "2027-03-01" });
+const facts = (part: Part, over: Partial<StayFacts>, r: Room | null = room, w: Wants | null = wants) => partFacts(part, { ...BLANK, ...over }, { room: r, wants: w, mine: each(over), pets: null, today: "2027-03-01", rates: null });
 const off = (rows: Row[]) => rows.filter((r) => r.is === "off");
 
 describe("checking a house against what someone wants", () => {
@@ -31,20 +31,20 @@ describe("checking a house against what someone wants", () => {
     expect(facts("stairs", { doorSteps: 0 }, { ...room, steps: 3, shower: "own" }).asked).toEqual([{ label: "Few stairs", value: "3 steps" }, { label: "Your own shower", value: "Yes" }]);
     expect(facts("stairs", { doorSteps: 1 }, { ...room, steps: 3, shower: "own" }).asked[0]).toEqual({ label: "Few stairs", value: "4 steps", is: "off" });
     expect(facts("stairs", { doorSteps: 0 }, { ...room, steps: 0 }).rows.map((r) => r.value)).toEqual(["None", "None", "Shared"]);
-    expect(compareCells({ ...BLANK, doorSteps: 0 }, { ...room, steps: 0 }, wants, null).steps).toEqual({ text: "None", flag: null });
+    expect(compareCells({ ...BLANK, doorSteps: 0 }, { ...room, steps: 0 }, wants, null, null).steps).toEqual({ text: "None", flag: null });
   });
   it("marks the same things in the table as on the house's own page", () => {
     const over = { ...BLANK, around: "town" as const, neighbors: "next" as const, spot: "exact" as const, doorSteps: 4, totalCents: 120000, cancelBy: "2027-06-10" };
-    const c = compareCells(over, room, wants, each(over));
+    const c = compareCells(over, room, wants, each(over), null);
     expect(Object.fromEntries(Object.entries(c).map(([k, v]) => [k, v.flag]))).toEqual({ around: "off", neighbors: "off", spot: null, steps: "off", shower: "off", cost: null, cancel: null });
     expect(c.cost.text).toBe("$200 CAD");
     expect(NO_PET.flatMap((p) => { const f = facts(p, over); return off([...f.asked, ...f.rows]); })).toHaveLength(4);
   });
   it("says what their part of the price is, and how it's worked out", () => {
     expect(facts("cost", { totalCents: 120000, checkIn: "2027-07-10", checkOut: "2027-07-13", cancelPolicy: "none", costNote: "With cleaning" })).toEqual({ asked: [], notes: ["With cleaning"], rows: [
-      { label: "Your part", value: "$200 CAD", big: true }, { label: "Nights", value: "3" }, { label: "The whole place", value: "$1,200 CAD" }, { label: "Refund", value: "None", is: "off" }] });
+      { label: "Your part", value: "$200 CAD", big: true }, { label: "For you, a night", value: "$66.67 CAD" }, { label: "Nights", value: "3" }, { label: "The whole place", value: "$1,200 CAD" }, { label: "Refund", value: "None", is: "off" }] });
     const some = share({ ...BLANK, totalCents: 90000, checkIn: "2027-07-10", checkOut: "2027-07-13" }, [guest("a"), { ...guest("b"), leaves: "2027-07-11" }], "b");
-    expect(partFacts("cost", { ...BLANK, totalCents: 90000 }, { room: null, wants: null, mine: some, pets: null, today: "2027-03-01" }).rows.slice(0, 3)).toEqual([{ label: "Your part", value: "$150 CAD", big: true }, { label: "Your nights", value: "1 of 3" }, { label: "How it's split", value: "Night by night" }]);
+    expect(partFacts("cost", { ...BLANK, totalCents: 90000 }, { room: null, wants: null, mine: some, pets: null, today: "2027-03-01", rates: null }).rows.slice(0, 3)).toEqual([{ label: "Your part", value: "$150 CAD", big: true }, { label: "Your nights", value: "1 of 3" }, { label: "How it's split", value: "Night by night" }]);
   });
 });
 

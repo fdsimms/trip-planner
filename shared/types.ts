@@ -36,10 +36,18 @@ export interface Wants {
   stairs: "few" | "fine";
   shower: "own" | "fine";
   more: string;
+  /** What they can spend on one (shared/spend.ts). Not there until they've been asked. */
+  spend?: Spend;
+  /** The planner who said what they can spend, for somebody who said the rest themselves. */
+  spendBy?: string;
   /** What's different at one stop, by the stop's id, and only what's different (shared/wants.ts). */
   at?: Record<string, StopWants>;
 }
-export type StopWants = Partial<Omit<Wants, "more" | "at">>;
+export type StopWants = Partial<Omit<Wants, "more" | "at" | "spendBy">>;
+/** The most someone can spend, a night, for their own part. */
+export interface Max { max: number; currency: Currency }
+/** "private" is that they'd rather not say, which is an answer: they aren't asked again. */
+export type Spend = "any" | "private" | Max;
 
 export interface Nearby {
   what: string;

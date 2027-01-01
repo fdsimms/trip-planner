@@ -47,7 +47,7 @@ describe("a room", () => {
     const t = await trip();
     const id = await t.house({ booked: true, checkIn: "2027-07-10", checkOut: "2027-07-17" });
     const s = await t.stay(t.pat, id);
-    const about = { room: null, wants: null, mine: null, pets: null, today: "2027-03-01" };
+    const about = { room: null, wants: null, mine: null, pets: null, today: "2027-03-01", rates: null };
     expect(partFacts("room", s, about).rows).toEqual([{ label: "Your room", value: "Don't know yet", is: "unknown" }]);
     expect(partFacts("room", s, { ...about, name: "Pat" }).rows[0].label).toBe("Pat's room");
     // What this came to while it said "Nobody has picked rooms yet", in a sentence.

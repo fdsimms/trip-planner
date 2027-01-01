@@ -50,13 +50,13 @@ const nature = { around: "nature", neighbors: "far", stairs: "few", shower: "own
 await robin("PATCH", `${T}/people/${r}`, { phone: "416-555-0120" });
 await robin("PATCH", `${T}/people/${l}`, { phone: "416-555-0143" });
 await sam("PATCH", `${T}/people/${s}`, { phone: "416-555-0155" });
-await robin("PATCH", `${T}/people/${r}`, { wants: { around: "either", neighbors: "fine", stairs: "fine", shower: "fine", more: "" } });
-// Two places a few hours apart, and Lee doesn't want the same in both.
+await robin("PATCH", `${T}/people/${r}`, { wants: { around: "either", neighbors: "fine", stairs: "fine", shower: "fine", more: "", spend: "any" } });
+// Two places a few hours apart, and Lee doesn't want the same in both. The cabin is more than Lee can spend.
 await robin("POST", `${T}/stops`, { name: "Gull Cove", firstDay: d(0), lastDay: d(2) });
 await robin("POST", `${T}/stops`, { name: "Birch Pond", firstDay: d(3), lastDay: d(7) });
 const pond = ((await robin("GET", T)) as TripView).stops!.find((x) => x.name === "Birch Pond")!.id;
-await lee("PATCH", `${T}/people/${l}`, { wants: { ...nature, at: { [pond]: { stairs: "fine" } } } });
-await sam("PATCH", `${T}/people/${s}`, { wants: { ...nature, stairs: "fine", more: "" } });
+await lee("PATCH", `${T}/people/${l}`, { wants: { ...nature, spend: { max: 8000, currency: "CAD" }, at: { [pond]: { stairs: "fine" } } } });
+await sam("PATCH", `${T}/people/${s}`, { wants: { ...nature, stairs: "fine", more: "", spend: { max: 12000, currency: "CAD" } } });
 
 // Sam and Robin have a dog. The harbor house takes dogs, and nobody has asked the cabin yet.
 await robin("POST", `${T}/pets`, { name: "Biscuit", kind: "dog", people: [r, s], weight: { amount: 45, unit: "lb" }, note: "House-trained, and good with kids" });

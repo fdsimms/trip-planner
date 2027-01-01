@@ -1,11 +1,12 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { offeredCurrencies, plannedLines, usedCurrencies } from "../../shared/costs.ts";
 import { dayText } from "../../shared/dates.ts";
 import { money } from "../../shared/parts.ts";
-import { eachIn, needsRates, rateText, shownIn, totalIn, type Rates, type Total, type TotalLine } from "../../shared/total.ts";
+import { eachIn, needsRates, rateText, shownIn, totalIn, type Total, type TotalLine } from "../../shared/total.ts";
+import type { Rates } from "../../shared/rates.ts";
 import { CURRENCIES, CURRENCY_NAMES, type Currency } from "../../shared/types.ts";
-import { api } from "./api.ts";
 import { useTrip } from "./ctx.ts";
+import { useRates } from "./rates.ts";
 import { settled } from "./settled.ts";
 import { Btn, Choice, Sheet } from "./ui.tsx";
 
@@ -16,12 +17,10 @@ const sum = (cents: number, currency: Currency, about: boolean) => `${about ? "A
 export function TripTotal() {
   const { trip, me } = useTrip();
   const [how, setHow] = useState(false);
-  const [rates, setRates] = useState<Rates | null | "asking">("asking");
-  const to = shownIn(trip), needed = needsRates(trip, to);
-  useEffect(() => { if (needed) api<{ rates: Rates | null }>("GET", "/rates").then((r) => setRates(r.rates), () => setRates(null)); }, [needed]);
+  const to = shownIn(trip), { rates: known, asking } = useRates(needsRates(trip, to));
   if (!trip.costs.some((c) => !c.payback) && !plannedLines(trip).length) return null;
-  const { all, who } = settled(trip), ids = all(me.id), known = rates === "asking" ? null : rates;
-  const total = totalIn(trip, ids, to, known), waiting = !total && rates === "asking";
+  const { all, who } = settled(trip), ids = all(me.id);
+  const total = totalIn(trip, ids, to, known), waiting = !total && asking;
   const mine = total && total.soFar + total.toCome;
   return (
     <section className="stack tight">

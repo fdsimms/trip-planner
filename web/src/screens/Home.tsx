@@ -26,6 +26,7 @@ import { YourJobs } from "../Jobs.tsx";
 import { CantLine } from "../Cant.tsx";
 import { fellThrough, jobDue } from "../../../shared/jobs.ts";
 import { isWaiting, waitingOn } from "../../../shared/remind.ts";
+import { whoSees } from "../SpendChoice.tsx";
 import { isAsked, myQuestions, usesApp } from "../../../shared/asked.ts";
 import { Offers } from "./Notifications.tsx";
 import { Tonight } from "./Houses.tsx";
@@ -83,12 +84,15 @@ function ForYou({ under }: { under: boolean }) {
   const T = `#/t/${trip.id}`;
   const todo: { title: string; text: ReactNode; label: string; href: string }[] = [];
   if (!isOver(trip, today)) {
-    const { dates, wants, stays } = waitingOn(trip, me, today);
+    const { dates, wants, spend, stays } = waitingOn(trip, me, today);
     const { asking, choices, answerBy } = trip.dates;
     if (dates) todo.push({ title: "Which dates work for you?", text: `${dates === 1 ? "1 set of dates to answer." : `${dates} sets of dates. One tap each.`}${answerBy && answerBy >= today ? ` Please answer by ${dayText(answerBy)}.` : ""}`, label: "Choose dates", href: `${T}/dates` });
     else if (planner && !trip.startsOn && !choices.length) todo.push({ title: "When should you go?", text: "Add some dates, and everyone says which ones work for them.", label: "Add dates", href: `${T}/dates` });
     else if (planner && asking && choices.length && trip.people.every((p) => !datesLeft(trip, p).length)) todo.push({ title: "Everyone has answered about the dates", text: "Pick the ones that work best.", label: "Pick the dates", href: `${T}/dates` });
-    if (wants) todo.push({ title: `${me.name}, what do you want in a place to stay?`, text: me.wantsBy ? `${nameOf(trip, me.wantsBy)} answered this for you. See if it's right.` : "Four quick choices. We'll check every place for them.", label: "Say what you want", href: `${T}/wants` });
+    if (wants) todo.push({ title: `${me.name}, what do you want in a place to stay?`, text: me.wantsBy ? `${nameOf(trip, me.wantsBy)} answered this for you. See if it's right.` : "Five quick choices. We'll check every place for them.", label: "Say what you want", href: `${T}/wants` });
+    // Only for somebody who said the rest before this was asked, and only here (the owner's choice, 31 December 2026, over leaving it until they change something).
+    const sees = whoSees(trip, me);
+    if (spend) todo.push({ title: `${me.name}, what can you spend on places to stay?`, text: me.wants?.spendBy ? `${nameOf(trip, me.wants.spendBy)} answered this for you. See if it's right.` : `One question. ${sees ? `Only ${sees} can see your answer.` : "We'll check every place for it."}`, label: "Answer", href: `${T}/spend` });
     for (const s of stays) {
       const again = s.answers.some((a) => a.personId === me.id && a.stale && !a.by);
       todo.push({ title: isHotel(s) ? worksForYou(s) : s.title, text: <span className="pre">{[whyNow(s, again, today), s.answerBy && s.answerBy >= today && `Please answer by ${dayText(s.answerBy)}.`].filter(Boolean).join("\n")}</span>, label: again ? "Look again" : "Take a look", href: `${T}/look/${s.id}` });

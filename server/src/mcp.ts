@@ -40,8 +40,9 @@ import { isWaiting, reminder, toBook, waitingLines, waitingOn, workLeft } from "
 import { bestFirst, isOver, MOST_CHOICES, whoSaid } from "../../shared/when.ts";
 import { addDates, answerDates, askAgain, pickDates, removeDates } from "./dates.ts";
 import { problemLine } from "../../shared/news.ts";
-import type { Rates } from "../../shared/total.ts";
+import type { Rates } from "../../shared/rates.ts";
 import { needsRates, shownIn, totalIn } from "../../shared/total.ts";
+import { ratesFor, tooMuchFor } from "../../shared/spending.ts";
 import { isPdf, ticketsOn } from "../../shared/tickets.ts";
 import type { Found } from "../../shared/places.ts";
 import { EVENING, leavesOn, longText, withoutHome } from "../../shared/leaving.ts";
@@ -54,7 +55,7 @@ import { isTaxi } from "../../shared/flights.ts";
 import { CHECKED } from "../../shared/rideApps.ts";
 import { countriesOn } from "../../shared/taxis.ts";
 import { removeTaxi, saveTaxi } from "./taxis.ts";
-import { CURRENCIES, HOWS, KINDS, WAYS, ACTIVITIES, ITEM_KINDS, STATUSES, PARTS, PET_KINDS, PHOTO_KINDS, SCENES, type Item, type Person, type Stay, type Cant, type Job, type TripView, USES_APP, type Warning, WEIGHT_UNITS } from "../../shared/types.ts";
+import { CURRENCIES, HOWS, KINDS, WAYS, ACTIVITIES, ITEM_KINDS, STATUSES, PARTS, PET_KINDS, PHOTO_KINDS, SCENES, type Item, type Person, type Stay, type Cant, type Job, type TripView, USES_APP, type Spend, type Wants, type Warning, WEIGHT_UNITS } from "../../shared/types.ts";
 import type { Comment } from "../../shared/types.ts";
 
 /**
@@ -74,18 +75,21 @@ export const INSTRUCTIONS = `${APP_NAME} is where a family or a group of friends
 - Everyone on the trip sees most changes at once. Say what you're about to add, change or delete and get a yes first, unless they've just told you exactly what to do. Nothing deleted can be brought back.
 - Never guess a fact about a house (steps, beds, showers, prices, the last day to cancel). Leave out what you don't know: the app tells people it isn't known, which is what they need to hear.
 - Set what's around a place and how close the nearest house is only when the listing, its map, pictures or the person show it. A listing's own words ("secluded", "quiet") aren't enough by themselves.
+- When a planner asks you to find places, look at what each person can spend (canSpendOnAPlace in get_trip): it's for their own part, a night, and not for the whole place.
 - Show a place to everyone, pick the dates or take someone off the trip only when the person has told you to. Before taking someone off, ask which of the costs they have a part in they still pay for.
 - Say which dates work, vote or say what somebody wants in a house only when they've said it: the person you act for, or for a planner, someone who told them. Never guess it from anything else, or fill it in to be done with it.
 - A planner's answer for somebody else says who gave it, and never replaces what that person answered themselves.
 - You can't answer about a house or a hotel for anyone. Send people to the app for that. For someone who doesn't use it, a planner goes through it with them: More, Who's coming, their name, Answer for them.
-- What people want in a house, what they answered and why somebody can't do a job was told to the planners alone. Don't put it in notes, on the plan, in a comment or in a message to somebody else.
-- Days are YYYY-MM-DD, and times are 24-hour (16:20) on the clock where it happens. Amounts are whole units of their currency (60 is 60 dollars, or 60 baht), and nothing is converted except roughTotal in get_lists_and_costs, which is only for a sense of what the trip comes to. What people owe each other is never converted.
+- What people want in a house, what they can spend on one, what they answered and why somebody can't do a job was told to the planners alone. Don't put it in notes, on the plan, in a comment or in a message to somebody else.
+- Days are YYYY-MM-DD, and times are 24-hour (16:20) on the clock where it happens. Amounts are whole units of their currency (60 is 60 dollars, or 60 baht), and nothing is converted except roughTotal in get_lists_and_costs, which is only for a sense of what the trip comes to, and a place beside what somebody can spend, which says about. What people owe each other is never converted.
 - Tickets, passes and confirmations are PDFs and pictures you can't open or add. You see what each is called and who it's for. Send people to the app for them.`;
 
 const json = (data: unknown): CallToolResult => ({ content: [{ type: "text", text: JSON.stringify(data) }] });
 const done = (text: string, data?: unknown): CallToolResult => ({ content: [{ type: "text", text: data === undefined ? text : `${text}\n${JSON.stringify(data)}` }] });
 const dollars = (cents: number | null) => (cents == null ? null : cents / 100);
 const toCents = (n: number | null | undefined) => (n == null ? n : Math.round(n * 100));
+/** What they wanted before, to save with what's new. What a planner said they can spend goes back without it, so saving something else doesn't make it their own. */
+const own = (w: Wants | null, can: Spend | undefined) => w && (w.spendBy && !can ? (({ spend: _, ...rest }) => rest)(w) : w);
 /** Without what's empty, so a result is only what's known. */
 const trim = <V extends object>(o: V) => Object.fromEntries(Object.entries(o).filter(([, v]) => v != null && v !== "" && !(Array.isArray(v) && !v.length)));
 
@@ -147,9 +151,16 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     const out = leftOut(t).map((l) => ({ people: l.people.map((p) => p.name), nights: l.nights.filter((d) => d >= from) })).filter((l) => l.nights.length);
     return out.length ? out : undefined;
   };
+  const canSpend = (s: Spend | undefined) => (!s ? undefined : s === "any" ? "any price" : s === "private" ? "would rather not say" : { upToANight: s.max / 100, currency: s.currency, whatFor: "their own part" });
+  /** Who a place is too much for. Only a planner is sent what anyone else said, and this is for a planner alone. */
+  const tooMuch = async (t: TripView, s: Stay) => {
+    if (!t.people.find((p) => p.id === t.me)!.planner) return undefined;
+    const over = tooMuchFor(s, t.people, t.stops, ratesFor(s, t.people, t.stops) ? await out.rates(new Date(at())) : null);
+    return over.length ? over.map((o) => trim({ person: o.person.name, theirPartANight: o.night / 100, currency: s.currency, aboutInWhatTheySaidItIn: o.about ? o.at! / 100 : null, theyCanSpend: canSpend(o.max) })) : undefined;
+  };
   /** What somebody wants that's different at one stop, by the stop's name. */
   const differs = (t: TripView, p: Person) => {
-    const there = (t.stops ?? []).filter((s) => p.wants?.at?.[s.id]).map((s) => ({ stop: s.name, ...p.wants!.at![s.id] }));
+    const there = (t.stops ?? []).filter((s) => p.wants?.at?.[s.id]).map((s) => { const { spend, ...rest } = p.wants!.at![s.id]; return trim({ stop: s.name, ...rest, canSpendOnAPlace: canSpend(spend) }); });
     return there.length ? there : null;
   };
   const names = (t: TripView) => (id: string | null) => [...t.people, ...(t.off ?? [])].find((p) => p.id === id)?.name ?? "Someone";
@@ -214,7 +225,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
   /** What nobody knows about a house yet, in the app's own words. */
   /** What the app would tell this person isn't known, by the name of its line there. */
   const unknowns = (t: TripView, s: Stay): string[] => {
-    const looker = { room: s.rooms.find((r) => r.people.includes(t.me)) ?? null, wants: null, mine: share(s, t.people, t.me), pets: petsThere(t.pets, sleepers(s, t.people), t.me), today: dayOn(t) };
+    const looker = { room: s.rooms.find((r) => r.people.includes(t.me)) ?? null, wants: null, mine: share(s, t.people, t.me), pets: petsThere(t.pets, sleepers(s, t.people), t.me), today: dayOn(t), rates: null };
     return (isHotel(s) ? hotelPage(s, looker, t.me).sections : PARTS.map((p) => partFacts(p, s, looker))).flatMap((x) => x.rows).filter((r) => r.is === "unknown").map((r) => r.label);
   };
 
@@ -227,7 +238,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     return json({
       id: t.id, title: t.title, scene: t.scene, photoAtTop: t.photo ? { which_part: t.photo.at } : undefined, startsOn: t.startsOn, endsOn: t.endsOn, timeZone: t.timeZone || null, currencies: offeredCurrencies(t), timeChanges: t.timeChanges.length ? t.timeChanges.map((c) => ({ from: c.from, time_zone: c.zone })) : undefined, youAre: me.name, youPlanIt: me.planner,
       // Not their phone numbers (the owner's choice, 31 December 2026): those are in the app alone. test/mcp.test.ts looks for one in every answer.
-      people: t.people.map((p) => trim({ name: p.name, planner: p.planner || null, hasOpenedIt: p.joined, linkSentAt: p.joined ? null : p.linkSent, usesTheApp: p.app === "no" ? false : null, child: p.app === "child" || null, arrives: p.arrives, leaves: p.leaves, wantsInAHouse: p.wants && (({ at: _, ...everywhere }) => everywhere)(p.wants), wantsDifferentAtAStop: differs(t, p), wantsSaidBy: p.wantsBy && n(p.wantsBy), saysTheyreNotComing: p.leaving == null ? null : p.leaving || true })),
+      people: t.people.map((p) => trim({ name: p.name, planner: p.planner || null, hasOpenedIt: p.joined, linkSentAt: p.joined ? null : p.linkSent, usesTheApp: p.app === "no" ? false : null, child: p.app === "child" || null, arrives: p.arrives, leaves: p.leaves, wantsInAHouse: p.wants && (({ at: _, spend: _spend, spendBy: _by, ...everywhere }) => everywhere)(p.wants), canSpendOnAPlace: canSpend(p.wants?.spend), canSpendSaidBy: p.wants?.spendBy && n(p.wants.spendBy), wantsDifferentAtAStop: differs(t, p), wantsSaidBy: p.wantsBy && n(p.wantsBy), saysTheyreNotComing: p.leaving == null ? null : p.leaving || true })),
       pets: t.pets?.length ? t.pets.map((p) => trim({ id: p.id, name: p.name, kind: p.kind, bringing: p.people.map(n), weight: p.weight && weightText(p.weight), aHostShouldKnow: p.note, saidToBeGood: p.good || null })) : undefined,
       notComingAnymore: t.off?.length ? t.off.map((p) => p.name) : undefined,
       gettingThereAndHome: t.people.flatMap((p) => WAYS.flatMap((way) => { const g = going(t, p, way); return g ? [trim({ person: p.name, way, how: g.how, day: g.day, at: g.at, note: g.note, fromThePlan: g.from?.title })] : []; })),
@@ -249,7 +260,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     });
   });
 
-  tool("get_house", "Read a place to stay", "Everything known about one house, what isn't known yet, its rooms and who's in each, the comments on it, and the answers you may see (everyone's for a planner, your own otherwise). It can include the address and the door code: only repeat those to the person you're talking to.", read, { trip_id: TRIP, house_id: z.string() }, ({ trip_id, house_id }) => {
+  tool("get_house", "Read a place to stay", "Everything known about one house, what isn't known yet, its rooms and who's in each, the comments on it, and the answers you may see (everyone's for a planner, your own otherwise). It can include the address and the door code: only repeat those to the person you're talking to.", read, { trip_id: TRIP, house_id: z.string() }, async ({ trip_id, house_id }) => {
     const t = see(trip_id);
     const s = t.stays.find((x) => x.id === house_id);
     if (!s) throw new HttpError(404, "That place isn't here anymore.");
@@ -260,6 +271,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
       pictures: photos.map((p) => trim({ id: p.id, shows: p.kind, room: rooms.find((r) => r.id === p.roomId)?.name })),
       rooms: rooms.map((r) => trim({ name: r.name, bed: r.bed, stepsUp: r.steps, shower: r.shower, note: r.note, people: r.people.filter((id) => sleepers(s, t.people).some((p) => p.id === id)).map(n) })),
       notKnownYet: unknowns(t, s),
+      moreThanTheyCanSpend: await tooMuch(t, s),
       tickets: ticketNames(t, { stayId: s.id }),
       comments: talk.comments?.map((c) => said(t, c)),
       commentsHidden: talk.comments ? undefined : shown && talk.count ? `${talk.count}, shown once they've answered ${isHotel(s) ? "about this hotel" : "every part of this house"} in the app.` : undefined,
@@ -289,12 +301,12 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
       planToCheck: me.planner ? [...planProblems(t).filter((p) => !p.day || p.day >= today), ...(isOver(t, today) ? [] : afterTheyGo(t, today))].map((p) => p.text) : null,
       travelToCheck: isOver(t, today) ? null : checks(t, (w) => !w.day || w.day >= today),
       daysWithNothingPlanned: tripDays(t).filter((d) => d >= today && !hasPlan(t.items, d)),
-      waitingForYou: isWaiting(mine) ? trim({ sayWhichDatesWork: mine.dates > 0 || null, housesToLookAt: mine.stays.map((s) => s.title), questionsToAnswer: myQuestions(t).map((q) => q.title), sayWhatYouWantInAHouse: mine.wants || null, how: "Looking at a place to stay is done in the app. The rest you can save for them, once they tell you their answer." }) : null,
+      waitingForYou: isWaiting(mine) ? trim({ sayWhichDatesWork: mine.dates > 0 || null, housesToLookAt: mine.stays.map((s) => s.title), questionsToAnswer: myQuestions(t).map((q) => q.title), sayWhatYouWantInAHouse: mine.wants || null, sayWhatYouCanSpendOnAPlace: mine.wants || mine.spend || null, how: "Looking at a place to stay is done in the app. The rest you can save for them, once they tell you their answer." }) : null,
       waitingForOthers: me.planner ? t.people.filter((p) => p.id !== me.id).flatMap((p) => {
         if (!isAsked(p)) return [];
         if (!p.joined && usesApp(p)) return isOver(t, today) ? [] : [{ person: p.name, left: ["Hasn't opened the trip"], how: p.linkSent ? "Their link is marked as sent. To send it again: More, Who's coming, Send again." : "The planner sends them their link: More, Who's coming, Send link." }];
         const w = waitingOn(t, p, today), { jobs, books } = workLeft(t, p.id, today), theirJobs = [...jobs.map((j) => j.title), ...books.map((i) => `Book ${i.title}`)];
-        if (!usesApp(p)) return isWaiting(w) ? [{ person: p.name, left: waitingLines(w), how: "They don't use the app, so a planner asks them: More, Who's coming, Answer for them. You can save the dates, questions and what they want, once they've said." }] : [];
+        if (!usesApp(p)) return isWaiting(w) ? [{ person: p.name, left: waitingLines(w), how: "They don't use the app, so a planner asks them: More, Who's coming, Answer for them. You can save the dates, questions, what they want and what they can spend, once they've said." }] : [];
         return isWaiting(w) || theirJobs.length ? [{ person: p.name, left: waitingLines(w), ...trim({ theirJobs }), reminder: reminder(t, p, today), how: "To send it with their link: More, Who's coming, Remind." }] : [];
       }) : null,
     }));
@@ -476,11 +488,12 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     const t = viewOf(o);
     const s = t.stays.find((x) => x.id === id)!;
     const lost = s.answers.filter((x) => x.stale && !before?.answers.find((y) => y.personId === x.personId && y.part === x.part)?.stale), again = isHotel(s) ? new Set(lost.map((x) => x.personId)).size : lost.length;
-    return done(before ? "Saved." : s.shown ? "Added. Everyone can see it." : "Added. Only planners can see it.", trim({
-      id, notKnownYet: unknowns(t, s), answersThatNoLongerCount: again || null,
+    // Not an async function, so that when it can't be saved none of it is (`tracked`).
+    return tooMuch(t, s).then((over) => done(before ? "Saved." : s.shown ? "Added. Everyone can see it." : "Added. Only planners can see it.", trim({
+      id, notKnownYet: unknowns(t, s), answersThatNoLongerCount: again || null, moreThanTheyCanSpend: over,
       next: s.shown ? null : s.booked ? "It's booked, but only planners can see it, so everyone else still sees nowhere to sleep on those nights. Ask whether to show it to everyone, and send shown: true once they've said to." : "To show it to everyone, send shown: true, once they've said to.",
       map: a.address !== undefined && before && a.address.trim() !== before.address && s.lat != null ? "The address changed, but the spot on the map is still the old one. Send map_spot to move it." : null,
-    }));
+    })));
   });
 
   const PLAN_ITEM = z.object({
@@ -678,19 +691,27 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     return done("Saved.");
   });
 
-  tool("set_wants", "Say what you want in a house", "What the person you act for wants in a place to stay, or someone a planner has asked. Only what they've said: the first time, all four of around, neighbors, stairs and shower, and after that whatever changed. With stop, it's only what's different at that stop. Only they and the planners see it.", write, {
+  tool("set_wants", "Say what you want in a house", "What the person you act for wants in a place to stay, or someone a planner has asked. Only what they've said: the first time, all four of around, neighbors, stairs and shower, and after that whatever changed. Ask what they can spend on a place too, unless they've said: most_a_night with currency, or spend when they give no amount. With stop, it's only what's different at that stop. Only they and the planners see it.", write, {
     trip_id: TRIP,
     person: FOR,
     around: z.enum(["nature", "town", "either"]).optional(),
     neighbors: z.enum(["far", "fine"]).optional().describe('"far": they want none close by'),
     stairs: z.enum(["few", "fine"]).optional(),
     shower: z.enum(["own", "fine"]).optional(),
+    most_a_night: z.number().positive().optional().describe("The most they can spend for a night, for their own part and not the whole place. Send currency with it"),
+    currency: z.enum(CURRENCIES).optional().describe("What most_a_night is in"),
+    spend: z.enum(["any", "private"]).optional().describe('Instead of most_a_night. "any": any price is fine. "private": they\'d rather not say, and then they aren\'t asked again'),
     more: z.string().optional().describe("What else they want"),
     stop: z.string().optional().describe("A stop's name from get_trip, when they want something else there than on the rest of the trip. To make something the same as everywhere again, send the answer they gave for everywhere"),
-  }, ({ trip_id, person, stop, ...said }) => {
+  }, ({ trip_id, person, stop, most_a_night, currency, spend, ...others }) => {
     const o = on(trip_id), id = person === undefined ? o.me.id : who(o, person);
     if (id !== o.me.id) T.planning(o);
     const old = viewOf(o).people.find((p) => p.id === id)!;
+    if (most_a_night !== undefined && spend) throw new HttpError(400, "Send most_a_night or spend, not both.");
+    if ((most_a_night === undefined) !== (currency === undefined)) throw new HttpError(400, "Send most_a_night and currency together.");
+    const can: Spend | undefined = most_a_night === undefined ? spend : { max: toCents(most_a_night)!, currency: currency! }, said = { ...others, ...(can ? { spend: can } : {}) };
+    // It's the one part that can be said for somebody who answered the rest themselves.
+    if (can && stop === undefined && old.wants && !(id === o.me.id && old.wantsBy) && !Object.keys(others).length) { T.changePerson(db, o, id, { spend: can }, at()); return done("Saved."); }
     // What a planner said for them isn't theirs, so the first time they say it themselves it's all four.
     if (stop !== undefined) {
       const trip = viewOf(o), there = (trip.stops ?? []).find((s) => s.name.toLowerCase() === stop.trim().toLowerCase());
@@ -698,14 +719,14 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
       if (!old.wants || (id === o.me.id && old.wantsBy)) throw new HttpError(400, "Save what they want everywhere first. Then this can be what's different here.");
       const { more, ...rest } = said;
       if (more !== undefined) throw new HttpError(400, "What else they want is for the whole trip. Send more without stop.");
-      T.changePerson(db, o, id, { wants: { ...old.wants, at: { ...old.wants.at, [there.id]: { ...old.wants.at?.[there.id], ...rest } } } }, at());
+      T.changePerson(db, o, id, { wants: { ...own(old.wants, undefined), at: { ...old.wants.at, [there.id]: { ...old.wants.at?.[there.id], ...rest } } } }, at());
       return done("Saved.");
     }
-    const wants = { more: "", ...(id === o.me.id && old.wantsBy ? null : old.wants), ...said };
+    const wants = { more: "", ...(id === o.me.id && old.wantsBy ? null : own(old.wants, can)), ...said };
     const missing = (["around", "neighbors", "stairs", "shower"] as const).filter((k) => !wants[k]);
     if (missing.length) throw new HttpError(400, `Ask them about ${missing.join(", ")} too. Don't guess.`);
     T.changePerson(db, o, id, { wants }, at());
-    return done("Saved.");
+    return done("Saved.", viewOf(on(trip_id)).people.find((p) => p.id === id)!.wants!.spend ? undefined : { stillToAsk: "What they can spend on a place to stay, for their own part of a night" });
   });
 
   /** For someone just added: being on the trip doesn't show it to them. */

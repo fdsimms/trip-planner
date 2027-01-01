@@ -3,6 +3,8 @@ import { bothersOf, hotelAnswer, type Bother } from "../../../shared/hotel.ts";
 import { hotelPage } from "../../../shared/facts.ts";
 import { petsWith, theirPets } from "../../../shared/pets.ts";
 import { wantsAt } from "../../../shared/wants.ts";
+import { needsRate } from "../../../shared/spend.ts";
+import { useRates } from "../rates.ts";
 import { isAsked } from "../../../shared/asked.ts";
 import { ANSWERS, partsFor, share, sleepers, staysHere } from "../../../shared/rules.ts";
 import { same } from "../../../shared/edits.ts";
@@ -22,6 +24,7 @@ interface Draft { answer?: Answer; bothers: Bother[]; note: string; key: string 
 export function HotelLook({ stay: s, person }: { stay: Stay; person?: string }) {
   const { trip, me, planner, today, act } = useTrip();
   const who = person ? trip.people.find((p) => p.id === person) : me, other = !!who && who.id !== me.id, name = other ? who.name : undefined;
+  const { rates } = useRates(needsRate(wantsAt(who?.wants ?? null, s, trip.stops)?.spend, s.currency));
   const theirs = who && s.keysFor?.[who.id], key = (other ? s.wholeFor?.[who.id] : s.whole) ?? "";
   // What somebody answered themselves stays theirs, so a planner answers the rest.
   const parts = !who ? [] : other ? PARTS.filter((p) => theirs?.[p]) : partsFor(s, who.id);
@@ -39,7 +42,7 @@ export function HotelLook({ stay: s, person }: { stay: Stay; person?: string }) 
   if (!parts.length) return <>{top}<Nothing title={s.shown ? `${who.name} has answered` : "Only planners see this place"}>{!s.shown && <p>Show it to everyone first.</p>}</Nothing></>;
 
   const room = s.rooms.find((r) => r.people.includes(who.id)) ?? null;
-  const page = hotelPage(s, { room, wants: wantsAt(who.wants, s, trip.stops), mine: share(s, trip.people, who.id), pets: theirPets(trip.pets, sleepers(s, trip.people), who.id, name), today, name }, who.id);
+  const page = hotelPage(s, { room, wants: wantsAt(who.wants, s, trip.stops), mine: share(s, trip.people, who.id), pets: theirPets(trip.pets, sleepers(s, trip.people), who.id, name), today, rates, name }, who.id);
   const place = s.address ? `${s.title}, ${s.address}` : s.lat != null ? `${s.lat},${s.lng}` : "";
   const change = (next: Partial<Draft>) => { setAsked(false); setDraft({ ...d, ...next, key }); };
   const send = async (now: Draft, done: string) => {

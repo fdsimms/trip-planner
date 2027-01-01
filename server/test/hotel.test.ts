@@ -100,7 +100,7 @@ describe("a hotel", () => {
 });
 
 describe("what's on a hotel's page", () => {
-  const stay = { ...BLANK, ...FACTS } as Stay, about: Looker = { room: null, wants: null, mine: null, pets: null, today: "2027-03-01" };
+  const stay = { ...BLANK, ...FACTS } as Stay, about: Looker = { room: null, wants: null, mine: null, pets: null, today: "2027-03-01", rates: null };
   const wants: Wants = { around: "town", neighbors: "fine", stairs: "few", shower: "own", more: "" };
   const page = (over: Partial<Stay> = {}, looker: Partial<Looker> = {}) => hotelPage({ ...stay, ...over }, { ...about, ...looker }, "a");
   const labels = (p: ReturnType<typeof page>) => p.sections.flatMap((s) => s.rows.map((r) => r.label));
