@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { endsAfter } from "../../shared/flights.ts";
-import { landingsOn, leftOut, nightAboard, nowhereToSleep, openNights, sameTime, stayProblems } from "../../shared/rules.ts";
+import { bedOn, landingsOn, leftOut, nightAboard, nowhereToSleep, openNights, sameTime, stayProblems, wokeIn } from "../../shared/rules.ts";
 import { timeline } from "../../shared/timeline.ts";
 import type { Item } from "../../shared/types.ts";
 import { guest, trip } from "./helpers.ts";
@@ -44,6 +44,21 @@ describe("flights", () => {
     const [i] = (await s.view(s.robin)).items;
     await s.robin.ok("PATCH", `${s.T}/items/${i.id}`, { kind: "drive" });
     expect((await s.view(s.robin)).items[0]).toMatchObject({ from: "", to: "", airline: "", flightNumber: "", daysLater: 0 });
+  });
+
+  it("checks somebody out before a night on a plane, and not the morning they land", () => {
+    const red = { ...flight, id: "red", day: "2027-07-12", at: "23:55", until: "07:50", status: "firm", in: [], out: [], draftDay: null, lastDay: null } as unknown as Item;
+    const hotel = { id: "h", booked: true, who: [], checkIn: "2027-07-10", checkOut: "2027-07-13", checkOutBy: "11:00" }, early = { id: "e", booked: true, who: [], checkIn: "2027-07-12", checkOut: "2027-07-15", checkOutBy: "10:00" };
+    const t = { items: [red], stays: [hotel] }, kit = guest("kit");
+    expect(["2027-07-11", "2027-07-12"].map((d) => bedOn(t, kit, d)?.id)).toEqual(["h", undefined]);
+    // The room is theirs until the next day, so they don't have to be out by 11.
+    expect(wokeIn(t, kit, "2027-07-12")).toEqual({ ...hotel, checkOutBy: "" });
+    expect(wokeIn(t, kit, "2027-07-13")).toBeUndefined();
+    expect(wokeIn({ ...t, stays: [{ ...hotel, checkOut: "2027-07-12" }] }, kit, "2027-07-12")!.checkOutBy).toBe("11:00");
+    // A room booked for the night of the flight there is arrived at the day they land.
+    const there = { ...t, stays: [early] };
+    expect(["2027-07-12", "2027-07-13"].map((d) => [wokeIn(there, kit, d)?.id, bedOn(there, kit, d)?.id])).toEqual([[undefined, undefined], [undefined, "e"]]);
+    expect(bedOn({ ...t, items: [{ ...red, in: ["lou"] }] }, kit, "2027-07-12")!.id).toBe("h");
   });
 
   it("needs no bed for a night on board", async () => {

@@ -28,7 +28,7 @@ import { addJob, changeJob, doJob, removeJob, sayBooked, setBooker } from "./job
 import type { Mail } from "./mail.ts";
 import { byLine, groupLines, groupText, wordsOf } from "../../shared/changeWords.ts";
 import type { Change } from "../../shared/changes.ts";
-import { costsFor, whatElse } from "../../shared/off.ts";
+import { afterTheyGo, costsFor, whatElse } from "../../shared/off.ts";
 import { pursesOf, sharing } from "../../shared/purse.ts";
 import { addDays, daysBetween, isDay, tripNow } from "../../shared/dates.ts";
 import { hotelPage, partFacts } from "../../shared/facts.ts";
@@ -284,7 +284,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
       cannotBeRefunded: t.stays.filter((s) => s.cancelPolicy === "none").map((s) => s.title),
       housesOnlyPlannersSee: t.stays.filter((s) => !s.shown).map((s) => ({ id: s.id, title: s.title, notKnownYet: unknowns(t, s) })),
       bookingsToCheck: me.planner ? stayProblems(t).map((p) => p.text) : null,
-      planToCheck: me.planner ? planProblems(t).filter((p) => !p.day || p.day >= today).map((p) => p.text) : null,
+      planToCheck: me.planner ? [...planProblems(t).filter((p) => !p.day || p.day >= today), ...(isOver(t, today) ? [] : afterTheyGo(t, today))].map((p) => p.text) : null,
       travelToCheck: isOver(t, today) ? null : checks(t, (w) => !w.day || w.day >= today),
       daysWithNothingPlanned: tripDays(t).filter((d) => d >= today && !hasPlan(t.items, d)),
       waitingForYou: isWaiting(mine) ? trim({ sayWhichDatesWork: mine.dates > 0 || null, housesToLookAt: mine.stays.map((s) => s.title), questionsToAnswer: myQuestions(t).map((q) => q.title), sayWhatYouWantInAHouse: mine.wants || null, how: "Looking at a place to stay is done in the app. The rest you can save for them, once they tell you their answer." }) : null,

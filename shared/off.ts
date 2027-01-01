@@ -1,4 +1,5 @@
 import { shares, unitOf } from "./costs.ts";
+import { dayText, weekdayText } from "./dates.ts";
 import { isTaxi, isTravel } from "./flights.ts";
 import { money } from "./parts.ts";
 import { isAsked, payers } from "./asked.ts";
@@ -77,6 +78,26 @@ export interface Change { kind: "pet" | "room" | "car" | "bring" | "job" | "book
 
 /** Whoever was driving it isn't coming, and nobody has taken over. */
 export const noDriver = (car: Pick<Car, "driver" | "leftBy">): boolean => !car.driver && !!car.leftBy;
+/** What somebody still has to do for the others on a day of the trip after they've gone home, for a planner (the owner's choice, 1 January 2027, over leaving it to them to
+ *  notice): a job, or driving a car that others are still in. Each is as it's shown, and `text` says it in one sentence, for Claude. */
+export function afterTheyGo(trip: Pick<TripView, "people" | "jobs" | "cars" | "endsOn">, today: string): { text: string; title: string; facts: string[]; who: string[]; href: string }[] {
+  const { endsOn } = trip, went = (id: string | null) => trip.people.find((p) => p.id === id && !!p.leaves && !!endsOn && p.leaves < endsOn);
+  if (!endsOn) return [];
+  return [
+    ...(trip.jobs ?? []).flatMap((j) => {
+      const p = went(j.who);
+      if (!p || j.done || !j.day || j.day <= p.leaves! || j.day > endsOn || j.day < today) return [];
+      const title = `${p.name} has a job after they leave`;
+      return [{ title, facts: [j.title, weekdayText(j.day)], who: [], href: `packing/jobs/${j.id}`, text: `${title}: ${j.title}, on ${weekdayText(j.day)}. They leave ${weekdayText(p.leaves!)}.` }];
+    }),
+    ...(trip.cars ?? []).flatMap((c) => {
+      const p = went(c.driver), still = p ? c.riders.filter((id) => trip.people.some((r) => r.id === id && (r.leaves ?? endsOn) > p.leaves!)) : [];
+      if (!p || !still.length) return [];
+      const title = `${c.title} has no driver after ${dayText(p.leaves!)}`;
+      return [{ title, facts: [`${p.name} is driving, and leaves that day`, "Still riding in it:"], who: still, href: "travel", text: `${title}. ${p.name} is driving, and leaves that day. Still riding in it: ${list(still.map((id) => trip.people.find((r) => r.id === id)!.name))}.` }];
+    }),
+  ];
+}
 export const nobodyBrings = (p: Pick<PackItem, "broughtBy" | "leftBy">): boolean => !p.broughtBy && !!p.leftBy;
 export const ridingText = (riders: string[]): string => (riders.length ? `${list(riders)} ${riders.length === 1 ? "was" : "were"} riding in it` : "");
 /** A flight, train, bus, boat or taxi that only people who aren't coming were on. It stays theirs, because a flight with nobody on it is everyone's, and a taxi is always somebody's. */

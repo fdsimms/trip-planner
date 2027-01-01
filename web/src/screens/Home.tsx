@@ -6,7 +6,7 @@ import type { Cant } from "../../../shared/types.ts";
 import { addDays, dayText, daysBetween, rangeText, runs, weekdayText } from "../../../shared/dates.ts";
 import { isIdea, leftOut, nightNow, nowhereToSleep, openNights, planProblems, stayProblems, hasPlan } from "../../../shared/rules.ts";
 import { bestFirst, datesLeft, isOver } from "../../../shared/when.ts";
-import { noDriver, nobodyBrings, onlyTheirs, ridingText } from "../../../shared/off.ts";
+import { afterTheyGo, noDriver, nobodyBrings, onlyTheirs, ridingText } from "../../../shared/off.ts";
 import { money } from "../../../shared/parts.ts";
 import { draftLine } from "../../../shared/sent.ts";
 import { datesText, nameOf, names, personOf, useTrip } from "../ctx.ts";
@@ -153,6 +153,7 @@ function Problems() {
     ...open.map(({ from, to }) => ({ title: `Nowhere to sleep ${from === to ? "on " : ""}${rangeText(from, to)}`, href: "houses" })),
     // What someone who isn't coming anymore was doing for the others.
     ...(trip.cars ?? []).filter(noDriver).map((c) => ({ title: `${c.title} has no driver`, facts: c.riders.length ? ["Riding in it:"] : [], who: c.riders, href: "travel" })),
+    ...afterTheyGo(trip, there.day),
     ...(trip.jobs ?? []).filter(fellThrough).map((j) => ({ title: `Nobody is doing this: ${j.title}`, facts: [jobDue(trip, j, today), ...(j.cant ? [] : ["Not coming:"])].filter(Boolean), who: j.leftBy && !j.cant ? [j.leftBy] : [], cant: j.cant, href: `packing/jobs/${j.id}` })),
     ...trip.packing.filter(nobodyBrings).map((p) => ({ title: `Nobody is bringing ${p.title}`, href: "packing" })),
     ...trip.souvenirs.filter(nobodyGets).map((s) => ({ title: `Nobody is getting ${s.what}`, href: "packing/souvenirs/all" })),

@@ -4,7 +4,7 @@ import { addDays, timeText, zoneOn } from "./dates.ts";
 import { EARLY, endsAfter, isTaxi, isTravel } from "./flights.ts";
 import { cityOf } from "./leaving.ts";
 import { appNamed, appsIn, countryOf, type AppsThere, type RideApp } from "./rideApps.ts";
-import { isSkipped, stayOn, theirTravel } from "./rules.ts";
+import { bedOn, inOrder, isSkipped, stayOn, theirTravel, wokeIn } from "./rules.ts";
 import type { Item, LocalTaxi, Person, TripView } from "./types.ts";
 import type { Lookups } from "./warnings.ts";
 
@@ -56,7 +56,7 @@ export function rideTo(items: Item[], personId: string, to: Item): Item | undefi
 type Trip = Pick<TripView, "items" | "people" | "stays" | "timeZone" | "timeChanges" | "zones">;
 /** The first thing that person travels on after a time that day, or the first of the day when there's no time yet. */
 export const nextTravel = (items: Item[], person: Person, day: string, at: string | null): Item | undefined =>
-  theirTravel(items, person).filter((i) => i.day === day && (!at || !i.at || i.at > at)).sort((a, b) => (a.at ?? "99").localeCompare(b.at ?? "99"))[0];
+  inOrder(theirTravel(items, person)).find((i) => i.day === day && (!at || !i.at || i.at > at));
 /** What that person has just come off: the last to arrive that day, by that time. */
 export const lastLanding = (items: Item[], person: Person, day: string, at: string | null): Item | undefined =>
   !at ? undefined : theirTravel(items, person).filter((i) => i.until && addDays(i.day!, endsAfter(i)) === day && i.until <= at).sort((a, b) => a.until!.localeCompare(b.until!)).at(-1);
@@ -123,7 +123,7 @@ export function dropOf(i: Pick<Item, "to" | "place" | "day">, own: { lat: number
 
 /** Where a ride can go that day without anyone typing it: what they're traveling on, and where they sleep. */
 export function ridePlaces(trip: Pick<TripView, "items" | "stays">, person: Person, day: string): { to: string; place: string; item?: Item }[] {
-  const next = nextTravel(trip.items, person, day, null), bed = stayOn(trip.stays, day, person), had = stayOn(trip.stays, addDays(day, -1), person);
+  const next = nextTravel(trip.items, person, day, null), bed = bedOn(trip, person, day), had = wokeIn(trip, person, day);
   return [...(next ? [{ to: stationOf(next), place: stationPlace(next), item: next }] : []), ...[...new Set([bed, had])].filter((s) => !!s).map((s) => ({ to: s.title, place: s.address }))];
 }
 /** Someone's ride from where they come in to where they sleep that night, and where that is. */

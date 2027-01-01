@@ -4,7 +4,7 @@ import { arrivesWord, EARLY, endsAfter, isTaxi, isTravel } from "./flights.ts";
 import { BEFORE_DAWN, cityOf, longText } from "./leaving.ts";
 import { isMapLink, spotIn } from "./maps.ts";
 import type { Spot } from "./places.ts";
-import { nightAboard, sameTime, share, sleepers, sleepsOn, stayOn, theirTravel, yourDay } from "./rules.ts";
+import { inOrder, nightAboard, sameTime, share, sleepers, sleepsOn, stayOn, theirTravel, yourDay } from "./rules.ts";
 import type { Item, ItemKind, Leave, Person, Stay, TripView, Warning } from "./types.ts";
 
 // When to leave for a flight, and what looks like a mistake about getting around (design A and 1, web/src/Warnings.tsx and
@@ -112,13 +112,13 @@ export function travelChecks(trip: Trip, look: Lookups): { leaves: Leave[]; warn
     const night = (day: string) => stayOn(trip.stays, day, p);
     const near = (day: string): Near => { const s = spotOf(night(day)); return s === null ? spotOf(night(addDays(day, -1))) : s; };
     // In the order of the plan. Something over several days isn't somewhere they are at one time.
-    const events = trip.items.filter((i) => on.has(i) && i.day && i.at && !i.lastDay && (i.status ?? "firm") === "firm").map((i): Event => {
+    const events = inOrder(trip.items).filter((i) => on.has(i) && i.day && i.at && !i.lastDay && (i.status ?? "firm") === "firm").map((i): Event => {
       const ends = { day: addDays(i.day!, endsAfter(i)), time: i.until ?? i.at! }, go = isTravel(i.kind);
       const from = go ? endOf(i, "from", near(addDays(i.day!, -1))) : i.kind === "drive" || isTaxi(i.kind) ? null : placeOf(i, near(i.day!)), to = go ? endOf(i, "to", near(ends.day)) : from;
       const clock = (at: Maybe, day: string) => at?.zone ?? zoneOn(trip, day);
       const [a, b] = [clock(from, i.day!), clock(to, ends.day)];
       return { i, from, to, ends, start: a ? moment(a, i.day!, i.at!) : null, end: b ? moment(b, ends.day, ends.time) : null };
-    }).sort((a, b) => a.i.day!.localeCompare(b.i.day!) || a.i.at!.localeCompare(b.i.at!));
+    });
 
     events.forEach((y, n) => {
       const day = y.i.day!, before = events.slice(0, n).filter((e) => e.ends.day === day), last = before.at(-1);

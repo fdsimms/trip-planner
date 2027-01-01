@@ -1,7 +1,7 @@
 import { addDays } from "./dates.ts";
 import { endsAfter, isTaxi, isTravel } from "./flights.ts";
 import { goesTo, isFor, moves, stopLegs, type Leg } from "./legs.ts";
-import { isIdea, isSkipped, sameTime, yourDay } from "./rules.ts";
+import { inOrder, isIdea, isSkipped, sameTime, yourDay } from "./rules.ts";
 import { aboard, carFor, going, HOW_OF, type Going } from "./travel.ts";
 import { WAYS, type Away, type Car, type How, type Item, type Stop, type Travel, type Way } from "./types.ts";
 
@@ -46,7 +46,14 @@ export function travelParts<P extends Someone>(trip: Trip<P>, me: string): { par
   const legs = stopLegs(trip.stops);
   const planned = trip.items.filter((i) => !isIdea(i) && !isSkipped(i) && (moves(i.kind) || i.kind === "car" || isTaxi(i.kind)));
   const lands = (i: Item) => (isTravel(i.kind) ? addDays(i.day!, endsAfter(i)) : i.day!);
-  const leaves = (i: Item) => `${i.day ?? String(i.draftDay).padStart(3, "0")} ${i.at ?? "99:99"}`;
+  // Words to sort by. A connection over the date line leaves at an earlier time than the flight it comes after, and is still after it.
+  const order = new Map<Item, string>();
+  inOrder(trip.items).reduce<{ on: string; key: string }>((last, i) => {
+    const on = i.day ?? String(i.draftDay).padStart(3, "0"), own = `${on} ${i.at ?? "99:99"}`, key = on === last.on && own < last.key ? `${last.key}+` : own;
+    order.set(i, key);
+    return { on, key };
+  }, { on: "", key: "" });
+  const leaves = (i: Item) => order.get(i)!;
   // On a trip of one day there's no telling the way there from the way home.
   const oneDay = !!startsOn && startsOn === endsOn;
   /** Whether something without a date for its way is on the trip's first day, or its last. */
