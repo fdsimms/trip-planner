@@ -17,7 +17,10 @@
         "usesNonExemptEncryption": false
       },
       "entitlements": {
-        "aps-environment": "development"
+        "aps-environment": "development",
+        "com.apple.security.application-groups": [
+          "group.com.fdsimms.wanderment"
+        ]
       },
       "associatedDomains": [
         "applinks:wanderment.frankiesimms.com"
@@ -39,11 +42,29 @@
           "imageWidth": 140,
           "backgroundColor": "#14677a"
         }
-      ]
+      ],
+      "./plugins/withShareExtension"
     ],
     "extra": {
       "eas": {
-        "projectId": "5acc83e2-4766-4d42-93ec-cfcf4298fc80"
+        "projectId": "5acc83e2-4766-4d42-93ec-cfcf4298fc80",
+        "build": {
+          "experimental": {
+            "ios": {
+              "appExtensions": [
+                {
+                  "targetName": "WandermentShare",
+                  "bundleIdentifier": "com.fdsimms.wanderment.WandermentShare",
+                  "entitlements": {
+                    "com.apple.security.application-groups": [
+                      "group.com.fdsimms.wanderment"
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
       }
     },
     "owner": "wallminter"

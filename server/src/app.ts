@@ -352,7 +352,7 @@ export function createApp(db: DB, cfg: Config) {
 
   // Sharing from another app on an iPhone. The app gets the key with its cookie, and the card it's for has only the key. `today` is the phone's own day.
   api.put("/share-key", (c) => c.json({ key: cfg.inbox ? shareKey(db, key(c)) : null }));
-  api.get("/shared/trips", (c) => { const today = c.req.query("today"); return c.json({ trips: shareTrips(db, sharer(db, c.req.header("Authorization")), isDay(today) ? today : dayKey(cfg.now())) }); });
+  api.get("/shared/trips", (c) => { const today = c.req.query("today"); return c.json(shareTrips(db, sharer(db, c.req.header("Authorization")), isDay(today) ? today : dayKey(cfg.now()))); });
   api.post("/shared/trips/:trip", async (c) => {
     const who = sharer(db, c.req.header("Authorization"));
     if (!cfg.inbox) throw new HttpError(404, "Nothing can be sent in here.");

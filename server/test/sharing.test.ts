@@ -76,7 +76,7 @@ describe("sharing from another app", () => {
 
   it("only lists and takes things for the trips they're on, and no more than the card needs", async () => {
     const s = await setup(), other = await s.start("Only Robin opened this", "2027-04-01", "2027-04-05"), key = await s.keyOf(s.pat);
-    expect((await s.card("GET", "/shared/trips?today=2027-03-01", key)).json).toEqual({ trips: [{ id: s.id, title: "The coast", startsOn: "2027-07-10", endsOn: "2027-07-17" }] });
+    expect((await s.card("GET", "/shared/trips?today=2027-03-01", key)).json).toEqual({ trips: [{ id: s.id, title: "The coast", when: "July 10 to 17" }], most: { files: 3, bytes: MAX_FILE, size: "4.2 MB" } });
     expect((await s.share(key, { trip: other, text: "Hello" })).status).toBe(401);
     expect((await s.card("GET", "/shared/trips?today=2027-03-01", await s.keyOf(s.robin))).json.trips.map((t: { title: string }) => t.title)).toEqual(["Only Robin opened this", "The coast"]);
   });
@@ -90,6 +90,19 @@ describe("sharing from another app", () => {
     expect((await s.robin("POST", `${s.T}/people/${s.people[2].id}/link`, {})).status).toBe(200);
     expect((await s.share(lee, { text: "Hello" })).status).toBe(401);
     expect((await s.view(s.robin)).sent ?? []).toEqual([]);
+  });
+
+  it("understands the form as the card writes it, with a name in another alphabet", async () => {
+    // phone/targets/share/ShareServer.swift.
+    const s = await setup(), key = await s.keyOf(s.pat), edge = "wanderment-1";
+    const part = (head: string, bytes: Buffer) => Buffer.concat([Buffer.from(`--${edge}\r\nContent-Disposition: form-data; ${head}\r\n\r\n`), bytes, Buffer.from("\r\n")]);
+    const body = Buffer.concat([part('name="id"', Buffer.from("A1B2C3D4-0000")), part('name="text"', Buffer.from("Our hotel")), part('name="file"; filename="Réservation 京都.pdf"\r\nContent-Type: application/pdf', PDF), Buffer.from(`--${edge}--\r\n`)]);
+    const res = await s.app.request(`${HOST}/api/shared/trips/${s.id}`, { method: "POST", headers: { Host: "trips.example.com", Authorization: `Bearer ${key}`, "Content-Type": `multipart/form-data; boundary=${edge}` }, body: new Uint8Array(body) });
+    expect(res.status).toBe(200);
+    await new Promise((done) => setTimeout(done, 0));
+    const [sent] = (await s.view(s.pat)).sent!;
+    expect(sent).toMatchObject({ text: "Our hotel", files: [{ name: "Réservation 京都.pdf", type: "application/pdf" }] });
+    expect(s.read[0].files[0].bytes).toEqual(PDF);
   });
 
   it("isn't added twice when it's sent again", async () => {
