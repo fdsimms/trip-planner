@@ -60,6 +60,8 @@ export interface SentIn {
   at: string;
   subject: string;
   text: string;
+  /** It came from the share button on an iPhone, and not by email. */
+  shared?: boolean;
   files: { id: string; name: string; type: string }[];
   /** Empty when nothing could be read from it. */
   drafts: Draft[];

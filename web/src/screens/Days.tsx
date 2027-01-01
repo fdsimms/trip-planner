@@ -271,7 +271,7 @@ function ForOthers({ item }: { item: Item }) {
 }
 
 /** What an added thing came from: an email that was sent in, and what was read from it, when anything was. */
-export interface FromEmail { id: string; by: string; files: SentIn["files"]; start?: PlanDraft }
+export interface FromEmail { id: string; by: string; files: SentIn["files"]; start?: PlanDraft; /** All there was in it. */ link?: string }
 
 /** Adds something, or changes it. With no day it's an idea. */
 export function ItemForm({ item, day, draft, kind: first = "do", leg: asked, from, onClose }: { item?: Item; day: string | null; draft?: number | null; /** What a new one starts as. */ kind?: ItemKind; /** The leg it's being added for. */ leg?: Leg; from?: FromEmail; onClose: () => void }) {
@@ -283,7 +283,7 @@ export function ItemForm({ item, day, draft, kind: first = "do", leg: asked, fro
   const [legKey, setLegKey] = useState(() => asked?.key ?? (from || (item && !item.day) ? "" : (legs.find((l) => isFor(l, { kind: was && moves(was.kind) ? was.kind : "drive", day: day ?? "", from: was?.from ?? "", to: was?.to ?? "", at: was?.at ?? null, until: was?.until ?? null, daysLater: item?.daysLater ?? 0 }))?.key ?? "")));
   // A new one for a leg starts between its places.
   const [starts] = useState(() => (item || from ? undefined : legs.find((l) => l.key === legKey)));
-  const [typed, setF] = useState({ status: item?.status ?? ("firm" as Status), kind: was?.kind ?? first, activity: item?.activity ?? null, title: was?.title ?? "", day: day ?? "", draft: draft ? String(draft) : "", at: was?.at ?? "", until: was?.until ?? "", place: was?.place ?? "", note: was?.note ?? "", url: was?.url ?? "", confirmation: was?.confirmation ?? "", phone: was?.phone ?? "", book: item?.book ?? false, bookBy: item?.bookBy ?? "", drive: item?.driveMinutes == null ? "" : String(item.driveMinutes), from: was?.from ?? starts?.from ?? "", to: was?.to ?? starts?.to ?? "", airline: was?.airline ?? "", flightNumber: was?.flightNumber ?? "", lastDay: was?.lastDay ?? "" });
+  const [typed, setF] = useState({ status: item?.status ?? ("firm" as Status), kind: was?.kind ?? first, activity: item?.activity ?? null, title: was?.title ?? "", day: day ?? "", draft: draft ? String(draft) : "", at: was?.at ?? "", until: was?.until ?? "", place: was?.place ?? "", note: was?.note ?? "", url: was?.url ?? from?.link ?? "", confirmation: was?.confirmation ?? "", phone: was?.phone ?? "", book: item?.book ?? false, bookBy: item?.bookBy ?? "", drive: item?.driveMinutes == null ? "" : String(item.driveMinutes), from: was?.from ?? starts?.from ?? "", to: was?.to ?? starts?.to ?? "", airline: was?.airline ?? "", flightNumber: was?.flightNumber ?? "", lastDay: was?.lastDay ?? "" });
   const leg = planner && moves(typed.kind) && (typed.day || !item) ? legs.find((l) => l.key === legKey) : undefined;
   // Its name follows the leg until someone types one.
   const auto = leg ? legName(typed.kind, typed.from || leg.from, typed.to || leg.to) : "";
@@ -298,7 +298,7 @@ export function ItemForm({ item, day, draft, kind: first = "do", leg: asked, fro
   };
   // Picked for them while the times say it, until they pick.
   const [later, setLater] = useState<number | null>(item ? endsAfter(item) : (from?.start?.daysLater ?? null));
-  const [more, setMore] = useState(!!(was?.url || was?.confirmation || item?.driveMinutes || was?.until));
+  const [more, setMore] = useState(!!(was?.url || from?.link || was?.confirmation || item?.driveMinutes || was?.until));
   // Only what's picked here is sent, so somebody else's answer about another pet stays.
   const [petsSaid, setPetsSaid] = useState<Record<string, "yes" | "no" | "unknown">>({});
   const [who, setWho] = useState(from?.start?.people ?? []);

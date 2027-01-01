@@ -122,6 +122,7 @@ export function signOut(db: DB, keyHash: string) {
   tx(db, () => {
     db.prepare("DELETE FROM sessions WHERE key_hash = ?").run(keyHash);
     db.prepare("DELETE FROM devices WHERE key_hash = ?").run(keyHash);
+    db.prepare("DELETE FROM share_keys WHERE key_hash = ?").run(keyHash);
     turnOff(db, keyHash);
   });
 }

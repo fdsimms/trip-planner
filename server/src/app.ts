@@ -29,6 +29,7 @@ import { problemMails, sawNews } from "./news.ts";
 import { allChanges, toldGroup, tracked } from "./changes.ts";
 import { adding, addressOf, fileOf, type Inbox, receive, removeSent } from "./inbox.ts";
 import { signed } from "./resendInbox.ts";
+import { MOST_SHARED, shareIn, shareKey, sharer, shareTrips, TOO_MUCH } from "./sharing.ts";
 import { addTicket, changeTicket, removeTicket, ticketFile, TOO_BIG } from "./tickets.ts";
 import { type FindNumber, type FindPlaces, numberFinder, placeFinder } from "./places.ts";
 import { type GetRates, ratesOn } from "./lookups.ts";
@@ -38,7 +39,7 @@ import { addTodo, checkTodo, connectedTrip, forgetConnected, removeTodo, saveCon
 import { putBack, sayLeaving, takeOff } from "./off.ts";
 import { deviceHere, isPushed, pushHere, type Sender, setKind, turnOff, turnOn } from "./push.ts";
 import { heedZone, startHere, tryOne } from "./notify.ts";
-import { dayKey } from "../../shared/dates.ts";
+import { dayKey, isDay } from "../../shared/dates.ts";
 import { keyForAccessToken } from "./oauth.ts";
 
 export interface Config {
@@ -89,8 +90,8 @@ export function createApp(db: DB, cfg: Config) {
     await next();
   });
   const upTo = (most: number, said: string) => bodyLimit({ maxSize: most, onError: () => { throw new HttpError(413, said); } });
-  const small = upTo(MAX_PHOTO + 1000, "That's too big to send."), forTickets = upTo(MAX_TICKET + 5000, TOO_BIG);
-  api.use("*", (c, next) => (/\/trips\/[^/]+\/tickets$/.test(c.req.path) ? forTickets : small)(c, next));
+  const small = upTo(MAX_PHOTO + 1000, "That's too big to send."), forTickets = upTo(MAX_TICKET + 5000, TOO_BIG), forShared = upTo(MOST_SHARED, TOO_MUCH);
+  api.use("*", (c, next) => (/\/trips\/[^/]+\/tickets$/.test(c.req.path) ? forTickets : /\/shared\/trips\//.test(c.req.path) ? forShared : small)(c, next));
 
   const key = (c: Context) => getCookie(c, COOKIE);
   // Every page says which time zone it's in, so notifications and the morning's email go by the clock where that phone is now.
@@ -348,6 +349,20 @@ export function createApp(db: DB, cfg: Config) {
   api.post("/trips/:trip/todos", change((o, b) => addTodo(db, o, b)));
   api.patch("/trips/:trip/todos/:id", change((o, b, c) => checkTodo(db, o, id(c), b)));
   api.delete("/trips/:trip/todos/:id", change((o, _, c) => removeTodo(db, o, id(c))));
+
+  // Sharing from another app on an iPhone. The app gets the key with its cookie, and the card it's for has only the key. `today` is the phone's own day.
+  api.put("/share-key", (c) => c.json({ key: cfg.inbox ? shareKey(db, key(c)) : null }));
+  api.get("/shared/trips", (c) => { const today = c.req.query("today"); return c.json({ trips: shareTrips(db, sharer(db, c.req.header("Authorization")), isDay(today) ? today : dayKey(cfg.now())) }); });
+  api.post("/shared/trips/:trip", async (c) => {
+    const who = sharer(db, c.req.header("Authorization"));
+    if (!cfg.inbox) throw new HttpError(404, "Nothing can be sent in here.");
+    const form = await c.req.formData().catch(() => null);
+    if (!form) throw new HttpError(400, "That didn't arrive whole. Try again.");
+    const files = await Promise.all(form.getAll("file").filter((f) => f instanceof File).map(async (f) => ({ name: f.name || "File", bytes: Buffer.from(await f.arrayBuffer()) })));
+    const { reading } = shareIn(db, cfg.inbox, who, c.req.param("trip"), { id: form.get("id"), text: form.get("text"), files }, { url: cfg.url, now: cfg.now() });
+    void reading.catch((e) => console.error(e));
+    return c.json({ sent: true });
+  });
 
   // What dundundun uses, with the token it was given (oauth.ts) in place of a cookie. A browser never sends one by itself.
   const appKey = (c: Context) => {

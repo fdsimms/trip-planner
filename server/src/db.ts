@@ -612,6 +612,8 @@ export const MIGRATIONS: string[] = [
   `,
   // Where someone sets out from, in their own words. Only they are ever sent it.
   `ALTER TABLE people ADD COLUMN home TEXT NOT NULL DEFAULT '';`,
+  // What an iPhone's share button sends things in with (sharing.ts), and whose browser it came from.
+  `CREATE TABLE share_keys (token_hash TEXT PRIMARY KEY, key_hash TEXT NOT NULL);`,
 ];
 
 export function openDb(path: string): DB {

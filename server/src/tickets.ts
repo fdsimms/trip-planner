@@ -32,7 +32,7 @@ function changing(db: DB, on: Me, id: string): Ticket {
 }
 
 /** What a file is, by what's in it and not by what it's called. */
-const typeOf = (b: Buffer): string | null => (b.subarray(0, 1024).includes("%PDF-") ? "application/pdf" : pictureType(b));
+export const typeOf = (b: Buffer): string | null => (b.subarray(0, 1024).includes("%PDF-") ? "application/pdf" : pictureType(b));
 
 const nameFor = (title: unknown, whose: string | null) => text(title, "What it is", 60) || (whose ? `${whose}'s ticket` : "Ticket");
 
