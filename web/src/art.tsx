@@ -222,7 +222,7 @@ export function Banner({ scene = "harbor", children }: { scene?: Scene; /** What
   const kind = LANDS[scene] ? scene : "harbor";
   return (
     <div className="banner">
-      <svg viewBox="0 0 1000 250" preserveAspectRatio="xMidYMax slice" role="img" aria-label={`A drawing: ${SCENE_NAMES[kind].toLowerCase()}`}>
+      <svg viewBox="0 0 1000 250" preserveAspectRatio="xMidYMax slice" role="img" aria-label={`Illustration: ${SCENE_NAMES[kind].toLowerCase()}`}>
         <Land scene={kind} time={time} />
         {whale > 0 && sea && <g key={whale} className="whale"><path d="M492 252C492 230 488 222 470 212C484 208 496 212 500 222C504 212 516 208 530 212C512 222 508 230 508 252Z" fill={time === "night" ? "#5d8794" : INK} /></g>}
       </svg>
@@ -246,7 +246,7 @@ export function AroundArt({ around, scene = "harbor", children }: { around: Stay
   const tall = { harbor: 1, mountains: 1.35, beach: 0.75, city: 1.5, lake: 0.9, desert: 0.9, jungle: 0.8 }[kind];
   const house = (x: number, w: number, h: number, paint: number, base: number) => <Building key={x} scene={kind} x={x} base={base} w={w} h={h * tall} paint={paint} />;
   return (
-    <svg viewBox="0 0 390 230" role="img" aria-label={`A drawing of ${label}`}>
+    <svg viewBox="0 0 390 230" role="img" aria-label={`An illustration of ${label}`}>
       <rect width="390" height="230" fill={far} /><path d="M0 120 C80 78 150 104 220 84 C290 66 340 90 390 78 V230 H0 Z" fill={near} />
       {around === "town" ? <><rect y="180" width="390" height="12" fill="#c9d2d4" /><rect y="192" width="390" height="38" fill="#4c5a60" /><path d="M0 211H390" stroke="#f5bd1f" strokeWidth="3" strokeDasharray="26 18" /></> : <path d="M0 176 C100 162 290 162 390 176 V230 H0 Z" fill={open} />}
       {around === "town" && [house(-20, 62, 68, 0, 180), house(60, 62, 76, 2, 180), house(262, 60, 70, 1, 180), house(340, 66, 78, 4, 180)]}
@@ -260,7 +260,7 @@ export function AroundArt({ around, scene = "harbor", children }: { around: Stay
 }
 
 export const RoomArt = () => (
-  <svg viewBox="0 0 390 230" role="img" aria-label="A drawing of a bedroom">
+  <svg viewBox="0 0 390 230" role="img" aria-label="An illustration of a bedroom">
     <rect width="390" height="230" fill="#d7e8ea" /><rect y="176" width="390" height="54" fill="#b98a5e" /><rect x="42" y="34" width="84" height="84" fill="#8fc7d6" stroke="#fff" strokeWidth="7" /><path d="M84 34V118M42 76H126" stroke="#fff" strokeWidth="5" />
     <path d="M160 84H338V150H160Z" fill="#7b5233" /><rect x="172" y="112" width="70" height="32" rx="8" fill="#fff" /><rect x="256" y="112" width="70" height="32" rx="8" fill="#fff" /><rect x="154" y="136" width="190" height="62" rx="8" fill="#c23b2a" /><rect x="154" y="136" width="190" height="16" fill="#e9eef0" /><path d="M164 198v14M334 198v14" stroke="#7b5233" strokeWidth="8" />
   </svg>
@@ -270,7 +270,7 @@ export function StairsArt({ steps }: { steps: number | null }) {
   const n = Math.min(steps ?? 0, 24);
   const [w, h] = [Math.min(24, 300 / Math.max(n, 1)), Math.min(16, 170 / Math.max(n, 1))];
   return (
-    <svg viewBox="0 0 390 230" role="img" aria-label={steps == null ? "A drawing of a front door" : `A drawing of ${steps} steps`}>
+    <svg viewBox="0 0 390 230" role="img" aria-label={steps == null ? "An illustration of a front door" : `An illustration of ${steps} steps`}>
       <rect width="390" height="230" fill="#d7e8ea" /><rect y="206" width="390" height="24" fill="#b98a5e" />
       {n > 0 ? Array.from({ length: n }, (_, i) => <rect key={i} x={40 + i * w} y={206 - (i + 1) * h} width={390 - 40 - i * w} height={(i + 1) * h} fill={i % 2 ? "#b98a5e" : "#c99a6d"} />) : <><rect x="150" y="58" width="90" height="148" fill="#0d5566" stroke="#fff" strokeWidth="8" /><circle cx="224" cy="134" r="5" fill="#f5bd1f" /></>}
     </svg>

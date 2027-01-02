@@ -46,7 +46,7 @@ export function More() {
           <b>{count === 1 ? "Just you so far" : `${count} people are coming`}</b>
         </a>
         <ul className="rows">{rows.map((r) => <li key={r.page} className={r.yours ? "yours" : undefined}><LineLink href={`${T}/${r.page}`} name={r.name} note={r.note} /></li>)}</ul>
-        {planner && <ul className="rows"><li><LineLink href={`${T}/settings`} name="Trip settings" note="Name, dates, stops, currencies" /></li></ul>}
+        {planner && <ul className="rows"><li><LineLink href={`${T}/settings`} name="Trip settings" note="Name, cover, dates, stops, currencies" /></li></ul>}
         <a href="#/">See all your trips</a>
       </div>
     </>
