@@ -29,6 +29,7 @@ import { isWaiting, waitingOn } from "../../../shared/remind.ts";
 import { whoSees } from "../SpendChoice.tsx";
 import { isAsked, myQuestions, usesApp } from "../../../shared/asked.ts";
 import { Offers } from "./Notifications.tsx";
+import { LeftOut } from "../LookingBar.tsx";
 import { Tonight } from "./Houses.tsx";
 import { LeavingTonight } from "../Leaving.tsx";
 import { isHotel, whyNow, worksForYou } from "../../../shared/hotel.ts";
@@ -62,6 +63,7 @@ export function Home() {
           <YourJobs />
           <LastChance />
           <YourTodos />
+          <LeftOut what="own to-dos are" />
           <NewNews />
           <NewComments />
           <Problems />

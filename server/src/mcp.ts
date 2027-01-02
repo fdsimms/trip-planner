@@ -231,8 +231,11 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
 
   tool("get_trips", "Trips", "The trips you can see, with their ids and dates, and who you are on each. Start here.", read, {}, () => json({ trips: T.tripsAs(db, keyHash).map(({ name, people, ...t }) => ({ ...t, youAre: name, people: people?.map((p) => p.name) })) }));
 
-  tool("get_trip", "Read a trip", "The dates, who's coming, the houses, the plan day by day, ideas nobody has put on a day, how people are getting there and home, the legs between the stops with what is on the plan for each (an empty one has nothing added yet), the cars, open questions and the good-to-know notes. get_house has everything about one house, and get_lists_and_costs the lists and money. Everyone on the trip sees the plan and the ideas. saidTheyreIn and saidNotForThem are who has answered about each (set_coming). youreAlsoInForThen is what else the person you act for is in for at the same time. Anyone in neither hasn't said, and can still see it. hasOpenedIt: false means they haven't seen the trip yet. A trip with no dates can have a draft, by day number: Day 1 becomes the first day of whatever dates are picked.", read, { trip_id: TRIP }, ({ trip_id }) => {
-    const t = see(trip_id);
+  tool("get_trip", "Read a trip", "The dates, who's coming, the houses, the plan day by day, ideas nobody has put on a day, how people are getting there and home, the legs between the stops with what is on the plan for each (an empty one has nothing added yet), the cars, open questions and the good-to-know notes. get_house has everything about one house, and get_lists_and_costs the lists and money. Everyone on the trip sees the plan and the ideas. saidTheyreIn and saidNotForThem are who has answered about each (set_coming). youreAlsoInForThen is what else the person you act for is in for at the same time. Anyone in neither hasn't said, and can still see it. hasOpenedIt: false means they haven't seen the trip yet. A trip with no dates can have a draft, by day number: Day 1 becomes the first day of whatever dates are picked.", read, { trip_id: TRIP, see_as: z.string().optional().describe("For a planner: the name of someone who isn't planning, to read the trip as that person gets it in the app, without what's theirs alone") }, ({ trip_id, see_as }) => {
+    const o = on(trip_id);
+    const them = see_as === undefined ? null : o.people.find((p) => p.name.toLowerCase() === see_as.trim().toLowerCase());
+    if (them === undefined) throw new HttpError(404, `There's nobody called ${see_as} on the trip.`);
+    const t = viewOf(them ? T.lookingAs(o, them.id) : o);
     const n = names(t);
     const me = t.people.find((p) => p.id === t.me)!;
     return json({

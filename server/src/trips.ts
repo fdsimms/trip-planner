@@ -41,7 +41,7 @@ import { addComment, mayTalk, removeComment, sawComments, talkOf, type Thing } f
 
 export interface TripRow { id: string; title: string; /** '' for both until the dates are picked. */ starts_on: string; ends_on: string; asking: number; dates_by: string | null; token: string; notes: string; scene: Scene; draft_days: number; time_zone: string; time_changes: string; currencies: string; /** When the group was last sent what changed (changes.ts). */ told: string | null }
 export interface PersonRow { id: string; phone: string; phone_by: string | null; phone_at: string | null; purse: string | null; shown_in: Currency | null; calendar: string | null; trip_id: string; name: string; color: number; planner: number; token: string; app: UsesApp; wants: string | null; wants_by: string | null; joined_at: string | null; dates_note: string; account_id: string | null; link_sent_at: string | null; email: string | null; arrives: string | null; leaves: string | null; pay: string | null; /** Where they set out from, or "". Only they are ever sent it. */ home: string; no_alerts: number; no_daily: number; /** When they were taken off the trip (off.ts). */ off_at: string | null; leaving: string | null }
-export interface Me { trip: TripRow; me: { id: string; name: string; planner: boolean }; person: PersonRow; /** Everyone who's coming. */ people: PersonRow[]; /** Who isn't anymore (off.ts). */ off: PersonRow[]; /** Who this browser is signed in as, if anyone. */ account?: Account; /** Which browser, app or connected app is asking. */ keyHash?: string }
+export interface Me { trip: TripRow; me: { id: string; name: string; planner: boolean }; person: PersonRow; /** Everyone who's coming. */ people: PersonRow[]; /** Who isn't anymore (off.ts). */ off: PersonRow[]; /** Who this browser is signed in as, if anyone. */ account?: Account; /** A planner looking at the trip as this person gets it (`lookingAs`). */ preview?: boolean; /** Which browser, app or connected app is asking. */ keyHash?: string }
 
 const NOT_ON_IT = "You can't open this trip here. Your link may have been replaced, so ask whoever is planning it for the new one.";
 /** Everyone there has been, who isn't coming anymore too. */
@@ -76,6 +76,18 @@ export const setCalendar = (db: DB, on: Me, wanted: boolean) => void db.prepare(
 export function planning(on: Me): Me {
   if (!on.me.planner) throw new HttpError(403, "Only someone planning the trip can change that.");
   return on;
+}
+
+/**
+ * For a planner to see what somebody who isn't planning is sent: that person's view, without what's theirs alone (their own packing, souvenirs and to-dos,
+ * where they set out from, their calendar link and the currency they see). It only reads (the owner's choice, 2 January 2027, over opening their link, and
+ * over one view for anyone who isn't planning).
+ */
+export function lookingAs(on: Me, personId: string): Me {
+  planning(on);
+  const p = on.people.find((x) => x.id === personId);
+  if (!p || p.planner || p.app !== "yes") throw new HttpError(404, "You can only look as someone who's coming, uses the app and isn't planning the trip.");
+  return { trip: on.trip, me: { id: p.id, name: p.name, planner: false }, person: p, people: on.people, off: on.off, preview: true };
 }
 
 /** The trips a browser has open, with the ones they aren't coming on anymore, where they see what they owe. */
@@ -424,16 +436,16 @@ export function tripView(db: DB, on: Me): TripView {
   const dates = datesOf(db, on);
   const items = itemsOf(db, trip.id).map(({ bookerSeen, cant, ...i }): Item => ({ ...i, ...(me.planner || i.booker === me.id ? { bookerSeen } : {}), ...(me.planner ? { cant } : {}), ...whoIsIn(i, coming), talk: talk(i.id, true), ...(isTaxi(i.kind) ? { drop: dropOf(i, i.drop ?? null, { stays: all }, airportIn) } : {}) }));
   const choosing = choosingPlaces({ startsOn: trip.starts_on || null, endsOn: trip.ends_on || null, stays: all, items, people });
-  const packing = (db.prepare("SELECT * FROM packing WHERE trip_id = ? AND (owner_id IS NULL OR owner_id = ?) ORDER BY rowid").all(trip.id, me.id) as { id: string; title: string; owner_id: string | null; brought_by: string | null; left_by: string | null; buy: number; packed: number }[]).map((p) => ({
+  const packing = (db.prepare("SELECT * FROM packing WHERE trip_id = ? AND (owner_id IS NULL OR owner_id = ?) ORDER BY rowid").all(trip.id, on.preview ? null : me.id) as { id: string; title: string; owner_id: string | null; brought_by: string | null; left_by: string | null; buy: number; packed: number }[]).map((p) => ({
     id: p.id, title: p.title, mine: !!p.owner_id, buy: !!p.buy, broughtBy: p.brought_by, leftBy: p.left_by, packed: !!p.packed }));
   const view: TripView = {
     id: trip.id, title: trip.title, scene: trip.scene, photo: tripPhotoOf(db, trip.id), startsOn: trip.starts_on || null, endsOn: trip.ends_on || null, dates, timeZone: trip.time_zone, currencies: JSON.parse(trip.currencies), timeChanges: JSON.parse(trip.time_changes) as TimeChange[], notes: trip.notes, stops: stopsOf(db, trip.id), dayNotes: dayNotesOf(db, trip.id), me: me.id, signedIn: !!on.person.account_id && on.account?.id === on.person.account_id,
     people: people.map((p): Person => ({ id: p.id, name: p.name, purse: p.purse, color: p.color, planner: !!p.planner, joined: !!p.joined_at, app: p.app, pay: p.pay ? JSON.parse(p.pay) : {}, phone: p.phone, ...(sees(p.id) ? { phoneBy: phoneBy(p) } : {}), arrives: p.arrives, leaves: p.leaves, email: sees(p.id) ? p.email : null, ready: isReady({ ...p, wants: wantsOf(p) }, all, unanswered(p.id), datesLeft({ dates, me: "" }, p).length, choosing, { startsOn: trip.starts_on || null, today: dayKey(new Date()) }), wants: sees(p.id) ? wantsOf(p) : null, wantsBy: sees(p.id) ? p.wants_by : null, ...(sees(p.id) ? { leaving: p.leaving } : {}), ...(me.planner ? { unanswered: unanswered(p.id), token: p.token, linkSent: p.link_sent_at, kept: isPartOfIt(db, p.id) } : {}) })),
     off: on.off.map((p) => ({ id: p.id, name: p.name, color: p.color, pay: p.pay ? JSON.parse(p.pay) : {} })), pets,
-    stays: all.map((s) => ({ ...s, answers: s.answers.filter((a) => sees(a.personId)) })), items, questions, travel: travelOf(db, trip.id), cars: carsOf(db, trip.id), taxis: taxisOf(db, trip.id), packing, jobs: jobsFor(db, on), souvenirs: souvenirsOf(db, trip.id, me.id), costs: costsOf(db, trip.id), planned: plannedOf(db, on), sent: sentOf(db, on),
+    stays: all.map((s) => ({ ...s, answers: s.answers.filter((a) => sees(a.personId)) })), items, questions, travel: travelOf(db, trip.id), cars: carsOf(db, trip.id), taxis: taxisOf(db, trip.id), packing, jobs: jobsFor(db, on), souvenirs: souvenirsOf(db, trip.id, on.preview ? "" : me.id), costs: costsOf(db, trip.id), planned: plannedOf(db, on), sent: sentOf(db, on),
     draftDays: trip.starts_on ? 0 : Math.max(trip.draft_days, ...items.map((i) => i.draftDay ?? 0)),
     ...(me.planner ? { token: trip.token, news: newsFor(db, on, all, dates), alerts: !on.person.no_alerts } : {}),
-    daily: !on.person.no_daily, mine: mineOf(db, me.id), calendar: on.person.calendar, home: on.person.home, shownIn: on.person.shown_in, tickets: ticketsOf(db, on, new Set(all.map((s) => s.id))),
+    daily: !on.person.no_daily, mine: on.preview ? { todos: [], connected: false, project: null, links: {} } : mineOf(db, me.id), calendar: on.preview ? null : on.person.calendar, home: on.preview ? undefined : on.person.home, shownIn: on.preview ? null : on.person.shown_in, ...(on.preview ? { preview: true } : {}), tickets: ticketsOf(db, on, new Set(all.map((s) => s.id))),
   };
   // Worked out from what this person is sent, so a place only planners see isn't in anyone else's.
   const { leaves, warnings, unsure, homeLost, zones } = checksNow(db, view, new Date()), fine = me.planner ? fineOn(db, trip.id) : null;

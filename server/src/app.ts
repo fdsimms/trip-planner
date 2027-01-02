@@ -171,6 +171,10 @@ export function createApp(db: DB, cfg: Config) {
 
   // Someone who was down as not using the app, and has the trip open. A child who only looks is still a child.
   api.get("/trips/:trip", (c) => { const o = onOrOff(c); if (o.person.app === "no") nowUsesApp(db, o); return c.json(view(o)); });
+  // A planner looking as somebody else. Nothing is marked as opened or seen.
+  const looking = (c: Context) => T.lookingAs(on(c), id(c));
+  api.get("/trips/:trip/as/:id", (c) => c.json(view(looking(c))));
+  api.get("/trips/:trip/as/:id/changes", (c) => c.json(allChanges(db, looking(c))));
   api.patch("/trips/:trip", change((o, b) => T.changeTrip(db, T.planning(o), b)));
   api.delete("/trips/:trip", (c) => { T.removeTrip(db, on(c)); return c.json({ deleted: true }); });
   api.post("/trips/:trip/switch", change((o, b, c) => T.switchTo(db, key(c)!, o, b, at())));

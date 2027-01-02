@@ -4,7 +4,8 @@ import { useState } from "react";
 import { dayKey, dayText } from "../../../shared/dates.ts";
 import type { Person, Wants } from "../../../shared/types.ts";
 import { TheirDays, daysText } from "../TheirDays.tsx";
-import { nameOf, send, useTrip } from "../ctx.ts";
+import { go, nameOf, send, useTrip } from "../ctx.ts";
+import { startLooking } from "../looking.ts";
 import { Btn, Choice, Field, Head, Icon, Remove, Sheet } from "../ui.tsx";
 import { Face, PAINT_NAMES, PAINTS } from "../art.tsx";
 import { CallOrText, EVERYONE_SEES, NumberField, PlaceNumber } from "../Calling.tsx";
@@ -103,6 +104,7 @@ function PersonSheet({ person: p, invite, markSent, onClose }: { person: Person;
       <Btn kind="main" disabled={!unsaved} onClick={() => act("PATCH", `/people/${p.id}`, edited, "Saved")}>Save</Btn>
       {planner && !mine && !p.planner && <Ballot label={`How ${p.name} answers`} picked={USES_APP.indexOf(p.app ?? "yes")} onPick={(i) => act("PATCH", `/people/${p.id}`, { app: USES_APP[i] })}
         options={[{ text: `${p.name} uses the app`, more: "Gets their own link" }, { text: `${p.name} doesn't use the app`, more: `You answer for ${p.name}` }, { text: `${p.name} is a child`, more: "Isn't asked anything, and isn't in new costs" }]} />}
+      {planner && !mine && !p.planner && p.app === "yes" && <Btn kind="dark" onClick={() => { startLooking(trip.id, p.id); go(`/t/${trip.id}`); }}>See what {p.name} sees</Btn>}
       {planner && !mine && p.app !== "child" && <a className={`btn ${uses ? "" : "dark"}`} href={`${T}/answer/${p.id}`}>Answer for {p.name}</a>}
       {planner && !mine && p.app === "no" && <a className="btn" href={`${T}/print/${p.id}`}>Print {p.name}'s plan</a>}
       {trip.startsOn && trip.endsOn && <TheirDays person={p} from={trip.startsOn} to={trip.endsOn} />}

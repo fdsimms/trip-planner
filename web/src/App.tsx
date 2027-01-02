@@ -11,9 +11,11 @@ import { madeId, useHeld } from "./held.ts";
 import { useCarry } from "./carried.ts";
 import { TripContext, go, type Ctx } from "./ctx.ts";
 import { Mark, TopBar } from "./Logo.tsx";
-import { AskFirst, Btn, Icon, type IconName, Nothing } from "./ui.tsx";
+import { AskFirst, Btn, Head, Icon, type IconName, Nothing } from "./ui.tsx";
 import { anyUnsaved, letGo } from "./unsaved.ts";
 import { arrived, goBack, leaveTo } from "./nav.ts";
+import { stopLooking, useLooking, ONLY_LOOKING } from "./looking.ts";
+import { LeftOut, LookingBar } from "./LookingBar.tsx";
 import { Front, Personal, Group, SignInLink } from "./screens/Front.tsx";
 import { Home } from "./screens/Home.tsx";
 import { Days, Draft, ItemSheet } from "./screens/Days.tsx";
@@ -88,12 +90,15 @@ export function App() {
   return <><Page path={path} />{ask}</>;
 }
 function Page({ path }: { path: string[] }) {
-  if (location.hash.startsWith("#/connect?")) return <Connect search={location.hash.slice("#/connect?".length)} />;
+  const at = useLooking();
   const [a, b, ...rest] = path;
+  // Leaving the trip is the end of looking at it as somebody else.
+  useEffect(() => { if (at && (a !== "t" || b !== at.trip)) stopLooking(); }, [at, a, b]);
+  if (location.hash.startsWith("#/connect?")) return <Connect search={location.hash.slice("#/connect?".length)} />;
   if (a === "in" && b) return <SignInLink token={b} />;
   if (a === "p" && b) return <Personal token={b} />;
   if (a === "g" && b) return <Group token={b} />;
-  if (a === "t" && b) return <Trip key={b} id={b} path={rest} />;
+  if (a === "t" && b) return <Trip key={`${b} ${at?.trip === b ? at.person : ""}`} id={b} path={rest} />;
   return <Front />;
 }
 
@@ -120,7 +125,7 @@ function Trip({ id, path }: { id: string; path: string[] }) {
     setNow(new Date());
     try {
       const t = await api<TripView>("GET", `/trips/${id}`);
-      lastTrip(id);
+      if (!t.preview) lastTrip(id);
       if (mine === turn.current) { setTrip(t); setFailed(null); setKept(!!keptAnswer); setFrom(keptAnswer ? keptAnswer.at : new Date()); }
     } catch (e) {
       if ([401, 403, 404].includes((e as ApiError).status)) lastTrip(null);
@@ -151,8 +156,9 @@ function Trip({ id, path }: { id: string; path: string[] }) {
 
   const say = useCallback((text: string, bad = false, stays = false) => setToast((t) => ({ text, bad, stays, n: (t?.n ?? 0) + 1 })), []);
   const take = useCallback((t: TripView) => { turn.current++; setTrip(t); setKept(false); setFrom(new Date()); }, []);
-  const { held, hold, flush } = useHeld(id, saved?.me, take, say);
-  useCarry(saved, !kept);
+  const { held, hold, flush } = useHeld(id, saved?.preview ? undefined : saved?.me, take, say);
+  // Carrying somebody else's tickets would take your own off the phone.
+  useCarry(saved?.preview ? null : saved, !kept);
   const trip = useMemo(() => saved && withHeld(saved, held), [saved, held]);
   useEffect(() => { if (saved && !kept) void flush(); }, [saved, kept, flush]);
   // Whoever turned them on here still gets them when the address they go to has changed.
@@ -162,6 +168,7 @@ function Trip({ id, path }: { id: string; path: string[] }) {
   // Read again soon after a change, so the copy kept for when there's no signal has it too.
   const soon = useRef(0);
   const act: Ctx["act"] = useCallback(async (method, p, body, done) => {
+    if (saved?.preview) { say(ONLY_LOOKING); return false; }
     const can = canHold(method, p);
     const sent = can && method === "POST" ? { ...(body as object), id: madeId() } : body;
     const later = () => { hold({ method, path: p, body: sent as Record<string, unknown> }); if (done) say(`${done}. It'll be sent when you have a signal.`); return true; };
@@ -180,7 +187,7 @@ function Trip({ id, path }: { id: string; path: string[] }) {
       if ([403, 404, 409].includes((e as ApiError).status)) void load();
       return false;
     }
-  }, [id, take, say, load, hold, flush, held.length]);
+  }, [id, take, say, load, hold, flush, held.length, saved?.preview]);
 
   if (failed?.status === 401) return <main className="page"><Nothing title="You're not signed in here"><p>{failed.message}</p><a className="btn" href="#/">Sign in with your email</a></Nothing></main>;
   if (!trip) return failed ? <main className="page"><Nothing title="Couldn't open the trip"><p>{failed.message}</p><Btn onClick={load}>Try again</Btn></Nothing></main> : <Loading />;
@@ -191,7 +198,9 @@ function Trip({ id, path }: { id: string; path: string[] }) {
   const at = page === "item" ? "" : page === "dates" && !trip.startsOn ? "days" : page === "print" ? (arg === "lists" ? "more" : "days") : UNDER[page] ?? page;
   const choosing = datesLeft(trip, me).length > 0;
   const waiting: Record<string, boolean> = { days: choosing && !trip.startsOn, houses: waitingFor(trip.stays, me, true, { startsOn: trip.startsOn, today }).length > 0, more: (choosing && !!trip.startsOn) || myQuestions(trip).length > 0 };
-  const screen = {
+  // These are about an account or a phone, which here would be the planner's own.
+  const theirOwn: Record<string, string> = { claude: "Use it from Claude", email: "Your email", notifications: "Notifications", send: "Send things in" };
+  const screen = trip.preview && theirOwn[page] ? <><Head title={theirOwn[page]} back={`#/t/${id}/more`} /><div className="stack narrow"><LeftOut what={`This page is ${me.name}'s own, so only ${me.name} can open it.`} only={false} /></div></> : {
     "": <Home />, days: <Days />, draft: <Draft />, dates: <Dates />, houses: <Houses />, house: <HousePage key={arg} id={arg} ask={path[2] === "show"} />, look: <Look key={`${arg} ${path[2]}`} id={arg} person={path[2]} />, edit: <EditHouse key={arg} id={arg} added={path[2] === "new"} />, ideas: <Ideas />, travel: <Travel />, taxis: <Taxis />,
     more: <More />, settings: me.planner ? <Settings /> : <More />, you: <You key={arg} first={arg} />, notes: <Notes />, packing: <Packing key={`${arg} ${path[2]}`} first={arg} whose={path[2]} />, costs: <Costs />, people: <People />, answer: <AnswerFor key={arg} id={arg} />, off: <TakeOff key={arg} id={arg} />, changes: <Changes />, wants: <WantsPage />, spend: <SpendPage />, questions: <Questions />, claude: <Claude />, email: <Email />, notifications: <Notifications />, send: <SendIn />, print: <Print key={arg === "lists" ? arg : "plan"} what={arg} />,
     item: <><Home />{trip.items.filter((i) => i.id === arg).map((i) => <ItemSheet key={i.id} item={i} onClose={() => leaveTo(`#/t/${id}/`)} />)}</>,
@@ -199,6 +208,7 @@ function Trip({ id, path }: { id: string; path: string[] }) {
   return (
     <TripContext.Provider value={ctx}>
       <TopBar href={trip.notComing ? undefined : `#/t/${id}/`} />
+      {trip.preview && <LookingBar />}
       {kept && <div className="offline" role="status">
         <p>No signal. {from ? `This is the trip as it was ${whenText(from, now)}.` : "This is the trip as you last saw it."}</p>
         {held.length > 0 && <p>{held.length} {held.length === 1 ? "change" : "changes"} will be sent when you have a signal.</p>}

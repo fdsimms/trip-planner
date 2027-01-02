@@ -4,6 +4,7 @@ import { JobList } from "../Jobs.tsx";
 import { useState } from "react";
 import type { PackItem } from "../../../shared/types.ts";
 import { useTrip } from "../ctx.ts";
+import { LeftOut } from "../LookingBar.tsx";
 import { Btn, Choice, Field, Head, Icon } from "../ui.tsx";
 
 export function Packing({ first, whose }: { first?: string; whose?: string }) {
@@ -20,7 +21,7 @@ export function Packing({ first, whose }: { first?: string; whose?: string }) {
       <div className="stack narrow">
         <Choice value={tab} options={[["bring", "To bring"], ["buy", "To buy"], ["jobs", "Jobs"], ["mine", "Just mine"], ["souvenirs", "Souvenirs"]]} onChange={setTab} />
         {tab === "souvenirs" ? <Souvenirs first={whose === "all" ? "all" : "mine"} /> : tab === "jobs" ? <JobList first={first === "jobs" ? whose : undefined} /> : <>
-        <p className="soft">{mine ? "Only you can see this list." : buy ? "Groceries, gas and whatever else you need there. Anyone can check things off." : "Things the group needs one of. Say which ones you'll bring."}</p>
+        {mine && trip.preview ? <LeftOut what="own packing list is" /> : <p className="soft">{mine ? "Only you can see this list." : buy ? "Groceries, gas and whatever else you need there. Anyone can check things off." : "Things the group needs one of. Say which ones you'll bring."}</p>}
         <ul className="rows">{list.map((p) => (going === p.id ? (
           <li key={p.id} className="stack tight"><p>Take {p.title} off the list?</p><div className="row"><Btn kind="small danger" onClick={() => act("DELETE", `/packing/${p.id}`)}>Take it off</Btn><Btn kind="small" onClick={() => setGoing(null)}>Keep it</Btn></div></li>
         ) : (

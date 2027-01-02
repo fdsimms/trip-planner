@@ -1,3 +1,4 @@
+import { looking } from "./looking.ts";
 import { createContext, useContext, useEffect, useRef } from "react";
 import { same } from "../../shared/edits.ts";
 
@@ -13,7 +14,8 @@ export const Within = createContext("");
 export function useUnsaved(is: boolean, within?: string) {
   const outer = useContext(Within), at = within ?? outer;
   useEffect(() => {
-    if (!is) return;
+    // Nothing typed while looking as somebody else is going anywhere, so leaving it doesn't ask.
+    if (!is || looking()) return;
     const one = Symbol();
     all.set(one, at);
     return () => { all.delete(one); };

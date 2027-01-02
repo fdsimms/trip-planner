@@ -36,6 +36,9 @@ without asking the owner:
 
 - **`tripView` (`server/src/trips.ts`) is the only place that decides who sees what**: answers and wants go to their person and the planners,
   links to planners only, your own list to you only, votes once you've voted, and answers about dates to everyone. Anything new gets a case in `server/test/visibility.test.ts`.
+- **A planner can see what somebody who isn't planning sees** (`lookingAs`, `server/src/trips.ts`; the owner's choice, 2 January 2027, over opening their link and over one view for anyone who isn't
+  planning). It's that person's `tripView` without what's theirs alone, so anything new that goes to its person alone is left out there too (`on.preview`), with a line saying so (`LeftOut`). It only reads: the app
+  refuses every save in one place (`web/src/looking.ts`), and a new read under a trip either has a route under `/as/` or is refused there. `server/test/looking_as.test.ts`.
 - **A planner can answer for anyone who hasn't** (the owner's choice, 30 December 2026, over only for people marked as not using the app), about houses too. It counts, and
   says who gave it (`by`). Someone who uses the app is still asked, and their own answer replaces it, never the other way round. Every answer starts at `answeringFor`
   (`server/src/answering.ts`), and what's still asked of whoever is looking is their own answers only (`theirOwn`, `shared/asked.ts`). It's done on one page for each

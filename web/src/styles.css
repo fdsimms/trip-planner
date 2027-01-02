@@ -98,6 +98,10 @@ section > h2 { margin-bottom: var(--s2); } section > h2 + p { margin-bottom: var
   @media (max-width: 899px) { .tabs a { padding: 0 var(--s3); } .tabs a .icon, .tabs .tabicon:not(:has(i)) { display: none; } .tabs .tabicon:has(i) { width: 7px; height: 12px; } }
   .tabs .tabicon { padding: 0; } .tabs a[aria-current] { background: var(--sun); color: var(--on-sun); } .tabs a[aria-current] .tabicon { background: none; }
 }
+/* Across the top while a planner is looking as somebody else. */
+.lookingbar { position: sticky; z-index: 4; top: env(safe-area-inset-top); display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s4); background: var(--ink); color: var(--ground); }
+.lookingbar p > * { display: block; } .lookingbar span { font-size: var(--small); } .lookingbar .btn { background: var(--ground); }
+@media (min-width: 760px) { .lookingbar { top: 64px; } }
 .offline { background: var(--flag); padding: var(--s2) var(--s4); text-align: center; text-wrap: balance; font-size: var(--small); }
 
 /* The scene across the top */

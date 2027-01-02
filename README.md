@@ -78,6 +78,8 @@ Everyone else opens a link: no password, nothing to install, and an email addres
 - **Jobs**, on Lists, are things somebody has to do, such as asking the host about parking or making breakfast. Anyone can add one, with a day, a time and a note if it needs them. A planner
   gives them to people, and everyone else can take one nobody is doing. Yours are on Home, where you check them off, with or without a signal, and one for a day of the trip is on your plan
   that day. A planner sees who hasn't seen theirs yet, and if somebody says they can't do one, Home says so, with their reason. Everyone sees the list. Your own to-dos stay yours.
+- **See what they see** (More, Who's coming, their name): a planner looks through the trip as somebody who isn't planning it gets it, without changing anything.
+  What's theirs alone is left out: their own packing, souvenirs and to-dos, and where they set out from.
 - **Remind** (More, Who's coming) writes one text with everything someone still has to answer, and their jobs. The planner sends it from their own phone.
 - **What changed.** Home lists what others changed since you last looked, with what it was before and who changed it: the dates, a place being booked,
   the plan, rooms, cars, costs, and who isn't coming anymore. You get the ones that affect you, and planners get all of them. More, What changed keeps every one, by day,

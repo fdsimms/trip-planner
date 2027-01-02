@@ -1,3 +1,5 @@
+import { looking, lookingPath, ONLY_LOOKING } from "./looking.ts";
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -21,13 +23,16 @@ function keep(path: string, res: Response) {
 export async function api<T>(method: string, path: string, body?: unknown, wait?: number): Promise<T> {
   // A picture goes by itself, and a file with what it's for goes as a form. Neither is JSON.
   const asIs = body instanceof Blob || body instanceof FormData;
+  const at = looking(), to = at ? lookingPath(method, path, at) : path;
+  if (to === null) throw new ApiError(400, ONLY_LOOKING);
   let res: Response;
   try {
-    res = await fetch(`/api${path}`, { method, signal: wait ? AbortSignal.timeout(wait) : undefined, headers: { "X-Zone": Intl.DateTimeFormat().resolvedOptions().timeZone ?? "", ...(body === undefined || asIs ? {} : { "Content-Type": "application/json" }) }, body: body === undefined ? undefined : asIs ? body : JSON.stringify(body) });
+    res = await fetch(`/api${to}`, { method, signal: wait ? AbortSignal.timeout(wait) : undefined, headers: { "X-Zone": Intl.DateTimeFormat().resolvedOptions().timeZone ?? "", ...(body === undefined || asIs ? {} : { "Content-Type": "application/json" }) }, body: body === undefined ? undefined : asIs ? body : JSON.stringify(body) });
   } catch {
     throw new ApiError(0, method === "GET" || OPENS.test(path) ? "Couldn't connect. Check your internet and try again." : "You're offline, so that wasn't saved. Try again when you have a signal.");
   }
-  if (method === "GET") keep(`/api${path}`, res);
+  // Somebody else's view isn't one to have with no signal.
+  if (method === "GET" && !at) keep(`/api${path}`, res);
   const json = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
   // An answer that isn't the trip's own comes from in front of it (a restart, a hotel's sign-in page), so nothing got through.
   if (!res.ok || !json) throw new ApiError(json?.error ? res.status : 0, json?.error ?? "Couldn't reach the trip. Try again in a minute.");
