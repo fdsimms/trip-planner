@@ -5,6 +5,7 @@ import { money } from "../../shared/parts.ts";
 import { eachIn, needsRates, rateText, shownIn, totalIn, type Total, type TotalLine } from "../../shared/total.ts";
 import type { Rates } from "../../shared/rates.ts";
 import { CURRENCIES, CURRENCY_NAMES, type Currency } from "../../shared/types.ts";
+import { phoneCurrency } from "./currency.ts";
 import { useTrip } from "./ctx.ts";
 import { useRates } from "./rates.ts";
 import { settled } from "./settled.ts";
@@ -17,7 +18,7 @@ const sum = (cents: number, currency: Currency, about: boolean) => `${about ? "A
 export function TripTotal() {
   const { trip, me } = useTrip();
   const [how, setHow] = useState(false);
-  const to = shownIn(trip), { rates: known, asking } = useRates(needsRates(trip, to));
+  const to = shownIn(trip, phoneCurrency()), { rates: known, asking } = useRates(needsRates(trip, to));
   if (!trip.costs.some((c) => !c.payback) && !plannedLines(trip).length) return null;
   const { all, who } = settled(trip), ids = all(me.id);
   const total = totalIn(trip, ids, to, known), waiting = !total && asking;

@@ -5,6 +5,7 @@ import { isMixed, ratesFor, spending, tooMuchFor, tooMuchRows } from "../../shar
 import { shownIn } from "../../shared/total.ts";
 import type { StayFacts } from "../../shared/types.ts";
 import { isOver } from "../../shared/when.ts";
+import { phoneCurrency } from "./currency.ts";
 import { useTrip } from "./ctx.ts";
 import { FactSet, Rows } from "./Facts.tsx";
 import { useRates } from "./rates.ts";
@@ -15,7 +16,7 @@ import { useRates } from "./rates.ts";
 export function Spending() {
   const { trip, planner, today } = useTrip();
   const on = planner && !isOver(trip, today) && choosingPlaces(trip);
-  const { rates } = useRates(on && isMixed(trip)), said = on ? spending(trip, shownIn(trip), rates) : null;
+  const { rates } = useRates(on && isMixed(trip)), said = on ? spending(trip, shownIn(trip, phoneCurrency()), rates) : null;
   if (!said) return null;
   return (
     <div className="stack tight narrow">

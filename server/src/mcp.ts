@@ -354,12 +354,12 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     return done("Marked as seen.");
   });
 
-  tool("get_lists_and_costs", "Lists and costs", "What to bring, what to buy, jobs (what somebody has to do for the others), your own list and to-dos, souvenirs (presents and keepsakes: yourSouvenirs are only theirs to see), what was spent and who owes whom, and what the trip is expected to cost. The expected costs include each booked house everyone can see, and nobody owes anything for them. roughTotal is what the trip comes to for the person you act for (with whoever shares money with them), in one currency at about today's rates.", read, { trip_id: TRIP, total_in: z.enum(CURRENCIES).optional().describe("The currency for roughTotal. Left out, it's the one they see in the app") }, async ({ trip_id, total_in }) => {
+  tool("get_lists_and_costs", "Lists and costs", "What to bring, what to buy, jobs (what somebody has to do for the others), your own list and to-dos, souvenirs (presents and keepsakes: yourSouvenirs are only theirs to see), what was spent and who owes whom, and what the trip is expected to cost. The expected costs include each booked house everyone can see, and nobody owes anything for them. roughTotal is what the trip comes to for the person you act for (with whoever shares money with them), in one currency at about today's rates.", read, { trip_id: TRIP, total_in: z.enum(CURRENCIES).optional().describe("The currency for roughTotal. Left out, it's the one they picked in the app, if they have") }, async ({ trip_id, total_in }) => {
     const t = see(trip_id);
     const n = names(t);
     // Whoever shares money settles as one, so both are named.
     const purses = pursesOf(t.people, t.me), together = (id: string) => sharing(purses, id).map(n).join(" and ");
-    const to = total_in ?? shownIn(t), rates = needsRates(t, to) ? await out.rates(new Date(at())) : null, total = totalIn(t, sharing(purses, t.me), to, rates);
+    const to = total_in ?? shownIn(t, null), rates = needsRates(t, to) ? await out.rates(new Date(at())) : null, total = totalIn(t, sharing(purses, t.me), to, rates);
     const souvenirs = (view: TripView, mine: boolean) => view.souvenirs.filter((s) => s.mine === mine).map((s) => trim({ id: s.id, for: s.mine ? s.who || "them" : null, what: s.what, fromStop: view.stops?.find((x) => x.id === s.stopId)?.name, paid: s.cents == null ? null : s.cents / 100, currency: s.currency, got: s.got, getting: s.getBy && n(s.getBy) }));
     const list = (f: (p: TripView["packing"][number]) => boolean) => t.packing.filter(f).map((p) => trim({ id: p.id, title: p.title, done: p.packed, broughtBy: p.broughtBy && n(p.broughtBy) }));
     return json({
