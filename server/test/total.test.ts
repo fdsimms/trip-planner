@@ -35,9 +35,12 @@ describe("the total in one currency", () => {
     expect(eachIn(t, ["a"])).toEqual([{ currency: "USD", cents: 33_000 }, { currency: "EUR", cents: 5340 + 3000 }]);
   });
   it("is in what they picked, or something that's on the trip", () => {
-    expect(shownIn(t)).toBe("USD");
-    expect(shownIn({ ...t, shownIn: "THB" })).toBe("THB");
-    expect(shownIn({ ...money([]), currencies: ["JPY"] })).toBe("JPY");
+    expect(shownIn(t, null)).toBe("USD");
+    // Their own comes before what the trip is in, and what they picked before both.
+    expect(shownIn(t, "GBP")).toBe("GBP");
+    expect(shownIn({ ...t, shownIn: "THB" }, "GBP")).toBe("THB");
+    expect(shownIn({ ...t, shownIn: "THB" }, null)).toBe("THB");
+    expect(shownIn({ ...money([]), currencies: ["JPY"] }, null)).toBe("JPY");
   });
   it("says a rate the way round that makes sense", () => {
     expect([rateText("EUR", "USD", RATES), rateText("VND", "USD", RATES), rateText("USD", "JPY", RATES), rateText("CAD", "EUR", RATES)]).toEqual(["1 EUR is about $1.11 USD", "$1 USD is about 25,400 VND", "$1 USD is about 150 JPY", "$1 CAD is about 0.64 EUR"]);
