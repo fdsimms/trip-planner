@@ -10,6 +10,7 @@ import { hasLeft } from "../../../shared/rules.ts";
 import { HOW_NAMES, drivingText, going, mayChangeCar, mayPickDriver, seatsLeft, stillIn } from "../../../shared/travel.ts";
 import { useTrip } from "../ctx.ts";
 import { HomeRow } from "../LeavingFrom.tsx";
+import { LeftOut } from "../LookingBar.tsx";
 import { newAbout, useSawNews } from "../NewNews.tsx";
 import { Part, RideRow, Riders } from "../Rides.tsx";
 import { RideForm } from "../RideSheet.tsx";
@@ -41,6 +42,7 @@ export function Travel() {
       <div className="split">
         {list.length > 0 && <div className="stack">{list}</div>}
         <section><h2>Getting around</h2>
+          <LeftOut what="starting place, and when to leave it, are" />
           <ul className="rows">
             <HomeRow />
             {around.map((r) => <RideRow key={r.key} ride={r} day={null} onOpen={setOpen} onSay={() => {}} />)}

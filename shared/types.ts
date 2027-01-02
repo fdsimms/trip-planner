@@ -524,6 +524,8 @@ export interface TripView {
   home?: string;
   /** Why it isn't known when to leave there, in one sentence, or "". */
   homeLost?: string;
+  /** A planner is looking at this as somebody else gets it, and nothing on it can be changed. */
+  preview?: boolean;
   /** Places or drives are still being looked up, so it's worth asking again in a moment. */
   looking?: boolean;
   /** Only the ones this person can open (shared/tickets.ts). A copy kept on a phone from before doesn't have them. */

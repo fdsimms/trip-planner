@@ -4,6 +4,7 @@ import { useTrip } from "./ctx.ts";
 import { PackCheck } from "./screens/Packing.tsx";
 import { Btn, Choice, Field, Icon, Remove, Sheet } from "./ui.tsx";
 import { Who } from "./Who.tsx";
+import { LeftOut } from "./LookingBar.tsx";
 
 const KINDS = [["own", "Everyone brings their own"], ["group", "One for the group"]] as const;
 
@@ -20,8 +21,8 @@ export function Bring() {
   const more = (p: PackItem) => <button type="button" className="round" aria-label={`More for ${p.title}`} onClick={() => setOpen(p.id)}><Icon name="dots" size={22} /></button>;
   return (
     <>
-      {own.length > 0 && <section><h2>Everyone brings their own</h2><p className="soft">Check off yours. Only you see your checkmarks.</p>
-        <ul className="rows">{own.map((p) => <li key={p.id} className="line"><PackCheck item={p} /><span className="grow"><b className={p.packed ? "done" : ""}>{p.title}</b></span><span className="acts">{more(p)}</span></li>)}</ul></section>}
+      {own.length > 0 && <section><h2>Everyone brings their own</h2>{trip.preview ? <LeftOut what="checkmarks are" /> : <p className="soft">Check off yours. Only you see your checkmarks.</p>}
+        <ul className="rows">{own.map((p) => <li key={p.id} className="line">{!trip.preview && <PackCheck item={p} />}<span className="grow"><b className={p.packed ? "done" : ""}>{p.title}</b></span><span className="acts">{more(p)}</span></li>)}</ul></section>}
       {group.length > 0 && <section><h2>One for the group</h2><p className="soft">Say which ones you'll bring.</p>
         <ul className="rows">{group.map((p) => (
           <li key={p.id} className="line">

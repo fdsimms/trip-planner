@@ -160,6 +160,17 @@ describe("what Claude sees", () => {
     expect((await robin.tool("get_trips")).data.trips).toHaveLength(1);
   });
 
+  it("reads the trip as someone else gets it, for a planner only", async () => {
+    const s = await trip();
+    await s.house({ title: "Secret cabin", shown: false });
+    const [robin, lee] = [await connect(s, s.robin), await connect(s, s.lee)];
+    const theirs = await robin.tool("get_trip", { trip_id: s.id, see_as: "pat" });
+    expect(theirs.data).toMatchObject({ youAre: "Pat", youPlanIt: false });
+    expect(theirs.text).not.toContain("Secret cabin");
+    expect((await robin.tool("get_trip", { trip_id: s.id, see_as: "Nobody" })).error).toBe(true);
+    expect((await lee.tool("get_trip", { trip_id: s.id, see_as: "Pat" })).error).toBe(true);
+  });
+
   it("says what's left, with a reminder to send each person", async () => {
     const s = await trip();
     const c = await connect(s, s.robin);

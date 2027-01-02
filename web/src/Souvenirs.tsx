@@ -9,6 +9,7 @@ import { centsText, useTrip } from "./ctx.ts";
 import { useOpened } from "./unsaved.ts";
 import { Btn, Choice, Field, Icon, Remove, Sheet } from "./ui.tsx";
 import { Who } from "./Who.tsx";
+import { LeftOut } from "./LookingBar.tsx";
 
 export function Souvenirs({ first }: { first: "mine" | "all" }) {
   const { trip, me, act } = useTrip();
@@ -40,7 +41,8 @@ export function Souvenirs({ first }: { first: "mine" | "all" }) {
     <>
       <Choice value={whose} options={[["mine", "Mine"], ["all", "Everyone's"]]} onChange={setWhose} />
       <p className="soft">{whose === "mine" ? "Presents to bring home, and things for yourself. Only you can see these." : "Things to remember the trip by. Everyone can see these."}</p>
-      {!list.length && <p>Nothing here yet.</p>}
+      {whose === "mine" && <LeftOut what="own souvenirs are" />}
+      {!list.length && !(trip.preview && whose === "mine") && <p>Nothing here yet.</p>}
       {parts.filter(([, some]) => some.length).map(([title, some]) => <section key={title}><h2>{title}</h2><ul className="rows">{some.map(row)}</ul></section>)}
       <Btn kind="dark" onClick={() => setOpen("new")}>Add a souvenir</Btn>
       {(open === "new" || shown) && <SouvenirSheet key={open} souvenir={shown} first={whose} onAdded={setWhose} onClose={() => setOpen(null)} />}
