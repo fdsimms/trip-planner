@@ -12,6 +12,7 @@ import { Calendar } from "../Calendar.tsx";
 import { useLeaving, useOpened } from "../unsaved.ts";
 import { MovePlan, movesAtFirst, toMove } from "../MovePlan.tsx";
 import { DateSpan } from "../DateSpan.tsx";
+import { DaysSheet } from "../DaysSheet.tsx";
 import { AnsweredFor, DateCards } from "../Answers.tsx";
 
 /** Agreeing on when to go. While nobody knows, this is what the Days tab shows too. */
@@ -22,10 +23,13 @@ export function Dates({ under }: { under?: ReactNode }) {
   const left = datesLeft(trip, me).length;
   const [view, setView] = useState<"mine" | "all">(left ? "mine" : "all");
   const [adding, setAdding] = useState(false);
+  const [setting, setSetting] = useState(false);
   const dated = trip.startsOn && trip.endsOn ? rangeText(trip.startsOn, trip.endsOn) : "";
   // More has a row for dates you haven't answered about. Otherwise a planner came through Trip settings.
   const back = dated ? `#/t/${trip.id}/${planner && !left ? "settings" : "more"}` : undefined;
   const add = planner && <Btn kind="small dark" onClick={() => setAdding(true)}><Icon name="plus" size={20} />Add dates</Btn>;
+  const daysTitle = dated ? "Change the days" : "Set the days yourself";
+  const days = planner && <><Btn kind="ghost" onClick={() => setSetting(true)}>{daysTitle}</Btn>{setting && <DaysSheet title={daysTitle} onClose={() => setSetting(false)} />}</>;
   const maker = adding && <AddDates onAdded={() => setView("mine")} onClose={() => setAdding(false)} />;
   if (!choices.length) return (
     <>
@@ -34,6 +38,7 @@ export function Dates({ under }: { under?: ReactNode }) {
       {dated && <p className="note good"><b>{dated}</b></p>}
       {planner ? <Nothing title={dated ? "Thinking of other dates?" : "Which dates could work?"}><p>Add a few, and everyone says which ones work for them. It can be a weekend, a week or anything else.</p><Btn kind="main" onClick={() => setAdding(true)}>Add dates</Btn></Nothing>
         : !dated && <Nothing title="No dates to choose from yet"><p>You'll see them here when there are some.</p></Nothing>}
+      {days}
       {maker}
     </>
   );
@@ -50,6 +55,7 @@ export function Dates({ under }: { under?: ReactNode }) {
       </div>}
       {asking && view === "mine" && isAsked(me) ? <Mine key={me.id} done={() => { setView("all"); scrollTo(0, 0); }} /> : <Everyone />}
       {planner && !asking && <Btn kind="ghost" onClick={() => act("POST", "/dates/again", {}, "Everyone can answer again")}>Ask about dates again</Btn>}
+      {days}
       {maker}
     </>
   );

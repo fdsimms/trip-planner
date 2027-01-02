@@ -8,7 +8,7 @@ Everyone else opens a link: no password, nothing to install, and an email addres
 - **Home** says the one thing that's waiting for you. During the trip it's today's plan, tonight's address, door code and Wi-Fi,
   and tomorrow. On a day you change places, checking out and arriving are on the day with their times. What's next is
   marked and what's passed fades. It shows who's coming,
-  and tells a planner in words who hasn't done their part. The drawing across the top is the kind of place you're going: harbor,
+  and tells a planner in words who hasn't done their part. The cover across the top shows the kind of place you're going: harbor,
   mountains, beach, city, lake and woods, or desert. A planner can put a photo there instead.
 - **Stays** are looked at one part at a time, unless it's a hotel: what's around it, your bedroom, stairs and showers, what's nearby, what it costs, and for anyone bringing a pet, whether it can stay. Each part
   gets its own answer. What you said you want is checked against every place, and what nobody knows is said out loud.
