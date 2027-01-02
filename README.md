@@ -39,7 +39,7 @@ Everyone else opens a link: no password, nothing to install, and an email addres
   counted or put in the calendar. Days can show only what's firm.
 - **The time where you're going** can be set by a planner, so today is the right day on a phone set somewhere else. It can change partway, from
   the day you land or cross over.
-- **Days** is the plan, with a note on any day, things that run over several days, and named stops for a trip that moves around: flights, trains, buses, boats, the car, drives, meals and things to do, with times, directions and confirmation numbers. It goes into any
+- **Days** is the plan, with a note on any day, things that run over several days, and named stops for a trip to more than one city: flights, trains, buses, boats, the car, drives, meals and things to do, with times, directions and confirmation numbers. It goes into any
   calendar app as a file, or by a link of your own that the calendar checks for changes. The link leaves out door codes and confirmation numbers, and can be turned off.
   A planner can move something to another day with one tap, and a day with a few places on it opens in Google Maps as one route.
 - **Tickets and PDFs** go on the flight, tour or booked place they're for: a boarding pass, a booking, a parking pass. Each is for everyone or for one person, and one person's opens
@@ -99,9 +99,10 @@ Everyone else opens a link: no password, nothing to install, and an email addres
   and shared by the people it's for.
 - **Part of a price**, such as a deposit, can be added to a booked place or to something planned. What's left stays under Planned until it's paid.
 - **People who share money**, such as a couple, can say so under Costs, or a planner can. They owe and are paid back together.
-- **More** has questions with a few choices, good-to-know notes, lists (to bring, to buy, jobs, and your own), who paid for what and who owes whom,
+- **More** has questions with a few choices, good-to-know notes, lists (to bring, to buy, jobs, and your own. To bring has what everyone brings their own of, each with
+  their own checkmark, and what the group needs one of), who paid for what and who owes whom,
   and who's coming.
-- **Use it from Claude** (More) gives an address to add to Claude as a connector. Then Claude can add a flight from its confirmation email, fill in a
+- **Connect Claude** (More) gives an address to add to Claude as a connector. Then Claude can add a flight from its confirmation email, fill in a
   house from its listing, say what's left to do and draft reminders, as whoever connected it. It can do what that person can in the app, saying
   which dates work, a planner's calls, and answers from someone a planner has asked included. It can't answer about a house or see anyone's link.
 

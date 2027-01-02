@@ -106,7 +106,7 @@ describe("what's left for tomorrow", () => {
   const ahead = (t: TripView, p: Person, now = on("2027-06-10")) => dayAhead(t, p, now)!;
   it("is packing their own things, and what they're bringing", () => {
     const pack = (id: string, more: object) => ({ id, title: id, mine: false, buy: false, broughtBy: null, leftBy: null, packed: false, ...more });
-    expect(toPack({ packing: [pack("coat", { mine: true }), pack("socks", { mine: true, packed: true }), pack("spray", { broughtBy: "kit" }), pack("rope", { broughtBy: "lou" }), pack("tent", {}), pack("coffee", { buy: true, broughtBy: "kit" })] }, "kit").map((x) => x.id)).toEqual(["coat", "spray"]);
+    expect(toPack({ packing: [pack("coat", { mine: true }), pack("socks", { mine: true, packed: true }), pack("spray", { broughtBy: "kit" }), pack("rope", { broughtBy: "lou" }), pack("tent", {}), pack("coffee", { buy: true, broughtBy: "kit" }), pack("hat", { everyone: true })] }, "kit").map((x) => x.id)).toEqual(["coat", "spray", "hat"]);
   });
   it("is booking: everything for a planner, and their own ride for anyone", () => {
     const t = trip({ items: [uber, flight, dinner] }), of = (p: Person) => bookFor(t, p, ahead(t, p), aheadCard(t, p, ahead(t, p))).map((i) => i.id);

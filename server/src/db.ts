@@ -614,6 +614,15 @@ export const MIGRATIONS: string[] = [
   `ALTER TABLE people ADD COLUMN home TEXT NOT NULL DEFAULT '';`,
   // What an iPhone's share button sends things in with (sharing.ts), and whose browser it came from.
   `CREATE TABLE share_keys (token_hash TEXT PRIMARY KEY, key_hash TEXT NOT NULL);`,
+  // Things to bring that everyone brings their own of, and who has packed theirs.
+  `
+  ALTER TABLE packing ADD COLUMN everyone INTEGER NOT NULL DEFAULT 0;
+  CREATE TABLE packed_own (
+    packing_id TEXT NOT NULL REFERENCES packing(id) ON DELETE CASCADE,
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    PRIMARY KEY (packing_id, person_id)
+  );
+  `,
 ];
 
 export function openDb(path: string): DB {

@@ -38,7 +38,7 @@ export function Taxis() {
               {mayChangeTaxi(t, me.id, planner) && <span className="block"><Btn kind="ghost small" onClick={() => setOpen(t.id)}>Change</Btn></span>}</span><LocalLink taxi={t} kind="small" short /></li>
           ))}</ul>
         </section>}
-        {unknown.length > 0 && <p>We don't know which taxis or apps people use {unknown[0].near ? `in ${unknown.map((p) => p.near).filter(Boolean).join(" or ")}` : "there"}. Your host might.</p>}
+        {unknown.length > 0 && <p>We don't know which taxis or ride apps work {unknown[0].near ? `in ${unknown.map((p) => p.near).filter(Boolean).join(" or ")}` : "there"}. Your host might.</p>}
         <div className="row"><Btn onClick={() => setOpen("new")}><Icon name="plus" size={20} />Add a taxi or an app</Btn>{unknown.length > 0 && !asking && <Btn onClick={() => setAsking(true)}>Ask the host</Btn>}</div>
         {asking && <div className="note"><p className="quote">{ASK}</p><Btn onClick={() => send(ASK, say)}>Copy this message</Btn></div>}
       </div>

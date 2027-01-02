@@ -31,7 +31,7 @@ export function You({ first }: { first?: string }) {
           {pushState(trip) !== "none" && <li><LineLink href={`${T}/notifications`} name="Notifications" note={`${pushState(trip) === "on" ? "On for" : "Off on"} this ${thisOne()}`} /></li>}
           {me.phone !== undefined && <li><LineButton onClick={() => setNumbering(true)} name="Your phone number" note={me.phone || "Add it so the others can reach you"} /></li>}
           <li><LineLink href={`${T}/email`} name="Your email" note={me.email ?? "Add it to get back in from any phone"} /></li>
-          <li><LineLink href={`${T}/claude`} name="Use it from Claude" /></li>
+          <li><LineLink href={`${T}/claude`} name="Connect Claude" /></li>
           {me.leaving == null && planners && !isOver(trip, today) && <li><LineButton onClick={() => setLeaving(true)} name="Not coming anymore?" /></li>}
         </ul>
       </div>

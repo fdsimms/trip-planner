@@ -27,3 +27,6 @@ export function endsAfter(i: Times): number {
   // A copy of the trip kept on a phone from before they said has none.
   return isTravel(i.kind) ? (i.daysLater ?? overnight) : overnight;
 }
+
+/** Where something leaves from. A flight's airport is often typed as where it is, with From left empty. */
+export const leavesFrom = (i: Pick<Item, "kind" | "from" | "place">): string => i.from || (i.kind === "flight" && /(airport|jetport|\([A-Z]{3}\))\s*(,|$)/i.test(i.place) ? i.place : "");

@@ -18,10 +18,10 @@ export function withHeld(trip: TripView, held: Held[]): TripView {
     const [, what, id] = path.split("/");
     if (what === "packing" && method === "POST") {
       if (t.packing.some((p) => p.id === body.id)) return t;
-      const one: PackItem = { id: body.id as string, title: (body.title as string).trim(), mine: !!body.mine, buy: !!body.buy, broughtBy: null, leftBy: null, packed: false };
+      const one: PackItem = { id: body.id as string, title: (body.title as string).trim(), mine: !!body.mine, buy: !!body.buy, everyone: !!body.everyone && !body.mine && !body.buy, broughtBy: null, leftBy: null, packed: false };
       return { ...t, packing: [...t.packing, one] };
     }
-    if (what === "packing") return { ...t, packing: t.packing.map((p) => (p.id !== id ? p : "bring" in body ? { ...p, broughtBy: body.bring ? ((body.person as string | undefined) ?? t.me) : null, leftBy: body.bring ? null : p.leftBy, packed: false } : { ...p, packed: !!body.packed })) };
+    if (what === "packing") return { ...t, packing: t.packing.map((p) => (p.id !== id ? p : "everyone" in body ? (!!body.everyone === !!p.everyone ? p : { ...p, everyone: !!body.everyone, broughtBy: null, leftBy: null, packed: false }) : "bring" in body ? { ...p, broughtBy: body.bring ? ((body.person as string | undefined) ?? t.me) : null, leftBy: body.bring ? null : p.leftBy, packed: false } : { ...p, packed: !!body.packed })) };
     if (what === "jobs") {
       if (method === "PUT") return { ...t, jobs: (t.jobs ?? []).map((j) => (j.id === id ? { ...j, done: !!body.done } : j)) };
       if (t.jobs?.some((j) => j.id === body.id)) return t;

@@ -6,6 +6,9 @@ async function looking() {
   const t = await trip();
   await t.pat.ok("POST", `${t.T}/packing`, { title: "Pat's socks", mine: true });
   await t.pat.ok("POST", `${t.T}/packing`, { title: "Bug spray" });
+  await t.pat.ok("POST", `${t.T}/packing`, { title: "Towel", everyone: true });
+  const towel = (await t.view(t.pat)).packing.find((p) => p.title === "Towel")!;
+  await t.pat.ok("PATCH", `${t.T}/packing/${towel.id}`, { packed: true });
   await t.pat.ok("POST", `${t.T}/souvenirs`, { who: "Gran", what: "A mug", mine: true });
   await t.pat.ok("POST", `${t.T}/todos`, { title: "Call the vet" });
   await t.pat.ok("PATCH", `${t.T}/people/${t.ids.pat}`, { home: "12 Maple Lane" });
@@ -19,7 +22,8 @@ describe("a planner looking at the trip as somebody else", () => {
     const t = await looking();
     const v = await t.robin.ok("GET", t.as), own = await t.view(t.pat);
     expect(v).toMatchObject({ preview: true, me: t.ids.pat, stays: [], souvenirs: [], calendar: null, mine: { todos: [] } });
-    expect(v.packing.map((p: { title: string }) => p.title)).toEqual(["Bug spray"]);
+    expect(v.packing.map((p: { title: string }) => p.title)).toEqual(["Bug spray", "Towel"]);
+    expect(v.packing.some((p: { packed: boolean }) => p.packed)).toBe(false);
     expect([v.token, v.news, v.home, v.warnings, v.people.some((p: { token?: string }) => p.token)]).toEqual([undefined, undefined, undefined, undefined, false]);
     for (const secret of ["socks", "Gran", "Call the vet", "Maple", "Secret cabin", own.calendar!]) expect(JSON.stringify(v)).not.toContain(secret);
     const changes = await t.robin.ok("GET", `${t.as}/changes`);

@@ -6,6 +6,7 @@ import { maxOf } from "../../shared/spend.ts";
 import { nightsThere } from "../../shared/spending.ts";
 import { shownIn } from "../../shared/total.ts";
 import type { Currency, Person, Spend, Stop, TripView } from "../../shared/types.ts";
+import { phoneCurrency } from "./currency.ts";
 import { centsText, useTrip } from "./ctx.ts";
 import { Btn, Choice, Field } from "./ui.tsx";
 
@@ -19,7 +20,7 @@ export const whoSees = (trip: TripView, person: Person): string => names(trip.pe
 export function SpendChoice({ spend, person, stop, asked = false, onChange }: { spend: Spend | undefined; person: Person; stop?: Stop; asked?: boolean; onChange: (spend: Spend) => void }) {
   const { trip } = useTrip();
   const max = maxOf(spend), theirs = person.id !== trip.me;
-  const [typed, setTyped] = useState(centsText(max?.max || null)), [currency, setCurrency] = useState<Currency>(max?.currency ?? shownIn(trip)), [other, setOther] = useState(false);
+  const [typed, setTyped] = useState(centsText(max?.max || null)), [currency, setCurrency] = useState<Currency>(max?.currency ?? shownIn(trip, phoneCurrency())), [other, setOther] = useState(false);
   const offered = offeredCurrencies(trip), options = offered.includes(currency) ? offered : [...offered, currency];
   const upTo = (text: string, c: Currency) => onChange({ max: toCents(text) ?? 0, currency: c });
   const nights = nightsThere(trip, person, stop), question = `What can ${theirs ? person.name : "you"} spend on places to stay?`, sees = theirs ? `planners and ${person.name}` : whoSees(trip, person);

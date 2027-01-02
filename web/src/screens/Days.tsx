@@ -258,7 +258,7 @@ export function Coming({ item }: { item: Item }) {
 function ForOthers({ item }: { item: Item }) {
   const { trip, me, act } = useTrip();
   const [open, setOpen] = useState(false);
-  if (!open) return <Btn kind="ghost" onClick={() => setOpen(true)}>Pick for someone else</Btn>;
+  if (!open) return <Btn kind="ghost" onClick={() => setOpen(true)}>Answer for someone else</Btn>;
   return (
     <div className="stack tight">
       {trip.people.filter((p) => p.id !== me.id).map((p) => {

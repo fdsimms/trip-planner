@@ -59,9 +59,9 @@ function StillToPack() {
   const { trip, me } = useTrip();
   const seen = useRef(new Set<string>()).current;
   for (const p of toPack(trip, me.id)) seen.add(p.id);
-  const list = trip.packing.filter((p) => seen.has(p.id) && (p.mine || p.broughtBy === me.id));
+  const list = trip.packing.filter((p) => seen.has(p.id) && (p.mine || p.everyone || p.broughtBy === me.id));
   if (!list.length) return null;
-  const row = (p: PackItem) => <li key={p.id} className="line"><PackCheck item={p} /><span className="grow"><b className={p.packed ? "done" : ""}>{p.title}</b>{!p.mine && <span className="soft">You're bringing it for everyone</span>}</span></li>;
+  const row = (p: PackItem) => <li key={p.id} className="line"><PackCheck item={p} /><span className="grow"><b className={p.packed ? "done" : ""}>{p.title}</b>{!p.mine && !p.everyone && <span className="soft">You're bringing it for everyone</span>}</span></li>;
   return <section className="stack tight"><h2>Still to pack</h2><ul className="rows">{list.map(row)}</ul><p><a href={`#/t/${trip.id}/packing/mine`}>See all your lists</a></p></section>;
 }
 

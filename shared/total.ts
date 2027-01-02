@@ -24,10 +24,14 @@ export interface Total {
 type Trip = Pick<TripView, "stays" | "people" | "costs"> & Partial<Pick<TripView, "planned" | "currencies" | "shownIn">>;
 // Where most groups are from comes before where they're going.
 const LIKELY: Currency[] = ["CAD", "USD", "EUR", "GBP"];
-/** The currency the total is in: what they picked, or until then one that something is already in. */
-export function shownIn(trip: Trip): Currency {
+/**
+ * The currency somebody plans in: the total, what planners see of what people can spend, and what "What can you spend" starts in. It's what they picked. Until then
+ * it's their own, where their phone is from (`theirs`, null when that isn't known), and not where the trip goes (the owner's choice, 2 January 2027: they think in US
+ * dollars even when they'll pay Canadian ones, over starting in what the trip's prices are in). Only then one that something is already in.
+ */
+export function shownIn(trip: Trip, theirs: Currency | null): Currency {
   const used = usedCurrencies(trip);
-  return trip.shownIn ?? [...LIKELY, ...CURRENCIES].find((c) => used.includes(c)) ?? trip.currencies?.[0] ?? "CAD";
+  return trip.shownIn ?? theirs ?? [...LIKELY, ...CURRENCIES].find((c) => used.includes(c)) ?? trip.currencies?.[0] ?? "CAD";
 }
 /** Whether a total in this currency needs exchange rates. */
 export const needsRates = (trip: Trip, to: Currency): boolean => usedCurrencies(trip).some((c) => c !== to);
