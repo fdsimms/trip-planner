@@ -548,7 +548,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     return done("Saved.");
   });
 
-  tool("save_stop", "Add or change a stop", "A stop is a named stretch of days for a trip that moves around, such as a city, shown as a heading over those days. Only planners can. Stops can't share a day. Where the clock changes is time_changes on change_trip. To change one, send stop_id and what's different.", write, {
+  tool("save_stop", "Add or change a stop", "A stop is a named stretch of days on a trip to more than one city or area, shown as a heading over those days. Only planners can. Stops can't share a day. Where the clock changes is time_changes on change_trip. To change one, send stop_id and what's different.", write, {
     trip_id: TRIP, stop_id: z.string().optional().describe("From get_trip. Leave out to add one"), name: z.string().optional(), first_day: DAY.optional(), last_day: DAY.optional(),
   }, ({ trip_id, stop_id, name, first_day, last_day }) => {
     const b = Object.fromEntries(Object.entries({ name, firstDay: first_day, lastDay: last_day }).filter(([, v]) => v !== undefined));
@@ -732,7 +732,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
   /** For someone just added: being on the trip doesn't show it to them. */
   const NOT_SEEN = "They can't see the trip until they open their own link, or the group link and pick their name. You're never given either: they're sent from the app, under More, Who's coming.";
 
-  const SCENE = z.enum(SCENES).optional().describe("The drawing at the top of the trip: the kind of place they're going");
+  const SCENE = z.enum(SCENES).optional().describe("The kind of place they're going, shown as the cover at the top of the trip when there's no photo");
 
   tool("start_trip", "Start a trip", "Starts a new trip, planned by the person you act for. Needs them to have signed in with their email before connecting Claude, or they couldn't open it.", write, {
     title: z.string().describe("Where they're going"),
@@ -747,7 +747,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     return done(a.others?.length ? `Started. ${NOT_SEEN}` : "Started.", { trip_id: id });
   });
 
-  tool("change_trip", "Rename the trip, set its dates, time zone, drawing, currencies or draft days", "Only planners can. Anything planned on a day outside new dates goes back to the ideas, and new dates stop anyone being asked about them.", destructive, { trip_id: TRIP, title: z.string().optional(), starts_on: DAY.optional(), ends_on: DAY.optional(), move_plan: z.boolean().optional().describe("When the first day changes: true moves the plan, stops, day notes, jobs and people's own days by the same number of days, and false leaves them on their dates. What's booked never moves. Ask which they want. Without it nothing moves"), scene: SCENE, time_zone: z.string().optional().describe('The time zone where the trip is, like America/Halifax. It sets which day and time the app takes it to be. "" uses each phone\'s own'), currencies: z.array(z.enum(CURRENCIES)).min(1).optional().describe("Which currencies the app's money forms offer. It replaces the list. One already in use stays offered. Send it by itself"), time_changes: z.array(z.object({ from: DAY.describe("The first day on the new time: the day they land or cross over"), time_zone: z.string() }).strict()).max(10).optional().describe("Where the clock changes partway through the trip, all of them: it replaces what's there, and [] takes them off. time_zone is the one the trip starts in"), draft_days: z.number().int().min(0).max(90).optional().describe("How many days the draft has, while there are no dates. Putting something on a draft_day adds it, so this is for empty days. Send it by itself") }, (a) => {
+  tool("change_trip", "Rename the trip, set its dates, time zone, kind of place, currencies or draft days", "Only planners can. Anything planned on a day outside new dates goes back to the ideas, and new dates stop anyone being asked about them.", destructive, { trip_id: TRIP, title: z.string().optional(), starts_on: DAY.optional(), ends_on: DAY.optional(), move_plan: z.boolean().optional().describe("When the first day changes: true moves the plan, stops, day notes, jobs and people's own days by the same number of days, and false leaves them on their dates. What's booked never moves. Ask which they want. Without it nothing moves"), scene: SCENE, time_zone: z.string().optional().describe('The time zone where the trip is, like America/Halifax. It sets which day and time the app takes it to be. "" uses each phone\'s own'), currencies: z.array(z.enum(CURRENCIES)).min(1).optional().describe("Which currencies the app's money forms offer. It replaces the list. One already in use stays offered. Send it by itself"), time_changes: z.array(z.object({ from: DAY.describe("The first day on the new time: the day they land or cross over"), time_zone: z.string() }).strict()).max(10).optional().describe("Where the clock changes partway through the trip, all of them: it replaces what's there, and [] takes them off. time_zone is the one the trip starts in"), draft_days: z.number().int().min(0).max(90).optional().describe("How many days the draft has, while there are no dates. Putting something on a draft_day adds it, so this is for empty days. Send it by itself") }, (a) => {
     const o = T.planning(on(a.trip_id));
     if (a.currencies !== undefined) {
       if (a.title ?? a.starts_on ?? a.ends_on ?? a.scene ?? a.time_zone ?? a.time_changes ?? a.draft_days) throw new HttpError(400, "Send currencies by itself.");
@@ -763,11 +763,11 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     return done(`Saved.${backToIdeas(moved)}`);
   });
 
-  tool("set_trip_photo", "Set or remove the photo at the top of the trip", "Puts a photo from its address on the web where the drawing is, moves which part of it shows, or goes back to the drawing. JPEG, PNG or WebP, up to 2.5 MB. A photo on their phone or computer is added in the app, under More, Trip settings. Only planners can.", { ...destructive, openWorldHint: true }, {
+  tool("set_trip_photo", "Set or remove the cover photo", "Puts a photo from its address on the web as the cover, moves which part of it shows, or goes back to the kind of place. JPEG, PNG or WebP, up to 2.5 MB. A photo on their phone or computer is added in the app, under More, Trip settings, Cover. Only planners can.", { ...destructive, openWorldHint: true }, {
     trip_id: TRIP,
     url: z.string().optional().describe("The picture itself, starting with https://, not the page it's on"),
     which_part: z.number().int().min(0).max(100).optional().describe("The photo is cut to a wide strip. 0 shows its top, 50 the middle, 100 its bottom"),
-    remove: z.boolean().optional().describe("Takes the photo off, so the drawing shows again. Send it by itself"),
+    remove: z.boolean().optional().describe("Takes the photo off, so the kind of place shows again. Send it by itself"),
   }, async (a) => {
     const o = T.planning(on(a.trip_id));
     if (a.remove) {

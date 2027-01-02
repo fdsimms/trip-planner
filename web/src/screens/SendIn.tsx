@@ -40,7 +40,7 @@ export function SendIn() {
         </section>}
         {trip.sendsIn && <section className="stack tight">
           {appShares && <h2>By email</h2>}
-          <p>Forward a booking email, a screenshot or a PDF to your own address.{planner ? " It waits here until you add it." : " Someone planning the trip checks it and adds it."}</p>
+          <p>Forward booking emails, screenshots or PDFs to the address below.{planner ? " They'll show up here for you to add to the trip." : " Someone planning the trip will check them and add them."}</p>
           {address ? <>
             <p className="address">{address}</p>
             <a className="btn main" href={`/api/trips/${trip.id}/inbox.vcf`} download={`${APP_NAME}.vcf`}>Save it to your contacts</a>

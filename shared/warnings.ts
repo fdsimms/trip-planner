@@ -1,6 +1,6 @@
 import { payers } from "./asked.ts";
 import { addDays, dayText, daysBetween, momentIn, nowIn, rangeText, timeText, weekdayText, zoneOn } from "./dates.ts";
-import { arrivesWord, EARLY, endsAfter, isTaxi, isTravel } from "./flights.ts";
+import { arrivesWord, EARLY, endsAfter, isTaxi, isTravel, leavesFrom } from "./flights.ts";
 import { BEFORE_DAWN, cityOf, longText } from "./leaving.ts";
 import { isMapLink, spotIn } from "./maps.ts";
 import type { Spot } from "./places.ts";
@@ -86,9 +86,10 @@ export function travelChecks(trip: Trip, look: Lookups): { leaves: Leave[]; warn
   const named = (words: string, near: Near): Maybe => (near ? look.place(words, near) : near);
   /** One end of something that travels. */
   const endOf = (i: Item, which: "from" | "to", near: Near): Maybe => {
-    if (!i[which]) return null;
-    if (i.kind !== "flight") return named(i[which], near);
-    return look.airport(i[which], near ?? null) ?? (near === undefined ? undefined : null);
+    const words = which === "from" ? leavesFrom(i) : i.to;
+    if (!words) return null;
+    if (i.kind !== "flight") return named(words, near);
+    return look.airport(words, near ?? null) ?? (near === undefined ? undefined : null);
   };
   const placeOf = (i: Item, near: Near): Maybe => {
     const pin = isMapLink(i.url) ? spotIn(i.url) : null;
@@ -133,7 +134,7 @@ export function travelChecks(trip: Trip, look: Lookups): { leaves: Leave[]; warn
   function leaveFor(who: Person[], y: Event, last: Event | undefined, bed: Stay | undefined) {
     // They've planned the drive there themselves.
     if (last && (last.i.kind === "drive" || isTaxi(last.i.kind))) return;
-    const i = y.i, words = i.from;
+    const i = y.i, words = leavesFrom(i);
     let origin: Maybe = null, stay: Stay | undefined, from = "";
     if (last && isTravel(last.i.kind)) {
       // Changing planes. It's only a drive when it's another airport.
@@ -173,14 +174,14 @@ export function travelChecks(trip: Trip, look: Lookups): { leaves: Leave[]; warn
   /** Only for whoever is looking, who's the only one that's sent where they set out from. */
   function fromHome(who: Person[], y: Event) {
     const me = who.find((p) => p.id === trip.me), i = y.i;
-    if (!trip.home || !me || !i.from || !leavesHome(trip, me, i) || !y.from || y.start == null) return;
+    if (!trip.home || !me || !leavesFrom(i) || !leavesHome(trip, me, i) || !y.from || y.start == null) return;
     const origin = look.place(trip.home, y.from);
     if (origin === null) { homeLost = `We couldn't find “${trip.home}”. Try the full address, with the town.`; return; }
     const drive = origin && look.drive(origin, y.from);
-    if (drive === null) { homeLost = `We couldn't find a way to drive from there to ${i.from}.`; return; }
+    if (drive === null) { homeLost = `We couldn't find a way to drive from there to ${leavesFrom(i)}.`; return; }
     if (!origin || drive === undefined) return;
     const minutes = toFive(drive), leave = nowIn(origin.zone, new Date(quarter(y.start - (minutes + EARLY[i.kind]!) * MINUTE, Math.floor)));
-    leaves.set(`home ${i.id}`, { itemId: i.id, day: leave.day, at: leave.time, to: i.from, from: trip.home, stayId: null, minutes, point: y.from.name, who: [me.id], zone: origin.zone, home: true });
+    leaves.set(`home ${i.id}`, { itemId: i.id, day: leave.day, at: leave.time, to: leavesFrom(i), from: trip.home, stayId: null, minutes, point: y.from.name, who: [me.id], zone: origin.zone, home: true });
   }
 
   /** Getting to bed in the middle of the night, after a late landing or a long drive back. */
@@ -215,7 +216,7 @@ export function travelChecks(trip: Trip, look: Lookups): { leaves: Leave[]; warn
   /** Two flights with too little time between them. True when that's what these are. */
   function connects(who: Person[], x: Event, y: Event): boolean {
     if (x.i.kind !== "flight" || y.i.kind !== "flight" || !x.i.until) return false;
-    const two = !!x.to && !!y.from && !together(x.to, y.from), words = [x.i.to, y.i.from].map((w) => w.trim().toLowerCase());
+    const two = !!x.to && !!y.from && !together(x.to, y.from), words = [x.i.to, leavesFrom(y.i)].map((w) => w.trim().toLowerCase());
     // Two airports nobody could find that aren't called the same could be on two clocks.
     if ((!x.to || !y.from) && words[0] && words[1] && words[0] !== words[1]) return false;
     const gap = (two ? y.start! - x.end! : moment("UTC", y.i.day!, y.i.at!) - moment("UTC", x.ends.day, x.ends.time)) / MINUTE;
@@ -248,7 +249,7 @@ export function travelChecks(trip: Trip, look: Lookups): { leaves: Leave[]; warn
         `“${x.i.title}” ${isTravel(x.i.kind) ? `${arrivesWord(x.i.kind).toLowerCase()}s` : x.i.until ? "ends" : "starts"} at ${timeText(x.ends.time)}.`,
         `“${y.i.title}” ${isTravel(y.i.kind) ? "leaves" : "starts"} at ${timeText(y.i.at!)}.`,
         `It's about ${longText(minutes)} of driving between them.`,
-        ...clocks(null, a.zone, isTravel(y.i.kind) ? cityOf(y.i.from) : `“${y.i.title}”`, b.zone, at),
+        ...clocks(null, a.zone, isTravel(y.i.kind) ? cityOf(leavesFrom(y.i)) : `“${y.i.title}”`, b.zone, at),
         ...(spare ? ["You have to be at the airport at least an hour before it leaves."] : []),
       ],
       brief: `It's about ${longText(minutes)} of driving between “${x.i.title}” and “${y.i.title}”.`,

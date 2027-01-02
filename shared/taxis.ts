@@ -1,7 +1,7 @@
 // Taxis and rideshares on the plan: a ride with its people in it, which app or company it is, and what's said about it on the day. Booking one happens in its own
 // app, which can't tell us about it or be told a time, so somebody says here once it's booked. Which apps there are is `shared/rideApps.ts`.
 import { addDays, timeText, zoneOn } from "./dates.ts";
-import { EARLY, endsAfter, isTaxi, isTravel } from "./flights.ts";
+import { EARLY, endsAfter, isTaxi, isTravel, leavesFrom } from "./flights.ts";
 import { cityOf } from "./leaving.ts";
 import { appNamed, appsIn, countryOf, type AppsThere, type RideApp } from "./rideApps.ts";
 import { bedOn, inOrder, isSkipped, stayOn, theirTravel, wokeIn } from "./rules.ts";
@@ -98,7 +98,8 @@ export function placeZones(trip: Pick<TripView, "stays" | "items">, look: Pick<L
   for (const i of trip.items) {
     if (i.kind !== "flight" || !i.day || isSkipped(i)) continue;
     const near = spotNear(booked, i.day);
-    put(`${i.id}:from`, i.from ? look.airport(i.from, near)?.zone : null);
+    const from = leavesFrom(i);
+    put(`${i.id}:from`, from ? look.airport(from, near)?.zone : null);
     put(`${i.id}:to`, i.to ? look.airport(i.to, near)?.zone : null);
   }
   return out;

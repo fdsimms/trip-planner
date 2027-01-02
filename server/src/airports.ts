@@ -21,6 +21,8 @@ function airports(): Map<string, Airport> {
   }
   return all;
 }
+/** A whole name with the words every airport has left in, without the code after it. */
+const whole = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\([a-z]{3}\)\s*$/, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const place = ({ lat, lng, zone, name }: Airport): Place => ({ lat, lng, zone, name });
 
 /** Nobody drives further than this to an airport, so one with the same name that's further isn't theirs. In degrees, near enough. */
@@ -35,7 +37,7 @@ export function airportIn(words: string, near: Spot | null): Place | null {
   lately.set(key, found);
   return found;
 }
-/** "Las Vegas (LAS)", "LAS", "Fly from LAS", or "Las Vegas" when there's one airport called that near where they are. Null when it could be more than one. */
+/** "Las Vegas (LAS)", "LAS", "Fly from LAS", "Harry Reid International Airport", or "Las Vegas" when there's one airport called that near where they are. Null when it could be more than one. */
 function find(words: string, near: Spot | null): Place | null {
   const list = airports(), typed = words.trim();
   const inside = [...typed.matchAll(/\(([A-Za-z]{3})\)/g)].map((m) => m[1]!.toUpperCase()).filter((c) => list.has(c));
@@ -44,6 +46,9 @@ function find(words: string, near: Spot | null): Place | null {
   // Three capitals are a code only among other letters: "NEW YORK" isn't the one in New Orleans.
   const codes = /\p{Ll}/u.test(typed) ? [...new Set(typed.match(/\b[A-Z]{3}\b/g) ?? [])].filter((c) => list.has(c)) : [];
   if (codes.length === 1) return place(list.get(codes[0]!)!);
+  // An airport's whole name, as a maps app gives it, says which one as surely as its code does.
+  const full = whole(typed.split(",")[0]!), called = /\b(airport|jetport)\b/.test(full) ? [...list.values()].filter((a) => whole(a.name) === full) : [];
+  if (called.length === 1) return place(called[0]!);
   const said = plain(typed.split(",")[0]!);
   if (!near || said.length < 3) return null;
   const close = [...list.values()].filter((a) => a.names.length && Math.abs(a.lat - near.lat) < NEAR && Math.abs(a.lng - near.lng) * Math.cos((near.lat * Math.PI) / 180) < NEAR);

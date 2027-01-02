@@ -66,7 +66,7 @@ export function RideForm({ item, start = {}, onBack, onClose }: { item?: Item; s
         : <label className="field"><span className="label">Which day?</span><select value={f.draft} onChange={(e) => setF({ ...f, draft: e.target.value })}>{Array.from({ length: trip.draftDays ?? 1 }, (_, i) => <option key={i} value={i + 1}>Day {i + 1}</option>)}</select></label>)}
       <div className="stack tight">
         <Choice label="Which one?" value={f.airline} options={[...which.map((n) => [n, n] as const), [ELSE, "Something else"] as const]} onChange={(airline) => setF({ ...f, airline })} />
-        <p className="hint">{list ? `${names(list.apps.map((a) => a.name))} ${list.apps.length === 1 ? "is" : "are"} used in ${list.country}.${list.missing ? ` ${list.missing} doesn't run there.` : ""}` : "We don't know which apps people use there."}</p>
+        <p className="hint">{list ? `${names(list.apps.map((a) => a.name))} ${list.apps.length === 1 ? "is" : "are"} used in ${list.country}.${list.missing ? ` ${list.missing} doesn't run there.` : ""}` : "We don't know which ride apps work there."}</p>
       </div>
       {f.airline === ELSE && <Field label="Which taxi or app?" maxLength={40} value={f.other} onChange={(e) => setF({ ...f, other: e.target.value })} placeholder="e.g. Cove Taxi" />}
       <Field label="Pickup time" optional type="time" value={f.at} onChange={(e) => setF({ ...f, at: e.target.value })} hint={hint || undefined} />

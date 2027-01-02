@@ -2,7 +2,7 @@
 // own). It's there all day on the day before their trip, and from 5:00 PM before a day they travel, change places or go home (the owner's choice, the same day,
 // over every evening of the trip). What isn't known is said, and a planner can send the group tomorrow's plan as a message.
 import { addDays, timeText, weekdayText } from "./dates.ts";
-import { endsAfter, isTaxi, isTravel } from "./flights.ts";
+import { endsAfter, isTaxi, isTravel, leavesFrom } from "./flights.ts";
 import { BEFORE_DAWN, cityOf, directionsText, EVENING, goneBefore, leavesOn, longText, withoutHome } from "./leaving.ts";
 import { names } from "./names.ts";
 import { toBook } from "./remind.ts";
@@ -111,7 +111,7 @@ export function bookTip(ride: Item, taxis: TripView["taxis"]): string {
  *  Travel from the start). With a ride or a drive there already planned, it wouldn't change anything. */
 export function askHome(trip: TripView, p: Person, ahead: Ahead): "add" | "lost" | null {
   const i = nextTravel(trip.items, p, ahead.day, null);
-  if (trip.home === undefined || !i?.at || !i.from || !leavesHome(trip, p, i) || rideTo(trip.items, p.id, i) || (trip.leaves ?? []).some((l) => l.itemId === i.id && l.who.includes(p.id))) return null;
+  if (trip.home === undefined || !i?.at || !leavesFrom(i) || !leavesHome(trip, p, i) || rideTo(trip.items, p.id, i) || (trip.leaves ?? []).some((l) => l.itemId === i.id && l.who.includes(p.id))) return null;
   if (yourDay(trip.items.filter((x) => x.day === i.day), p, trip.people).mine.some((x) => x.kind === "drive" && !!x.at && x.at < i.at!)) return null;
   return !trip.home ? "add" : trip.homeLost ? "lost" : null;
 }

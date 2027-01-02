@@ -8,7 +8,7 @@ Everyone else opens a link: no password, nothing to install, and an email addres
 - **Home** says the one thing that's waiting for you. During the trip it's today's plan, tonight's address, door code and Wi-Fi,
   and tomorrow. On a day you change places, checking out and arriving are on the day with their times. What's next is
   marked and what's passed fades. It shows who's coming,
-  and tells a planner in words who hasn't done their part. The drawing across the top is the kind of place you're going: harbor,
+  and tells a planner in words who hasn't done their part. The cover across the top shows the kind of place you're going: harbor,
   mountains, beach, city, lake and woods, or desert. A planner can put a photo there instead.
 - **Stays** are looked at one part at a time, unless it's a hotel: what's around it, your bedroom, stairs and showers, what's nearby, what it costs, and for anyone bringing a pet, whether it can stay. Each part
   gets its own answer. What you said you want is checked against every place, and what nobody knows is said out loud.
@@ -39,7 +39,7 @@ Everyone else opens a link: no password, nothing to install, and an email addres
   counted or put in the calendar. Days can show only what's firm.
 - **The time where you're going** can be set by a planner, so today is the right day on a phone set somewhere else. It can change partway, from
   the day you land or cross over.
-- **Days** is the plan, with a note on any day, things that run over several days, and named stops for a trip that moves around: flights, trains, buses, boats, the car, drives, meals and things to do, with times, directions and confirmation numbers. It goes into any
+- **Days** is the plan, with a note on any day, things that run over several days, and named stops for a trip to more than one city: flights, trains, buses, boats, the car, drives, meals and things to do, with times, directions and confirmation numbers. It goes into any
   calendar app as a file, or by a link of your own that the calendar checks for changes. The link leaves out door codes and confirmation numbers, and can be turned off.
   A planner can move something to another day with one tap, and a day with a few places on it opens in Google Maps as one route.
 - **Tickets and PDFs** go on the flight, tour or booked place they're for: a boarding pass, a booking, a parking pass. Each is for everyone or for one person, and one person's opens
@@ -100,7 +100,7 @@ Everyone else opens a link: no password, nothing to install, and an email addres
 - **More** has questions with a few choices, good-to-know notes, lists (to bring, to buy, jobs, and your own. To bring has what everyone brings their own of, each with
   their own checkmark, and what the group needs one of), who paid for what and who owes whom,
   and who's coming.
-- **Use it from Claude** (More) gives an address to add to Claude as a connector. Then Claude can add a flight from its confirmation email, fill in a
+- **Connect Claude** (More) gives an address to add to Claude as a connector. Then Claude can add a flight from its confirmation email, fill in a
   house from its listing, say what's left to do and draft reminders, as whoever connected it. It can do what that person can in the app, saying
   which dates work, a planner's calls, and answers from someone a planner has asked included. It can't answer about a house or see anyone's link.
 
