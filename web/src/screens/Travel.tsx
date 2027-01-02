@@ -43,7 +43,7 @@ export function Travel() {
             <HomeRow />
             {around.map((r) => <RideRow key={r.key} ride={r} day={null} onOpen={setOpen} onSay={() => {}} />)}
             {cars.map((c) => <CarRow key={c.id} car={c} onChange={() => setCar(c.id)} />)}
-            <li><a className="line" href={`#/t/${trip.id}/taxis`}><span className="dot taxi"><Icon name="taxi" size={20} /></span><span className="grow"><b>Taxis and rideshares</b><span className="soft">What people use there</span></span><Icon name="next" /></a></li>
+            <li><a className="line" href={`#/t/${trip.id}/taxis`}><span className="dot taxi"><Icon name="taxi" size={20} /></span><span className="grow"><b>Taxis and rideshares</b><span className="soft">Which apps to use</span></span><Icon name="next" /></a></li>
           </ul>
         </section>
       </div>
