@@ -32,10 +32,12 @@ export function Travel() {
   const shown = trip.items.find((i) => i.id === open);
   // A ride needs a day to be on. Before there are dates, that's one of the draft's.
   const some = !!trip.startsOn || (trip.draftDays ?? 0) > 0;
+  // Only a planner adds a flight, and only once there are dates.
+  const flights = planner && !!trip.startsOn;
   const list = parts.map((p) => <Part key={p.key} part={p} onOpen={setOpen} onSay={(person, way) => setSaying({ person, way })} onAdd={() => setAdding({ day: p.leg!.day, leg: p.leg })} />);
   return (
     <>
-      <Head title="Travel"><Btn kind="small" onClick={() => (some ? setAdding("which") : setCar("new"))}><Icon name="plus" size={20} />{some ? "Add" : "Add a car"}</Btn></Head>
+      <Head title="Travel" />
       <div className="split">
         {list.length > 0 && <div className="stack">{list}</div>}
         <section><h2>Getting around</h2>
@@ -45,13 +47,15 @@ export function Travel() {
             {cars.map((c) => <CarRow key={c.id} car={c} onChange={() => setCar(c.id)} />)}
             <li><a className="line" href={`#/t/${trip.id}/taxis`}><span className="dot taxi"><Icon name="taxi" size={20} /></span><span className="grow"><b>Taxis and rideshares</b><span className="soft">What people use there</span></span><Icon name="next" /></a></li>
           </ul>
+          {/* Under the list as a link, not a button beside the title (the owner's pick, 2 January 2027, over that and over a last row of the list). */}
+          <Btn kind="ghost" onClick={() => (some ? setAdding("which") : setCar("new"))}>{!some ? "Add a car" : flights ? "Add a flight, ride or car" : "Add a ride or car"}</Btn>
         </section>
       </div>
       {shown && <ItemSheet item={shown} onClose={() => setOpen(null)} />}
       {saying && <WaySheet key={`${saying.person} ${saying.way}`} {...saying} onPick={(person) => setSaying({ ...saying, person })} onClose={() => setSaying(null)} />}
       {adding === "which" && <Sheet title="What do you want to add?" unsaved={false} onClose={() => setAdding(null)}>
         <div className="stack tight">
-          {planner && trip.startsOn && <Btn onClick={() => setAdding({ day: trip.startsOn! })}>A flight, train or drive</Btn>}
+          {flights && <Btn onClick={() => setAdding({ day: trip.startsOn! })}>A flight, train or drive</Btn>}
           <Btn onClick={() => setAdding("ride")}>A taxi or rideshare</Btn>
           <Btn onClick={() => { setAdding(null); setCar("new"); }}>A car people can ride in</Btn>
         </div>
