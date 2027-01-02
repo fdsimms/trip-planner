@@ -36,7 +36,7 @@ export function StopsSheet({ onClose }: { onClose: () => void }) {
   const full = !!trip.startsOn && daysBetween(trip.startsOn, trip.endsOn!).every((d) => stopOn(stops, d));
   return (
     <Sheet title="Stops" unsaved={false} onClose={onClose}>
-      <p>{trip.startsOn ? "Name each part of a trip that moves around, such as a city. Days shows the names." : "Pick the trip's dates first, then add the stops."}</p>
+      <p>{trip.startsOn ? "Going to more than one city? Add each one as a stop. Days shows its name over those dates." : "Pick the trip's dates first, then add the stops."}</p>
       <ul className="rows">{stops.map((s) => <li key={s.id}><button type="button" className="line" onClick={() => setEditing(s)}><span className="grow"><b>{s.name}</b><span className="soft">{rangeText(s.firstDay, s.lastDay)}</span></span><Icon name="next" /></button></li>)}</ul>
       {full && <p className="note">Every day of the trip has a stop. To add another, first change one to free up a day.</p>}
       {trip.startsOn && !full && <Btn kind="main" onClick={() => setEditing("new")}>Add a stop</Btn>}

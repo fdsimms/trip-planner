@@ -548,7 +548,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     return done("Saved.");
   });
 
-  tool("save_stop", "Add or change a stop", "A stop is a named stretch of days for a trip that moves around, such as a city, shown as a heading over those days. Only planners can. Stops can't share a day. Where the clock changes is time_changes on change_trip. To change one, send stop_id and what's different.", write, {
+  tool("save_stop", "Add or change a stop", "A stop is a named stretch of days on a trip to more than one city or area, shown as a heading over those days. Only planners can. Stops can't share a day. Where the clock changes is time_changes on change_trip. To change one, send stop_id and what's different.", write, {
     trip_id: TRIP, stop_id: z.string().optional().describe("From get_trip. Leave out to add one"), name: z.string().optional(), first_day: DAY.optional(), last_day: DAY.optional(),
   }, ({ trip_id, stop_id, name, first_day, last_day }) => {
     const b = Object.fromEntries(Object.entries({ name, firstDay: first_day, lastDay: last_day }).filter(([, v]) => v !== undefined));
