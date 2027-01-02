@@ -3,7 +3,7 @@ import { inFront } from "./Toasts.tsx";
 import { Within, anyUnsaved, useUnsaved } from "./unsaved.ts";
 
 const ICONS = {
-  home: "M4 11 12 4l8 7v9h-5v-6H9v6H4z", days: "M5 6h14v14H5zM5 10h14M9 3v4M15 3v4", houses: "M3 20V11l5-4 5 4v9zM13 20V8l4-3 4 3v12M7 20v-4h2v4", ideas: "M12 20s-8-4.6-8-10.4A4.4 4.4 0 0 1 12 7a4.4 4.4 0 0 1 8 2.600C20 15.400 12 20 12 20z", more: "M5 7h14M5 12h14M5 17h14",
+  home: "M4 11 12 4l8 7v9h-5v-6H9v6H4z", days: "M5 6h14v14H5zM5 10h14M9 3v4M15 3v4", houses: "M3 20V11l5-4 5 4v9zM13 20V8l4-3 4 3v12M7 20v-4h2v4", ideas: "M12 20s-8-4.6-8-10.4A4.4 4.4 0 0 1 12 7a4.4 4.4 0 0 1 8 2.600C20 15.400 12 20 12 20z", more: "M5 7h14M5 12h14M5 17h14", dots: "M5 12h.01M12 12h.01M19 12h.01",
   travel: "M7 8h10a1 1 0 0 1 1 1v10H6V9a1 1 0 0 1 1-1zM9 8V5h6v3M9 19v2M15 19v2",
   pet: "M12 12c-2.5 0-5 3-5 5.2 0 1.7 1.2 2.5 2.5 2.5 1 0 1.5-.4 2.5-.4s1.5.4 2.5.4c1.3 0 2.5-.8 2.5-2.5 0-2.2-2.5-5.2-5-5.2zM5.5 10v1.5M9.5 5.5v2M14.5 5.5v2M18.5 10v1.5",
   person: "M8 8a4 4 0 1 0 8 0 4 4 0 1 0-8 0M4 21c1-5 15-5 16 0",

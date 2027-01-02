@@ -33,7 +33,7 @@ export function AnswerFor({ id }: { id?: string }) {
   // They said the rest themselves, before this was part of it.
   const spend = !over && !wants && choosingPlaces(trip) && (!p.wants!.spend || !!p.wants!.spendBy);
   const places = over ? [] : trip.stays.filter((s) => s.keysFor?.[p.id] && stillAsked(s, { startsOn: trip.startsOn, today }));
-  const things = over ? [] : trip.packing.filter((x) => !x.mine && !x.buy && (!x.broughtBy || x.broughtBy === p.id));
+  const things = over ? [] : trip.packing.filter((x) => !x.mine && !x.buy && !x.everyone && (!x.broughtBy || x.broughtBy === p.id));
   const none = !dates.length && !questions.length && !wants && !spend && !places.length;
   return (
     <>

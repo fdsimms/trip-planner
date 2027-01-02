@@ -364,7 +364,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     const list = (f: (p: TripView["packing"][number]) => boolean) => t.packing.filter(f).map((p) => trim({ id: p.id, title: p.title, done: p.packed, broughtBy: p.broughtBy && n(p.broughtBy) }));
     return json({
       jobs: (t.jobs ?? []).map((j) => jobLine(t, j)),
-      toBring: list((p) => !p.mine && !p.buy), toBuy: list((p) => p.buy), justYours: list((p) => p.mine),
+      toBring: list((p) => !p.mine && !p.buy && !p.everyone), everyoneBringsTheirOwn: list((p) => !!p.everyone), toBuy: list((p) => p.buy), justYours: list((p) => p.mine),
       yourSouvenirs: souvenirs(t, true), souvenirsForEveryone: souvenirs(t, false),
       yourToDos: (t.mine?.todos ?? []).map((x) => trim({ id: x.id, title: x.title, due: x.due, done: x.done })),
       costs: t.costs.map((c) => trim({ id: c.id, title: c.title, amount: Math.abs(c.cents) / 100, moneyBack: c.cents < 0 || null, currency: c.currency, [c.cents < 0 ? "wentTo" : "paidBy"]: n(c.paidBy), paysForHouse: c.stayId && t.stays.find((s) => s.id === c.stayId)?.title, paysThePetFeeThere: c.petFee || null, for: c.split.map(n), amounts: Object.keys(c.amounts).length ? Object.fromEntries([...shares(c)].map(([p, cents]) => [n(p), Math.abs(cents) / 100])) : null, paidBack: c.payback || null })),
@@ -926,18 +926,27 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     const thing = view.packing.find((p) => p.id === thing_id);
     if (!thing) throw new HttpError(404, "That isn't on the list anymore.");
     if (thing.mine || thing.buy) throw new HttpError(400, "Only things on the to-bring list have someone bringing them.");
+    if (thing.everyone) throw new HttpError(400, "Everyone brings their own of that, so nobody is down for it. set_who_brings makes it one for the group.");
     T.changePacking(db, o, thing_id, { bring: bringing, ...whose(o, person) });
     return done("Saved.");
   });
 
-  tool("add_to_list", "Add to a list", 'Adds things to a list: "bring" (say_bringing says who), "buy" (groceries and anything else to buy there) or "mine" (only the person you act for sees it) or "todo" (their own to-dos, also only theirs). What\'s already on the list is skipped.', write, { trip_id: TRIP, list: z.enum(["bring", "buy", "mine", "todo"]), things: z.array(z.string()).min(1).max(60) }, ({ trip_id, list, things }) => {
+  tool("set_who_brings", "Move something to bring", "Moves things on the to-bring list between one for the group, which somebody says they'll bring, and everyone brings their own, which each person checks off for themselves. Moving one takes off whoever was bringing it and clears its checkmarks.", write, { trip_id: TRIP, thing_ids: z.array(z.string()).min(1).max(60).describe("From get_lists_and_costs"), everyone: z.boolean().describe("true: everyone brings their own. false: one for the group") }, ({ trip_id, thing_ids, everyone }) => {
+    const o = on(trip_id);
+    const there = viewOf(o).packing.filter((p) => !p.mine && !p.buy);
+    if (thing_ids.some((id) => !there.some((p) => p.id === id))) throw new HttpError(404, "That isn't on the to-bring list anymore.");
+    tx(db, () => thing_ids.forEach((id) => T.changePacking(db, o, id, { everyone })));
+    return done("Moved.");
+  });
+
+  tool("add_to_list", "Add to a list", 'Adds things to a list: "bring" (one for the group, say_bringing says who), "bring_own" (everyone brings their own, such as a warm hat or a passport), "buy" (groceries and anything else to buy there) or "mine" (only the person you act for sees it) or "todo" (their own to-dos, also only theirs). What\'s already on the list is skipped.', write, { trip_id: TRIP, list: z.enum(["bring", "bring_own", "buy", "mine", "todo"]), things: z.array(z.string()).min(1).max(60) }, ({ trip_id, list, things }) => {
     const o = on(trip_id);
     const view = viewOf(o);
     const there = list === "todo" ? (view.mine?.todos ?? []).filter((x) => !x.done) : view.packing.filter((p) => (list === "mine" ? p.mine : list === "buy" ? p.buy : !p.mine && !p.buy));
     const have = new Set(there.map((p) => p.title.toLowerCase()));
     const fresh = things.filter((x) => { const k = x.trim().toLowerCase(); return !have.has(k) && have.add(k); });
     const added: { thing_id: string | null; title: string }[] = [];
-    tx(db, () => fresh.forEach((title) => added.push({ thing_id: list === "todo" ? addTodo(db, o, { title }) : T.addPacking(db, o, { title, mine: list === "mine", buy: list === "buy" }), title: title.trim() })));
+    tx(db, () => fresh.forEach((title) => added.push({ thing_id: list === "todo" ? addTodo(db, o, { title }) : T.addPacking(db, o, { title, mine: list === "mine", buy: list === "buy", everyone: list === "bring_own" }), title: title.trim() })));
     return done(`Added ${fresh.length}.${fresh.length < things.length ? ` ${things.length - fresh.length} already on the list.` : ""}`, added);
   });
 
@@ -983,7 +992,7 @@ export function mcpServer(db: DB, keyHash: string, at: () => string, out: { url:
     return done("Added.", { thing_id: id });
   });
 
-  tool("check_off", "Check something off a list", "Checks something off, or back on, a job or a souvenir included. For a job, whoever is doing it or a planner can. For something to bring, or a souvenir for everyone, only the person bringing or getting it can.", write, { trip_id: TRIP, thing_id: z.string().describe("From get_lists_and_costs"), done: z.boolean() }, ({ trip_id, thing_id, done: packed }) => {
+  tool("check_off", "Check something off a list", "Checks something off, or back on, a job or a souvenir included. For a job, whoever is doing it or a planner can. For something to bring, or a souvenir for everyone, only the person bringing or getting it can. For something everyone brings their own of, it's only the checkmark of the person you act for.", write, { trip_id: TRIP, thing_id: z.string().describe("From get_lists_and_costs"), done: z.boolean() }, ({ trip_id, thing_id, done: packed }) => {
     const o = on(trip_id);
     if (mineOf(db, o.me.id).todos.some((x) => x.id === thing_id)) checkTodo(db, o, thing_id, { done: packed });
     else if (viewOf(o).souvenirs.some((s) => s.id === thing_id)) changeSouvenir(db, o, thing_id, { got: packed });

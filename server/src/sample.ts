@@ -143,6 +143,7 @@ await sam("PUT", `${T}/questions/${q}/vote`, { option: 1 });
 for (const title of ["Bug spray", "First aid kit", "Binoculars", "A deck of cards"]) await robin("POST", `${T}/packing`, { title });
 const packing = ((await robin("GET", T)) as TripView).packing;
 await lee("PATCH", `${T}/packing/${packing[2].id}`, { bring: true });
+for (const title of ["Rain jacket", "Walking shoes"]) await robin("POST", `${T}/packing`, { title, everyone: true });
 for (const title of ["Coffee", "Bread", "Propane"]) await robin("POST", `${T}/packing`, { title, buy: true });
 for (const [title, who, day, at] of [["Bring the van back", r, d(7), "13:30"], ["Make breakfast", l, d(1), "08:30"], ["Get groceries before the cabin", p, d(3), null], ["Find out if there's a grill", null, from > today ? d(-10) : null, null]] as const) await robin("POST", `${T}/jobs`, { title, who, day, at });
 for (const [i, way, how, at] of [[r, "there", "fly", "12:40"], [p, "there", "fly", "12:40"], [l, "there", "fly", "15:05"], [s, "there", "drive", "18:00"], [r, "home", "fly", "16:20"]] as const) await robin("PUT", `${T}/travel/${i}`, { way, how, at });

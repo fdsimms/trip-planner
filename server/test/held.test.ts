@@ -10,13 +10,18 @@ it("shows what's waiting to be sent the way the server will save it", async () =
   await t.robin.ok("POST", `${t.T}/packing`, { title: "Bug spray" });
   await t.robin.ok("POST", `${t.T}/items`, { title: "Kayak" });
   const before = await t.view(t.pat);
-  const held = [
+  const held: { method: string; path: string; body: Record<string, unknown> }[] = [
     { method: "POST", path: "/packing", body: { id: ID, title: "Bread", buy: true, mine: false } },
     { method: "PATCH", path: `/packing/${ID}`, body: { packed: true } },
     { method: "PATCH", path: `/packing/${before.packing[0].id}`, body: { bring: true } },
     { method: "POST", path: "/costs", body: { id: ID, title: "Gas", cents: 5000, currency: "CAD", paidBy: before.me, split: [before.me, t.ids.lee] } },
     { method: "PUT", path: `/items/${before.items[0].id}/coming`, body: { coming: true } },
   ];
+  held.push(
+    { method: "POST", path: "/packing", body: { id: "own_abc12345", title: "Warm hat", everyone: true } },
+    { method: "PATCH", path: "/packing/own_abc12345", body: { packed: true } },
+    { method: "PATCH", path: `/packing/${before.packing[0].id}`, body: { everyone: true } },
+  );
   for (const h of held) expect(canHold(h.method, h.path)).toBe(true);
   const guess = withHeld(before, held);
   for (const h of held) await t.pat.ok(h.method, t.T + h.path, h.body);

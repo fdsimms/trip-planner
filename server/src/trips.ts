@@ -375,7 +375,7 @@ export const phoneBy = (p: Pick<PersonRow, "phone_by" | "phone_at">): PhoneBy | 
 /**
  * Everything one person may see of a trip. THE RULES, each with a case in server/test/visibility.test.ts: what someone
  * wants and what they answered go to them and the planners, so they can be honest; a house still being filled in goes
- * only to planners; links go only to planners; someone's own packing and souvenirs go only to them; and how others answered a
+ * only to planners; links go only to planners; someone's own packing and souvenirs go only to them, as does whether they've packed theirs of what everyone brings; and how others answered a
  * question waits until you have, and what's said about a place until you've answered all of it (comments.ts). An answer a
  * planner gave for someone says so to everyone who's sent it, and isn't that person's own: it opens neither of those for them.
  * Everyone sees who has which job, and only that person and the planners whether they've seen it. Why somebody can't do one goes to the planners.
@@ -424,8 +424,9 @@ export function tripView(db: DB, on: Me): TripView {
   const dates = datesOf(db, on);
   const items = itemsOf(db, trip.id).map(({ bookerSeen, cant, ...i }): Item => ({ ...i, ...(me.planner || i.booker === me.id ? { bookerSeen } : {}), ...(me.planner ? { cant } : {}), ...whoIsIn(i, coming), talk: talk(i.id, true), ...(isTaxi(i.kind) ? { drop: dropOf(i, i.drop ?? null, { stays: all }, airportIn) } : {}) }));
   const choosing = choosingPlaces({ startsOn: trip.starts_on || null, endsOn: trip.ends_on || null, stays: all, items, people });
-  const packing = (db.prepare("SELECT * FROM packing WHERE trip_id = ? AND (owner_id IS NULL OR owner_id = ?) ORDER BY rowid").all(trip.id, me.id) as { id: string; title: string; owner_id: string | null; brought_by: string | null; left_by: string | null; buy: number; packed: number }[]).map((p) => ({
-    id: p.id, title: p.title, mine: !!p.owner_id, buy: !!p.buy, broughtBy: p.brought_by, leftBy: p.left_by, packed: !!p.packed }));
+  const packedOwn = new Set((db.prepare("SELECT packing_id FROM packed_own WHERE person_id = ?").all(me.id) as { packing_id: string }[]).map((p) => p.packing_id));
+  const packing = (db.prepare("SELECT * FROM packing WHERE trip_id = ? AND (owner_id IS NULL OR owner_id = ?) ORDER BY rowid").all(trip.id, me.id) as { id: string; title: string; owner_id: string | null; brought_by: string | null; left_by: string | null; buy: number; packed: number; everyone: number }[]).map((p) => ({
+    id: p.id, title: p.title, mine: !!p.owner_id, buy: !!p.buy, everyone: !!p.everyone, broughtBy: p.brought_by, leftBy: p.left_by, packed: p.everyone ? packedOwn.has(p.id) : !!p.packed }));
   const view: TripView = {
     id: trip.id, title: trip.title, scene: trip.scene, photo: tripPhotoOf(db, trip.id), startsOn: trip.starts_on || null, endsOn: trip.ends_on || null, dates, timeZone: trip.time_zone, currencies: JSON.parse(trip.currencies), timeChanges: JSON.parse(trip.time_changes) as TimeChange[], notes: trip.notes, stops: stopsOf(db, trip.id), dayNotes: dayNotesOf(db, trip.id), me: me.id, signedIn: !!on.person.account_id && on.account?.id === on.person.account_id,
     people: people.map((p): Person => ({ id: p.id, name: p.name, purse: p.purse, color: p.color, planner: !!p.planner, joined: !!p.joined_at, app: p.app, pay: p.pay ? JSON.parse(p.pay) : {}, phone: p.phone, ...(sees(p.id) ? { phoneBy: phoneBy(p) } : {}), arrives: p.arrives, leaves: p.leaves, email: sees(p.id) ? p.email : null, ready: isReady({ ...p, wants: wantsOf(p) }, all, unanswered(p.id), datesLeft({ dates, me: "" }, p).length, choosing, { startsOn: trip.starts_on || null, today: dayKey(new Date()) }), wants: sees(p.id) ? wantsOf(p) : null, wantsBy: sees(p.id) ? p.wants_by : null, ...(sees(p.id) ? { leaving: p.leaving } : {}), ...(me.planner ? { unanswered: unanswered(p.id), token: p.token, linkSent: p.link_sent_at, kept: isPartOfIt(db, p.id) } : {}) })),
@@ -609,17 +610,26 @@ export function addPacking(db: DB, on: Me, b: Body): string | null {
   const n = (db.prepare("SELECT COUNT(*) AS n FROM packing WHERE trip_id = ?").get(on.trip.id) as { n: number }).n;
   if (n >= 1000) throw new HttpError(400, "The packing list is full.");
   const id = named(db, "packing", b.id);
-  if (id) db.prepare("INSERT INTO packing (id, trip_id, title, owner_id, buy) VALUES (?, ?, ?, ?, ?)").run(id, on.trip.id, text(b.title, "What to bring", 80, true), yes(b.mine) ? on.me.id : null, yes(b.buy) && !yes(b.mine) ? 1 : 0);
+  if (id) db.prepare("INSERT INTO packing (id, trip_id, title, owner_id, buy, everyone) VALUES (?, ?, ?, ?, ?, ?)").run(id, on.trip.id, text(b.title, "What to bring", 80, true), yes(b.mine) ? on.me.id : null, yes(b.buy) && !yes(b.mine) ? 1 : 0, yes(b.everyone) && !yes(b.mine) && !yes(b.buy) ? 1 : 0);
   return id;
 }
 const packIn = (db: DB, on: Me, id: string) => {
-  const p = db.prepare("SELECT id, brought_by, owner_id, buy FROM packing WHERE id = ? AND trip_id = ? AND (owner_id IS NULL OR owner_id = ?)").get(id, on.trip.id, on.me.id) as { id: string; brought_by: string | null; owner_id: string | null; buy: number } | undefined;
+  const p = db.prepare("SELECT id, brought_by, owner_id, buy, everyone FROM packing WHERE id = ? AND trip_id = ? AND (owner_id IS NULL OR owner_id = ?)").get(id, on.trip.id, on.me.id) as { id: string; brought_by: string | null; owner_id: string | null; buy: number; everyone: number } | undefined;
   if (!p) throw new HttpError(404, "That isn't on the list anymore.");
   return p;
 };
 export function changePacking(db: DB, on: Me, id: string, b: Body) {
   const p = packIn(db, on, id);
-  if ("bring" in b && !p.owner_id && !p.buy) {
+  const group = !p.owner_id && !p.buy;
+  // Between one for the group and everyone's own. Nobody is down for it after, and nothing is checked off.
+  if ("everyone" in b && group && yes(b.everyone) !== !!p.everyone) {
+    p.everyone = yes(b.everyone) ? 1 : 0;
+    p.brought_by = null;
+    db.prepare("UPDATE packing SET everyone = ?, brought_by = NULL, left_by = NULL, packed = 0 WHERE id = ?").run(p.everyone, id);
+    db.prepare("DELETE FROM packed_own WHERE packing_id = ?").run(id);
+  }
+  if ("bring" in b && group) {
+    if (p.everyone) throw new HttpError(409, "Everyone brings their own of that.");
     // Yours, unless a planner is saying it for someone who told them.
     const who = b.person === undefined ? on.me.id : personIn(on, b.person as string).id;
     if (who !== on.me.id) planning(on);
@@ -627,7 +637,8 @@ export function changePacking(db: DB, on: Me, id: string, b: Body) {
     db.prepare("UPDATE packing SET brought_by = ?1, packed = 0, left_by = CASE WHEN ?1 IS NULL THEN left_by END WHERE id = ?2").run(yes(b.bring) ? who : null, id);
   }
   if ("packed" in b) {
-    if (!p.owner_id && !p.buy && p.brought_by !== on.me.id) throw new HttpError(403, "Only the person bringing that can check it off.");
+    if (p.everyone) return void db.prepare(yes(b.packed) ? "INSERT OR IGNORE INTO packed_own (packing_id, person_id) VALUES (?, ?)" : "DELETE FROM packed_own WHERE packing_id = ? AND person_id = ?").run(id, on.me.id);
+    if (group && p.brought_by !== on.me.id) throw new HttpError(403, "Only the person bringing that can check it off.");
     db.prepare("UPDATE packing SET packed = ? WHERE id = ?").run(yes(b.packed) ? 1 : 0, id);
   }
 }

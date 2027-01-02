@@ -377,6 +377,8 @@ export interface PackItem {
   mine: boolean;
   /** On the shopping list, which anyone can check off. */
   buy: boolean;
+  /** Everyone brings their own, so nobody is down for it and `packed` is whether whoever is looking has packed theirs. A copy kept on a phone from before doesn't have it. */
+  everyone?: boolean;
   broughtBy: string | null;
   /** Who was bringing it, when they aren't coming anymore and nobody else is. */
   leftBy?: string | null;
