@@ -28,7 +28,7 @@ export function Settings() {
           <li><LineButton name="Cover" note={trip.photo ? "Your photo" : SCENE_NAMES[trip.scene]} onClick={() => setSheet("cover")} /></li>
           <li><LineLink href={`${T}/dates`} name="Trip dates" note={datesText(trip)} /></li>
           <li><LineButton name="Time zone" note={trip.timeZone ? [trip.timeZone, ...(trip.timeChanges ?? []).map((c) => c.zone)].map(zoneCity).join(", then ") : "Each phone's own"} onClick={() => setSheet("zone")} /></li>
-          <li><LineButton name="Stops" note={trip.stops?.length ? trip.stops.map((s) => s.name).join(", ") : "For a trip that moves around"} onClick={() => setSheet("stops")} /></li>
+          <li><LineButton name="Stops" note={trip.stops?.length ? trip.stops.map((s) => s.name).join(", ") : "For trips to more than one city"} onClick={() => setSheet("stops")} /></li>
           <li><LineButton name="Currencies" note={offeredCurrencies(trip).join(", ")} onClick={() => setSheet("currencies")} /></li>
           <li><LineButton name="Delete this trip" note="For everyone" onClick={() => setSheet("delete")} /></li>
         </ul>

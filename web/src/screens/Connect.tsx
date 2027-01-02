@@ -55,7 +55,7 @@ export function Connect({ search }: { search: string }) {
           <li>It can't answer about a place to stay for anyone, or show one to everyone.</li>
           <li>It never gets anyone's link.</li>
         </ul>}
-        <p className="soft">You'll go back to {asking.tasks ? "dundundun" : asking.host}. To disconnect it later, open More, tap your initial, then Use it from Claude.</p>
+        <p className="soft">You'll go back to {asking.tasks ? "dundundun" : asking.host}. To disconnect it later, open More, tap your initial, then Connect Claude.</p>
         {error && <p className="note off" role="alert">{error}</p>}
         <Btn kind="main" onClick={() => answer(true)}>Allow</Btn>
       </>}
@@ -64,7 +64,7 @@ export function Connect({ search }: { search: string }) {
   );
 }
 
-/** More, You, Use it from Claude: the address to add there, and what's connected. */
+/** More, You, Connect Claude: the address to add there, and what's connected. */
 export function Claude() {
   const { trip, say } = useTrip();
   const [list, setList] = useState<Connection[] | null>(null);
@@ -74,7 +74,7 @@ export function Claude() {
   const address = `${location.origin}/mcp`;
   return (
     <>
-      <Head title="Use it from Claude" back={`#/t/${trip.id}/you`} />
+      <Head title="Connect Claude" back={`#/t/${trip.id}/you`} />
       <div className="stack narrow">
         <p>Ask Claude to add a flight from its confirmation email, fill in a place to stay from its listing, or tell you what's left to do.</p>
         <section className="stack tight"><h2>Connect it</h2>
