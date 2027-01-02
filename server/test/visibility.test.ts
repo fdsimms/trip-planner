@@ -143,6 +143,27 @@ describe("what each person is sent", () => {
     expect((await t.robin.call("PATCH", `${t.T}/packing/${v.packing[0].id}`, { packed: true })).status).toBe(404);
     expect((await t.robin.call("DELETE", `${t.T}/packing/${v.packing[0].id}`)).status).toBe(404);
   });
+  it("keeps whether you've packed your own of what everyone brings to you, from planners too", async () => {
+    const t = await trip();
+    const id = (await t.robin.ok("POST", `${t.T}/packing`, { title: "Warm hat", everyone: true })).packing[0].id;
+    await t.pat.ok("PATCH", `${t.T}/packing/${id}`, { packed: true });
+    const packed = async (b: typeof t.pat) => (await t.view(b)).packing[0].packed;
+    expect([await packed(t.pat), await packed(t.robin), await packed(t.lee)]).toEqual([true, false, false]);
+    await t.pat.ok("PATCH", `${t.T}/packing/${id}`, { packed: false });
+    expect(await packed(t.pat)).toBe(false);
+    expect((await t.lee.call("PATCH", `${t.T}/packing/${id}`, { bring: true })).status).toBe(409);
+  });
+  it("takes off whoever was bringing something, and every checkmark, when it moves to the other kind", async () => {
+    const t = await trip();
+    const id = (await t.robin.ok("POST", `${t.T}/packing`, { title: "Rope" })).packing[0].id;
+    await t.pat.ok("PATCH", `${t.T}/packing/${id}`, { bring: true });
+    await t.pat.ok("PATCH", `${t.T}/packing/${id}`, { packed: true });
+    expect((await t.lee.ok("PATCH", `${t.T}/packing/${id}`, { everyone: true })).packing[0]).toMatchObject({ everyone: true, broughtBy: null, packed: false });
+    await t.pat.ok("PATCH", `${t.T}/packing/${id}`, { packed: true });
+    await t.lee.ok("PATCH", `${t.T}/packing/${id}`, { everyone: false });
+    await t.lee.ok("PATCH", `${t.T}/packing/${id}`, { everyone: true });
+    expect((await t.view(t.pat)).packing[0].packed).toBe(false);
+  });
   it("shows everyone the jobs, and only planners why somebody can't do theirs", async () => {
     const t = await trip();
     const [{ id }] = (await t.robin.ok("POST", `${t.T}/jobs`, { title: "Ask about parking", who: t.ids.pat })).jobs;

@@ -116,8 +116,8 @@ export function askHome(trip: TripView, p: Person, ahead: Ahead): "add" | "lost"
   return !trip.home ? "add" : trip.homeLost ? "lost" : null;
 }
 
-/** What they still have to pack for the day before the trip: their own list, and what they're bringing for everyone. */
-export const toPack = (trip: Pick<TripView, "packing">, me: string): PackItem[] => trip.packing.filter((x) => !x.packed && !x.buy && (x.mine || x.broughtBy === me));
+/** What they still have to pack for the day before the trip: their own list, theirs of what everyone brings, and what they're bringing for the group. */
+export const toPack = (trip: Pick<TripView, "packing">, me: string): PackItem[] => trip.packing.filter((x) => !x.packed && !x.buy && (x.mine || x.everyone || x.broughtBy === me));
 
 /** What's on tomorrow and isn't booked: all of it for a planner, and their own rides for anyone else. The one the card is about isn't said again. */
 export const bookFor = (trip: TripView, p: Person, ahead: Ahead, card: AheadCard | null): Item[] =>

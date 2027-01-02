@@ -223,9 +223,10 @@ function GettingThere({ short }: { short: boolean }) {
 
 function Lists() {
   const { trip, me } = useTrip();
-  const group = trip.packing.filter((p) => !p.mine && !p.buy);
+  const group = trip.packing.filter((p) => !p.mine && !p.buy && !p.everyone);
   const parts: [string, PackItem[]][] = [
     ["Just yours", trip.packing.filter((p) => p.mine)],
+    ["Everyone brings their own", trip.packing.filter((p) => p.everyone)],
     ["You're bringing for everyone", group.filter((p) => p.broughtBy === me.id)],
     ["Others are bringing", group.filter((p) => p.broughtBy && p.broughtBy !== me.id)],
     ["Nobody is bringing yet", group.filter((p) => !p.broughtBy)],

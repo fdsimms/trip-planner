@@ -18,7 +18,7 @@ export function More() {
   const { trip, me, planner, today, there } = useTrip();
   const T = `#/t/${trip.id}`;
   const open = myQuestions(trip).length;
-  const needed = trip.packing.filter((p) => !p.mine && !p.buy && !p.broughtBy).length;
+  const needed = trip.packing.filter((p) => !p.mine && !p.buy && !p.everyone && !p.broughtBy).length;
   const undone = isOver(trip, today) ? 0 : (trip.jobs ?? []).filter(nobodyDoes).length;
   const settling = settled(trip), mine = settling.owes.filter(settling.mine);
   // Dates being asked about are a reason for the dot on the More tab, so they get a row here that says so.
