@@ -244,6 +244,12 @@ describe("finding where things are", () => {
     expect(airportIn("Naples", { lat: 40.8, lng: 14.2 })?.name ?? "").not.toMatch(/APF/);
     expect(airportIn("Portland", { lat: 43.6, lng: -70.3 })?.zone).toBe("America/New_York");
   });
+  it("knows an airport by its whole name, wherever they are", () => {
+    for (const near of [null, { lat: 19.4, lng: -99.1 }]) expect(airportIn("John F. Kennedy International Airport", near)?.zone).toBe("America/New_York");
+    expect(airportIn("Surat Thani Airport, Thailand", null)?.zone).toBe("Asia/Bangkok");
+    // Without the word airport it's a town.
+    expect(airportIn("Surat Thani", null)).toBeNull();
+  });
   it("reads what Geoapify answers, and takes only what it's sure of", () => {
     const row = { lat: 37.2, lon: -112.99, timezone: { name: "America/Denver" }, rank: { confidence: 0.95 } };
     expect(placeIn({ results: [row] })).toEqual({ lat: 37.2, lng: -112.99, zone: "America/Denver" });

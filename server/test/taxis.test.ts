@@ -3,7 +3,7 @@ import { affects, changesBetween, statesOf, type Change } from "../../shared/cha
 import { wordsOf } from "../../shared/changeWords.ts";
 import { whatElse } from "../../shared/off.ts";
 import { aboardDuring, doubleBooked, notPicked, yourDay } from "../../shared/rules.ts";
-import { beThereBy, rideHint, rideZone } from "../../shared/taxis.ts";
+import { beThereBy, placeZones, rideHint, rideZone } from "../../shared/taxis.ts";
 import { timeline } from "../../shared/timeline.ts";
 import { travelParts } from "../../shared/rides.ts";
 import type { Item, Person, TripView } from "../../shared/types.ts";
@@ -97,6 +97,16 @@ describe("when to be there", () => {
     expect(rideZone(t, kit, "2027-07-11", "09:00")).toBe("Asia/Bangkok");
     // Where a flight from home leaves isn't where the trip is, so it's not known.
     expect(rideZone({ ...t, zones: { hut: "Asia/Bangkok" } }, kit, "2027-07-10", "07:45")).toBeNull();
+  });
+});
+
+describe("where a flight leaves from", () => {
+  const zones = (more: object) => placeZones({ stays: [], items: [item({ ...flight, from: "", to: "", ...more })] }, { zone: () => null, place: () => null, airport: (words) => ({ lat: 0, lng: 0, zone: "America/New_York", name: words }) });
+
+  it("is the airport it says it's at, when From is empty", () => {
+    expect(zones({ place: "John F. Kennedy International Airport" })).toEqual({ "flight:from": "America/New_York" });
+    expect(zones({ place: "Toronto (YYZ)" })).toEqual({ "flight:from": "America/New_York" });
+    expect(zones({ place: "12 Airport Road" })).toEqual({});
   });
 });
 
